@@ -1,0 +1,1481 @@
+{
+  "cross_boot": {
+    "primary": {
+      "anchors": {
+        "coin-first": {
+          "low_cpu_us": 676,
+          "high_cpu_us": 4084,
+          "instruction_slope_us": "71/593947",
+          "instruction_intercept_us": "261636184/593947"
+        },
+        "amount-first": {
+          "low_cpu_us": 1051,
+          "high_cpu_us": 9913,
+          "instruction_slope_us": "422/2364077",
+          "instruction_intercept_us": "1058662617/2364077"
+        }
+      },
+      "models": {
+        "high_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "7834582240/7619871",
+              "actual_us": 1426,
+              "relative_error": "-1515676903/5432968023",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "41420480361/2539957",
+              "actual_us": 12286,
+              "relative_error": "10214568659/31205911702",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "131949038491/53024722",
+              "actual_us": 2799,
+              "relative_error": "-16467158387/148416196878",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "1050202124091/26512361",
+              "actual_us": 35325,
+              "relative_error": "12628107974/104061016925",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 31,
+            "false_timeout": 1
+          },
+          "median_absolute_relative_error": "226330986669647898677/1130720354788773578550",
+          "within_20_percent": 2
+        },
+        "two_anchors": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "806450424/593947",
+              "actual_us": 1426,
+              "relative_error": "-20258999/423484211",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "8902735417/593947",
+              "actual_us": 12286,
+              "relative_error": "1605502575/7297232842",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "6675780971/2364077",
+              "actual_us": 2799,
+              "relative_error": "58729448/6617051523",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "90473632125/2364077",
+              "actual_us": 35325,
+              "relative_error": "92834828/1113480267",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "61872079504573441/943082624669128674",
+          "within_20_percent": 3
+        },
+        "low_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "1296811360/492507",
+              "actual_us": 1426,
+              "relative_error": "297248189/351157491",
+              "decisions": [
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "2285361143/54723",
+              "actual_us": 12286,
+              "relative_error": "1613034365/672326778",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "false_timeout",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "13989553057/3379105",
+              "actual_us": 2799,
+              "relative_error": "4531438162/9458114895",
+              "decisions": [
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "222689888514/3379105",
+              "actual_us": 35325,
+              "relative_error": "11480333821/13262987125",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 27,
+            "false_timeout": 5
+          },
+          "median_absolute_relative_error": "3986902062030684868/4657397281980303375",
+          "within_20_percent": 0
+        },
+        "target_size": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "111231388/81923",
+              "actual_us": 1426,
+              "relative_error": "-2795405/58411099",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "1227958012/81923",
+              "actual_us": 12286,
+              "relative_error": "110726017/503252989",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "231334483/81923",
+              "actual_us": 2799,
+              "relative_error": "2032006/229302477",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "3135216919/81923",
+              "actual_us": 35325,
+              "relative_error": "241286944/2893929975",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "270785272697/4126744144350",
+          "within_20_percent": 3
+        }
+      },
+      "new_errors": [],
+      "meets_criterion": false
+    },
+    "repeat": {
+      "anchors": {
+        "coin-first": {
+          "low_cpu_us": 747,
+          "high_cpu_us": 4080,
+          "instruction_slope_us": "1111/9503152",
+          "instruction_intercept_us": "1227538359/2375788"
+        },
+        "amount-first": {
+          "low_cpu_us": 1064,
+          "high_cpu_us": 9895,
+          "instruction_slope_us": "8831/49645617",
+          "instruction_intercept_us": "22982060233/49645617"
+        }
+      },
+      "models": {
+        "high_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "2608969600/2539957",
+              "actual_us": 1354,
+              "relative_error": "-415066089/1719550889",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "41379911820/2539957",
+              "actual_us": 12407,
+              "relative_error": "9866665321/31513246499",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "131709445765/53024722",
+              "actual_us": 2847,
+              "relative_error": "-19251937769/150961383534",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "1048295169765/26512361",
+              "actual_us": 35430,
+              "relative_error": "7264147969/62622196682",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 31,
+            "false_timeout": 1
+          },
+          "median_absolute_relative_error": "95763637759143005167/519171562521119323452",
+          "within_20_percent": 2
+        },
+        "two_anchors": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "3358836319/2375788",
+              "actual_us": 1354,
+              "relative_error": "142019367/3216816952",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "140125100589/9503152",
+              "actual_us": 12407,
+              "relative_error": "22219493725/117905606864",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "46842971250/16548539",
+              "actual_us": 2847,
+              "relative_error": "-90239761/15704563511",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "270589717381/7092231",
+              "actual_us": 35430,
+              "relative_error": "19311973051/251277744330",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "48904694238979199831/808314507621065882160",
+          "within_20_percent": 4
+        },
+        "low_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "159223880/54723",
+              "actual_us": 1354,
+              "relative_error": "42564469/37047471",
+              "decisions": [
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "3367188903/72964",
+              "actual_us": 12407,
+              "relative_error": "2461924555/905264348",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "false_timeout",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "14162592248/3379105",
+              "actual_us": 2847,
+              "relative_error": "4542280313/9620311935",
+              "decisions": [
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "225444378096/3379105",
+              "actual_us": 35430,
+              "relative_error": "17620447991/19953615025",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 27,
+            "false_timeout": 5
+          },
+          "median_absolute_relative_error": "751054032061563743/739230973983851775",
+          "within_20_percent": 0
+        },
+        "target_size": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "115818796/81923",
+              "actual_us": 1354,
+              "relative_error": "2447527/55461871",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "1207969570/81923",
+              "actual_us": 12407,
+              "relative_error": "191550909/1016418661",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "695674331/245769",
+              "actual_us": 2847,
+              "relative_error": "-4030012/699704343",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "9376847585/245769",
+              "actual_us": 35430,
+              "relative_error": "133850383/1741519134",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "142646238257/2358016907436",
+          "within_20_percent": 4
+        }
+      },
+      "new_errors": [],
+      "meets_criterion": true
+    }
+  },
+  "same_boot": {
+    "primary": {
+      "anchors": {
+        "coin-first": {
+          "low_cpu_us": 747,
+          "high_cpu_us": 4080,
+          "instruction_slope_us": "1111/9503152",
+          "instruction_intercept_us": "1227538359/2375788"
+        },
+        "amount-first": {
+          "low_cpu_us": 1064,
+          "high_cpu_us": 9895,
+          "instruction_slope_us": "8831/49645617",
+          "instruction_intercept_us": "22982060233/49645617"
+        }
+      },
+      "models": {
+        "high_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "2608969600/2539957",
+              "actual_us": 1426,
+              "relative_error": "-506504541/1810989341",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "41379911820/2539957",
+              "actual_us": 12286,
+              "relative_error": "5087000059/15602955851",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "131709445765/53024722",
+              "actual_us": 2799,
+              "relative_error": "-16706751113/148416196878",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "1048295169765/26512361",
+              "actual_us": 35325,
+              "relative_error": "2483244832/20812203385",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 31,
+            "false_timeout": 1
+          },
+          "median_absolute_relative_error": "15038605444563406997/75381356985918238570",
+          "within_20_percent": 2
+        },
+        "two_anchors": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "3358836319/2375788",
+              "actual_us": 1426,
+              "relative_error": "-29037369/3387873688",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "140125100589/9503152",
+              "actual_us": 12286,
+              "relative_error": "23369375117/116755725472",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "46842971250/16548539",
+              "actual_us": 2799,
+              "relative_error": "174536863/15439786887",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "270589717381/7092231",
+              "actual_us": 35325,
+              "relative_error": "20056657306/250533060075",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "49828857640637/1090820943566550",
+          "within_20_percent": 3
+        },
+        "low_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "159223880/54723",
+              "actual_us": 1426,
+              "relative_error": "40594441/39017499",
+              "decisions": [
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "3367188903/72964",
+              "actual_us": 12286,
+              "relative_error": "2470753199/896435704",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "false_timeout",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "14162592248/3379105",
+              "actual_us": 2799,
+              "relative_error": "4704477353/9458114895",
+              "decisions": [
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "225444378096/3379105",
+              "actual_us": 35325,
+              "relative_error": "11786388219/13262987125",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 27,
+            "false_timeout": 5
+          },
+          "median_absolute_relative_error": "499139469439008203/517488586886700375",
+          "within_20_percent": 0
+        },
+        "target_size": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "115818796/81923",
+              "actual_us": 1426,
+              "relative_error": "-501701/58411099",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "1207969570/81923",
+              "actual_us": 12286,
+              "relative_error": "100731796/503252989",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "695674331/245769",
+              "actual_us": 2799,
+              "relative_error": "7766900/687907431",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "9376847585/245769",
+              "actual_us": 35325,
+              "relative_error": "139011532/1736357985",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "8221600492/180002444445",
+          "within_20_percent": 3
+        }
+      },
+      "new_errors": [],
+      "meets_criterion": false
+    },
+    "repeat": {
+      "anchors": {
+        "coin-first": {
+          "low_cpu_us": 676,
+          "high_cpu_us": 4084,
+          "instruction_slope_us": "71/593947",
+          "instruction_intercept_us": "261636184/593947"
+        },
+        "amount-first": {
+          "low_cpu_us": 1051,
+          "high_cpu_us": 9913,
+          "instruction_slope_us": "422/2364077",
+          "instruction_intercept_us": "1058662617/2364077"
+        }
+      },
+      "models": {
+        "high_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "7834582240/7619871",
+              "actual_us": 1354,
+              "relative_error": "-1241361547/5158652667",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "41420480361/2539957",
+              "actual_us": 12407,
+              "relative_error": "9907233862/31513246499",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "131949038491/53024722",
+              "actual_us": 2847,
+              "relative_error": "-19012345043/150961383534",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "1050202124091/26512361",
+              "actual_us": 35430,
+              "relative_error": "36956391287/313110983410",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 31,
+            "false_timeout": 1
+          },
+          "median_absolute_relative_error": "95158580354340915593/519171562521119323452",
+          "within_20_percent": 2
+        },
+        "two_anchors": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "806450424/593947",
+              "actual_us": 1354,
+              "relative_error": "1123093/402102119",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "8902735417/593947",
+              "actual_us": 12407,
+              "relative_error": "1533634988/7369100429",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "6675780971/2364077",
+              "actual_us": 2847,
+              "relative_error": "-54746248/6730527219",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "90473632125/2364077",
+              "actual_us": 35430,
+              "relative_error": "447625601/5583949874",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "1403700723823/31795010582556",
+          "within_20_percent": 3
+        },
+        "low_only": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "1296811360/492507",
+              "actual_us": 1354,
+              "relative_error": "314978441/333427239",
+              "decisions": [
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "2285361143/54723",
+              "actual_us": 12407,
+              "relative_error": "1606412882/678948261",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "false_timeout",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "13989553057/3379105",
+              "actual_us": 2847,
+              "relative_error": "4369241122/9620311935",
+              "decisions": [
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "222689888514/3379105",
+              "actual_us": 35430,
+              "relative_error": "17161366394/19953615025",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "false_timeout",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 27,
+            "false_timeout": 5
+          },
+          "median_absolute_relative_error": "12007025567107482191/13306157531709331950",
+          "within_20_percent": 0
+        },
+        "target_size": {
+          "cases": {
+            "coin-first-inside": {
+              "predicted_us": "111231388/81923",
+              "actual_us": 1354,
+              "relative_error": "153823/55461871",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "coin-first-beyond": {
+              "predicted_us": "1227958012/81923",
+              "actual_us": 12407,
+              "relative_error": "211539351/1016418661",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-inside": {
+              "predicted_us": "231334483/81923",
+              "actual_us": 2847,
+              "relative_error": "-1900298/233234781",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            },
+            "amount-first-beyond": {
+              "predicted_us": "3135216919/81923",
+              "actual_us": 35430,
+              "relative_error": "232685029/2902531890",
+              "decisions": [
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct",
+                "correct"
+              ]
+            }
+          },
+          "counts": {
+            "correct": 32
+          },
+          "median_absolute_relative_error": "243260611901/5509005527220",
+          "within_20_percent": 3
+        }
+      },
+      "new_errors": [],
+      "meets_criterion": false
+    }
+  },
+  "samples": {
+    "primary": {
+      "coin-first-low": {
+        "instructions": 1970028,
+        "native_us": [
+          820,
+          752,
+          748,
+          747,
+          746,
+          738,
+          705
+        ],
+        "instrumented_us": [
+          30293,
+          30265
+        ],
+        "overhead": "10093/249"
+      },
+      "coin-first-inside": {
+        "instructions": 7673440,
+        "native_us": [
+          1440,
+          1464,
+          1426,
+          1405,
+          1396,
+          1406,
+          1437
+        ],
+        "instrumented_us": [
+          33124,
+          32277
+        ],
+        "overhead": "65401/2852"
+      },
+      "coin-first-high": {
+        "instructions": 30479484,
+        "native_us": [
+          4384,
+          4206,
+          4047,
+          4080,
+          4110,
+          4038,
+          4014
+        ],
+        "instrumented_us": [
+          40787,
+          38014
+        ],
+        "overhead": "26267/2720"
+      },
+      "coin-first-beyond": {
+        "instructions": 121705623,
+        "native_us": [
+          12706,
+          12222,
+          12327,
+          12419,
+          12286,
+          12245,
+          12278
+        ],
+        "instrumented_us": [
+          70180,
+          69922
+        ],
+        "overhead": "70051/12286"
+      },
+      "amount-first-low": {
+        "instructions": 3379105,
+        "native_us": [
+          1123,
+          1064,
+          1094,
+          1048,
+          1063,
+          1063,
+          1118
+        ],
+        "instrumented_us": [
+          30718,
+          30663
+        ],
+        "overhead": "61381/2128"
+      },
+      "amount-first-inside": {
+        "instructions": 13310707,
+        "native_us": [
+          2838,
+          2786,
+          2807,
+          2795,
+          2799,
+          2787,
+          2814
+        ],
+        "instrumented_us": [
+          31665,
+          33756
+        ],
+        "overhead": "7269/622"
+      },
+      "amount-first-high": {
+        "instructions": 53024722,
+        "native_us": [
+          9895,
+          9836,
+          9933,
+          9858,
+          9910,
+          9792,
+          9912
+        ],
+        "instrumented_us": [
+          46609,
+          46274
+        ],
+        "overhead": "92883/19790"
+      },
+      "amount-first-beyond": {
+        "instructions": 211883814,
+        "native_us": [
+          35442,
+          35322,
+          35363,
+          35244,
+          35325,
+          35181,
+          35462
+        ],
+        "instrumented_us": [
+          94990,
+          94800
+        ],
+        "overhead": "18979/7065"
+      }
+    },
+    "repeat": {
+      "coin-first-low": {
+        "instructions": 1970028,
+        "native_us": [
+          678,
+          676,
+          686,
+          673,
+          675,
+          682,
+          670
+        ],
+        "instrumented_us": [
+          31064,
+          30244
+        ],
+        "overhead": "1179/26"
+      },
+      "coin-first-inside": {
+        "instructions": 7673440,
+        "native_us": [
+          1354,
+          1325,
+          1378,
+          1360,
+          1349,
+          1370,
+          1341
+        ],
+        "instrumented_us": [
+          32755,
+          30005
+        ],
+        "overhead": "15690/677"
+      },
+      "coin-first-high": {
+        "instructions": 30479484,
+        "native_us": [
+          4084,
+          4009,
+          4111,
+          4137,
+          4382,
+          4044,
+          4072
+        ],
+        "instrumented_us": [
+          40510,
+          38137
+        ],
+        "overhead": "78647/8168"
+      },
+      "coin-first-beyond": {
+        "instructions": 121705623,
+        "native_us": [
+          12471,
+          12240,
+          12507,
+          12407,
+          12556,
+          12375,
+          12355
+        ],
+        "instrumented_us": [
+          70141,
+          69811
+        ],
+        "overhead": "69976/12407"
+      },
+      "amount-first-low": {
+        "instructions": 3379105,
+        "native_us": [
+          1052,
+          1058,
+          1077,
+          1049,
+          1051,
+          1038,
+          1040
+        ],
+        "instrumented_us": [
+          28786,
+          30710
+        ],
+        "overhead": "29748/1051"
+      },
+      "amount-first-inside": {
+        "instructions": 13310707,
+        "native_us": [
+          2868,
+          2797,
+          2900,
+          2847,
+          2824,
+          2817,
+          2849
+        ],
+        "instrumented_us": [
+          34292,
+          34050
+        ],
+        "overhead": "34171/2847"
+      },
+      "amount-first-high": {
+        "instructions": 53024722,
+        "native_us": [
+          9913,
+          9803,
+          9936,
+          10015,
+          9913,
+          9908,
+          9961
+        ],
+        "instrumented_us": [
+          47786,
+          46777
+        ],
+        "overhead": "94563/19826"
+      },
+      "amount-first-beyond": {
+        "instructions": 211883814,
+        "native_us": [
+          35739,
+          35430,
+          35399,
+          35458,
+          35462,
+          35287,
+          35371
+        ],
+        "instrumented_us": [
+          93212,
+          94918
+        ],
+        "overhead": "6271/2362"
+      }
+    }
+  },
+  "steal_ticks": {
+    "primary": 0,
+    "repeat": 0
+  },
+  "passes_both_boots": false
+}

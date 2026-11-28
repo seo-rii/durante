@@ -1,0 +1,34 @@
+{
+  "payload": {
+    "bin/amount-first-beyond": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/amount-first-high": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/amount-first-inside": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/amount-first-low": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/coin-first-beyond": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/coin-first-high": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/coin-first-inside": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/coin-first-low": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "dynamorio/.durante-runtime.json": "da8ed212cbc485d30886397d4710f29c6f639eef2e5592f8b297a7b61c19a025",
+    "dynamorio/bin64/drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "dynamorio/ext/lib64/debug/libdrmgr.so": "0011d0732cebbefcded9afdbe2094e799d6aae80017eca5aab3401bd31f79500",
+    "dynamorio/ext/lib64/release/libdrmgr.so": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a",
+    "dynamorio/lib32/debug/libdynamorio.so": "f12fb2006a9c3c5ae74ce2a6edf58f3b2404835b24fc41fbb46a2475d6639bb8",
+    "dynamorio/lib32/release/libdynamorio.so": "08c166e09ea8c97d579e8f6a1bc5ebf5bf39cbd937eb357fe0797066ec1afa63",
+    "dynamorio/lib64/debug/libdrpreload.so": "0cf77ae7149ed7bcfc7d2105fccf34ff9077c06566dde2475f31532a5b41b98f",
+    "dynamorio/lib64/debug/libdynamorio.so": "4fdf28cffef6e08151002cedd037e5022a7936c42da293ee6976ca042a5f9d7a",
+    "dynamorio/lib64/release/libdrpreload.so": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113",
+    "dynamorio/lib64/release/libdynamorio.so": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f",
+    "guest.py": "f40041f01615e33cc53afcb1b757836c48b58554e3f85f6c9dfa74833497fe5a",
+    "guest.sh": "120cc0a719380bf1e433dc0249727930cfd0230b156f9269f1a9881bb708cbee",
+    "inputs/beyond": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+    "inputs/high": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+    "inputs/inside": "45860e43c545a523ad692dcdf1bfbfd4e17da64fe1de290f775b43e1bb25f4c0",
+    "inputs/low": "92545dcf71522b443a32ceb1c57be34afe48b5ac23d993e5c31e3768178abb7b",
+    "plan.json": "b52730d806bf809729ba55d8a9f88c4b0ac44b28ecada0cdb837f0230321b3c5",
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a"
+  },
+  "archive_sha256": "a03370b8855bc8c55d3421a7c8ec9a404a95bcc944060c5486fbde87b5df96e4",
+  "expected_rows": {
+    ".": 72
+  }
+}

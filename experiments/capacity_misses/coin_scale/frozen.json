@@ -1,0 +1,124 @@
+{
+  "protocol": {
+    "problem": "Minimum number of coins with unlimited supply",
+    "solvers": [
+      "coin-first",
+      "amount-first"
+    ],
+    "denominations": [
+      1,
+      3,
+      9,
+      27,
+      81,
+      243
+    ],
+    "targets": {
+      "low": 32771,
+      "inside": 131101,
+      "high": 524309,
+      "beyond": 2097169
+    },
+    "training": [
+      "low",
+      "high"
+    ],
+    "holdout": [
+      "inside",
+      "beyond"
+    ],
+    "modes": {
+      "native": [],
+      "rep": [
+        "-rep_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "rep",
+      "native",
+      "native",
+      "native",
+      "rep",
+      "native",
+      "native",
+      "native"
+    ],
+    "deadlines_ms": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128
+    ],
+    "model": "Calibrate each exact ELF independently on the opposite boot. I is the exact Durante instruction count, T is median native child user+system CPU in microseconds. Base = T_high * I_target / I_high. Candidate = T_low + (T_high - T_low)*(I_target - I_low)/(I_high - I_low). Retain the signed intercept. A nonpositive slope, prediction or repeated-counter mismatch fails validation. Report a same-boot sensitivity, a low-only scalar, and an affine raw target-size control.",
+    "criterion": "On each independent opposite-boot validation, all four held-out predictions must be within 20% of the target's native median, with strictly lower median absolute relative error than the high-only scalar and no newly incorrect native-determinate deadline cells among the 8 inclusive limits. Keep every cell, including native-mixed cells. Same-boot sensitivities do not count towards the criterion.",
+    "scope": "The solver hash and denominations are fixed across sizes. This study evaluates input-size transfer for an already calibrated solver and does not predict a previously unseen submission."
+  },
+  "cases": {
+    "coin-first-low": {
+      "stdin": "inputs/low",
+      "stdin_sha256": "92545dcf71522b443a32ceb1c57be34afe48b5ac23d993e5c31e3768178abb7b",
+      "expected_sha256": "85a0e6eb5530a682fa88345a5e7a144248f49e5b71b3eb587a9db5cd2957495a",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "coin-first-inside": {
+      "stdin": "inputs/inside",
+      "stdin_sha256": "45860e43c545a523ad692dcdf1bfbfd4e17da64fe1de290f775b43e1bb25f4c0",
+      "expected_sha256": "084aabe2c9d0111b36db3fdfefea38a20346b95c0d569a9f25e293717173597e",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "coin-first-high": {
+      "stdin": "inputs/high",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "coin-first-beyond": {
+      "stdin": "inputs/beyond",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-low": {
+      "stdin": "inputs/low",
+      "stdin_sha256": "92545dcf71522b443a32ceb1c57be34afe48b5ac23d993e5c31e3768178abb7b",
+      "expected_sha256": "85a0e6eb5530a682fa88345a5e7a144248f49e5b71b3eb587a9db5cd2957495a",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "amount-first-inside": {
+      "stdin": "inputs/inside",
+      "stdin_sha256": "45860e43c545a523ad692dcdf1bfbfd4e17da64fe1de290f775b43e1bb25f4c0",
+      "expected_sha256": "084aabe2c9d0111b36db3fdfefea38a20346b95c0d569a9f25e293717173597e",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "amount-first-high": {
+      "stdin": "inputs/high",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "amount-first-beyond": {
+      "stdin": "inputs/beyond",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    }
+  },
+  "client_sha256": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+  "compile_flags": [
+    "-std=c++20",
+    "-O2",
+    "-static",
+    "-s",
+    "-Wl,--build-id=none"
+  ],
+  "compiler": "12.2.0",
+  "source_sha256": {
+    "coin.cpp": "cc56bf8fb3c01554f7a0fcaaaa9d81142dcff91e77a3bbe4290136f58a654a7b",
+    "prepare.py": "fc3715b208753be0ea532d7b80bbf4767c6fd1b53d45d4068df73c64d43bdc3b"
+  }
+}
