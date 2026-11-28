@@ -1,0 +1,13 @@
+{
+  "problem": "Minimum number of coins, unlimited supply",
+  "solvers": ["coin-first", "amount-first", "accumulator"],
+  "targets": [524309, 2097169],
+  "bases": [3, 5, 11],
+  "modes": {"native": [], "rep": ["-rep_bytes"]},
+  "rounds": ["native", "rep", "native", "native", "native", "rep", "native", "native", "native"],
+  "limit_factors": ["1", "3/2", "2", "5/2", "3"],
+  "comparison": "Reuse the two #142 executables unchanged. Compare a third solver that visits the same amounts and denominations as amount-first but holds the minimum in a register until the denomination loop completes. All submissions use the same DP vector initialization and predecessor candidates. With positive denominations starting at one, the original inner destination receives A=sum(max(0,target-c+1)) writes; the accumulator writes target times. This is a source/assembly count of algorithmic stores, excluding allocation and initialization.",
+  "prediction": "On each boot and each of six inputs predict that the accumulator native median is below amount-first, that the native speedup (old/new) exceeds the v13 work speedup on the same pair, and that the accumulator closes more than half of the native median gap to coin-first on at least four inputs per boot. An old median at or below the reference makes gap closure undefined and fails that input. Report all cases even if a prediction fails.",
+  "verdict": "Use coin-first as the reference at each input and boot. For each alternative and factor compare all cross-pairs of native repeats with that factor, retaining cells as mixed if both AC and TLE occur. Compute the diagnostic relative-clock judgment using the ratio of integer v13 estimates with inclusive deadlines. No native absolute deadline is executed in this panel.",
+  "clock": "Use ceil((instructions + rep_bytes) * 1139371945900000 / 4752214584908649). Retain model/native solver/reference ratios, signed relative errors, full native times, repeated counters, and instrumented CPU times. The original and changed ELF differ in instruction scheduling as well as store placement. No hardware stall attribution is assumed."
+}

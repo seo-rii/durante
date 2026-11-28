@@ -1,0 +1,167 @@
+{
+  "protocol": {
+    "problem": "Minimum number of coins, unlimited supply",
+    "solvers": [
+      "coin-first",
+      "amount-first",
+      "accumulator"
+    ],
+    "targets": [
+      524309,
+      2097169
+    ],
+    "bases": [
+      3,
+      5,
+      11
+    ],
+    "modes": {
+      "native": [],
+      "rep": [
+        "-rep_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "rep",
+      "native",
+      "native",
+      "native",
+      "rep",
+      "native",
+      "native",
+      "native"
+    ],
+    "limit_factors": [
+      "1",
+      "3/2",
+      "2",
+      "5/2",
+      "3"
+    ],
+    "comparison": "Reuse the two #142 executables unchanged. Compare a third solver that visits the same amounts and denominations as amount-first but holds the minimum in a register until the denomination loop completes. All submissions use the same DP vector initialization and predecessor candidates. With positive denominations starting at one, the original inner destination receives A=sum(max(0,target-c+1)) writes; the accumulator writes target times. This is a source/assembly count of algorithmic stores, excluding allocation and initialization.",
+    "prediction": "On each boot and each of six inputs predict that the accumulator native median is below amount-first, that the native speedup (old/new) exceeds the v13 work speedup on the same pair, and that the accumulator closes more than half of the native median gap to coin-first on at least four inputs per boot. An old median at or below the reference makes gap closure undefined and fails that input. Report all cases even if a prediction fails.",
+    "verdict": "Use coin-first as the reference at each input and boot. For each alternative and factor compare all cross-pairs of native repeats with that factor, retaining cells as mixed if both AC and TLE occur. Compute the diagnostic relative-clock judgment using the ratio of integer v13 estimates with inclusive deadlines. No native absolute deadline is executed in this panel.",
+    "clock": "Use ceil((instructions + rep_bytes) * 1139371945900000 / 4752214584908649). Retain model/native solver/reference ratios, signed relative errors, full native times, repeated counters, and instrumented CPU times. The original and changed ELF differ in instruction scheduling as well as store placement. No hardware stall attribution is assumed."
+  },
+  "cases": {
+    "coin-first-n524309-b3": {
+      "stdin": "inputs/n524309-b3",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n524309-b3": {
+      "stdin": "inputs/n524309-b3",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n524309-b3": {
+      "stdin": "inputs/n524309-b3",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin-first-n524309-b5": {
+      "stdin": "inputs/n524309-b5",
+      "stdin_sha256": "84a8f0e14a45f91338787f45bb46625189f1c9d0ac7be761dbdad4e927327d89",
+      "expected_sha256": "017242aed0751adb88388d165183d00ebec8345e029638bf0d0688afdbf91deb",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n524309-b5": {
+      "stdin": "inputs/n524309-b5",
+      "stdin_sha256": "84a8f0e14a45f91338787f45bb46625189f1c9d0ac7be761dbdad4e927327d89",
+      "expected_sha256": "017242aed0751adb88388d165183d00ebec8345e029638bf0d0688afdbf91deb",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n524309-b5": {
+      "stdin": "inputs/n524309-b5",
+      "stdin_sha256": "84a8f0e14a45f91338787f45bb46625189f1c9d0ac7be761dbdad4e927327d89",
+      "expected_sha256": "017242aed0751adb88388d165183d00ebec8345e029638bf0d0688afdbf91deb",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin-first-n524309-b11": {
+      "stdin": "inputs/n524309-b11",
+      "stdin_sha256": "ff457067a7b3b4ea073e9736cd449234089a6cc98f91b31a0b28467626b8a335",
+      "expected_sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n524309-b11": {
+      "stdin": "inputs/n524309-b11",
+      "stdin_sha256": "ff457067a7b3b4ea073e9736cd449234089a6cc98f91b31a0b28467626b8a335",
+      "expected_sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n524309-b11": {
+      "stdin": "inputs/n524309-b11",
+      "stdin_sha256": "ff457067a7b3b4ea073e9736cd449234089a6cc98f91b31a0b28467626b8a335",
+      "expected_sha256": "3840bc236ee03aacbb1ef7d5108ddfa347c59f10b68d4174affbb53140f31273",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin-first-n2097169-b3": {
+      "stdin": "inputs/n2097169-b3",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n2097169-b3": {
+      "stdin": "inputs/n2097169-b3",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n2097169-b3": {
+      "stdin": "inputs/n2097169-b3",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin-first-n2097169-b5": {
+      "stdin": "inputs/n2097169-b5",
+      "stdin_sha256": "0ad5d58e9bf7f3015df3c1b696138f19c42004de1bfd8ade93d966cef132dc76",
+      "expected_sha256": "ee3ddb7cc831f149b0acaa8fc48d3872abef4bcf5f4f2e5b832cab797cb09330",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n2097169-b5": {
+      "stdin": "inputs/n2097169-b5",
+      "stdin_sha256": "0ad5d58e9bf7f3015df3c1b696138f19c42004de1bfd8ade93d966cef132dc76",
+      "expected_sha256": "ee3ddb7cc831f149b0acaa8fc48d3872abef4bcf5f4f2e5b832cab797cb09330",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n2097169-b5": {
+      "stdin": "inputs/n2097169-b5",
+      "stdin_sha256": "0ad5d58e9bf7f3015df3c1b696138f19c42004de1bfd8ade93d966cef132dc76",
+      "expected_sha256": "ee3ddb7cc831f149b0acaa8fc48d3872abef4bcf5f4f2e5b832cab797cb09330",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin-first-n2097169-b11": {
+      "stdin": "inputs/n2097169-b11",
+      "stdin_sha256": "e98d8b860f57f324c9707fa7ebdf4e290357783972d4c100ed1aef11f41dc482",
+      "expected_sha256": "eedb85ab90d324a555a45560d75c88cecf23721990c3b6353697d707e6465c74",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "amount-first-n2097169-b11": {
+      "stdin": "inputs/n2097169-b11",
+      "stdin_sha256": "e98d8b860f57f324c9707fa7ebdf4e290357783972d4c100ed1aef11f41dc482",
+      "expected_sha256": "eedb85ab90d324a555a45560d75c88cecf23721990c3b6353697d707e6465c74",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "accumulator-n2097169-b11": {
+      "stdin": "inputs/n2097169-b11",
+      "stdin_sha256": "e98d8b860f57f324c9707fa7ebdf4e290357783972d4c100ed1aef11f41dc482",
+      "expected_sha256": "eedb85ab90d324a555a45560d75c88cecf23721990c3b6353697d707e6465c74",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    }
+  },
+  "client_sha256": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+  "compiler": "12.2.0",
+  "compile_flags": [
+    "-std=c++20",
+    "-O2",
+    "-static",
+    "-s",
+    "-Wl,--build-id=none"
+  ],
+  "source_sha256": "543c3cd79c13face1e30f831768eb332999de4f1ba34a423e5f0aee4a2878d12"
+}

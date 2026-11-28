@@ -1,0 +1,1477 @@
+{
+  "boots": {
+    "primary": {
+      "samples": {
+        "coin-first-n524309-b3": {
+          "native_us": [
+            4375,
+            4138,
+            4074,
+            4100,
+            4380,
+            4201,
+            4066
+          ],
+          "instrumented_us": [
+            39791,
+            40472
+          ],
+          "counters": {
+            "instructions": 30479555,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 7308132
+        },
+        "amount-first-n524309-b3": {
+          "native_us": [
+            9795,
+            9774,
+            9754,
+            9844,
+            9926,
+            9967,
+            9737
+          ],
+          "instrumented_us": [
+            47480,
+            46903
+          ],
+          "counters": {
+            "instructions": 53024766,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12713482
+        },
+        "accumulator-n524309-b3": {
+          "native_us": [
+            4104,
+            4227,
+            4194,
+            4193,
+            4062,
+            4102,
+            3956
+          ],
+          "instrumented_us": [
+            44102,
+            44336
+          ],
+          "counters": {
+            "instructions": 48306694,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11582296
+        },
+        "coin-first-n524309-b5": {
+          "native_us": [
+            3939,
+            4001,
+            3844,
+            3878,
+            4003,
+            3885,
+            3867
+          ],
+          "instrumented_us": [
+            40645,
+            37827
+          ],
+          "counters": {
+            "instructions": 30448538,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 7300696
+        },
+        "amount-first-n524309-b5": {
+          "native_us": [
+            9906,
+            9999,
+            9960,
+            9976,
+            10075,
+            9966,
+            9928
+          ],
+          "instrumented_us": [
+            46818,
+            46501
+          ],
+          "counters": {
+            "instructions": 52993749,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12706045
+        },
+        "accumulator-n524309-b5": {
+          "native_us": [
+            4019,
+            4131,
+            4033,
+            4139,
+            4382,
+            4116,
+            4135
+          ],
+          "instrumented_us": [
+            44289,
+            44339
+          ],
+          "counters": {
+            "instructions": 48282761,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11576558
+        },
+        "coin-first-n524309-b11": {
+          "native_us": [
+            3713,
+            3697,
+            3882,
+            3685,
+            3813,
+            3714,
+            3772
+          ],
+          "instrumented_us": [
+            39557,
+            40141
+          ],
+          "counters": {
+            "instructions": 28890815,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 6927222
+        },
+        "amount-first-n524309-b11": {
+          "native_us": [
+            9581,
+            9591,
+            9382,
+            9598,
+            9598,
+            9724,
+            9563
+          ],
+          "instrumented_us": [
+            46286,
+            46511
+          ],
+          "counters": {
+            "instructions": 51436026,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12332572
+        },
+        "accumulator-n524309-b11": {
+          "native_us": [
+            3833,
+            4076,
+            4082,
+            4143,
+            4152,
+            4030,
+            4000
+          ],
+          "instrumented_us": [
+            44842,
+            44097
+          ],
+          "counters": {
+            "instructions": 47071538,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11286160
+        },
+        "coin-first-n2097169-b3": {
+          "native_us": [
+            12178,
+            12156,
+            12267,
+            12375,
+            12282,
+            12421,
+            12123
+          ],
+          "instrumented_us": [
+            69466,
+            69423
+          ],
+          "counters": {
+            "instructions": 121705661,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 29180138
+        },
+        "amount-first-n2097169-b3": {
+          "native_us": [
+            34918,
+            34970,
+            34949,
+            35253,
+            35311,
+            35144,
+            35053
+          ],
+          "instrumented_us": [
+            94620,
+            94604
+          ],
+          "counters": {
+            "instructions": 211883852,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50800900
+        },
+        "accumulator-n2097169-b3": {
+          "native_us": [
+            12378,
+            12043,
+            12094,
+            12189,
+            12423,
+            11901,
+            12282
+          ],
+          "instrumented_us": [
+            85509,
+            85589
+          ],
+          "counters": {
+            "instructions": 193010040,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 46275791
+        },
+        "coin-first-n2097169-b5": {
+          "native_us": [
+            11466,
+            11547,
+            11511,
+            11466,
+            11549,
+            11323,
+            11431
+          ],
+          "instrumented_us": [
+            70469,
+            70458
+          ],
+          "counters": {
+            "instructions": 121674644,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 29172702
+        },
+        "amount-first-n2097169-b5": {
+          "native_us": [
+            35914,
+            36050,
+            35949,
+            35862,
+            35749,
+            35726,
+            35773
+          ],
+          "instrumented_us": [
+            95722,
+            95234
+          ],
+          "counters": {
+            "instructions": 211852835,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50793464
+        },
+        "accumulator-n2097169-b5": {
+          "native_us": [
+            12150,
+            12624,
+            12464,
+            12276,
+            12203,
+            12432,
+            12165
+          ],
+          "instrumented_us": [
+            85484,
+            84806
+          ],
+          "counters": {
+            "instructions": 192986107,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 46270053
+        },
+        "coin-first-n2097169-b11": {
+          "native_us": [
+            11181,
+            11034,
+            11261,
+            11014,
+            10944,
+            11018,
+            11196
+          ],
+          "instrumented_us": [
+            69293,
+            69075
+          ],
+          "counters": {
+            "instructions": 120116921,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 28799228
+        },
+        "amount-first-n2097169-b11": {
+          "native_us": [
+            34717,
+            35437,
+            35482,
+            35650,
+            35411,
+            35271,
+            35327
+          ],
+          "instrumented_us": [
+            95526,
+            94543
+          ],
+          "counters": {
+            "instructions": 210295112,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50419990
+        },
+        "accumulator-n2097169-b11": {
+          "native_us": [
+            11964,
+            12270,
+            12039,
+            12342,
+            12124,
+            12731,
+            11908
+          ],
+          "instrumented_us": [
+            85895,
+            85918
+          ],
+          "counters": {
+            "instructions": 191774884,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 45979655
+        }
+      },
+      "steal_ticks": 0,
+      "cases": {
+        "n524309-b3": {
+          "amount_inner_stores": 3145496,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2621187,
+          "native_speedup": "3265/1368",
+          "work_speedup": "6356741/5791148",
+          "closes_fraction": "5691/5657",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "9795/4138",
+              "work_ratio": "6356741/3654066",
+              "relative_error": "-4743691106/17895788235",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "2052/2069",
+              "work_ratio": "2895574/1827033",
+              "relative_error": "1120935445/1874535858",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n524309-b5": {
+          "amount_inner_stores": 3141954,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2617645,
+          "native_speedup": "3322/1377",
+          "work_speedup": "12706045/11576558",
+          "closes_fraction": "1945/2027",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "3322/1295",
+              "work_ratio": "12706045/7300696",
+              "relative_error": "-708962167/2204810192",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "native_mixed",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "1377/1295",
+              "work_ratio": "5788279/3650348",
+              "relative_error": "145252477/295678188",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n524309-b11": {
+          "amount_inner_stores": 2968704,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2444395,
+          "native_speedup": "9591/4076",
+          "work_speedup": "3083143/2821540",
+          "closes_fraction": "5515/5877",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "3197/1238",
+              "work_ratio": "6166286/3463611",
+              "relative_error": "-3439302299/11073164367",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "native_mixed",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "2038/1857",
+              "work_ratio": "5643080/3463611",
+              "relative_error": "570060057/1176473203",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b3": {
+          "amount_inner_stores": 12582656,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10485487,
+          "native_speedup": "35053/12189",
+          "work_speedup": "50800900/46275791",
+          "closes_fraction": "11432/11393",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "35053/12267",
+              "work_ratio": "25400450/14590069",
+              "relative_error": "-4251880181/10881397631",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "4063/4089",
+              "work_ratio": "46275791/29180138",
+              "relative_error": "1503464015/2522529802",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b5": {
+          "amount_inner_stores": 12579114,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10481945,
+          "native_speedup": "5977/2046",
+          "work_speedup": "50793464/46270053",
+          "closes_fraction": "3931/4066",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "5977/1911",
+              "work_ratio": "25396732/14586351",
+              "relative_error": "-991011925/2235451793",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "false_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "682/637",
+              "work_ratio": "15423351/9724234",
+              "relative_error": "245595923/510148276",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b11": {
+          "amount_inner_stores": 12405864,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10308695,
+          "native_speedup": "35411/12124",
+          "work_speedup": "10083998/9195931",
+          "closes_fraction": "23287/24377",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "35411/11034",
+              "work_ratio": "25209995/14399614",
+              "relative_error": "-115868823262/254952365677",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "false_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "6062/5517",
+              "work_ratio": "45979655/28799228",
+              "relative_error": "79088836499/174580920136",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        }
+      },
+      "verdicts": {
+        "amount-first": {
+          "correct_tle": 12,
+          "false_ac": 11,
+          "correct_ac": 5,
+          "native_mixed": 2
+        },
+        "accumulator": {
+          "native_mixed": 3,
+          "false_tle": 6,
+          "correct_ac": 18,
+          "correct_tle": 3
+        }
+      },
+      "matches_prediction": true
+    },
+    "repeat": {
+      "samples": {
+        "coin-first-n524309-b3": {
+          "native_us": [
+            4010,
+            4084,
+            4058,
+            4122,
+            4154,
+            4021,
+            4125
+          ],
+          "instrumented_us": [
+            40036,
+            40677
+          ],
+          "counters": {
+            "instructions": 30479555,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 7308132
+        },
+        "amount-first-n524309-b3": {
+          "native_us": [
+            9725,
+            9759,
+            9712,
+            9738,
+            9695,
+            9738,
+            9756
+          ],
+          "instrumented_us": [
+            46175,
+            46572
+          ],
+          "counters": {
+            "instructions": 53024766,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12713482
+        },
+        "accumulator-n524309-b3": {
+          "native_us": [
+            4015,
+            4253,
+            4036,
+            3972,
+            4197,
+            4091,
+            3975
+          ],
+          "instrumented_us": [
+            43759,
+            43925
+          ],
+          "counters": {
+            "instructions": 48306694,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11582296
+        },
+        "coin-first-n524309-b5": {
+          "native_us": [
+            3950,
+            4067,
+            3958,
+            3957,
+            3851,
+            3874,
+            3991
+          ],
+          "instrumented_us": [
+            39860,
+            39971
+          ],
+          "counters": {
+            "instructions": 30448538,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 7300696
+        },
+        "amount-first-n524309-b5": {
+          "native_us": [
+            9900,
+            9978,
+            9922,
+            9923,
+            9919,
+            10041,
+            9981
+          ],
+          "instrumented_us": [
+            47016,
+            46196
+          ],
+          "counters": {
+            "instructions": 52993749,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12706045
+        },
+        "accumulator-n524309-b5": {
+          "native_us": [
+            4224,
+            4021,
+            3955,
+            4051,
+            4076,
+            4050,
+            3960
+          ],
+          "instrumented_us": [
+            43948,
+            43898
+          ],
+          "counters": {
+            "instructions": 48282761,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11576558
+        },
+        "coin-first-n524309-b11": {
+          "native_us": [
+            3790,
+            3691,
+            3817,
+            3882,
+            3831,
+            3784,
+            3705
+          ],
+          "instrumented_us": [
+            37506,
+            39630
+          ],
+          "counters": {
+            "instructions": 28890815,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 6927222
+        },
+        "amount-first-n524309-b11": {
+          "native_us": [
+            9652,
+            9517,
+            9527,
+            9541,
+            9384,
+            9598,
+            9585
+          ],
+          "instrumented_us": [
+            46085,
+            46489
+          ],
+          "counters": {
+            "instructions": 51436026,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 12332572
+        },
+        "accumulator-n524309-b11": {
+          "native_us": [
+            4026,
+            4003,
+            3966,
+            3919,
+            4136,
+            4018,
+            4091
+          ],
+          "instrumented_us": [
+            44481,
+            44961
+          ],
+          "counters": {
+            "instructions": 47071538,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 11286160
+        },
+        "coin-first-n2097169-b3": {
+          "native_us": [
+            12395,
+            12267,
+            12326,
+            12304,
+            12271,
+            12361,
+            12294
+          ],
+          "instrumented_us": [
+            69432,
+            69589
+          ],
+          "counters": {
+            "instructions": 121705661,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 29180138
+        },
+        "amount-first-n2097169-b3": {
+          "native_us": [
+            35174,
+            34976,
+            34920,
+            35199,
+            34947,
+            35119,
+            35323
+          ],
+          "instrumented_us": [
+            95107,
+            94653
+          ],
+          "counters": {
+            "instructions": 211883852,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50800900
+        },
+        "accumulator-n2097169-b3": {
+          "native_us": [
+            12114,
+            12064,
+            11898,
+            12301,
+            11874,
+            12040,
+            12189
+          ],
+          "instrumented_us": [
+            84715,
+            84538
+          ],
+          "counters": {
+            "instructions": 193010040,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 46275791
+        },
+        "coin-first-n2097169-b5": {
+          "native_us": [
+            11523,
+            11701,
+            11493,
+            11579,
+            11572,
+            11588,
+            11674
+          ],
+          "instrumented_us": [
+            69797,
+            69117
+          ],
+          "counters": {
+            "instructions": 121674644,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 29172702
+        },
+        "amount-first-n2097169-b5": {
+          "native_us": [
+            35802,
+            35757,
+            35838,
+            35855,
+            35776,
+            35927,
+            35936
+          ],
+          "instrumented_us": [
+            93928,
+            94712
+          ],
+          "counters": {
+            "instructions": 211852835,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50793464
+        },
+        "accumulator-n2097169-b5": {
+          "native_us": [
+            11995,
+            11956,
+            11989,
+            12292,
+            11902,
+            12041,
+            12088
+          ],
+          "instrumented_us": [
+            85165,
+            84786
+          ],
+          "counters": {
+            "instructions": 192986107,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 46270053
+        },
+        "coin-first-n2097169-b11": {
+          "native_us": [
+            11148,
+            11311,
+            11106,
+            11159,
+            11151,
+            11278,
+            11416
+          ],
+          "instrumented_us": [
+            68997,
+            69095
+          ],
+          "counters": {
+            "instructions": 120116921,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 28799228
+        },
+        "amount-first-n2097169-b11": {
+          "native_us": [
+            35304,
+            35440,
+            35418,
+            35157,
+            35273,
+            35298,
+            35724
+          ],
+          "instrumented_us": [
+            95144,
+            95370
+          ],
+          "counters": {
+            "instructions": 210295112,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 50419990
+        },
+        "accumulator-n2097169-b11": {
+          "native_us": [
+            12123,
+            11904,
+            11856,
+            11956,
+            11751,
+            12151,
+            12273
+          ],
+          "instrumented_us": [
+            85755,
+            86652
+          ],
+          "counters": {
+            "instructions": 191774884,
+            "rep_bytes": 1984,
+            "rep_entries": 6,
+            "unsupported_rep_entries": 0,
+            "version": 1,
+            "movs_bytes": 0,
+            "stos_bytes": 1984,
+            "movs_entries": 0,
+            "stos_entries": 6
+          },
+          "clock_ns": 45979655
+        }
+      },
+      "steal_ticks": 0,
+      "cases": {
+        "n524309-b3": {
+          "amount_inner_stores": 3145496,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2621187,
+          "native_speedup": "4869/2018",
+          "work_speedup": "6356741/5791148",
+          "closes_fraction": "2851/2827",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "4869/2042",
+              "work_ratio": "6356741/3654066",
+              "relative_error": "-2405591116/8895823677",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "1009/1021",
+              "work_ratio": "2895574/1827033",
+              "relative_error": "1112904757/1843476297",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n524309-b5": {
+          "amount_inner_stores": 3141954,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2617645,
+          "native_speedup": "9923/4050",
+          "work_speedup": "12706045/11576558",
+          "closes_fraction": "5873/5966",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "9923/3957",
+              "work_ratio": "12706045/7300696",
+              "relative_error": "-22166986343/72444806408",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "native_mixed",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "1350/1319",
+              "work_ratio": "5788279/3650348",
+              "relative_error": "2706770201/4927969800",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n524309-b11": {
+          "amount_inner_stores": 2968704,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 524309,
+          "removed_stores": 2444395,
+          "native_speedup": "1363/574",
+          "work_speedup": "3083143/2821540",
+          "closes_fraction": "1841/1917",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "9541/3790",
+              "work_ratio": "6166286/3463611",
+              "relative_error": "-1382298373/4720901793",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "native_mixed",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "2009/1895",
+              "work_ratio": "5643080/3463611",
+              "relative_error": "3735242101/6958394499",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b3": {
+          "amount_inner_stores": 12582656,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10485487,
+          "native_speedup": "1211/416",
+          "work_speedup": "50800900/46275791",
+          "closes_fraction": "1537/1521",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "35119/12304",
+              "work_ratio": "25400450/14590069",
+              "relative_error": "-199861496411/512388633211",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "correct_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "754/769",
+              "work_ratio": "46275791/29180138",
+              "relative_error": "13584259227/22001824052",
+              "verdicts": {
+                "1": "native_mixed",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b5": {
+          "amount_inner_stores": 12579114,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10481945,
+          "native_speedup": "35838/11995",
+          "work_speedup": "50793464/46270053",
+          "closes_fraction": "23843/24259",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "35838/11579",
+              "work_ratio": "25396732/14586351",
+              "relative_error": "-114338443655/261372823569",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "false_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "11995/11579",
+              "work_ratio": "15423351/9724234",
+              "relative_error": "61944794399/116642186830",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        },
+        "n2097169-b11": {
+          "amount_inner_stores": 12405864,
+          "accumulator_inner_stores": 0,
+          "accumulator_outer_stores": 2097169,
+          "removed_stores": 10308695,
+          "native_speedup": "8826/2989",
+          "work_speedup": "10083998/9195931",
+          "closes_fraction": "23348/24145",
+          "faster": true,
+          "exceeds_work_speedup": true,
+          "closes_half": true,
+          "alternatives": {
+            "amount-first": {
+              "native_ratio": "35304/11159",
+              "work_ratio": "25209995/14399614",
+              "relative_error": "-227045638451/508363972656",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "correct_tle",
+                "2": "false_ac",
+                "5/2": "false_ac",
+                "3": "false_ac"
+              }
+            },
+            "accumulator": {
+              "native_ratio": "11956/11159",
+              "work_ratio": "45979655/28799228",
+              "relative_error": "168763400177/344323569968",
+              "verdicts": {
+                "1": "correct_tle",
+                "3/2": "false_tle",
+                "2": "correct_ac",
+                "5/2": "correct_ac",
+                "3": "correct_ac"
+              }
+            }
+          }
+        }
+      },
+      "verdicts": {
+        "amount-first": {
+          "correct_tle": 12,
+          "false_ac": 11,
+          "correct_ac": 5,
+          "native_mixed": 2
+        },
+        "accumulator": {
+          "native_mixed": 3,
+          "false_tle": 6,
+          "correct_ac": 18,
+          "correct_tle": 3
+        }
+      },
+      "matches_prediction": true
+    }
+  },
+  "both_match": true
+}
