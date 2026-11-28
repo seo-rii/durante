@@ -15,11 +15,18 @@ loop:
     mov (%r9,%rcx,8), %rdx
     mov $0x7f, %dil
     add $1, %dil
+    pushfq
+    pop %r12
     mov %eax, 4(%r11,%rdx,8)
+    pushfq
+    pop %r13
     jno fail
     js flags_ok
     jmp fail
 flags_ok:
+    xor %r12, %r13
+    test $0x8d5, %r13
+    jne fail
     cmp %r8, %r11
     jne fail
     cmp $7, %eax
