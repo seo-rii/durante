@@ -59,7 +59,7 @@ def cost(rep, clean, inline):
     return Fraction(median(inline), median(clean)), Fraction(median(inline), median(rep))
 
 
-def verify_boot(phase, cloud, plan, reg, prior_result, old_plan):
+def verify_boot(phase, cloud, plan, reg, prior_result, old_plan, old_counters):
     source = prior_result["boots"][phase]["raw"]
     raw, steal = graph["read_boot"](phase, cloud, reg, plan, evidence=HERE / "evidence", freeze=FREEZE,
                                     diagnostic_by_arm={"clean":"rep","inline":"rep","rep":"rep"})
@@ -72,7 +72,7 @@ def verify_boot(phase, cloud, plan, reg, prior_result, old_plan):
         metered = arms["rep"] + arms["clean"] + arms["inline"]
         features = metered[0]["counters"]
         require(all(r["counters"] == features for r in metered) and
-                all(features[k] == source[name][k] for k in ("instructions", "rep_bytes")), "ordinary work changed")
+                features == old_counters[name]["rep"][0]["counters"], "ordinary work or REP breakdown changed")
         t = {arm:[r["cpu_us"] for r in runs] for arm,runs in arms.items()}
         relative_clean, relative_rep = cost(t["rep"],t["clean"],t["inline"])
         speed.append(relative_clean)
@@ -101,12 +101,18 @@ def verify_boot(phase, cloud, plan, reg, prior_result, old_plan):
 def replay():
     plan, reg = registered()
     historic = prior["replay"]()
-    old_plan = read(HERE.parent / "coin_reuse/frozen.json")
+    old_plan, old_reg = prior["registered"]()
     cloud = read(HERE / "evidence/cloud.json")
     old_cloud = read(HERE.parent / "coin_reuse/evidence/cloud.json")
     require(set(cloud) == {"primary","repeat"} and all(len({g[k] for g in [*cloud.values(), *old_cloud.values()]})==4
             for k in ("instance_id","boot_disk_id","boot_sha256")), "duplicate or missing guest")
-    return {phase:verify_boot(phase,cloud[phase],plan,reg,historic,old_plan) for phase in ("primary","repeat")}
+    boots = {}
+    for phase in ("primary", "repeat"):
+        old_counters, _ = graph["read_boot"](phase, old_cloud[phase], old_reg, old_plan,
+                                             evidence=HERE.parent / "coin_reuse/evidence", freeze=prior["FREEZE"],
+                                             diagnostic_by_arm={"rep": "rep", "joint": "rep"})
+        boots[phase] = verify_boot(phase, cloud[phase], plan, reg, historic, old_plan, old_counters)
+    return boots
 
 
 if __name__ == "__main__":
