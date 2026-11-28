@@ -1,0 +1,42 @@
+{
+  "payload": {
+    "base_guest.py": "f40041f01615e33cc53afcb1b757836c48b58554e3f85f6c9dfa74833497fe5a",
+    "bin/dense-accumulator": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de",
+    "bin/dense-amount-first": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/dense-coin-first": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/larger-accumulator": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de",
+    "bin/larger-amount-first": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/larger-coin-first": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/sparse-accumulator": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de",
+    "bin/sparse-amount-first": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/sparse-coin-first": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "bin/train-accumulator": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de",
+    "bin/train-amount-first": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/train-coin-first": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "clean.so": "216adea766a36a69cd86ff2e577d47b41f820cdcab3e1f522a0ff027cd1b2413",
+    "dynamorio/.durante-runtime.json": "da8ed212cbc485d30886397d4710f29c6f639eef2e5592f8b297a7b61c19a025",
+    "dynamorio/bin64/drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "dynamorio/ext/lib64/debug/libdrmgr.so": "0011d0732cebbefcded9afdbe2094e799d6aae80017eca5aab3401bd31f79500",
+    "dynamorio/ext/lib64/release/libdrmgr.so": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a",
+    "dynamorio/lib32/debug/libdynamorio.so": "f12fb2006a9c3c5ae74ce2a6edf58f3b2404835b24fc41fbb46a2475d6639bb8",
+    "dynamorio/lib32/release/libdynamorio.so": "08c166e09ea8c97d579e8f6a1bc5ebf5bf39cbd937eb357fe0797066ec1afa63",
+    "dynamorio/lib64/debug/libdrpreload.so": "0cf77ae7149ed7bcfc7d2105fccf34ff9077c06566dde2475f31532a5b41b98f",
+    "dynamorio/lib64/debug/libdynamorio.so": "4fdf28cffef6e08151002cedd037e5022a7936c42da293ee6976ca042a5f9d7a",
+    "dynamorio/lib64/release/libdrpreload.so": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113",
+    "dynamorio/lib64/release/libdynamorio.so": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f",
+    "guest.py": "da4c98d5efbd322041298ee187776c4c168b11f7b7aafb78697f631962100336",
+    "guest.sh": "120cc0a719380bf1e433dc0249727930cfd0230b156f9269f1a9881bb708cbee",
+    "inline.so": "6f57aed0f8a19e347fb2da03e1499ec5e4a85772976209f71086eb50b515768f",
+    "inputs/dense": "fad542b984589dd59b20826609974675afe0ce2a33a3c5a2db6271a869152405",
+    "inputs/larger": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+    "inputs/sparse": "e8c650deea8b78dd5697743922c583edeafd1be0c39bdddca9f699c37e2199d3",
+    "inputs/train": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+    "plan.json": "b772c1562a242ba67bb251b3e439cea25d83093f0e31c33165bf279cd6e61ced",
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+    "reuse_base.py": "5020b0e171cbc2d83630f7bebe8a58866bce88513ba0e08fcbf9428e3dce2b7d"
+  },
+  "archive_sha256": "6f666bb386b1209832b23ca86cb3a81ef025a547873e84e5ef1be17fdb076ff1",
+  "expected_rows": {
+    ".": 168
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "cpu": 1,
+  "modes": {"native": [], "rep": [], "clean": [], "inline": []},
+  "rounds": ["native","rep","clean","inline","native","inline","clean","rep","native","clean","rep","inline","native","native"],
+  "scope": "Use all twelve single-thread static contest ELF/input pairs frozen in the original store-reuse study. Each fresh independent AMD Milan guest executes the same native, ordinary meter, clean-call joint and inline joint arms. Keep application, launcher, client paths, affinity, profile, record directories and environment constant across joint arms. Reverse the full ordering on repeat.",
+  "equivalence": "For both guests require all ordinary work counters and all four store fields to agree exactly between the new inline and the original clean-call probe on all three repetitions, and with the prior study. Check expected stdout, normal exit and kernel exec placement. Use the original fitted coefficient and reproduce both relative scores for every workload and the other-guest profiles.",
+  "performance": "Per guest and case use three collector CPU medians, including process startup. Report inline/clean and inline/ordinary. Require identical telemetry, every case strictly faster with inline than clean calls, and geomean or medians must not conceal individual slowdowns. Separately evaluate the prior cost ceiling of at most 1.25 times ordinary CPU at the median of the twelve per-case ratios on each boot. Five separate native controls per case provide context."
+}
