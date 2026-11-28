@@ -1,0 +1,16 @@
+{
+  "solvers": ["coin-first", "amount-first", "accumulator"],
+  "inputs": {
+    "train": {"base": 3, "target": 524309},
+    "larger": {"base": 3, "target": 2097169},
+    "dense": {"base": 2, "target": 2097169},
+    "sparse": {"base": 17, "target": 2097169}
+  },
+  "cpu": 1,
+  "modes": {"native": [], "rep": ["-rep_bytes"], "joint": ["-rep_bytes"]},
+  "rounds": ["native", "rep", "joint", "native", "native", "joint", "rep", "native", "native"],
+  "features": "W is instructions + REP bytes, the current v13 relative basic score. R counts consecutive visits to an eligible original GPR MOV store PC at identical destination addresses across that PC's dynamic sequence. Track all eligible sites in the static single-thread executable. Use the total R across sites and report the most frequent repeating store PC separately. Require repeatable totals and equal ordinary work in the two collection modes.",
+  "calibration": "Use only primary train coin-first and amount-first. Let r be the ratio of their native medians (amount-first / coin-first); fix p = (r*W_coin - W_amount)/(R_amount - r*R_coin). If no positive finite solution exists, report an unavailable candidate. Use W + p*R for both reference and alternative on every validation boot and input. The register-accumulator binary never enters the fit.",
+  "criteria": "On each boot omit the train amount-first pair from scoring. For the remaining seven alternative/reference pairs compare predicted relative work with the ratio of five native CPU medians and compare decisions at 1x, 1.5x, 2x and 3x. A native cell is determinate only when every pair of native observations agrees. Require strictly smaller median absolute relative ratio error, all seven ratios within 20%, no new wrong determinate decision, and no previously determinate cell lost from scoring. List mixed native cells. Evaluate instrument overhead separately as joint CPU / ordinary-meter CPU, with a 25% maximum increase criterion on the median across twelve cases per boot.",
+  "scope": "Two original minimum-coin solvers and a separately compiled accumulator. Power-of-three medium trains a shared price; larger target plus two held-out denomination sets test transfer. This is a diagnostic proxy for repeated destination addresses. It does not measure hardware stall cycles."
+}

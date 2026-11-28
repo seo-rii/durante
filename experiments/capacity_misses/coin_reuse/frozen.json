@@ -1,0 +1,136 @@
+{
+  "protocol": {
+    "solvers": [
+      "coin-first",
+      "amount-first",
+      "accumulator"
+    ],
+    "inputs": {
+      "train": {
+        "base": 3,
+        "target": 524309
+      },
+      "larger": {
+        "base": 3,
+        "target": 2097169
+      },
+      "dense": {
+        "base": 2,
+        "target": 2097169
+      },
+      "sparse": {
+        "base": 17,
+        "target": 2097169
+      }
+    },
+    "cpu": 1,
+    "modes": {
+      "native": [],
+      "rep": [
+        "-rep_bytes"
+      ],
+      "joint": [
+        "-rep_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "rep",
+      "joint",
+      "native",
+      "native",
+      "joint",
+      "rep",
+      "native",
+      "native"
+    ],
+    "features": "W is instructions + REP bytes, the current v13 relative basic score. R counts consecutive visits to an eligible original GPR MOV store PC at identical destination addresses across that PC's dynamic sequence. Track all eligible sites in the static single-thread executable. Use the total R across sites and report the most frequent repeating store PC separately. Require repeatable totals and equal ordinary work in the two collection modes.",
+    "calibration": "Use only primary train coin-first and amount-first. Let r be the ratio of their native medians (amount-first / coin-first); fix p = (r*W_coin - W_amount)/(R_amount - r*R_coin). If no positive finite solution exists, report an unavailable candidate. Use W + p*R for both reference and alternative on every validation boot and input. The register-accumulator binary never enters the fit.",
+    "criteria": "On each boot omit the train amount-first pair from scoring. For the remaining seven alternative/reference pairs compare predicted relative work with the ratio of five native CPU medians and compare decisions at 1x, 1.5x, 2x and 3x. A native cell is determinate only when every pair of native observations agrees. Require strictly smaller median absolute relative ratio error, all seven ratios within 20%, no new wrong determinate decision, and no previously determinate cell lost from scoring. List mixed native cells. Evaluate instrument overhead separately as joint CPU / ordinary-meter CPU, with a 25% maximum increase criterion on the median across twelve cases per boot.",
+    "scope": "Two original minimum-coin solvers and a separately compiled accumulator. Power-of-three medium trains a shared price; larger target plus two held-out denomination sets test transfer. This is a diagnostic proxy for repeated destination addresses. It does not measure hardware stall cycles."
+  },
+  "cases": {
+    "train-coin-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "train-amount-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "train-accumulator": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "larger-coin-first": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "larger-amount-first": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "larger-accumulator": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "dense-coin-first": {
+      "stdin": "inputs/dense",
+      "stdin_sha256": "fad542b984589dd59b20826609974675afe0ce2a33a3c5a2db6271a869152405",
+      "expected_sha256": "3fadaf40b698bb2b0edb4e60a06ecb8e3fb7f3190f3b8d2e3faa5a6efbb1319a",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "dense-amount-first": {
+      "stdin": "inputs/dense",
+      "stdin_sha256": "fad542b984589dd59b20826609974675afe0ce2a33a3c5a2db6271a869152405",
+      "expected_sha256": "3fadaf40b698bb2b0edb4e60a06ecb8e3fb7f3190f3b8d2e3faa5a6efbb1319a",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "dense-accumulator": {
+      "stdin": "inputs/dense",
+      "stdin_sha256": "fad542b984589dd59b20826609974675afe0ce2a33a3c5a2db6271a869152405",
+      "expected_sha256": "3fadaf40b698bb2b0edb4e60a06ecb8e3fb7f3190f3b8d2e3faa5a6efbb1319a",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "sparse-coin-first": {
+      "stdin": "inputs/sparse",
+      "stdin_sha256": "e8c650deea8b78dd5697743922c583edeafd1be0c39bdddca9f699c37e2199d3",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "sparse-amount-first": {
+      "stdin": "inputs/sparse",
+      "stdin_sha256": "e8c650deea8b78dd5697743922c583edeafd1be0c39bdddca9f699c37e2199d3",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "sparse-accumulator": {
+      "stdin": "inputs/sparse",
+      "stdin_sha256": "e8c650deea8b78dd5697743922c583edeafd1be0c39bdddca9f699c37e2199d3",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    }
+  },
+  "clients": {
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+    "reuse.so": "216adea766a36a69cd86ff2e577d47b41f820cdcab3e1f522a0ff027cd1b2413"
+  },
+  "source_sha256": {
+    "probe.c": "e1012f81598d6e3626489f617847b1c7c4644a16becb5acfc84501c90ff488fc",
+    "CMakeLists.txt": "a4d2279b0be0fc92e9eeb9cba7c0fc5137089b23d17ede119b2c2048f1da5162",
+    "guest.py": "5020b0e171cbc2d83630f7bebe8a58866bce88513ba0e08fcbf9428e3dce2b7d",
+    "prepare.py": "710572ea2f5e5458b0433e56e68ecc7af885e073c034cb68cb5e5402f7dab113"
+  }
+}
