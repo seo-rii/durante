@@ -29,6 +29,19 @@ Each native run processed its registered input and printed the oracle answer. Th
 | Delta, long path | 1.0262 | 1.0270 | +0.08% |
 | Full table, long path | 1.7445 | 1.7455 | +0.06% |
 
+The original ML4 plus gshare ratio was identical across both upstream boots in every case. Holding it fixed and changing the local native reference gives the following absolute relative errors. The large periodic-naive error persists in both modes.
+
+| Input and solver | Research score ratio | Error against host native | Error against matched native |
+| --- | ---: | ---: | ---: |
+| random, naive | 1.086 | 38.16% | 36.06% |
+| random, z | 2.411 | 68.99% | 69.92% |
+| periodic, naive | 15.787 | 181.13% | 186.96% |
+| periodic, z | 2.922 | 56.10% | 57.31% |
+| short, delta | 1.018 | 1.42% | 2.99% |
+| short, table | 1.846 | 15.28% | 16.16% |
+| long, delta | 1.014 | 1.18% | 1.26% |
+| long, table | 1.535 | 12.01% | 12.06% |
+
 The timing runs used logical CPU 2 and had zero major faults and zero recorded CPU steal ticks. Its SMT sibling CPU 6 was busy. The local native ratios and their differences describe this one host and workload schedule. The original Milan measurements were taken on other guests, with one hardware thread per core. This experiment leaves those data and solver scores intact.
 
 ## Replay and fresh collection

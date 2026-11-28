@@ -104,6 +104,21 @@ def replay(directory=None):
         ticks.append(int(record[8]))
     require(ticks[1] >= ticks[0], "invalid CPU steal times")
     cases = measurements(plan, rows)
+    for study, method in (("string_matching", "point"), ("path_mwis", "baseline")):
+        previous = read(HERE.parent / study / "results.json")["boots"]
+        expected = {group + "-" + solver for group, solvers in plan["groups"][study].items()
+                    for solver in solvers[1:]}
+        require(all(set(previous[phase][method]["cases"]) == expected for phase in ("primary", "repeat")),
+                "different historical panel")
+        for case in sorted(expected):
+            values = {Fraction(v) for phase in ("primary", "repeat")
+                      for v in previous[phase][method]["cases"][case]["model"]}
+            require(len(values) == 1, "original score varied across boots or samples")
+            score, = values
+            result = cases[study + "/" + case.replace("-", "/")]
+            result["research_model_ratio"] = str(score)
+            result["research_absolute_relative_error"] = {
+                arm: str(abs(score / Fraction(ratio) - 1)) for arm, ratio in result["reference_ratios"].items()}
     return dict(host_cpu=host["cpu"], model=host["cpu_model"], steal_ticks=ticks[1] - ticks[0],
                 native_trials=len(rows), major_faults=sum(r["majflt"] for r in rows),
                 selectors=resolutions, cases=cases)
