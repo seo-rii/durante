@@ -1,0 +1,38 @@
+{
+  "groups": {
+    "string_matching": {
+      "random": [
+        "kmp",
+        "naive",
+        "z"
+      ],
+      "periodic": [
+        "kmp",
+        "naive",
+        "z"
+      ]
+    },
+    "path_mwis": {
+      "short": [
+        "roll",
+        "delta",
+        "table"
+      ],
+      "long": [
+        "roll",
+        "delta",
+        "table"
+      ]
+    }
+  },
+  "cpu": 2,
+  "rounds": 16,
+  "mask": "-AVX,-AVX2,-AVX512F,-AVX_Fast_Unaligned_Load,-ERMS,-FSRM,-FMA,-BMI1,-BMI2,-Prefer_ERMS,-Prefer_FSRM,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD,-RTM,-SSE4_2_XMM",
+  "arms": [
+    "host",
+    "matched"
+  ],
+  "seed": 62386533,
+  "metric": "median user+system CPU, paired within boot, four executions per case per round ABBA/BAAB, alternate first arm, shuffle case order every round",
+  "outcomes": "report all cases; actual ratio shift percentage (matched/native \u2212 1) and unmodified absolute research ratio error vs either native reference; no weight fitting. Both arms have the same environment length via inert DUMMY_TUNABLES on host."
+}
