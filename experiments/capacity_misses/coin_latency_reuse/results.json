@@ -1,0 +1,1317 @@
+{
+  "prices": {
+    "W": "27168505264/3554650229",
+    "L": "108659247636/3554650229"
+  },
+  "boots": {
+    "primary": {
+      "samples": {
+        "train-coin-first": {
+          "native_us": [
+            4358,
+            4060,
+            4071,
+            4185,
+            4062
+          ],
+          "reuse_us": [
+            127420,
+            126127
+          ],
+          "latency_bytes_us": [
+            327896,
+            328433
+          ],
+          "instructions": 30479490,
+          "rep_bytes": 1984,
+          "W": 30481474,
+          "L": 121918100,
+          "B": 40055318,
+          "R": 1214
+        },
+        "train-amount-first": {
+          "native_us": [
+            9707,
+            9786,
+            9756,
+            9792,
+            9745
+          ],
+          "reuse_us": [
+            132387,
+            131732
+          ],
+          "latency_bytes_us": [
+            460767,
+            460503
+          ],
+          "instructions": 53024728,
+          "rep_bytes": 1984,
+          "W": 53026712,
+          "L": 212099052,
+          "B": 52638744,
+          "R": 2622401
+        },
+        "train-accumulator": {
+          "native_us": [
+            3945,
+            4003,
+            4364,
+            4248,
+            3966
+          ],
+          "reuse_us": [
+            76906,
+            77056
+          ],
+          "latency_bytes_us": [
+            382015,
+            382289
+          ],
+          "instructions": 48306656,
+          "rep_bytes": 1984,
+          "W": 48308640,
+          "L": 193226764,
+          "B": 29572011,
+          "R": 1214
+        },
+        "larger-coin-first": {
+          "native_us": [
+            12207,
+            12304,
+            12115,
+            12292,
+            12187
+          ],
+          "reuse_us": [
+            384995,
+            385245
+          ],
+          "latency_bytes_us": [
+            1016038,
+            1014467
+          ],
+          "instructions": 121705623,
+          "rep_bytes": 1984,
+          "W": 121707607,
+          "L": 486822632,
+          "B": 159593483,
+          "R": 1225
+        },
+        "larger-amount-first": {
+          "native_us": [
+            34873,
+            34978,
+            35107,
+            35123,
+            35030
+          ],
+          "reuse_us": [
+            404250,
+            404881
+          ],
+          "latency_bytes_us": [
+            1558166,
+            1543457
+          ],
+          "instructions": 211883814,
+          "rep_bytes": 1984,
+          "W": 211885798,
+          "L": 847535396,
+          "B": 209925517,
+          "R": 10486712
+        },
+        "larger-accumulator": {
+          "native_us": [
+            11982,
+            12009,
+            12450,
+            12171,
+            12061
+          ],
+          "reuse_us": [
+            186870,
+            185070
+          ],
+          "latency_bytes_us": [
+            1226103,
+            1229090
+          ],
+          "instructions": 193010002,
+          "rep_bytes": 1984,
+          "W": 193011986,
+          "L": 772040148,
+          "B": 117652944,
+          "R": 1225
+        },
+        "new7-coin-first": {
+          "native_us": [
+            6242,
+            6338,
+            6397,
+            6498,
+            6416
+          ],
+          "reuse_us": [
+            211464,
+            211338
+          ],
+          "latency_bytes_us": [
+            555402,
+            557278
+          ],
+          "instructions": 60715682,
+          "rep_bytes": 1984,
+          "W": 60717666,
+          "L": 242862788,
+          "B": 79674609,
+          "R": 1291
+        },
+        "new7-amount-first": {
+          "native_us": [
+            18466,
+            18547,
+            18457,
+            18818,
+            18524
+          ],
+          "reuse_us": [
+            222968,
+            222840
+          ],
+          "latency_bytes_us": [
+            827800,
+            821189
+          ],
+          "instructions": 105804702,
+          "rep_bytes": 1984,
+          "W": 105806686,
+          "L": 423218868,
+          "B": 104840611,
+          "R": 5224604
+        },
+        "new7-accumulator": {
+          "native_us": [
+            6563,
+            6994,
+            6540,
+            6726,
+            6548
+          ],
+          "reuse_us": [
+            112266,
+            112248
+          ],
+          "latency_bytes_us": [
+            665685,
+            663583
+          ],
+          "instructions": 96406625,
+          "rep_bytes": 1984,
+          "W": 96408609,
+          "L": 385626560,
+          "B": 58859742,
+          "R": 1291
+        },
+        "new13-coin-first": {
+          "native_us": [
+            5989,
+            6024,
+            5954,
+            6176,
+            5996
+          ],
+          "reuse_us": [
+            202603,
+            202253
+          ],
+          "latency_bytes_us": [
+            532115,
+            532874
+          ],
+          "instructions": 57273154,
+          "rep_bytes": 1984,
+          "W": 57275138,
+          "L": 229092676,
+          "B": 75086958,
+          "R": 1346
+        },
+        "new13-amount-first": {
+          "native_us": [
+            17778,
+            17611,
+            17622,
+            17756,
+            17635
+          ],
+          "reuse_us": [
+            215422,
+            214620
+          ],
+          "latency_bytes_us": [
+            809438,
+            811127
+          ],
+          "instructions": 102362174,
+          "rep_bytes": 1984,
+          "W": 102364158,
+          "L": 409448756,
+          "B": 100252960,
+          "R": 4842033
+        },
+        "new13-accumulator": {
+          "native_us": [
+            6642,
+            6943,
+            6650,
+            7210,
+            6744
+          ],
+          "reuse_us": [
+            115496,
+            115766
+          ],
+          "latency_bytes_us": [
+            662682,
+            663789
+          ],
+          "instructions": 93729376,
+          "rep_bytes": 1984,
+          "W": 93731360,
+          "L": 374917564,
+          "B": 57333131,
+          "R": 1346
+        }
+      },
+      "steal_ticks": 0,
+      "pairs": {
+        "train-accumulator": {
+          "native_ratio": "4003/4071",
+          "operand_byte_ratio": "29572011/40055318",
+          "models": {
+            "W": {
+              "ratio": "24154320/15240737",
+              "error": "37323566509/61008670211",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "48306691/30479525",
+              "error": "74647000486/122009538575",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "85876650402034528/54191980549874021",
+              "error": "97769598854485525/159860352351618059",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "171746368307039765/108377028602718751",
+              "error": "195538850317815566/319700254603303729",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "larger-amount-first": {
+          "native_ratio": "35030/12207",
+          "operand_byte_ratio": "209925517/159593483",
+          "models": {
+            "W": {
+              "ratio": "211885798/121707607",
+              "error": "-838463768512/2131708736605",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "211883849/121705658",
+              "error": "-1676883054997/4263349199740",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "1038088190556599710/432661254512540403",
+              "error": "-82806040114995921904/505204124852476343903",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "1038042531393104629/432654321974884207",
+              "error": "-2484495718064565565007/15155880898780193771210",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "larger-accumulator": {
+          "native_ratio": "12061/12207",
+          "operand_byte_ratio": "117652944/159593483",
+          "models": {
+            "W": {
+              "ratio": "193011986/121707607",
+              "error": "888181865075/1467915448027",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "193010037/121705658",
+              "error": "888181580521/1467891941138",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "686123381653593194/432661254512540403",
+              "error": "1052393576389887439525/1739442463558583266861",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "686116449115936998/432654321974884207",
+              "error": "3157179717019164513959/5218243777339078420627",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new7-amount-first": {
+          "native_ratio": "18524/6397",
+          "operand_byte_ratio": "104840611/79674609",
+          "models": {
+            "W": {
+              "ratio": "52903343/30358833",
+              "error": "-223944337321/562367022492",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "mixed"
+              }
+            },
+            "L": {
+              "ratio": "105804717/60715697",
+              "error": "-447864796579/1124697571228",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "mixed"
+              }
+            },
+            "W+R": {
+              "ratio": "259025220947973275/107932569945770669",
+              "error": "-342358587271270832381/1999342925675455872556",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "mixed"
+              }
+            },
+            "L+R": {
+              "ratio": "518024146472339229/215858136017119132",
+              "error": "-684755646597560753255/3998556111581114801168",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "mixed"
+              }
+            }
+          }
+        },
+        "new7-accumulator": {
+          "native_ratio": "6563/6397",
+          "operand_byte_ratio": "19619914/26558203",
+          "models": {
+            "W": {
+              "ratio": "32136203/20239222",
+              "error": "72745276605/132830013986",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "96406640/60715697",
+              "error": "218236156669/398477119411",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "342733958599717285/215865139891541338",
+              "error": "775746220054205670851/1416722913108185801294",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "342726954725295079/215858136017119132",
+              "error": "775747382697359757047/1416676946680352863316",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new13-amount-first": {
+          "native_ratio": "17635/5996",
+          "operand_byte_ratio": "50126480/37543479",
+          "models": {
+            "W": {
+              "ratio": "51182079/28637569",
+              "error": "-198135783631/505023529315",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "102362189/57273169",
+              "error": "-396248650071/1010012335315",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "82569929454175649/33938275202631991",
+              "error": "-103412186191177969881/598501483198415161285",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "495394694271962278/203622647138235215",
+              "error": "-620498795428092197637/3590885382282778016525",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new13-accumulator": {
+          "native_ratio": "1686/1499",
+          "operand_byte_ratio": "57333131/75086958",
+          "models": {
+            "W": {
+              "ratio": "46865680/28637569",
+              "error": "10984356493/24141470667",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "93729391/57273169",
+              "error": "43937794175/96562562934",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "55536461516094464/33938275202631991",
+              "error": "13014611910494032355/28609965995818768413",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "30291978638091823/18511149739839565",
+              "error": "14197877517130136087/31209798461369506590",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        }
+      },
+      "models": {
+        "W": {
+          "median_abs_error": "10984356493/24141470667",
+          "within_20pct": 0,
+          "verdicts": {
+            "mixed": 3,
+            "false_TLE": 4,
+            "correct_AC": 10,
+            "correct_TLE": 8,
+            "false_AC": 3
+          }
+        },
+        "L": {
+          "median_abs_error": "43937794175/96562562934",
+          "within_20pct": 0,
+          "verdicts": {
+            "mixed": 3,
+            "false_TLE": 4,
+            "correct_AC": 10,
+            "correct_TLE": 8,
+            "false_AC": 3
+          }
+        },
+        "W+R": {
+          "median_abs_error": "13014611910494032355/28609965995818768413",
+          "within_20pct": 3,
+          "verdicts": {
+            "mixed": 3,
+            "false_TLE": 4,
+            "correct_AC": 10,
+            "correct_TLE": 11
+          }
+        },
+        "L+R": {
+          "median_abs_error": "14197877517130136087/31209798461369506590",
+          "within_20pct": 3,
+          "verdicts": {
+            "mixed": 3,
+            "false_TLE": 4,
+            "correct_AC": 10,
+            "correct_TLE": 11
+          }
+        }
+      },
+      "new_wrong_cells": {
+        "W+R": [],
+        "L": []
+      },
+      "passes": false
+    },
+    "repeat": {
+      "samples": {
+        "train-coin-first": {
+          "native_us": [
+            4107,
+            4143,
+            4072,
+            4185,
+            4214
+          ],
+          "reuse_us": [
+            126967,
+            127134
+          ],
+          "latency_bytes_us": [
+            329689,
+            329965
+          ],
+          "instructions": 30479490,
+          "rep_bytes": 1984,
+          "W": 30481474,
+          "L": 121918100,
+          "B": 40055318,
+          "R": 1214
+        },
+        "train-amount-first": {
+          "native_us": [
+            9805,
+            9820,
+            9853,
+            9831,
+            9921
+          ],
+          "reuse_us": [
+            132586,
+            132816
+          ],
+          "latency_bytes_us": [
+            462446,
+            461527
+          ],
+          "instructions": 53024728,
+          "rep_bytes": 1984,
+          "W": 53026712,
+          "L": 212099052,
+          "B": 52638744,
+          "R": 2622401
+        },
+        "train-accumulator": {
+          "native_us": [
+            4005,
+            4083,
+            4238,
+            4198,
+            4213
+          ],
+          "reuse_us": [
+            78538,
+            78242
+          ],
+          "latency_bytes_us": [
+            381564,
+            381693
+          ],
+          "instructions": 48306656,
+          "rep_bytes": 1984,
+          "W": 48308640,
+          "L": 193226764,
+          "B": 29572011,
+          "R": 1214
+        },
+        "larger-coin-first": {
+          "native_us": [
+            12435,
+            12522,
+            12410,
+            12461,
+            12554
+          ],
+          "reuse_us": [
+            384723,
+            386631
+          ],
+          "latency_bytes_us": [
+            1014256,
+            1014343
+          ],
+          "instructions": 121705623,
+          "rep_bytes": 1984,
+          "W": 121707607,
+          "L": 486822632,
+          "B": 159593483,
+          "R": 1225
+        },
+        "larger-amount-first": {
+          "native_us": [
+            35119,
+            35296,
+            35128,
+            35221,
+            35383
+          ],
+          "reuse_us": [
+            404631,
+            404633
+          ],
+          "latency_bytes_us": [
+            1546184,
+            1543289
+          ],
+          "instructions": 211883814,
+          "rep_bytes": 1984,
+          "W": 211885798,
+          "L": 847535396,
+          "B": 209925517,
+          "R": 10486712
+        },
+        "larger-accumulator": {
+          "native_us": [
+            12090,
+            12213,
+            11904,
+            12029,
+            12352
+          ],
+          "reuse_us": [
+            186802,
+            185742
+          ],
+          "latency_bytes_us": [
+            1227612,
+            1226671
+          ],
+          "instructions": 193010002,
+          "rep_bytes": 1984,
+          "W": 193011986,
+          "L": 772040148,
+          "B": 117652944,
+          "R": 1225
+        },
+        "new7-coin-first": {
+          "native_us": [
+            6454,
+            6325,
+            6348,
+            6380,
+            6593
+          ],
+          "reuse_us": [
+            212984,
+            211037
+          ],
+          "latency_bytes_us": [
+            555955,
+            556653
+          ],
+          "instructions": 60715682,
+          "rep_bytes": 1984,
+          "W": 60717666,
+          "L": 242862788,
+          "B": 79674609,
+          "R": 1291
+        },
+        "new7-amount-first": {
+          "native_us": [
+            18911,
+            18690,
+            18571,
+            18656,
+            18838
+          ],
+          "reuse_us": [
+            223089,
+            223055
+          ],
+          "latency_bytes_us": [
+            828627,
+            827566
+          ],
+          "instructions": 105804702,
+          "rep_bytes": 1984,
+          "W": 105806686,
+          "L": 423218868,
+          "B": 104840611,
+          "R": 5224604
+        },
+        "new7-accumulator": {
+          "native_us": [
+            6679,
+            6870,
+            6602,
+            6660,
+            6803
+          ],
+          "reuse_us": [
+            113132,
+            112726
+          ],
+          "latency_bytes_us": [
+            663487,
+            662857
+          ],
+          "instructions": 96406625,
+          "rep_bytes": 1984,
+          "W": 96408609,
+          "L": 385626560,
+          "B": 58859742,
+          "R": 1291
+        },
+        "new13-coin-first": {
+          "native_us": [
+            6164,
+            6244,
+            6060,
+            6216,
+            6268
+          ],
+          "reuse_us": [
+            203781,
+            202049
+          ],
+          "latency_bytes_us": [
+            532472,
+            532316
+          ],
+          "instructions": 57273154,
+          "rep_bytes": 1984,
+          "W": 57275138,
+          "L": 229092676,
+          "B": 75086958,
+          "R": 1346
+        },
+        "new13-amount-first": {
+          "native_us": [
+            17558,
+            17303,
+            17868,
+            17823,
+            17414
+          ],
+          "reuse_us": [
+            215266,
+            215151
+          ],
+          "latency_bytes_us": [
+            809561,
+            810014
+          ],
+          "instructions": 102362174,
+          "rep_bytes": 1984,
+          "W": 102364158,
+          "L": 409448756,
+          "B": 100252960,
+          "R": 4842033
+        },
+        "new13-accumulator": {
+          "native_us": [
+            6446,
+            6585,
+            6856,
+            7069,
+            6600
+          ],
+          "reuse_us": [
+            114893,
+            115212
+          ],
+          "latency_bytes_us": [
+            663688,
+            662770
+          ],
+          "instructions": 93729376,
+          "rep_bytes": 1984,
+          "W": 93731360,
+          "L": 374917564,
+          "B": 57333131,
+          "R": 1346
+        }
+      },
+      "steal_ticks": 0,
+      "pairs": {
+        "train-accumulator": {
+          "native_ratio": "4198/4143",
+          "operand_byte_ratio": "29572011/40055318",
+          "models": {
+            "W": {
+              "ratio": "24154320/15240737",
+              "error": "18045366917/31990306963",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "48306691/30479525",
+              "error": "72181574863/127953045950",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "85876650402034528/54191980549874021",
+              "error": "64144514133628954673/113748967174185570079",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "171746368307039765/108377028602718751",
+              "error": "256578437821852429697/454966766074213316698",
+              "decisions": {
+                "1": "mixed",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "larger-amount-first": {
+          "native_ratio": "35221/12461",
+          "operand_byte_ratio": "209925517/159593483",
+          "models": {
+            "W": {
+              "ratio": "211885798/121707607",
+              "error": "-96844393957/252156683891",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "211883849/121705658",
+              "error": "-1646310338029/4286594980418",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "1038088190556599710/432661254512540403",
+              "error": "-2303145102660396547753/15238762045186185534063",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "1038042531393104629/432654321974884207",
+              "error": "-2303469890587919872778/15238517874277396654747",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "larger-accumulator": {
+          "native_ratio": "12090/12461",
+          "operand_byte_ratio": "117652944/159593483",
+          "models": {
+            "W": {
+              "ratio": "193011986/121707607",
+              "error": "27461099674/43277793195",
+              "decisions": {
+                "1": "false_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "193010037/121705658",
+              "error": "311225555279/490473801740",
+              "decisions": {
+                "1": "false_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "686123381653593194/432661254512540403",
+              "error": "1659454445864405659082/2615437283528306736135",
+              "decisions": {
+                "1": "false_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "686116449115936998/432654321974884207",
+              "error": "17843582364286778868/28122530928367473455",
+              "decisions": {
+                "1": "false_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new7-amount-first": {
+          "native_ratio": "1869/638",
+          "operand_byte_ratio": "104840611/79674609",
+          "models": {
+            "W": {
+              "ratio": "52903343/30358833",
+              "error": "-22988326043/56740658877",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "105804717/60715697",
+              "error": "-15324742749/37825879231",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "259025220947973275/107932569945770669",
+              "error": "-3315262023985311901/18338724838967761851",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "518024146472339229/215858136017119132",
+              "error": "-12156575127773871601/67239809369332609618",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new7-accumulator": {
+          "native_ratio": "6679/6380",
+          "operand_byte_ratio": "19619914/26558203",
+          "models": {
+            "W": {
+              "ratio": "32136203/20239222",
+              "error": "34925605701/67588881869",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "96406640/60715697",
+              "error": "209554222937/405520140263",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "342733958599717285/215865139891541338",
+              "error": "33858153933208712809/65534694060709299841",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "342726954725295079/215858136017119132",
+              "error": "186220370172260980348/360429122614584670657",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new13-amount-first": {
+          "native_ratio": "8779/3108",
+          "operand_byte_ratio": "50126480/37543479",
+          "models": {
+            "W": {
+              "ratio": "51182079/28637569",
+              "error": "-92335316719/251409218251",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "102362189/57273169",
+              "error": "-184659467239/502801150651",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "false_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "82569929454175649/33938275202631991",
+              "error": "-41316777260328331897/297944118003906248989",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "495394694271962278/203622647138235215",
+              "error": "-247916509429308192461/1787603219226566952485",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "correct_TLE",
+                "2": "correct_TLE",
+                "3": "correct_AC"
+              }
+            }
+          }
+        },
+        "new13-accumulator": {
+          "native_ratio": "275/259",
+          "operand_byte_ratio": "57333131/75086958",
+          "models": {
+            "W": {
+              "ratio": "46865680/28637569",
+              "error": "852575929/1575066295",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L": {
+              "ratio": "93729391/57273169",
+              "error": "8525790794/15750121475",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "W+R": {
+              "ratio": "55536461516094464/33938275202631991",
+              "error": "5050917851944668651/9333025680723797525",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            },
+            "L+R": {
+              "ratio": "30291978638091823/18511149739839565",
+              "error": "2755056288809901782/5090566178455880375",
+              "decisions": {
+                "1": "correct_TLE",
+                "3/2": "false_TLE",
+                "2": "correct_AC",
+                "3": "correct_AC"
+              }
+            }
+          }
+        }
+      },
+      "models": {
+        "W": {
+          "median_abs_error": "34925605701/67588881869",
+          "within_20pct": 0,
+          "verdicts": {
+            "mixed": 1,
+            "false_TLE": 5,
+            "correct_AC": 11,
+            "correct_TLE": 8,
+            "false_AC": 3
+          }
+        },
+        "L": {
+          "median_abs_error": "209554222937/405520140263",
+          "within_20pct": 0,
+          "verdicts": {
+            "mixed": 1,
+            "false_TLE": 5,
+            "correct_AC": 11,
+            "correct_TLE": 8,
+            "false_AC": 3
+          }
+        },
+        "W+R": {
+          "median_abs_error": "33858153933208712809/65534694060709299841",
+          "within_20pct": 3,
+          "verdicts": {
+            "mixed": 1,
+            "false_TLE": 5,
+            "correct_AC": 11,
+            "correct_TLE": 11
+          }
+        },
+        "L+R": {
+          "median_abs_error": "186220370172260980348/360429122614584670657",
+          "within_20pct": 3,
+          "verdicts": {
+            "mixed": 1,
+            "false_TLE": 5,
+            "correct_AC": 11,
+            "correct_TLE": 11
+          }
+        }
+      },
+      "new_wrong_cells": {
+        "W+R": [],
+        "L": []
+      },
+      "passes": false
+    }
+  },
+  "passes_both": false
+}
