@@ -1,0 +1,15 @@
+{
+  "solvers": ["coin-first", "amount-first", "accumulator"],
+  "inputs": {
+    "train": {"base": 3, "target": 524309},
+    "larger": {"base": 3, "target": 2097169},
+    "new7": {"base": 7, "target": 1048583},
+    "new13": {"base": 13, "target": 1048583}
+  },
+  "modes": {"native": [], "joint": ["-rep_bytes"], "latency": ["-rep_bytes", "-latency_bound", "-memory_operand_bytes"]},
+  "rounds": ["native", "joint", "latency", "native", "native", "latency", "joint", "native", "native"],
+  "limit_factors": ["1", "3/2", "2", "3"],
+  "calibration": "Use exactly two native medians from the primary guest, coin-first and original amount-first on train. For each baseline X equal to W=instructions+REP bytes or L=terminal latency-bound cycles x16, and R=the repeated destination counter, solve (X_amount+p*R_amount)/(X_coin+p*R_coin)=T_amount/T_coin. Require p finite and strictly positive. The sole candidate is L+pR versus W+pR. Also report W and L alone. Keep the accumulator out of both fits on all inputs. The earlier C++ qualified_batch_features latency+operand-byte reference fit placed exactly zero weight on total operand bytes, so its relative baseline equals L. Report raw operand bytes B and relative B ratios for every solver as an observed sensitivity.",
+  "criteria": "Exclude only the fitted train amount-first/reference pair from each boot. Score the other seven solver/input pairs, including train accumulator. On each boot require strictly lower median absolute relative ratio error for L+pR than both W+pR and L, all seven ratios within 20 percent, and zero newly wrong decisions versus either W+pR or L on native-determinate cells. Report each model's complete confusion counts at the four inclusive reference factors, native-mixed cells, and both new-input pairs separately. Missing or nonpositive price makes the corresponding candidate unavailable and the comparative criterion fail.",
+  "observations": "Exactly five uninstrumented native process CPU readings and two each of reuse and latency/operand-byte measurements per executable/input/boot; reverse schedule on the second boot. Check exact common instruction/REP equality for both modes, counter repeatability, native output, trace placement, and scope. R and L are collected in separate complete executions. Report their collection CPU separately. New inputs use the six consecutive powers of seven or thirteen. The third binary is the separately compiled register accumulator."
+}
