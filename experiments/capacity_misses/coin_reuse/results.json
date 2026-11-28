@@ -1,0 +1,1113 @@
+{
+  "price_work_per_repeat": "40361374906/5404048881",
+  "boots": {
+    "primary": {
+      "raw": {
+        "train-coin-first": {
+          "native_us": [
+            4383,
+            4102,
+            4083,
+            4198,
+            4126
+          ],
+          "rep_us": [
+            37924,
+            37770
+          ],
+          "joint_us": [
+            127116,
+            127243
+          ],
+          "instructions": 30479490,
+          "rep_bytes": 1984,
+          "store_visits": 3672590,
+          "repeated_destinations": 1214,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "train-amount-first": {
+          "native_us": [
+            9793,
+            9854,
+            9826,
+            9888,
+            9826
+          ],
+          "rep_us": [
+            45235,
+            44298
+          ],
+          "joint_us": [
+            133212,
+            132422
+          ],
+          "instructions": 53024728,
+          "rep_bytes": 1984,
+          "store_visits": 3672590,
+          "repeated_destinations": 2622401,
+          "top_pc": 4210155,
+          "top_repeats": 2621187
+        },
+        "train-accumulator": {
+          "native_us": [
+            4170,
+            4115,
+            4106,
+            4043,
+            4462
+          ],
+          "rep_us": [
+            41724,
+            41664
+          ],
+          "joint_us": [
+            77637,
+            77710
+          ],
+          "instructions": 48306656,
+          "rep_bytes": 1984,
+          "store_visits": 1051403,
+          "repeated_destinations": 1214,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "larger-coin-first": {
+          "native_us": [
+            12271,
+            12508,
+            12291,
+            12471,
+            12379
+          ],
+          "rep_us": [
+            67356,
+            67424
+          ],
+          "joint_us": [
+            386190,
+            385437
+          ],
+          "instructions": 121705623,
+          "rep_bytes": 1984,
+          "store_visits": 14682621,
+          "repeated_destinations": 1225,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "larger-amount-first": {
+          "native_us": [
+            34991,
+            35242,
+            35416,
+            35142,
+            35190
+          ],
+          "rep_us": [
+            92525,
+            92698
+          ],
+          "joint_us": [
+            405625,
+            404699
+          ],
+          "instructions": 211883814,
+          "rep_bytes": 1984,
+          "store_visits": 14682621,
+          "repeated_destinations": 10486712,
+          "top_pc": 4210155,
+          "top_repeats": 10485487
+        },
+        "larger-accumulator": {
+          "native_us": [
+            12348,
+            12654,
+            12531,
+            12552,
+            12589
+          ],
+          "rep_us": [
+            83483,
+            82738
+          ],
+          "joint_us": [
+            186696,
+            185442
+          ],
+          "instructions": 193010002,
+          "rep_bytes": 1984,
+          "store_visits": 4197134,
+          "repeated_destinations": 1225,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "dense-coin-first": {
+          "native_us": [
+            13437,
+            13516,
+            13637,
+            13533,
+            13498
+          ],
+          "rep_us": [
+            67735,
+            68026
+          ],
+          "joint_us": [
+            383134,
+            383427
+          ],
+          "instructions": 121707878,
+          "rep_bytes": 1984,
+          "store_visits": 14682902,
+          "repeated_destinations": 1203,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "dense-amount-first": {
+          "native_us": [
+            35347,
+            35266,
+            35226,
+            35451,
+            35201
+          ],
+          "rep_us": [
+            93295,
+            92564
+          ],
+          "joint_us": [
+            408355,
+            406376
+          ],
+          "instructions": 211886096,
+          "rep_bytes": 1984,
+          "store_visits": 14682902,
+          "repeated_destinations": 10486991,
+          "top_pc": 4210155,
+          "top_repeats": 10485788
+        },
+        "dense-accumulator": {
+          "native_us": [
+            13272,
+            13414,
+            13117,
+            13099,
+            13109
+          ],
+          "rep_us": [
+            83333,
+            82888
+          ],
+          "joint_us": [
+            185841,
+            186532
+          ],
+          "instructions": 193011682,
+          "rep_bytes": 1984,
+          "store_visits": 4197114,
+          "repeated_destinations": 1203,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "sparse-coin-first": {
+          "native_us": [
+            10260,
+            10518,
+            10413,
+            10525,
+            10384
+          ],
+          "rep_us": [
+            63570,
+            63976
+          ],
+          "joint_us": [
+            352100,
+            351083
+          ],
+          "instructions": 108134119,
+          "rep_bytes": 1984,
+          "store_visits": 13174515,
+          "repeated_destinations": 1357,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "sparse-amount-first": {
+          "native_us": [
+            32158,
+            32504,
+            31158,
+            31830,
+            31427
+          ],
+          "rep_us": [
+            91333,
+            91510
+          ],
+          "joint_us": [
+            375862,
+            374733
+          ],
+          "instructions": 198312310,
+          "rep_bytes": 1984,
+          "store_visits": 13174515,
+          "repeated_destinations": 8978610,
+          "top_pc": 4210155,
+          "top_repeats": 8977253
+        },
+        "sparse-accumulator": {
+          "native_us": [
+            11776,
+            11613,
+            11278,
+            11546,
+            11218
+          ],
+          "rep_us": [
+            87642,
+            87657
+          ],
+          "joint_us": [
+            192480,
+            191199
+          ],
+          "instructions": 182454966,
+          "rep_bytes": 1984,
+          "store_visits": 4197262,
+          "repeated_destinations": 1357,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        }
+      },
+      "steal_ticks": 0,
+      "pairs": {
+        "train-accumulator": {
+          "native_ratio": "4115/4126",
+          "ratio": {
+            "basic": "24154320/15240737",
+            "reuse": "130555625321883862/82386187085033239"
+          },
+          "relative_error": {
+            "basic": "7389018313/12543126551",
+            "reuse": "96778162977790129/164333087665977595"
+          },
+          "verdicts": {
+            "1": {
+              "native": "mixed",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "larger-amount-first": {
+          "native_ratio": "35190/12379",
+          "ratio": {
+            "basic": "211885798/121707607",
+            "reuse": "1568299324144941110/657763300101797617"
+          },
+          "relative_error": {
+            "basic": "-36086008628/93106319355",
+            "reuse": "-16229187813008835398/100637784915575035401"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "larger-accumulator": {
+          "native_ratio": "12552/12379",
+          "ratio": {
+            "basic": "193011986/121707607",
+            "reuse": "149013664235306788/93966185728828231"
+          },
+          "relative_error": {
+            "basic": "430810745815/763836941532",
+            "reuse": "166294146575152693285/294865890817062988878"
+          },
+          "verdicts": {
+            "1": {
+              "native": "mixed",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "dense-amount-first": {
+          "native_ratio": "17633/6758",
+          "ratio": {
+            "basic": "11771560/6761659",
+            "reuse": "784161458504043163/328887299140888170"
+          },
+          "relative_error": {
+            "basic": "-39676130667/119228333147",
+            "reuse": "-249953304590478703028/2899634872875640550805"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "dense-accumulator": {
+          "native_ratio": "13117/13516",
+          "ratio": {
+            "basic": "96506833/60854931",
+            "reuse": "86925320041584972/54814549856814695"
+          },
+          "relative_error": {
+            "basic": "506152224901/798234129927",
+            "reuse": "455880175210224127237/719002450471838354315"
+          },
+          "verdicts": {
+            "1": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "sparse-amount-first": {
+          "native_ratio": "10610/3471",
+          "ratio": {
+            "basic": "3251054/1772723",
+            "reuse": "1434089182921765674/584427556798598185"
+          },
+          "relative_error": {
+            "basic": "-3762091298/9404295515",
+            "reuse": "-611526411855839044198/3100388188816563371425"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "mixed",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "sparse-accumulator": {
+          "native_ratio": "11546/10413",
+          "ratio": {
+            "basic": "182456950/108136103",
+            "reuse": "42872219428866104/25409893773852095"
+          },
+          "relative_error": {
+            "basic": "325692387556/624269722619",
+            "reuse": "76522893699943226041/146691316756448144435"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        }
+      },
+      "verdict_counts": {
+        "basic": {
+          "native_mixed": 3,
+          "wrong_TLE": 5,
+          "correct": 17,
+          "wrong_AC": 3
+        },
+        "reuse": {
+          "native_mixed": 3,
+          "wrong_TLE": 5,
+          "correct": 20
+        }
+      },
+      "new_errors": [],
+      "within_20_percent": {
+        "basic": 0,
+        "reuse": 3
+      },
+      "median_absolute_relative_error": {
+        "basic": "325692387556/624269722619",
+        "reuse": "76522893699943226041/146691316756448144435"
+      },
+      "accuracy_pass": false,
+      "joint_over_rep": {
+        "train-coin-first": "254359/75694",
+        "train-amount-first": "265634/89533",
+        "train-accumulator": "155347/83388",
+        "larger-coin-first": "33549/5860",
+        "larger-amount-first": "270108/61741",
+        "larger-accumulator": "124046/55407",
+        "dense-coin-first": "766561/135761",
+        "dense-amount-first": "271577/61953",
+        "dense-accumulator": "5101/2277",
+        "sparse-coin-first": "703183/127546",
+        "sparse-amount-first": "750595/182843",
+        "sparse-accumulator": "127893/58433"
+      },
+      "median_joint_over_rep": "103323300567/27680236084",
+      "overhead_pass": false
+    },
+    "repeat": {
+      "raw": {
+        "train-coin-first": {
+          "native_us": [
+            4222,
+            4169,
+            4163,
+            4193,
+            4113
+          ],
+          "rep_us": [
+            37991,
+            38046
+          ],
+          "joint_us": [
+            128017,
+            127415
+          ],
+          "instructions": 30479490,
+          "rep_bytes": 1984,
+          "store_visits": 3672590,
+          "repeated_destinations": 1214,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "train-amount-first": {
+          "native_us": [
+            9777,
+            9786,
+            9829,
+            9901,
+            9889
+          ],
+          "rep_us": [
+            45107,
+            44664
+          ],
+          "joint_us": [
+            132694,
+            132297
+          ],
+          "instructions": 53024728,
+          "rep_bytes": 1984,
+          "store_visits": 3672590,
+          "repeated_destinations": 2622401,
+          "top_pc": 4210155,
+          "top_repeats": 2621187
+        },
+        "train-accumulator": {
+          "native_us": [
+            4247,
+            4151,
+            4132,
+            4224,
+            4168
+          ],
+          "rep_us": [
+            41977,
+            41795
+          ],
+          "joint_us": [
+            77855,
+            77766
+          ],
+          "instructions": 48306656,
+          "rep_bytes": 1984,
+          "store_visits": 1051403,
+          "repeated_destinations": 1214,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "larger-coin-first": {
+          "native_us": [
+            12314,
+            12337,
+            12348,
+            12446,
+            12395
+          ],
+          "rep_us": [
+            67617,
+            67487
+          ],
+          "joint_us": [
+            385022,
+            385423
+          ],
+          "instructions": 121705623,
+          "rep_bytes": 1984,
+          "store_visits": 14682621,
+          "repeated_destinations": 1225,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "larger-amount-first": {
+          "native_us": [
+            35312,
+            35289,
+            35496,
+            35356,
+            35351
+          ],
+          "rep_us": [
+            92862,
+            92259
+          ],
+          "joint_us": [
+            403876,
+            404860
+          ],
+          "instructions": 211883814,
+          "rep_bytes": 1984,
+          "store_visits": 14682621,
+          "repeated_destinations": 10486712,
+          "top_pc": 4210155,
+          "top_repeats": 10485487
+        },
+        "larger-accumulator": {
+          "native_us": [
+            11935,
+            11900,
+            12028,
+            12168,
+            12466
+          ],
+          "rep_us": [
+            83458,
+            82942
+          ],
+          "joint_us": [
+            185741,
+            185511
+          ],
+          "instructions": 193010002,
+          "rep_bytes": 1984,
+          "store_visits": 4197134,
+          "repeated_destinations": 1225,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "dense-coin-first": {
+          "native_us": [
+            13724,
+            13638,
+            13827,
+            13588,
+            13374
+          ],
+          "rep_us": [
+            67057,
+            67351
+          ],
+          "joint_us": [
+            381495,
+            381936
+          ],
+          "instructions": 121707878,
+          "rep_bytes": 1984,
+          "store_visits": 14682902,
+          "repeated_destinations": 1203,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "dense-amount-first": {
+          "native_us": [
+            35875,
+            35068,
+            35394,
+            35333,
+            35326
+          ],
+          "rep_us": [
+            92066,
+            92545
+          ],
+          "joint_us": [
+            404532,
+            404835
+          ],
+          "instructions": 211886096,
+          "rep_bytes": 1984,
+          "store_visits": 14682902,
+          "repeated_destinations": 10486991,
+          "top_pc": 4210155,
+          "top_repeats": 10485788
+        },
+        "dense-accumulator": {
+          "native_us": [
+            12874,
+            12873,
+            12811,
+            12823,
+            12812
+          ],
+          "rep_us": [
+            82736,
+            82778
+          ],
+          "joint_us": [
+            185042,
+            186606
+          ],
+          "instructions": 193011682,
+          "rep_bytes": 1984,
+          "store_visits": 4197114,
+          "repeated_destinations": 1203,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        },
+        "sparse-coin-first": {
+          "native_us": [
+            10260,
+            10464,
+            10559,
+            10592,
+            10382
+          ],
+          "rep_us": [
+            63694,
+            63397
+          ],
+          "joint_us": [
+            350647,
+            350173
+          ],
+          "instructions": 108134119,
+          "rep_bytes": 1984,
+          "store_visits": 13174515,
+          "repeated_destinations": 1357,
+          "top_pc": 5215255,
+          "top_repeats": 255
+        },
+        "sparse-amount-first": {
+          "native_us": [
+            31140,
+            31158,
+            32675,
+            32566,
+            31272
+          ],
+          "rep_us": [
+            90850,
+            91386
+          ],
+          "joint_us": [
+            374473,
+            377032
+          ],
+          "instructions": 198312310,
+          "rep_bytes": 1984,
+          "store_visits": 13174515,
+          "repeated_destinations": 8978610,
+          "top_pc": 4210155,
+          "top_repeats": 8977253
+        },
+        "sparse-accumulator": {
+          "native_us": [
+            11308,
+            11625,
+            11470,
+            11676,
+            11148
+          ],
+          "rep_us": [
+            87703,
+            87288
+          ],
+          "joint_us": [
+            191746,
+            191970
+          ],
+          "instructions": 182454966,
+          "rep_bytes": 1984,
+          "store_visits": 4197262,
+          "repeated_destinations": 1357,
+          "top_pc": 5215191,
+          "top_repeats": 255
+        }
+      },
+      "steal_ticks": 0,
+      "pairs": {
+        "train-accumulator": {
+          "native_ratio": "4168/4169",
+          "ratio": {
+            "basic": "24154320/15240737",
+            "reuse": "130555625321883862/82386187085033239"
+          },
+          "relative_error": {
+            "basic": "4646996033/7940423977",
+            "reuse": "100450387098257640263/171692813885209270076"
+          },
+          "verdicts": {
+            "1": {
+              "native": "mixed",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "larger-amount-first": {
+          "native_ratio": "35351/12348",
+          "ratio": {
+            "basic": "211885798/121707607",
+            "reuse": "1568299324144941110/657763300101797617"
+          },
+          "relative_error": {
+            "basic": "-10472793673/26723513137",
+            "reuse": "-3449183999429383081/20632289637886998721"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "larger-accumulator": {
+          "native_ratio": "3007/3087",
+          "ratio": {
+            "basic": "193011986/121707607",
+            "reuse": "149013664235306788/93966185728828231"
+          },
+          "relative_error": {
+            "basic": "32836175219/52282110607",
+            "reuse": "25349837286829366277/40365188640940927231"
+          },
+          "verdicts": {
+            "1": {
+              "native": "mixed",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "dense-amount-first": {
+          "native_ratio": "35333/13638",
+          "ratio": {
+            "basic": "11771560/6761659",
+            "reuse": "784161458504043163/328887299140888170"
+          },
+          "relative_error": {
+            "basic": "-78369162167/238909697447",
+            "reuse": "-154363494911143508936/1936762490090833618435"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "dense-accumulator": {
+          "native_ratio": "12823/13638",
+          "ratio": {
+            "basic": "96506833/60854931",
+            "reuse": "86925320041584972/54814549856814695"
+          },
+          "relative_error": {
+            "basic": "178605802747/260114260071",
+            "reuse": "482600541913201014151/702886972813934833985"
+          },
+          "verdicts": {
+            "1": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "sparse-amount-first": {
+          "native_ratio": "1303/436",
+          "ratio": {
+            "basic": "3251054/1772723",
+            "reuse": "1434089182921765674/584427556798598185"
+          },
+          "relative_error": {
+            "basic": "-892398525/2309858069",
+            "reuse": "-136246222754683601191/761509106508573435055"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "basic": "AC",
+              "reuse": "TLE"
+            },
+            "3": {
+              "native": "mixed",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        },
+        "sparse-accumulator": {
+          "native_ratio": "5735/5232",
+          "ratio": {
+            "basic": "182456950/108136103",
+            "reuse": "42872219428866104/25409893773852095"
+          },
+          "relative_error": {
+            "basic": "66890842339/124032110141",
+            "reuse": "78581711258785691303/145725740793041764825"
+          },
+          "verdicts": {
+            "1": {
+              "native": "TLE",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "basic": "TLE",
+              "reuse": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            },
+            "3": {
+              "native": "AC",
+              "basic": "AC",
+              "reuse": "AC"
+            }
+          }
+        }
+      },
+      "verdict_counts": {
+        "basic": {
+          "native_mixed": 3,
+          "wrong_TLE": 5,
+          "correct": 17,
+          "wrong_AC": 3
+        },
+        "reuse": {
+          "native_mixed": 3,
+          "wrong_TLE": 5,
+          "correct": 20
+        }
+      },
+      "new_errors": [],
+      "within_20_percent": {
+        "basic": 0,
+        "reuse": 3
+      },
+      "median_absolute_relative_error": {
+        "basic": "66890842339/124032110141",
+        "reuse": "78581711258785691303/145725740793041764825"
+      },
+      "accuracy_pass": false,
+      "joint_over_rep": {
+        "train-coin-first": "255432/76037",
+        "train-amount-first": "264991/89771",
+        "train-accumulator": "155621/83772",
+        "larger-coin-first": "770445/135104",
+        "larger-amount-first": "808736/185121",
+        "larger-accumulator": "92813/41600",
+        "dense-coin-first": "763431/134408",
+        "dense-amount-first": "269789/61537",
+        "dense-accumulator": "185824/82757",
+        "sparse-coin-first": "700820/127091",
+        "sparse-amount-first": "751505/182236",
+        "sparse-accumulator": "383716/174991"
+      },
+      "median_joint_over_rep": "103691091637/27713357464",
+      "overhead_pass": false
+    }
+  },
+  "accuracy_pass": false,
+  "overhead_pass": false
+}
