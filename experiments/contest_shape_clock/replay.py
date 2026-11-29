@@ -32,9 +32,11 @@ def replay(payload=None, previous_payload=None):
     return verify_boots(HERE, FREEZE, reg, schedule(reg["cases"]), payload, score)
 
 
-def verify_boots(folder, freeze, registration, order, payload, score_rows):
+def verify_boots(folder, freeze, registration, order, payload, score_rows, *, expected_trials=None, extra_readers=None):
     """Check two CPU1 guest receipts and score their complete ordered journals."""
-    assert len(order) == len(set(order)) == 8 * len(registration["cases"])
+    if expected_trials is None:
+        expected_trials = 8 * len(registration["cases"])
+    assert len(order) == len(set(order)) == expected_trials
     observations = {}
     boot_ids, names = set(), set()
     for phase in ("primary", "repeat"):
@@ -46,7 +48,8 @@ def verify_boots(folder, freeze, registration, order, payload, score_rows):
         assert cloud["platform"]["zone"] == "asia-northeast3-a" and cloud["platform"]["image_id"] == "2250282185721494505"
         boot_ids.add(cloud["raw"]["boot_sha256"])
         names.add(cloud["independent_cleanup"]["name"])
-        rows = qualified_rows(folder, freeze, order, registration["expected"], payload, evidence_dir=evidence)
+        rows = qualified_rows(folder, freeze, order, registration["expected"], payload, evidence_dir=evidence,
+                              extra_readers=extra_readers)
         observations[phase] = score_rows(rows, registration["cases"])
     assert len(boot_ids) == len(names) == 2
     return observations
