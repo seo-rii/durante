@@ -45,7 +45,7 @@ def previous():
     return stdout, features
 
 
-def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None):
+def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None, extra_readers=None):
     reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
@@ -94,6 +94,10 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evid
             assert min(r["user_us"], r["system_us"]) >= 0 and r["stdout_sha256"] == stdout[graph]
             if mode == "native":
                 assert "features" not in r
+                continue
+            if extra_readers and mode in extra_readers:
+                added = extra_readers[mode](r, read)
+                expect.update("output/" + name for name in added)
                 continue
             pid = r["pid"]
             rec = f"t{i:03d}/records/process-{pid}.jsonl"
