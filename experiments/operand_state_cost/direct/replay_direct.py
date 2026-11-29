@@ -39,6 +39,17 @@ def replay(payload=None, public_payload=None):
     if payload is not None:
         with tarfile.open(payload) as source:
             assert json.load(source.extractfile("panel.json"))["expected"] == golden
+    failed = json.loads((HERE / "evidence/failed-guest.json").read_bytes())
+    assert failed["lifecycle_exit"] == 1 and failed["guest_exit_receipt_bytes"] == 0
+    assert failed["observations_used"] == 0 and not failed["raw_archive_downloaded"]
+    assert failed["registration"]["commit"] == FREEZE and failed["attempt"]["payload_sha256"] == reg["archive_sha256"]
+    abandoned = failed["independent_cleanup"]
+    assert abandoned["instances"] == abandoned["disks"] == 404 and abandoned["key_absent"]
+    captured = json.loads((HERE / "evidence/cloud.json").read_bytes())
+    assert captured["attempt"]["name"] != failed["attempt"]["name"]
+    assert captured["raw"]["boot_sha256"] != failed["input"]["boot_sha256"]
+    downloads = captured["independent_downloads"]
+    assert downloads["first_sha256"] == downloads["second_sha256"] == downloads["remote_sha256"] == captured["raw"]["remote_sha256"]
     order = schedule()
     assert len(order) == len(set(order)) == 144
     return score(qualified_rows(HERE, FREEZE, order, golden, payload))
