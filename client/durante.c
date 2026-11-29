@@ -1203,12 +1203,6 @@ static void emit_flat_parts(void *ctx, instrlist_t *bb, instr_t *where, int coun
                              OPND_CREATE_INT32(1)));
   INSERT(checked);
   } else {
-    /* Either the boundary callback or the inline body charges this entry.
-     * Save the countdown before taking either branch so relocation can undo
-     * the charge even immediately after returning from the callback. The
-     * callback and settle_live_count() check the count for overflow. */
-    INSERT(INSTR_CREATE_mov_ld(ctx, value, state_field(offsetof(thread_data_t, live_room))));
-    INSERT(INSTR_CREATE_mov_st(ctx, state_field(offsetof(thread_data_t, entry_room)), value));
     /* live_room is below 2^56 in magnitude, so its top byte is zero exactly
      * when it is non-negative and 0xff when it is negative. */
     INSERT(INSTR_CREATE_movzx(ctx, low_reg,
@@ -1217,8 +1211,9 @@ static void emit_flat_parts(void *ctx, instrlist_t *bb, instr_t *where, int coun
   }
   if (parts & FLAT_BODY) {
   if (live) {
-    /* The countdown is the only counter a live entry updates. */
+    /* Checkpoint and decrement the same countdown load. */
     INSERT(INSTR_CREATE_mov_ld(ctx, value, state_field(offsetof(thread_data_t, live_room))));
+    INSERT(INSTR_CREATE_mov_st(ctx, state_field(offsetof(thread_data_t, entry_room)), value));
     INSERT(INSTR_CREATE_lea(ctx, value,
                             opnd_create_base_disp(DR_REG_RCX, DR_REG_NULL, 0, -count, OPSZ_lea)));
     INSERT(INSTR_CREATE_mov_st(ctx, state_field(offsetof(thread_data_t, live_room)), value));
@@ -1534,8 +1529,8 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
 
 /* Live clock: the flag-free entry also counts live_room down and takes the
  * existing boundary callback when it is negative, so publication happens at
- * the same block entries as on the callback path. The prefix checkpoints
- * the count while the scratch registers are spilled. Relocation can roll
+ * the same block entries as on the callback path. Each path checkpoints
+ * its own charge while the scratch registers are spilled. Relocation can roll
  * either path back until the suffix restores RCX. The slow path passes this
  * block's arguments to the boundary routine, which resumes at the suffix.
  * Every branch is relative to the entry itself or goes through the thread's
@@ -1556,6 +1551,11 @@ static void emit_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int coun
   instr_t *fast = INSTR_CREATE_label(ctx), *resume = INSTR_CREATE_label(ctx);
   emit_flat_parts(ctx, bb, where, 1, FLAT_PREFIX, true);
   INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
+  /* A successful callback replaces this with ENTRY_ROOM_CHARGED. On
+   * overflow it returns uncharged. At resume restore_state() sees the
+   * inline body's checkpoint in the decoded prefix on either path. */
+  INSERT(INSTR_CREATE_mov_st(ctx, state_field(offsetof(thread_data_t, entry_room)),
+                             OPND_CREATE_INT32(-1)));
   INSERT(INSTR_CREATE_mov_st(ctx,
                              OPND_CREATE_MEM32(DR_REG_R11, offsetof(thread_data_t, boundary_count)),
                              OPND_CREATE_INT32(count)));

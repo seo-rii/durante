@@ -272,15 +272,16 @@ static void flat_enter(uint64_t count) {
     *write_word(active) = 0;
 }
 
-/* The live flat entry: the prefix saves the countdown, a negative one takes
- * the boundary callback, and otherwise the inline body only counts it down.
+/* The live flat entry takes the callback for a negative countdown, and
+ * otherwise the inline body checkpoints and decrements the countdown.
  * The count itself lags until a callback settles it. */
 static void flat_live_enter(int count, app_pc pc) {
-    active->entry_room = active->live_room;
     if (active->live_room < 0) {
+        active->entry_room = -1;
         charge_boundary(count, pc);
         return;
     }
+    active->entry_room = active->live_room;
     active->live_room -= count;
     assert(write_word(active));
     *write_word(active) = 0;
@@ -1179,14 +1180,14 @@ bool drmgr_insert_read_tls_field(void *ctx, int index, instrlist_t *list, instr_
     return false;
 }
 
-/* Decode the actual live prefix at a relocation before the fast-body store.
+/* Decode the actual entry up to the resume point after the callback.
  * A completed slow callback has already charged the block at this point.
  * A register-only translation must leave the clock unchanged; relocation
  * followed by re-entry must charge exactly once. */
 static void check_boundary_relocation(void *ctx, byte *start, byte *stop) {
     reg_t slots[RAW_TLS_SLOTS] = {0, 11, 12};
     thread_data_t d = {.instructions = 4100, .live_room = -1, .room_settled = -1,
-                       .entry_room = -1, /* as the prefix saved it */
+                       .entry_room = -1, /* set on the boundary path */
                        .published_instructions = 4100, .raw_tls_base = (byte *)slots,
                        .restart_pc = (app_pc)1, .restart_rep = true, .restart_base = 4100};
     dr_mcontext_t raw = {.pc = stop}, app = {0};
@@ -1221,7 +1222,7 @@ static void check_boundary_relocation(void *ctx, byte *start, byte *stop) {
 static void check_slow_path_relocation(void *ctx, byte *start, byte *stop) {
     reg_t slots[RAW_TLS_SLOTS] = {0, 21, 22};
     thread_data_t d = {.instructions = 60, .live_room = -3, .room_settled = -3,
-                       .entry_room = -3, .raw_tls_base = (byte *)slots};
+                       .entry_room = -1, .raw_tls_base = (byte *)slots};
     dr_mcontext_t raw = {.pc = stop}, app = {0};
     dr_restore_state_info_t info = { .raw_mcontext = &raw, .mcontext = &app };
     info.fragment_info.cache_start_pc = start;
@@ -1229,7 +1230,7 @@ static void check_slow_path_relocation(void *ctx, byte *start, byte *stop) {
     flat_inline = raw_tls_enabled = true;
     assert(restore_state(ctx, true, &info));
     assert(app.xcx == 21 && app.r11 == 22 && d.instructions == 60);
-    assert(d.live_room == -3 && d.entry_room == -3);
+    assert(d.live_room == -3 && d.entry_room == -1);
     restoring = NULL;
 }
 
@@ -1435,8 +1436,30 @@ static void sweep_latency_relocation(void *ctx, byte *code, byte *end, byte *cop
                                      bool live) {
     const size_t length = (size_t)(end - code) + 1; /* with the ret */
     live_work_t page = {.ready = 1, .instructions = initial->published_instructions};
+    byte *cold = NULL, *fast = NULL, *resume = NULL;
+    if (live) {
+        for (byte *pc = code; pc < end; pc = decode_next_pc(ctx, pc)) {
+            instr_t ins;
+            instr_init(ctx, &ins);
+            byte *next = decode(ctx, pc, &ins);
+            assert(next);
+            if (instr_get_opcode(&ins) == OP_jecxz && !cold) {
+                cold = next;
+                fast = instr_get_branch_target_pc(&ins);
+            }
+            if (instr_get_opcode(&ins) == OP_lea && opnd_is_rel_addr(instr_get_src(&ins, 0)))
+                resume = opnd_get_addr(instr_get_src(&ins, 0));
+            instr_free(ctx, &ins);
+        }
+        assert(code < cold && cold < fast && fast < resume && resume < end);
+    }
     int stops = 0;
     for (byte *stop = code;; stop = decode_next_pc(ctx, stop)) {
+        /* Replacing an untaken arm with RET stops at its join, not at the
+         * replaced address. Restore only PCs actually reached by this arm. */
+        if (live && (initial->live_room < 0 ? fast <= stop && stop < resume
+                                            : cold <= stop && stop < fast))
+            continue;
         size_t at = (size_t)(stop - code);
         set_executable(false);
         memcpy(copy, code, length);
@@ -1692,15 +1715,6 @@ int main(void) {
     end = instrlist_encode(ctx, bb, live_code, true);
     assert(end && end <= code + 2048);
     instrlist_clear_and_destroy(ctx, bb);
-    /* Model the slow-path continuation using the actual prefix's machine
-     * code. The skipped fast-body charge has no store in this prefix. */
-    byte *continuation_code = code + 3072;
-    instrlist_t *prefix = instrlist_create(ctx);
-    emit_flat_parts(ctx, prefix, NULL, 1, FLAT_PREFIX, true);
-    byte *continuation = instrlist_encode(ctx, prefix, continuation_code, true);
-    assert(continuation && continuation < code + page);
-    instrlist_clear_and_destroy(ctx, prefix);
-    check_boundary_relocation(ctx, continuation_code, continuation);
     /* The live prefix alone, storing the ECX it leaves for the branch. */
     byte *sign_code = code + 2048;
     bb = instrlist_create(ctx);
@@ -1770,6 +1784,7 @@ int main(void) {
         pc = next;
     }
     assert(jump && resume > jump && resume < entry_end);
+    check_boundary_relocation(ctx, entry, resume);
     check_slow_path_relocation(ctx, entry, jump);
     check_fast_path_relocation(ctx, entry, resume);
     /* The patched copy equals the entry emitted for this block at another
@@ -1915,11 +1930,11 @@ int main(void) {
     /* ECX is zero for the branch exactly when the countdown is not negative. */
     const int64_t rooms[] = {INT64_MIN / 256, -4096, -2, -1, 0, 1, 4095, LIVE_ROOM_MAX};
     for (size_t i = 0; i < sizeof(rooms) / sizeof(rooms[0]); ++i) {
-        thread_data_t d = {.instructions = 10, .live_room = rooms[i], .write_suffix = 99};
+        thread_data_t d = {.instructions = 10, .live_room = rooms[i], .write_suffix = 99, .entry_room = 12345};
         slots[RAW_TLS_STATE] = (reg_t)&d;
         ((void (*)(void))sign_code)();
         assert((d.write_suffix == 0) == (rooms[i] >= 0));
-        assert(d.instructions == 10 && d.live_room == rooms[i] && d.entry_room == rooms[i]);
+        assert(d.instructions == 10 && d.live_room == rooms[i] && d.entry_room == 12345);
     }
     /* A negative countdown passes this block to the boundary routine, which
      * resumes at the suffix without the fast body's charge. Otherwise the
