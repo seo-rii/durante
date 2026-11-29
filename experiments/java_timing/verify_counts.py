@@ -63,7 +63,10 @@ def verify(evidence, timing):
     ordered = itemgetter("cell", "config")
     require(sorted(differences, key=ordered) == sorted(evidence["maps_dependent_differences"], key=ordered),
             "published Rust differences disagree with cells")
+    instruction_deltas = [r["other"]["instructions"] - r["base"]["instructions"] for r in differences
+                          if r["other"]["instructions"] != r["base"]["instructions"]]
     return {"completed_comparisons": dict(compared), "stopped_state_comparisons": stopped,
+            "rust_instruction_delta_range": [min(instruction_deltas), max(instruction_deltas)] if instruction_deltas else [],
             "rust_differences": {key: sum(row["base"][key] != row["other"][key] for row in differences)
                                  for key in COUNTERS}}
 

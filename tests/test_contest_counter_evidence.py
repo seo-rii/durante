@@ -18,6 +18,7 @@ class ArchivedContestCounts(unittest.TestCase):
         self.assertEqual(counts.verify(self.evidence, self.timing), {
             "completed_comparisons": {"cpp-static": 63, "cpp-dyn": 63, "rust": 63},
             "stopped_state_comparisons": 63,
+            "rust_instruction_delta_range": [-5169, 216],
             "rust_differences": {"instructions": 42, "rep_bytes": 0, "rep_entries": 0},
         })
 
