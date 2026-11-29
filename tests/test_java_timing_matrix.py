@@ -2,6 +2,7 @@ import copy
 import hashlib
 import importlib.util
 import itertools
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -38,6 +39,12 @@ def matrix():
 
 
 class JavaTimingMatrix(unittest.TestCase):
+    def test_published_java_study(self):
+        archived = json.loads(source.with_name("results.json").read_bytes())
+        published = json.loads(source.with_name("summary.json").read_bytes())
+        self.assertEqual(len(archived["samples"]), 490)
+        self.assertEqual(timing.rounded(timing.summarize(archived)), published)
+
     def test_existing_aggregation_and_shuffled_rows(self):
         data = matrix()
         actual = timing.summarize(data)

@@ -33,3 +33,9 @@ configurations selected for each profile, and every zero-based round index
 before computing CPU-time minima, medians or geometric means. A partial
 checkpoint can be inspected in `results.json`. A summary requires one
 successful, correctly answered run in each declared cell for every round.
+
+## Contest counter agreement across the four builds
+
+The same four runtime/client pairs also ran static C++, dynamic C++ and Rust submissions for the seven contest problems. Each configuration ran every cell once. In the three modes that completed, all 126 C++ comparisons with the historical baseline matched exactly on instructions, REP bytes and REP entries. In Rust, 42 of 63 instruction comparisons differed, with signed differences from −5,169 to +216 instructions. REP bytes and entries agreed in all 63. The original collector attributes the Rust variation to startup reading the process memory map. It did not measure time-limit accuracy. [Original collector](https://github.com/seo-rii/durante/blob/1e377e82b3763a798c2c66a8474c8cbd852b91e9/experiments/java_timing/parity.py) · [Archived observations](evidence/count-parity.json)
+
+Run `python3 -B experiments/java_timing/verify_counts.py` from the repository root. The replay checks the configuration hashes against the timing archive, reconstructs all 189 completed comparisons and checks the stopped state for 63 half-budget comparisons. That mode recorded no final counters.
