@@ -1,0 +1,15 @@
+{
+  "previous": "2d9ebddcd91dadf05cde1682f470f9c91a4abe66",
+  "parent_payload_sha256": "a9b8e645be434fff4906df62a56d2a14509cd4209cbbdf45085a5f1b81e455b5",
+  "common_header_sha256": "4c50af359644bfcb10fa010737a87048ee5082f7a06f8c5ad8cf81433d043fb3",
+  "inputs": ["linear", "permuted", "holdout"],
+  "lanes": [1, 4],
+  "native_limit_us": 96000,
+  "minimum_pairs": 1024,
+  "far_numerator": 9,
+  "far_denominator": 10,
+  "loop_bytes": 96,
+  "loop_instructions": 24,
+  "forecast": "Flag when at least one hot far main-executable load from the original sampler has a static loop witness. A full-width loaded integer register must appear in its own address calculation within a straight-line loop of at most 24 instructions and 96 bytes up to a direct backward conditional branch. Every other instruction must preserve that register according to the published conservative allowlist. Do not tune thresholds or use a site address or solver name.",
+  "evaluate": "Retrospectively replay all five original solvers on three registered inputs and their six ordinary correct-output labels. Freeze before measuring new one-chain and four-interleaved-chain binaries; run six permutations of native, empty DynamoRIO and sampled per new solver/input on a fresh private SMT-disabled CPU-1 Milan guest. Report each native CPU observation above the strict 96ms boundary, differing classifications, full timing costs and all false alarms/misses. No live verdict or CPU tariff is being qualified."
+}
