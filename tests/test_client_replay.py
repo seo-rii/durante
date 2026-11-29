@@ -59,6 +59,7 @@ instr_t *instr_get_next(instr_t *instruction) {
     return (instr_t *)((test_ir *)instruction)->next;
 }
 bool instr_is_app(instr_t *instruction) { return ((test_ir *)instruction)->kind == 1; }
+bool instr_is_label(instr_t *instruction) { return ((test_ir *)instruction)->kind >= 2; }
 bool drmgr_is_emulation_start(instr_t *instruction) { return ((test_ir *)instruction)->kind == 2; }
 bool drmgr_is_emulation_end(instr_t *instruction) { return ((test_ir *)instruction)->kind == 3; }
 
@@ -316,15 +317,33 @@ int main(int argc, char **argv) {
         void *count = NULL;
         analyze_block(CTX, START, (instrlist_t *)nodes, false, false, &count);
         assert((ptr_uint_t)count == 3);
-        assert(write_suffix((instrlist_t *)nodes, (instr_t *)&nodes[2]) == 2);
+        uint remaining = (uint)(ptr_uint_t)count;
+        bool in_emulation = false;
+        for (unsigned i = 0; i < 6; ++i) {
+            const uint expected[] = {3, 2, 2, 1, 1, 0};
+            assert(next_write_suffix((instr_t *)&nodes[i], &remaining, &in_emulation) == expected[i]);
+        }
+        assert(remaining == 0 && !in_emulation);
         /* A physical write inside a one-instruction emulation region cannot
          * borrow the count of an unrelated following application instruction. */
         nodes[0].kind = 2;
         nodes[3].kind = 3;
         analyze_block(CTX, START, (instrlist_t *)nodes, false, false, &count);
         assert((ptr_uint_t)count == 2);
-        assert(write_suffix((instrlist_t *)nodes, (instr_t *)&nodes[2]) == 0);
-        assert(write_suffix((instrlist_t *)nodes, (instr_t *)&nodes[4]) == 1);
+        remaining = (uint)(ptr_uint_t)count;
+        for (unsigned i = 0; i < 6; ++i) {
+            const uint expected[] = {2, 0, 0, 0, 1, 0};
+            assert(next_write_suffix((instr_t *)&nodes[i], &remaining, &in_emulation) == expected[i]);
+        }
+        assert(remaining == 0 && !in_emulation);
+        /* DR_EMULATE_REST_OF_BLOCK can leave the physical tail without an end marker. */
+        nodes[3].kind = 0;
+        analyze_block(CTX, START, (instrlist_t *)nodes, false, false, &count);
+        assert((ptr_uint_t)count == 1);
+        remaining = (uint)(ptr_uint_t)count;
+        for (unsigned i = 0; i < 6; ++i)
+            assert(next_write_suffix((instr_t *)&nodes[i], &remaining, &in_emulation) == (i == 0));
+        assert(remaining == 0 && in_emulation);
     } else if (!strcmp(test, "rep-breakdown-mixed")) {
         state.instructions = 1;
         supplied_rcx = 7;

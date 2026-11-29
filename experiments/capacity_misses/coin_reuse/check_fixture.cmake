@@ -1,0 +1,11 @@
+set(out "${CMAKE_CURRENT_BINARY_DIR}/reuse-fixture.json")
+file(REMOVE "${out}")
+execute_process(COMMAND "${DRRUN}" -quiet -disable_traces -c "${CLIENT}" -out "${out}" -- "${PROGRAM}"
+    RESULT_VARIABLE status)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "store fixture failed: ${status}")
+endif()
+file(READ "${out}" actual)
+if(NOT actual MATCHES "^\\{\"store_visits\":10,\"repeated_destinations\":7,\"top_pc\":[1-9][0-9]*,\"top_repeats\":4\\}\n$")
+  message(FATAL_ERROR "incorrect per-store address comparisons: ${actual}")
+endif()

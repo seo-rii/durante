@@ -1,0 +1,12 @@
+{
+  "inputs": ["small", "large", "new"],
+  "solvers": ["full-table","full16","two-row","s16a32","s16carry","s32a32","s32a64","s32carry"],
+  "modes": {"native":[],"rep":["-rep_bytes"],"joint":["-rep_bytes"]},
+  "rounds": ["native","rep","joint","native","native","joint","rep","native","native"],
+  "limit_factors": ["9/10","5/4","3/2","2","5/2"],
+  "source": "Reuse the SHA-frozen edit_width payload bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361 at commit 7ac5f13625c2fd5cdaefcf2d0790cf61cc288387. Omit s16a64 because it is byte-identical to full16. For each input use its original signed 32-bit full-table as the reference.",
+  "features": "W counts instructions plus REP bytes under x86-64-v2. H counts visits to a direct single-basic-block conditional self-loop with one 16-bit GPR store and a preceding MOVZX word load, a supported exact next-iteration address equality and a syntactic register or flags path from the load to the stored value. U counts all visits to candidate word loops before checking address equality or dataflow, including H. Charge once at block entry. Scores are W, W+pH and W+qU.",
+  "fit": "Fit p and q separately from only the primary small input's full16/full-table ratio, using five native CPU measurements per solver and repeated identical features. Use the unique positive weight that matches the primary training median ratio exactly, otherwise report that model as unavailable. Freeze prices for all subsequent evaluations. Hold the small/full16 pair out of scoring on both guests. No alternative solver or larger input enters the fit.",
+  "criteria": "Per boot compare all 20 held-out alternative-to-full-table ratios against their native median ratios. Require strictly smaller median absolute relative error than W, all 20 within 20%, no newly wrong decisions versus W on determinate deadline cells, and no new mixed model predictions. Determine native decisions by all 25 combinations of the five complete CPU observations. Equality accepts. Report mixed cells separately. Contrast the wider U control and the untrained narrow register-carry and 32-bit intermediate cases explicitly. Measure median joint/rep CPU cost across all 24 input/ELF pairs and report its range and whether it stays at or below 1.25.",
+  "scope": "Two independent CPU1-pinned, one-thread-per-core GCE Milan guests. Repeat reverses the complete schedule. Only ordinary, output-checked, single-thread fixed ELF/input runs qualify for this diagnostic. No production clock or case admission changes."
+}

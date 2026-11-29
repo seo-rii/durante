@@ -1,0 +1,327 @@
+{
+  "host_cpu": 2,
+  "model": "AMD EPYC 7B12",
+  "steal_ticks": 0,
+  "native_trials": 768,
+  "major_faults": 0,
+  "selectors": {
+    "string_matching": {
+      "slots": 33,
+      "native_host_vs_native_mask": 30,
+      "native_host_vs_meter_host": 0,
+      "native_mask_vs_meter_v2": 0,
+      "memory_functions": {
+        "memcpy": {
+          "native": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "masked": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ],
+          "meter-host": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "meter-v2": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ]
+        },
+        "memmove": {
+          "native": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "masked": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ],
+          "meter-host": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "meter-v2": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ]
+        },
+        "memset": {
+          "native": [
+            "__memset_avx2_unaligned"
+          ],
+          "masked": [
+            "__memset_sse2_unaligned"
+          ],
+          "meter-host": [
+            "__memset_avx2_unaligned"
+          ],
+          "meter-v2": [
+            "__memset_sse2_unaligned"
+          ]
+        },
+        "memcmp": {
+          "native": [
+            "__memcmp_avx2_movbe"
+          ],
+          "masked": [
+            "__memcmp_sse2"
+          ],
+          "meter-host": [
+            "__memcmp_avx2_movbe"
+          ],
+          "meter-v2": [
+            "__memcmp_sse2"
+          ]
+        }
+      }
+    },
+    "path_mwis": {
+      "slots": 33,
+      "native_host_vs_native_mask": 30,
+      "native_host_vs_meter_host": 0,
+      "native_mask_vs_meter_v2": 0,
+      "memory_functions": {
+        "memcpy": {
+          "native": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "masked": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ],
+          "meter-host": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "meter-v2": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ]
+        },
+        "memmove": {
+          "native": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "masked": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ],
+          "meter-host": [
+            "__memcpy_avx_unaligned",
+            "__memmove_avx_unaligned"
+          ],
+          "meter-v2": [
+            "__memcpy_ssse3",
+            "__memmove_ssse3"
+          ]
+        },
+        "memset": {
+          "native": [
+            "__memset_avx2_unaligned"
+          ],
+          "masked": [
+            "__memset_sse2_unaligned"
+          ],
+          "meter-host": [
+            "__memset_avx2_unaligned"
+          ],
+          "meter-v2": [
+            "__memset_sse2_unaligned"
+          ]
+        },
+        "memcmp": {
+          "native": [
+            "__memcmp_avx2_movbe"
+          ],
+          "masked": [
+            "__memcmp_sse2"
+          ],
+          "meter-host": [
+            "__memcmp_avx2_movbe"
+          ],
+          "meter-v2": [
+            "__memcmp_sse2"
+          ]
+        }
+      }
+    }
+  },
+  "cases": {
+    "string_matching/random/kmp": {
+      "median_cpu_us": {
+        "host": "7489",
+        "matched": "7530"
+      },
+      "reference_ratios": {
+        "host": "1",
+        "matched": "1"
+      },
+      "relative_ratio_shift": "0"
+    },
+    "string_matching/random/naive": {
+      "median_cpu_us": {
+        "host": "5887",
+        "matched": "12021/2"
+      },
+      "reference_ratios": {
+        "host": "5887/7489",
+        "matched": "4007/5020"
+      },
+      "relative_ratio_shift": "455683/29552740",
+      "research_model_ratio": "1216658439855360091406219/1120260473429579646395422",
+      "research_absolute_relative_error": {
+        "host": "2516581648996856346211324777/6594973407079935378329849314",
+        "matched": "809370825520791007876381713/2244441858516162821553227977"
+      }
+    },
+    "string_matching/random/z": {
+      "median_cpu_us": {
+        "host": "21373/2",
+        "matched": "10686"
+      },
+      "reference_ratios": {
+        "host": "21373/14978",
+        "matched": "1781/1255"
+      },
+      "relative_ratio_shift": "-147297/26823115",
+      "research_model_ratio": "1350695570300140236206859/560130236714789823197711",
+      "research_absolute_relative_error": {
+        "host": "750823154786390687881968809/1088333049936836626473152473",
+        "matched": "697530989137635321324484754/997591951589040675115123291"
+      }
+    },
+    "string_matching/periodic/kmp": {
+      "median_cpu_us": {
+        "host": "13849/2",
+        "matched": "7050"
+      },
+      "reference_ratios": {
+        "host": "1",
+        "matched": "1"
+      },
+      "relative_ratio_shift": "0"
+    },
+    "string_matching/periodic/naive": {
+      "median_cpu_us": {
+        "host": "38886",
+        "matched": "77573/2"
+      },
+      "reference_ratios": {
+        "host": "77772/13849",
+        "matched": "77573/14100"
+      },
+      "relative_ratio_shift": "-22276723/1096585200",
+      "research_model_ratio": "18015842111172622070285770/1141156727975041881456149",
+      "research_absolute_relative_error": {
+        "host": "80375678174777342923390004351/44375020524037478602303810014",
+        "matched": "165500422908326047320831510623/88522950859207923870197846377"
+      }
+    },
+    "string_matching/periodic/z": {
+      "median_cpu_us": {
+        "host": "25925/2",
+        "matched": "26191/2"
+      },
+      "reference_ratios": {
+        "host": "25925/13849",
+        "matched": "26191/14100"
+      },
+      "relative_ratio_shift": "-2823341/365542500",
+      "research_model_ratio": "3334585101281274460919000/1141156727975041881456149",
+      "research_absolute_relative_error": {
+        "host": "663847235795656369300662727/1183379526910118431070026513",
+        "matched": "17129614065671647981739901541/29888035862394321917217998459"
+      }
+    },
+    "path_mwis/short/roll": {
+      "median_cpu_us": {
+        "host": "2415",
+        "matched": "4897/2"
+      },
+      "reference_ratios": {
+        "host": "1",
+        "matched": "1"
+      },
+      "relative_ratio_shift": "0"
+    },
+    "path_mwis/short/delta": {
+      "median_cpu_us": {
+        "host": "2494",
+        "matched": "5139/2"
+      },
+      "reference_ratios": {
+        "host": "2494/2415",
+        "matched": "5139/4897"
+      },
+      "relative_ratio_shift": "197567/12213118",
+      "research_model_ratio": "578911623916315452842621/568640170065063292402005",
+      "research_absolute_relative_error": {
+        "host": "1341134158957735509044717/94545905609484523416706698",
+        "matched": "87311611646163487083588658/2922241833964360259653903695"
+      }
+    },
+    "path_mwis/short/table": {
+      "median_cpu_us": {
+        "host": "7735/2",
+        "matched": "7783/2"
+      },
+      "reference_ratios": {
+        "host": "221/138",
+        "matched": "7783/4897"
+      },
+      "relative_ratio_shift": "-8183/1082237",
+      "research_model_ratio": "349933524150418407971423/189546723355021097467335",
+      "research_absolute_relative_error": {
+        "host": "2133666823766025919925113/13963275287153220846760345",
+        "matched": "238382319892469742247790126/1475242147872129201588268305"
+      }
+    },
+    "path_mwis/long/roll": {
+      "median_cpu_us": {
+        "host": "15952",
+        "matched": "16032"
+      },
+      "reference_ratios": {
+        "host": "1",
+        "matched": "1"
+      },
+      "relative_ratio_shift": "0"
+    },
+    "path_mwis/long/delta": {
+      "median_cpu_us": {
+        "host": "32739/2",
+        "matched": "16465"
+      },
+      "reference_ratios": {
+        "host": "32739/31904",
+        "matched": "16465/16032"
+      },
+      "relative_ratio_shift": "13366/16402239",
+      "research_model_ratio": "46467136744612949898351/45824656703960344134461",
+      "research_absolute_relative_error": {
+        "host": "845995482420293002910875/71440639801474176505624699",
+        "matched": "9541836341072253403537133/754502972630707066173900365"
+      }
+    },
+    "path_mwis/long/table": {
+      "median_cpu_us": {
+        "host": "55657/2",
+        "matched": "27984"
+      },
+      "reference_ratios": {
+        "host": "55657/31904",
+        "matched": "583/334"
+      },
+      "relative_ratio_shift": "5297/9294719",
+      "research_model_ratio": "1125501309909595687709713/733194507263365506151376",
+      "research_absolute_relative_error": {
+        "host": "306213306212587072198528155/2550462918172320873491695877",
+        "matched": "25767480112368565195604033/213726198867271045043126104"
+      }
+    }
+  }
+}

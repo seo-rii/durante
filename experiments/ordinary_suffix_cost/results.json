@@ -1,0 +1,252 @@
+{
+  "primary": {
+    "cells": {
+      "small-full16/full/ample": {
+        "baseline_median_us": 63103.5,
+        "candidate_median_us": 61890.5,
+        "paired_median": "7836956685/7990852256",
+        "faster_pairs": 8
+      },
+      "small-full16/full/tight": {
+        "baseline_median_us": 34496.5,
+        "candidate_median_us": 34539.0,
+        "paired_median": "1480693/1479000",
+        "faster_pairs": 3
+      },
+      "small-full16/tiny/ample": {
+        "baseline_median_us": 32440.0,
+        "candidate_median_us": 31790.0,
+        "paired_median": "1001303479/1022645977",
+        "faster_pairs": 7
+      },
+      "small-two-row/full/ample": {
+        "baseline_median_us": 51459.0,
+        "candidate_median_us": 50427.0,
+        "paired_median": "259079490/264342001",
+        "faster_pairs": 7
+      },
+      "small-two-row/full/tight": {
+        "baseline_median_us": 34396.5,
+        "candidate_median_us": 29322.5,
+        "paired_median": "403489153/473371418",
+        "faster_pairs": 7
+      },
+      "small-two-row/tiny/ample": {
+        "baseline_median_us": 32500.0,
+        "candidate_median_us": 31709.5,
+        "paired_median": "1013310489/1044762640",
+        "faster_pairs": 8
+      },
+      "train-amount-first/full/ample": {
+        "baseline_median_us": 51305.5,
+        "candidate_median_us": 50148.5,
+        "paired_median": "429677686/438708179",
+        "faster_pairs": 8
+      },
+      "train-amount-first/full/tight": {
+        "baseline_median_us": 34499.0,
+        "candidate_median_us": 34536.0,
+        "paired_median": "595728723/595090496",
+        "faster_pairs": 3
+      },
+      "train-amount-first/tiny/ample": {
+        "baseline_median_us": 33155.0,
+        "candidate_median_us": 32162.0,
+        "paired_median": "132595199/136611444",
+        "faster_pairs": 8
+      },
+      "train-coin-first/full/ample": {
+        "baseline_median_us": 44278.0,
+        "candidate_median_us": 43626.5,
+        "paired_median": "1886933247/1914622552",
+        "faster_pairs": 8
+      },
+      "train-coin-first/full/tight": {
+        "baseline_median_us": 34591.0,
+        "candidate_median_us": 34531.0,
+        "paired_median": "51920873/52081920",
+        "faster_pairs": 6
+      },
+      "train-coin-first/tiny/ample": {
+        "baseline_median_us": 33162.0,
+        "candidate_median_us": 32003.0,
+        "paired_median": "423532525/436942946",
+        "faster_pairs": 8
+      }
+    },
+    "cold_improvements": 0,
+    "full_without_material_regression": true,
+    "passes": false,
+    "unanimous_counts": {
+      "small-two-row/tiny": [
+        67426,
+        0,
+        1984
+      ],
+      "small-full16/tiny": [
+        67066,
+        0,
+        1984
+      ],
+      "train-amount-first/tiny": [
+        69124,
+        0,
+        1984
+      ],
+      "train-coin-first/tiny": [
+        68980,
+        0,
+        1984
+      ],
+      "small-two-row/full": [
+        116457236,
+        0,
+        1984
+      ],
+      "small-full16/full": [
+        124260242,
+        0,
+        1984
+      ],
+      "train-amount-first/full": [
+        53025811,
+        0,
+        1984
+      ],
+      "train-coin-first/full": [
+        30480600,
+        0,
+        1984
+      ]
+    },
+    "live_stops": 64,
+    "completed": 128,
+    "trace_verified_processes": 192,
+    "steal_ticks": 0
+  },
+  "repeat": {
+    "cells": {
+      "small-full16/full/ample": {
+        "baseline_median_us": 62316.5,
+        "candidate_median_us": 61327.0,
+        "paired_median": "7632247721/7754978740",
+        "faster_pairs": 8
+      },
+      "small-full16/full/tight": {
+        "baseline_median_us": 34439.0,
+        "candidate_median_us": 34411.0,
+        "paired_median": "49499599/49465870",
+        "faster_pairs": 3
+      },
+      "small-full16/tiny/ample": {
+        "baseline_median_us": 32052.5,
+        "candidate_median_us": 31129.5,
+        "paired_median": "31734021/32622044",
+        "faster_pairs": 8
+      },
+      "small-two-row/full/ample": {
+        "baseline_median_us": 51497.5,
+        "candidate_median_us": 50145.0,
+        "paired_median": "640975313/654576541",
+        "faster_pairs": 8
+      },
+      "small-two-row/full/tight": {
+        "baseline_median_us": 34149.5,
+        "candidate_median_us": 29074.5,
+        "paired_median": "1979310367/2325005400",
+        "faster_pairs": 8
+      },
+      "small-two-row/tiny/ample": {
+        "baseline_median_us": 32265.0,
+        "candidate_median_us": 31340.0,
+        "paired_median": "1010604101/1039834600",
+        "faster_pairs": 8
+      },
+      "train-amount-first/full/ample": {
+        "baseline_median_us": 50574.0,
+        "candidate_median_us": 49840.5,
+        "paired_median": "4991224787/5072661846",
+        "faster_pairs": 8
+      },
+      "train-amount-first/full/tight": {
+        "baseline_median_us": 34316.0,
+        "candidate_median_us": 34328.5,
+        "paired_median": "295206913/294627400",
+        "faster_pairs": 3
+      },
+      "train-amount-first/tiny/ample": {
+        "baseline_median_us": 32473.0,
+        "candidate_median_us": 31613.0,
+        "paired_median": "9109315/9362444",
+        "faster_pairs": 8
+      },
+      "train-coin-first/full/ample": {
+        "baseline_median_us": 44072.0,
+        "candidate_median_us": 43367.5,
+        "paired_median": "9541936/9705657",
+        "faster_pairs": 7
+      },
+      "train-coin-first/full/tight": {
+        "baseline_median_us": 34317.0,
+        "candidate_median_us": 34301.5,
+        "paired_median": "1178730565/1176997914",
+        "faster_pairs": 3
+      },
+      "train-coin-first/tiny/ample": {
+        "baseline_median_us": 32545.5,
+        "candidate_median_us": 31716.0,
+        "paired_median": "76710709/78411932",
+        "faster_pairs": 8
+      }
+    },
+    "cold_improvements": 0,
+    "full_without_material_regression": true,
+    "passes": false,
+    "unanimous_counts": {
+      "small-two-row/tiny": [
+        67426,
+        0,
+        1984
+      ],
+      "small-full16/tiny": [
+        67066,
+        0,
+        1984
+      ],
+      "train-amount-first/tiny": [
+        69124,
+        0,
+        1984
+      ],
+      "train-coin-first/tiny": [
+        68980,
+        0,
+        1984
+      ],
+      "small-two-row/full": [
+        116457236,
+        0,
+        1984
+      ],
+      "small-full16/full": [
+        124260242,
+        0,
+        1984
+      ],
+      "train-amount-first/full": [
+        53025811,
+        0,
+        1984
+      ],
+      "train-coin-first/full": [
+        30480600,
+        0,
+        1984
+      ]
+    },
+    "live_stops": 64,
+    "completed": 128,
+    "trace_verified_processes": 192,
+    "steal_ticks": 0
+  }
+}

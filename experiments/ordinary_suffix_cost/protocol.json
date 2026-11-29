@@ -1,0 +1,11 @@
+{
+  "base": "bc14a29479d651817b4a290a298c9800e318d04f",
+  "edit_archive": "bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361",
+  "coin_archive": "8b62463c3b18a961efafc50fc522179c4bd45de588758510d8160b6d20a17958",
+  "solvers": {"small-two-row": "edit", "small-full16": "edit", "train-amount-first": "coin", "train-coin-first": "coin"},
+  "tiny": {"edit":["kitten\nsitting\n","3\n"], "coin":["7 3\n1 2 4\n","3\n"]},
+  "pairs": 8,
+  "short_budget": 2000000,
+  "cpu": 1,
+  "design": "Two independent Milan boots. Both clients use the same build configuration, canonical compact runtime, x86-64-v2 and full CLI work budget. The long inputs and executable bytes come from the two registered archives. Each solver gets eight interleaved baseline/candidate pairs for ample budget on the tiny input and the registered full input, and tight budget on the full input. Alternate the first arm of each pair across rounds and boots. Sum the user and system CPU of the full CLI process tree. Compare the median paired candidate/baseline CPU ratio per cell. Require exact work totals and expected stdout on every completion and an actual live stop on each tight deadline; asynchronous stop progress may exceed the limit differently. A material cold improvement requires candidate/baseline at most 0.95 on at least three of four tiny workloads in each boot; every ample full input must stay at or below 1.05. Report remaining costs even if these thresholds fail."
+}

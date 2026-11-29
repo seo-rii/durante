@@ -1,0 +1,30 @@
+{
+  "payload": {
+    "baseline.so": "2331175d7734b3a6b2b6d68fe73274f5bf3f171137c1311f49eb524692064930",
+    "bin/small-full16": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8",
+    "bin/small-two-row": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c",
+    "bin/train-amount-first": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d",
+    "bin/train-coin-first": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0",
+    "candidate.so": "d70416454c51d4d802a8d94b6f7c259de12fec7b7171af3b11631df1866dff34",
+    "durante": "933b86d83a16ee6ba56b4be6b66d635df0f8d9910cf17d6927c59ac1001a282f",
+    "dynamorio/.durante-runtime.json": "da8ed212cbc485d30886397d4710f29c6f639eef2e5592f8b297a7b61c19a025",
+    "dynamorio/bin64/drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "dynamorio/ext/lib64/debug/libdrmgr.so": "0011d0732cebbefcded9afdbe2094e799d6aae80017eca5aab3401bd31f79500",
+    "dynamorio/ext/lib64/release/libdrmgr.so": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a",
+    "dynamorio/lib32/debug/libdynamorio.so": "f12fb2006a9c3c5ae74ce2a6edf58f3b2404835b24fc41fbb46a2475d6639bb8",
+    "dynamorio/lib32/release/libdynamorio.so": "08c166e09ea8c97d579e8f6a1bc5ebf5bf39cbd937eb357fe0797066ec1afa63",
+    "dynamorio/lib64/debug/libdrpreload.so": "0cf77ae7149ed7bcfc7d2105fccf34ff9077c06566dde2475f31532a5b41b98f",
+    "dynamorio/lib64/debug/libdynamorio.so": "4fdf28cffef6e08151002cedd037e5022a7936c42da293ee6976ca042a5f9d7a",
+    "dynamorio/lib64/release/libdrpreload.so": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113",
+    "dynamorio/lib64/release/libdynamorio.so": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f",
+    "guest.py": "b099e1af8c567ef01d0d70e3c7a265fb6b447b941b23f855e727da94895943a7",
+    "guest.sh": "120cc0a719380bf1e433dc0249727930cfd0230b156f9269f1a9881bb708cbee",
+    "inputs/coin": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+    "inputs/edit": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+    "plan.json": "8c145efc46f8a5b2febd66750675cbd8f31cc3bb767dca500923ef41fc503700"
+  },
+  "archive_sha256": "f9ba2b25b5e15d751e070a1c668e7469fd362b0bce84d14ca35e142617d5b3af",
+  "expected_rows": {
+    ".": 192
+  }
+}

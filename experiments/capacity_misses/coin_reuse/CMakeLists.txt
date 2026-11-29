@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.16)
+project(durante_store_reuse C ASM)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+  message(FATAL_ERROR "The store reuse diagnostic requires Linux x86-64")
+endif()
+find_package(DynamoRIO 11.3 EXACT REQUIRED)
+add_library(store_reuse SHARED probe.c)
+configure_DynamoRIO_client(store_reuse)
+use_DynamoRIO_extension(store_reuse drmgr)
+target_compile_options(store_reuse PRIVATE -Wall -Wextra -Werror -mgeneral-regs-only)
+set_target_properties(store_reuse PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
+
+enable_testing()
+set(DURANTE_TEST_DRRUN "" CACHE FILEPATH "Patched drrun for the store-address fixture")
+if(DURANTE_TEST_DRRUN)
+  add_executable(store_reuse_fixture fixture.S)
+  target_link_options(store_reuse_fixture PRIVATE -nostdlib -static -Wl,--build-id=none)
+  add_test(NAME store_reuse_fixture COMMAND ${CMAKE_COMMAND}
+    -DDRRUN=${DURANTE_TEST_DRRUN} -DCLIENT=$<TARGET_FILE:store_reuse> -DPROGRAM=$<TARGET_FILE:store_reuse_fixture>
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_fixture.cmake)
+endif()

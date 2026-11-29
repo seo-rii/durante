@@ -1,0 +1,137 @@
+{
+  "protocol": {
+    "solvers": [
+      "coin-first",
+      "amount-first",
+      "accumulator"
+    ],
+    "inputs": {
+      "train": {
+        "base": 3,
+        "target": 524309
+      },
+      "larger": {
+        "base": 3,
+        "target": 2097169
+      },
+      "new7": {
+        "base": 7,
+        "target": 1048583
+      },
+      "new13": {
+        "base": 13,
+        "target": 1048583
+      }
+    },
+    "modes": {
+      "native": [],
+      "joint": [
+        "-rep_bytes"
+      ],
+      "latency": [
+        "-rep_bytes",
+        "-latency_bound",
+        "-memory_operand_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "joint",
+      "latency",
+      "native",
+      "native",
+      "latency",
+      "joint",
+      "native",
+      "native"
+    ],
+    "limit_factors": [
+      "1",
+      "3/2",
+      "2",
+      "3"
+    ],
+    "calibration": "Use exactly two native medians from the primary guest, coin-first and original amount-first on train. For each baseline X equal to W=instructions+REP bytes or L=terminal latency-bound cycles x16, and R=the repeated destination counter, solve (X_amount+p*R_amount)/(X_coin+p*R_coin)=T_amount/T_coin. Require p finite and strictly positive. The sole candidate is L+pR versus W+pR. Also report W and L alone. Keep the accumulator out of both fits on all inputs. The earlier C++ qualified_batch_features latency+operand-byte reference fit placed exactly zero weight on total operand bytes, so its relative baseline equals L. Report raw operand bytes B and relative B ratios for every solver as an observed sensitivity.",
+    "criteria": "Exclude only the fitted train amount-first/reference pair from each boot. Score the other seven solver/input pairs, including train accumulator. On each boot require strictly lower median absolute relative ratio error for L+pR than both W+pR and L, all seven ratios within 20 percent, and zero newly wrong decisions versus either W+pR or L on native-determinate cells. Report each model's complete confusion counts at the four inclusive reference factors, native-mixed cells, and both new-input pairs separately. Missing or nonpositive price makes the corresponding candidate unavailable and the comparative criterion fail.",
+    "observations": "Exactly five uninstrumented native process CPU readings and two each of reuse and latency/operand-byte measurements per executable/input/boot; reverse schedule on the second boot. Check exact common instruction/REP equality for both modes, counter repeatability, native output, trace placement, and scope. R and L are collected in separate complete executions. Report their collection CPU separately. New inputs use the six consecutive powers of seven or thirteen. The third binary is the separately compiled register accumulator."
+  },
+  "cases": {
+    "train-coin-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "train-amount-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "train-accumulator": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "larger-coin-first": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "larger-amount-first": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "larger-accumulator": {
+      "stdin": "inputs/larger",
+      "stdin_sha256": "343975908e27075047f4bbbb09592cac44b8f454c6e14ee704041d5fb3602845",
+      "expected_sha256": "898350858a10cc203ed0a0b9d3be3c5b3e99f7fbab02947c0bb49f94ab82f6e8",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "new7-coin-first": {
+      "stdin": "inputs/new7",
+      "stdin_sha256": "5bcb50dd21b010cf931cce8f0b9b083e7f141380c3038700eb078800267ed632",
+      "expected_sha256": "94d5a38598be77593d4781b8fbd74cb4e2cd05bb006b1b531988ab2db90de9c9",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "new7-amount-first": {
+      "stdin": "inputs/new7",
+      "stdin_sha256": "5bcb50dd21b010cf931cce8f0b9b083e7f141380c3038700eb078800267ed632",
+      "expected_sha256": "94d5a38598be77593d4781b8fbd74cb4e2cd05bb006b1b531988ab2db90de9c9",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "new7-accumulator": {
+      "stdin": "inputs/new7",
+      "stdin_sha256": "5bcb50dd21b010cf931cce8f0b9b083e7f141380c3038700eb078800267ed632",
+      "expected_sha256": "94d5a38598be77593d4781b8fbd74cb4e2cd05bb006b1b531988ab2db90de9c9",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "new13-coin-first": {
+      "stdin": "inputs/new13",
+      "stdin_sha256": "b6825d6524e12dcde1fd45ab1186b42fd6b5a402c062150c6dc1de8ea3b2029c",
+      "expected_sha256": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "new13-amount-first": {
+      "stdin": "inputs/new13",
+      "stdin_sha256": "b6825d6524e12dcde1fd45ab1186b42fd6b5a402c062150c6dc1de8ea3b2029c",
+      "expected_sha256": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "new13-accumulator": {
+      "stdin": "inputs/new13",
+      "stdin_sha256": "b6825d6524e12dcde1fd45ab1186b42fd6b5a402c062150c6dc1de8ea3b2029c",
+      "expected_sha256": "90d7ec0f0acef104d8b6252794295f661a0149634868d02a1ae0c358099638f5",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    }
+  },
+  "clients": {
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+    "reuse.so": "216adea766a36a69cd86ff2e577d47b41f820cdcab3e1f522a0ff027cd1b2413"
+  },
+  "source_archive_sha256": "8b62463c3b18a961efafc50fc522179c4bd45de588758510d8160b6d20a17958"
+}

@@ -1,0 +1,213 @@
+{
+  "protocol": {
+    "groups": {
+      "ct": [
+        "ct-coin-first",
+        "ct-amount-first"
+      ],
+      "et": [
+        "et-two-row",
+        "et-full-table"
+      ],
+      "coin4": [
+        "coin4-coin-first",
+        "coin4-amount-first",
+        "coin4-accumulator"
+      ],
+      "coin9": [
+        "coin9-coin-first",
+        "coin9-amount-first",
+        "coin9-accumulator"
+      ],
+      "editA": [
+        "editA-two-row",
+        "editA-full-table",
+        "editA-one-row",
+        "editA-antidiagonal"
+      ],
+      "editB": [
+        "editB-two-row",
+        "editB-full-table",
+        "editB-one-row",
+        "editB-antidiagonal"
+      ]
+    },
+    "inputs": {
+      "ct": {
+        "base": 3,
+        "target": 524309
+      },
+      "coin4": {
+        "base": 4,
+        "target": 1310729
+      },
+      "coin9": {
+        "base": 9,
+        "target": 1310729
+      },
+      "et": {
+        "source": "Aonohako 193 first orientation"
+      },
+      "editA": {
+        "first": 2560,
+        "second": 4608,
+        "seed_first": 146389,
+        "seed_second": 900827,
+        "alphabet": "abcdefgh"
+      },
+      "editB": {
+        "transpose": "editA"
+      }
+    },
+    "modes": {
+      "native": [],
+      "joint": [
+        "-rep_bytes"
+      ],
+      "latency": [
+        "-rep_bytes",
+        "-latency_bound",
+        "-memory_operand_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "joint",
+      "latency",
+      "native",
+      "native",
+      "latency",
+      "joint",
+      "native",
+      "native"
+    ],
+    "limit_factors": [
+      "1",
+      "5/4",
+      "3/2",
+      "2",
+      "5/2"
+    ],
+    "price": "S = W + b*B + r*R with nonnegative prices. W is instructions plus REP bytes, B is total explicit memory operand bytes, R is the number of equal consecutive destinations at the same eligible scalar store PC. For each of the two primary training pairs (ct amount-first / coin-first and et full-table / two-row), t is the ratio of medians of five native CPU times. Fit b and r by minimizing the sum of squared (S_alt - t*S_ref)/W_ref residuals. Compute exact rational NNLS by enumerating the origin, the optimum on each feasible axis and the unconstrained feasible intersection. Break ties by smallest b then r. Fit only on primary. Controls are unweighted W, W plus R alone fitted on ct and W plus B alone fitted on et with the same one-sided nonnegative objective.",
+    "evaluation": "Hold out all four new input groups. They give ten alternative/reference pairs per boot and five inclusive relative deadlines per pair. Use all 25 cross-pairings of five native runs to identify native-unanimous or mixed deadlines. Report signed and median absolute ratio error per family, \u00b120% coverage and verdict errors in each direction. Require less median absolute error than the W+R control on each boot, all ten ratios within 20%, and no newly wrong determinate verdict versus W+R. The old coin and edit results motivated model selection. Only the new inputs are prospective. These are process CPU times on fixed Milan, and simulated relative decisions.",
+    "collection": "Fresh independent CPU1-pinned Milan boots on the same seven executables. Schedule all 18 case/solver pairs using five native, two joint W/R and two W/L/B collections each. Reverse the whole schedule on repeat. Require repeated W/B/R within a boot and output correctness. Preserve cleanups and raw archives."
+  },
+  "cases": {
+    "ct-coin-first": {
+      "stdin": "inputs/ct",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "ct-amount-first": {
+      "stdin": "inputs/ct",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "et-two-row": {
+      "stdin": "inputs/et",
+      "stdin_sha256": "c6c7b607002ea3b3e516cb19ab9a531e8769b19d6a5bf273f614da8c56ea186a",
+      "expected_sha256": "b79437abcea743c04029121332c7d6142f2665713b1a553df6e7c985107a5dbb",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "et-full-table": {
+      "stdin": "inputs/et",
+      "stdin_sha256": "c6c7b607002ea3b3e516cb19ab9a531e8769b19d6a5bf273f614da8c56ea186a",
+      "expected_sha256": "b79437abcea743c04029121332c7d6142f2665713b1a553df6e7c985107a5dbb",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "coin4-coin-first": {
+      "stdin": "inputs/coin4",
+      "stdin_sha256": "c2cb0cc453f6cbc1cf84ea4e0dd748015395ce263a71503be37e9b111d5c55c6",
+      "expected_sha256": "114d5a907f518135f77fddecfb27e8a878a2bfd6ba6a159f7e85b9c8be76378e",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "coin4-amount-first": {
+      "stdin": "inputs/coin4",
+      "stdin_sha256": "c2cb0cc453f6cbc1cf84ea4e0dd748015395ce263a71503be37e9b111d5c55c6",
+      "expected_sha256": "114d5a907f518135f77fddecfb27e8a878a2bfd6ba6a159f7e85b9c8be76378e",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "coin4-accumulator": {
+      "stdin": "inputs/coin4",
+      "stdin_sha256": "c2cb0cc453f6cbc1cf84ea4e0dd748015395ce263a71503be37e9b111d5c55c6",
+      "expected_sha256": "114d5a907f518135f77fddecfb27e8a878a2bfd6ba6a159f7e85b9c8be76378e",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "coin9-coin-first": {
+      "stdin": "inputs/coin9",
+      "stdin_sha256": "58e67b00684df32b7c269f2f5d6e82286dee5d71bcc30984fadcecd2dcd1741f",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    },
+    "coin9-amount-first": {
+      "stdin": "inputs/coin9",
+      "stdin_sha256": "58e67b00684df32b7c269f2f5d6e82286dee5d71bcc30984fadcecd2dcd1741f",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "coin9-accumulator": {
+      "stdin": "inputs/coin9",
+      "stdin_sha256": "58e67b00684df32b7c269f2f5d6e82286dee5d71bcc30984fadcecd2dcd1741f",
+      "expected_sha256": "6169555d9248be7e184f52250129b0d66c9932af74f4ac7bc716c20013fca362",
+      "elf_sha256": "9e108b0d141214314af8425125d2f238625aef08d756bf7321478100395979de"
+    },
+    "editA-two-row": {
+      "stdin": "inputs/editA",
+      "stdin_sha256": "00b55e183e6333c97e52cbdf7f406a0c058ce3d80ad40a8f17f4d6824bcdb023",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "editA-full-table": {
+      "stdin": "inputs/editA",
+      "stdin_sha256": "00b55e183e6333c97e52cbdf7f406a0c058ce3d80ad40a8f17f4d6824bcdb023",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "editA-one-row": {
+      "stdin": "inputs/editA",
+      "stdin_sha256": "00b55e183e6333c97e52cbdf7f406a0c058ce3d80ad40a8f17f4d6824bcdb023",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "aa0dbf1c002fa373a02ddbf800dcef321a5a093273ee204cd80117c3d9608431"
+    },
+    "editA-antidiagonal": {
+      "stdin": "inputs/editA",
+      "stdin_sha256": "00b55e183e6333c97e52cbdf7f406a0c058ce3d80ad40a8f17f4d6824bcdb023",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "740217894a807af78c9f45cb9d00fae7794a047bddfa79660b33dd679cddc83b"
+    },
+    "editB-two-row": {
+      "stdin": "inputs/editB",
+      "stdin_sha256": "e8543435c4bdaf9cf479d094dd925cacd690e10b36f209a10a42abf1b07665d6",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "editB-full-table": {
+      "stdin": "inputs/editB",
+      "stdin_sha256": "e8543435c4bdaf9cf479d094dd925cacd690e10b36f209a10a42abf1b07665d6",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "editB-one-row": {
+      "stdin": "inputs/editB",
+      "stdin_sha256": "e8543435c4bdaf9cf479d094dd925cacd690e10b36f209a10a42abf1b07665d6",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "aa0dbf1c002fa373a02ddbf800dcef321a5a093273ee204cd80117c3d9608431"
+    },
+    "editB-antidiagonal": {
+      "stdin": "inputs/editB",
+      "stdin_sha256": "e8543435c4bdaf9cf479d094dd925cacd690e10b36f209a10a42abf1b07665d6",
+      "expected_sha256": "b87356c47cff02e6a8149ac7a9e33e28b68b281ecb023f6dfcdc27b38774d224",
+      "elf_sha256": "740217894a807af78c9f45cb9d00fae7794a047bddfa79660b33dd679cddc83b"
+    }
+  },
+  "clients": {
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+    "reuse.so": "216adea766a36a69cd86ff2e577d47b41f820cdcab3e1f522a0ff027cd1b2413"
+  },
+  "source_archives": [
+    "1813085210337bc1a293b957c0ccc13a410f88bc61d3a39d5e69460550044c84",
+    "6398807e87552eedbd35f805aae27932264d0c2f100ffd669547660716b6cbc1"
+  ]
+}

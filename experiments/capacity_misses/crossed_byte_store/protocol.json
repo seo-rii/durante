@@ -1,0 +1,24 @@
+{
+  "groups": {
+    "ct": ["ct-coin-first", "ct-amount-first"],
+    "et": ["et-two-row", "et-full-table"],
+    "coin4": ["coin4-coin-first", "coin4-amount-first", "coin4-accumulator"],
+    "coin9": ["coin9-coin-first", "coin9-amount-first", "coin9-accumulator"],
+    "editA": ["editA-two-row", "editA-full-table", "editA-one-row", "editA-antidiagonal"],
+    "editB": ["editB-two-row", "editB-full-table", "editB-one-row", "editB-antidiagonal"]
+  },
+  "inputs": {
+    "ct": {"base": 3, "target": 524309},
+    "coin4": {"base": 4, "target": 1310729},
+    "coin9": {"base": 9, "target": 1310729},
+    "et": {"source": "Aonohako 193 first orientation"},
+    "editA": {"first": 2560, "second": 4608, "seed_first": 146389, "seed_second": 900827, "alphabet": "abcdefgh"},
+    "editB": {"transpose": "editA"}
+  },
+  "modes": {"native": [], "joint": ["-rep_bytes"], "latency": ["-rep_bytes","-latency_bound","-memory_operand_bytes"]},
+  "rounds": ["native","joint","latency","native","native","latency","joint","native","native"],
+  "limit_factors": ["1","5/4","3/2","2","5/2"],
+  "price": "S = W + b*B + r*R with nonnegative prices. W is instructions plus REP bytes, B is total explicit memory operand bytes, R is the number of equal consecutive destinations at the same eligible scalar store PC. For each of the two primary training pairs (ct amount-first / coin-first and et full-table / two-row), t is the ratio of medians of five native CPU times. Fit b and r by minimizing the sum of squared (S_alt - t*S_ref)/W_ref residuals. Compute exact rational NNLS by enumerating the origin, the optimum on each feasible axis and the unconstrained feasible intersection. Break ties by smallest b then r. Fit only on primary. Controls are unweighted W, W plus R alone fitted on ct and W plus B alone fitted on et with the same one-sided nonnegative objective.",
+  "evaluation": "Hold out all four new input groups. They give ten alternative/reference pairs per boot and five inclusive relative deadlines per pair. Use all 25 cross-pairings of five native runs to identify native-unanimous or mixed deadlines. Report signed and median absolute ratio error per family, ±20% coverage and verdict errors in each direction. Require less median absolute error than the W+R control on each boot, all ten ratios within 20%, and no newly wrong determinate verdict versus W+R. The old coin and edit results motivated model selection. Only the new inputs are prospective. These are process CPU times on fixed Milan, and simulated relative decisions.",
+  "collection": "Fresh independent CPU1-pinned Milan boots on the same seven executables. Schedule all 18 case/solver pairs using five native, two joint W/R and two W/L/B collections each. Reverse the whole schedule on repeat. Require repeated W/B/R within a boot and output correctness. Preserve cleanups and raw archives."
+}

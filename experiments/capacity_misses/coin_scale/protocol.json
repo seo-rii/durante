@@ -1,0 +1,14 @@
+{
+  "problem": "Minimum number of coins with unlimited supply",
+  "solvers": ["coin-first", "amount-first"],
+  "denominations": [1, 3, 9, 27, 81, 243],
+  "targets": {"low": 32771, "inside": 131101, "high": 524309, "beyond": 2097169},
+  "training": ["low", "high"],
+  "holdout": ["inside", "beyond"],
+  "modes": {"native": [], "rep": ["-rep_bytes"]},
+  "rounds": ["native", "rep", "native", "native", "native", "rep", "native", "native", "native"],
+  "deadlines_ms": [1, 2, 4, 8, 16, 32, 64, 128],
+  "model": "Calibrate each exact ELF independently on the opposite boot. I is the exact Durante instruction count, T is median native child user+system CPU in microseconds. Base = T_high * I_target / I_high. Candidate = T_low + (T_high - T_low)*(I_target - I_low)/(I_high - I_low). Retain the signed intercept. A nonpositive slope, prediction or repeated-counter mismatch fails validation. Report a same-boot sensitivity, a low-only scalar, and an affine raw target-size control.",
+  "criterion": "On each independent opposite-boot validation, all four held-out predictions must be within 20% of the target's native median, with strictly lower median absolute relative error than the high-only scalar and no newly incorrect native-determinate deadline cells among the 8 inclusive limits. Keep every cell, including native-mixed cells. Same-boot sensitivities do not count towards the criterion.",
+  "scope": "The solver hash and denominations are fixed across sizes. This study evaluates input-size transfer for an already calibrated solver and does not predict a previously unseen submission."
+}

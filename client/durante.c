@@ -990,6 +990,22 @@ static void thread_exit(void *ctx) {
   }
 }
 
+/* An emulation start label represents one logical instruction; its physical
+ * application instructions must not be counted a second time. */
+static bool consume_logical_instruction(instr_t *ins, bool *in_emulation) {
+  if (instr_is_label(ins)) {
+    if (drmgr_is_emulation_start(ins)) {
+      *in_emulation = true;
+      return true;
+    }
+    if (drmgr_is_emulation_end(ins)) {
+      *in_emulation = false;
+      return false;
+    }
+  }
+  return !*in_emulation && instr_is_app(ins);
+}
+
 static dr_emit_flags_t analyze_block(void *drcontext, void *tag,
                                      instrlist_t *bb, bool for_trace,
                                      bool translating, void **user_data) {
@@ -999,14 +1015,8 @@ static dr_emit_flags_t analyze_block(void *drcontext, void *tag,
   bool in_emulation = false;
   for (instr_t *ins = instrlist_first(bb); ins != NULL;
        ins = instr_get_next(ins)) {
-    if (drmgr_is_emulation_start(ins)) {
+    if (consume_logical_instruction(ins, &in_emulation))
       ++count;
-      in_emulation = true;
-    } else if (drmgr_is_emulation_end(ins)) {
-      in_emulation = false;
-    } else if (!in_emulation && instr_is_app(ins)) {
-      ++count;
-    }
   }
   /* The low half carries the instruction count, the high half the optional
    * latency bound (UINT32_MAX when the block cannot be analyzed). */
@@ -2184,24 +2194,15 @@ static void kernel_xfer(void *ctx, const dr_kernel_xfer_info_t *info) {
   }
 }
 
-static uint write_suffix(instrlist_t *bb, instr_t *where) {
-  uint count = 0;
-  bool reached = false, in_emulation = false;
-  for (instr_t *ins = instrlist_first(bb); ins; ins = instr_get_next(ins)) {
-    if (ins == where && in_emulation)
-      return 0; /* No exact logical suffix for a physical emulation write. */
-    reached = reached || ins == where;
-    if (drmgr_is_emulation_start(ins)) {
-      if (reached)
-        ++count;
-      in_emulation = true;
-    } else if (drmgr_is_emulation_end(ins)) {
-      in_emulation = false;
-    } else if (reached && !in_emulation && instr_is_app(ins)) {
-      ++count;
-    }
-  }
-  return count;
+/* The analysis and insertion passes visit the same original instructions.
+ * Moving this cursor before inserting any metadata gives an inclusive suffix
+ * for every write without rescanning the instrumented prefix. Physical writes
+ * inside emulation have no exact logical suffix. */
+static uint next_write_suffix(instr_t *where, uint *remaining, bool *in_emulation) {
+  uint suffix = *in_emulation ? 0 : *remaining;
+  if (consume_logical_instruction(where, in_emulation))
+    --*remaining;
+  return suffix;
 }
 
 static void cpu_feature_violation(int feature) {
@@ -2268,7 +2269,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                                         instrlist_t *bb, instr_t *where,
                                         bool first_in_block, bool translating,
                                         void *user_data, protect_block_t *protect,
-                                        bool packed_fit) {
+                                        bool packed_fit, uint suffix) {
   (void)tag;
   dr_emit_flags_t flags = DR_EMIT_DEFAULT;
 #ifdef DURANTE_TEST_COUNT_LOCATIONS
@@ -2337,14 +2338,13 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
   }
   bool checkpoint = instr_is_app(where) && instr_writes_memory(where);
 #ifdef DURANTE_L1D_PROBE
-  if (probe_l1d && probe_instrument(drcontext, bb, where, checkpoint, first_in_block) &&
+  if (probe_l1d && probe_instrument(drcontext, bb, where, checkpoint, first_in_block, suffix) &&
       !memory_operand_bytes_enabled)
     checkpoint = false;
 #endif
   if (checkpoint) {
     app_pc pc = instr_get_app_pc(where);
     app_pc next_pc = pc ? pc + instr_length(drcontext, where) : NULL;
-    int suffix = (int)write_suffix(bb, where);
     bool inline_write = cache_probe_enabled() || flat_inline;
 #ifndef DURANTE_TEST_COUNT_LOCATIONS
     if (!inline_write && !latency_bound_enabled && static_text_site(pc))
@@ -2442,12 +2442,15 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
     __atomic_fetch_add(packed_fit ? &identity_packed_blocks : &identity_unfit_blocks, 1,
                        __ATOMIC_RELAXED);
 #endif
+  uint remaining = (uint)(ptr_uint_t)user_data;
+  bool in_emulation = false;
   instr_t *first = instrlist_first(bb), *next;
   for (instr_t *where = first; where != NULL; where = next) {
     next = instr_get_next(where);
+    uint suffix = next_write_suffix(where, &remaining, &in_emulation);
     instrlist_set_auto_predicate(bb, instr_get_predicate(where));
     flags |= instrument_block(drcontext, tag, bb, where, where == first, translating,
-                              user_data, &protect, packed_fit);
+                              user_data, &protect, packed_fit, suffix);
     instrlist_set_auto_predicate(bb, DR_PRED_NONE);
   }
   return flags;
