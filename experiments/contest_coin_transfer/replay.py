@@ -13,7 +13,7 @@ from experiments.contest_coin_transfer.prepare import encoded, manifest, prepare
 from experiments.contest_coin_transfer.score import score
 from experiments.contest_shape_clock.replay import verify_boots
 
-FREEZE = ""
+FREEZE = "be413393052d9f3f3210ce106e7647c68789ce01"
 
 
 def replay(payload=None, previous_payload=None, aonohako_payload=None):
