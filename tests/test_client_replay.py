@@ -1897,28 +1897,38 @@ int main(void) {
      * and a rebuild to translate a fault), and they decode to the scatter.
      * vpscatterdd [rdi + zmm1*4]{k1}, zmm0 needs no AVX-512 to decode. */
     {
-        static const byte scatter_bytes[] = {0x62, 0xf2, 0x7d, 0x49, 0xa0, 0x04, 0x8f};
-        instr_t *scatter = instr_create(ctx);
-        assert(decode(ctx, (byte *)scatter_bytes, scatter) == scatter_bytes + sizeof(scatter_bytes));
-        instr_set_translation(scatter, ENTRY_PC);
-        assert(instr_get_opcode(scatter) == OP_vpscatterdd);
-        uint64_t first[2], again[2];
-        uint first_length, again_length;
-        assert(protect_scatter_encoding(ctx, scatter, first, &first_length));
-        assert(protect_scatter_encoding(ctx, scatter, again, &again_length));
-        assert(first_length == sizeof(scatter_bytes) && again_length == first_length);
-        assert(!memcmp(first, again, sizeof(first)));
-        byte copy[PROTECT_SCATTER_BYTES];
-        memcpy(copy, first, sizeof(copy));
-        assert(!memcmp(copy, scatter_bytes, sizeof(scatter_bytes)));
-        for (size_t i = sizeof(scatter_bytes); i < sizeof(copy); ++i)
-            assert(copy[i] == 0);
-        instr_t decoded;
-        instr_init(ctx, &decoded);
-        assert(decode_from_copy(ctx, copy, ENTRY_PC, &decoded) == copy + first_length);
-        assert(instr_get_opcode(&decoded) == OP_vpscatterdd);
-        instr_free(ctx, &decoded);
-        instr_destroy(ctx, scatter);
+        static const struct {
+            byte bytes[PROTECT_SCATTER_BYTES];
+            uint length;
+            int displacement;
+        } forms[] = {
+            {{0x62, 0xf2, 0x7d, 0x49, 0xa0, 0x04, 0x8f}, 7, 0},
+            {{0x62, 0xf2, 0x7d, 0x49, 0xa0, 0x84, 0x8f, 0x04, 0x02, 0, 0}, 11, 516},
+        };
+        for (size_t test = 0; test < sizeof(forms) / sizeof(forms[0]); ++test) {
+            instr_t *scatter = instr_create(ctx);
+            assert(decode(ctx, (byte *)forms[test].bytes, scatter) == forms[test].bytes + forms[test].length);
+            instr_set_translation(scatter, ENTRY_PC);
+            assert(instr_get_opcode(scatter) == OP_vpscatterdd);
+            uint64_t first[2], again[2];
+            uint first_length, again_length;
+            assert(protect_scatter_encoding(ctx, scatter, first, &first_length));
+            assert(protect_scatter_encoding(ctx, scatter, again, &again_length));
+            assert(first_length == forms[test].length && again_length == first_length);
+            assert(!memcmp(first, again, sizeof(first)));
+            byte copy[PROTECT_SCATTER_BYTES];
+            memcpy(copy, first, sizeof(copy));
+            assert(!memcmp(copy, forms[test].bytes, forms[test].length));
+            for (size_t i = forms[test].length; i < sizeof(copy); ++i)
+                assert(copy[i] == 0);
+            instr_t decoded;
+            instr_init(ctx, &decoded);
+            assert(decode_from_copy(ctx, copy, ENTRY_PC, &decoded) == copy + first_length);
+            assert(instr_get_opcode(&decoded) == OP_vpscatterdd);
+            assert(opnd_get_disp(instr_get_dst(&decoded, 0)) == forms[test].displacement);
+            instr_free(ctx, &decoded);
+            instr_destroy(ctx, scatter);
+        }
     }
     /* A checkpoint that does not pack inserts nothing; the caller uses the callback. */
     bb = instrlist_create(ctx);
