@@ -33,7 +33,7 @@ def load_base(elf):
     return min(pages)
 
 
-def witness(instructions, site, max_bytes, max_instructions):
+def witness(instructions, site, max_bytes, max_instructions, image_base=0):
     pc, op, args = instructions[site]
     match = READ.fullmatch(args)
     if op not in ("mov", "movsx", "movsxd", "movzx") or not match:
@@ -51,7 +51,7 @@ def witness(instructions, site, max_bytes, max_instructions):
         address = re.fullmatch(r"([0-9a-f]+)(?: <.*>)?", args)
         if not address:
             continue
-        target = int(address[1], 16)
+        target = int(address[1], 16) - image_base
         if not at - max_bytes <= target <= pc:
             continue
         start = next((i for i in range(max(0, end-max_instructions+1), site+1)
@@ -71,7 +71,7 @@ def witness(instructions, site, max_bytes, max_instructions):
     return None
 
 
-def scan(elf_path, offsets, plan):
+def scan(elf_path, offsets, plan, *, correct_vma=True):
     if not offsets:
         return {}
     base = load_base(Path(elf_path).read_bytes())
@@ -91,4 +91,4 @@ def scan(elf_path, offsets, plan):
     if proc.returncode:
         raise ValueError("objdump failed")
     mapping = {pc: i for i, (pc, _, _) in enumerate(lines)}
-    return {pc: witness(lines, mapping[pc], width, plan["loop_instructions"]) for pc in sorted(offsets)}
+    return {pc: witness(lines, mapping[pc], width, plan["loop_instructions"], base if correct_vma else 0) for pc in sorted(offsets)}

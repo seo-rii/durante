@@ -1,0 +1,6 @@
+{
+  "original_registration": "97468715df909360c44085bb17bcf6e53c89c9e4",
+  "file": "chain.py",
+  "sha256": "8a1054e7068e26a8584c0320f5563e7772267c1b19deaf7c9dd9b14fba1851b9",
+  "change": "Subtract the ELF image base from GNU objdump direct conditional branch operands, just as the disassembly stream already does for instruction PCs. Keep the prior relative/absolute mismatch as an explicit comparison. The issue was found on the original known pointer loop before viewing any files containing new target measurements. The registered rule, binaries, targets and guest capture do not change."
+}
