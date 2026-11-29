@@ -23,12 +23,17 @@
 #include <sys/mman.h>
 #include <time.h>
 
-/* mov eax, 0xffff; kmovw k1, eax; vmovdqu32 zmm0, [rsi]; vmovdqu32 zmm1, [rdx];
- * vpscatterdd [rdi + zmm1*4]{k1}, zmm0; vzeroupper; ret */
-static const unsigned char kernel[] = {
+/* mov eax, 0xffff; kmovw k1, eax; vmovdqu32 zmm0, [rsi]; vmovdqu32 zmm1, [rdx] */
+static const unsigned char setup[] = {
     0xb8, 0xff, 0xff, 0x00, 0x00, 0xc5, 0xf8, 0x92, 0xc8, 0x62, 0xf1,
-    0x7e, 0x48, 0x6f, 0x06, 0x62, 0xf1, 0x7e, 0x48, 0x6f, 0x0a, 0x62,
-    0xf2, 0x7d, 0x49, 0xa0, 0x04, 0x8f, 0xc5, 0xf8, 0x77, 0xc3};
+    0x7e, 0x48, 0x6f, 0x06, 0x62, 0xf1, 0x7e, 0x48, 0x6f, 0x0a};
+/* vpscatterdd [rdi + zmm1*4 + disp]{k1}, zmm0; vzeroupper; ret.
+ * The +516 form has a nonzero byte in the second 64-bit instruction word. */
+static const unsigned char store[] = {
+    0x62, 0xf2, 0x7d, 0x49, 0xa0, 0x04, 0x8f, 0xc5, 0xf8, 0x77, 0xc3};
+static const unsigned char displaced_store[] = {
+    0x62, 0xf2, 0x7d, 0x49, 0xa0, 0x84, 0x8f, 0x04, 0x02, 0x00, 0x00, 0xc5, 0xf8, 0x77, 0xc3};
+enum { displaced_elements = 516 / sizeof(int32_t) };
 
 typedef void (*scatter_t)(int32_t *base, const int32_t *values, const int32_t *indices);
 
@@ -38,26 +43,32 @@ static int scatter(int rounds) {
     return 77;
   }
   int32_t values[16] __attribute__((aligned(64))), indices[16] __attribute__((aligned(64)));
-  int32_t out[64];
+  int32_t out[64 + displaced_elements], expected[64 + displaced_elements];
   long bad = 0;
   for (int r = 0; r < rounds; ++r) {
     unsigned char *code = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
                                -1, 0);
     if (code == MAP_FAILED)
       return 2;
-    memcpy(code, kernel, sizeof(kernel));
+    const int offset = r % 2 ? displaced_elements : 0;
+    memcpy(code, setup, sizeof(setup));
+    if (offset)
+      memcpy(code + sizeof(setup), displaced_store, sizeof(displaced_store));
+    else
+      memcpy(code + sizeof(setup), store, sizeof(store));
     if (mprotect(code, 4096, PROT_READ | PROT_EXEC) != 0)
       return 2;
+    memset(expected, 0xff, sizeof(expected));
     for (int i = 0; i < 16; ++i) {
       values[i] = r * 16 + i;
-      indices[i] = (i * 7 + r) % 4 * 16 + i; /* Distinct, within out. */
+      indices[i] = (i * 7 + r) % 4 * 16 + i; /* Distinct, within each 64-element slice. */
+      expected[offset + indices[i]] = values[i];
     }
     memset(out, 0xff, sizeof(out));
     ((scatter_t)(void *)code)(out, values, indices);
     munmap(code, 4096);
-    for (int i = 0; i < 16; ++i)
-      if (out[indices[i]] != values[i])
-        ++bad;
+    for (size_t i = 0; i < sizeof(out) / sizeof(out[0]); ++i)
+      bad += out[i] != expected[i];
   }
   printf("{\"mode\": \"scatter\", \"rounds\": %d, \"bad\": %ld}\n", rounds, bad);
   return bad != 0;

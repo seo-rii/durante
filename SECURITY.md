@@ -52,7 +52,7 @@ it as the strongest available in-process guarantee, not a trusted enclave.
 | `authority: diagnostic_only` | every report | unchanged by protection |
 
 A launch failure, an incomplete or invalid measurement, or an integrity
-violation keeps the top-level `counter_integrity: application_mutable` and has
+violation keeps `security.counter_integrity: application_mutable` and has
 no top-level receipt. A protected, valid result is still a diagnostic: it does
 not by itself qualify a workload or a language for time-limit verdicts.
 
