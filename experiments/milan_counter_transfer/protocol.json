@@ -1,0 +1,82 @@
+{
+  "platform": {
+    "image": "ubuntu-2404-noble-amd64-v20261125",
+    "cpu": "AMD Milan",
+    "machine": "n2d-standard-4",
+    "threads_per_core": 1,
+    "affinity": [
+      1
+    ],
+    "path": "/var/tmp/durante-parity",
+    "cpuid": "x86-64-v2",
+    "aslr": false
+  },
+  "arms": {
+    "base": {
+      "run": 46228257431,
+      "artifact_id": 15295969964,
+      "archive_sha256": "959b70178039b9d5dc9794c56436b435380c15f08406688f51fda9b661582e68",
+      "bundle_sha256": "6a2b1015ca9224ee1557c664a31f7c077bf10170d70e1daddd1acb83aa0840eb",
+      "source_revision": "94017b32dd356f8dbd42d49213fb3b1f32dd4997",
+      "source_tree": "f61d73aeb57684209683337e639ccd02452e0ea7",
+      "pull_head": "5a281843eebfeb86764baeab74a1a0ea41761504"
+    },
+    "candidate": {
+      "run": 46231666575,
+      "artifact_id": 15297818965,
+      "archive_sha256": "c6eb1d92062ea24f783a42455434902b096e1e0ba7a14c7924ad6f663c082225",
+      "bundle_sha256": "634672d6752c3b9481c5ac2d922e1021687f4af300fe7b52ba71c19cb0d4adfb",
+      "source_revision": "d862041d95ef41590fe44de738c7f52480f9fe69",
+      "source_tree": "9f2b694e52de2a8222901233888a4d817ebe2506",
+      "pull_head": "c43366058b1788acdd3775e4680ec9aba493802f"
+    }
+  },
+  "corpus": {
+    "run": 46228257466,
+    "artifact_id": 15297264353,
+    "archive_sha256": "444ad98066ce0ee93e71fc2dffe6baab806f9c3bc51068288f22db90c572027d",
+    "head": "5a281843eebfeb86764baeab74a1a0ea41761504"
+  },
+  "targets": {
+    "bfs-static": [
+      "bfs_grid",
+      "cpp-static"
+    ],
+    "bfs-rust": [
+      "bfs_grid",
+      "rust"
+    ],
+    "dfs-dynamic": [
+      "deep_dfs",
+      "cpp-dyn"
+    ]
+  },
+  "minimal": {
+    "bfs_grid": {
+      "stdin": "1 1\n.\n",
+      "stdout": "0 1\n"
+    },
+    "deep_dfs": {
+      "stdin": "1\n",
+      "stdout": "0 1\n"
+    }
+  },
+  "repetitions": 4,
+  "sizes": [
+    "full",
+    "minimal"
+  ],
+  "modes": [
+    "plain",
+    "latency"
+  ],
+  "analysis": "Pair baseline and candidate sequentially for each cell, alternating order by repetition and cell index. Report all outputs, valid states, work counters, signed and relative instruction differences with respect to baseline, and separate REP byte and entry differences for every pair. Exact parity requires all plain and latency counts to agree in all paired observations. Report minimal workloads separately. Tiny inputs include startup, parsing and normal exit and cannot identify a pure startup cost. Compare whole-child CPU and elapsed time descriptively.",
+  "comparison_fields": [
+    "instructions",
+    "rep_bytes",
+    "rep_entries",
+    "latency_bound.cycles_x16 (latency only)"
+  ],
+  "native_controls": "One native run per target and input size precedes the instrumented panel. The same corpus ELF and stdin bytes run in both measurement arms. Native output is checked against the registered answer.",
+  "ordinary_options": "Fixed x86-64-v2 for measured execution, ADDR_NO_RANDOMIZE inherited by every supervisor, unlimited stack, fixed CPU 1, identical environment and absolute paths for runner, runtime, report, records and target. No protection, operand-byte telemetry, live budget or sandbox flags."
+}

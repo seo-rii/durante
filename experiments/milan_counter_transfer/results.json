@@ -1,0 +1,1179 @@
+{
+  "native_controls": 6,
+  "pairs": 48,
+  "exact_work_pairs": 32,
+  "exact_all_fields_pairs": 32,
+  "exact_parity": false,
+  "cells": [
+    {
+      "target": "bfs-static",
+      "size": "full",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            369047505,
+            369047505,
+            369047505,
+            369047505
+          ],
+          "candidate": [
+            369047505,
+            369047505,
+            369047505,
+            369047505
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 305880000.0,
+          "elapsed_ns_median": 309434896.0
+        },
+        "candidate": {
+          "child_cpu_ns_median": 300771500.0,
+          "elapsed_ns_median": 304240315.0
+        }
+      }
+    },
+    {
+      "target": "bfs-static",
+      "size": "full",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            369047505,
+            369047505,
+            369047505,
+            369047505
+          ],
+          "candidate": [
+            369047505,
+            369047505,
+            369047505,
+            369047505
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            1476192804,
+            1476192804,
+            1476192804,
+            1476192804
+          ],
+          "candidate": [
+            1476192804,
+            1476192804,
+            1476192804,
+            1476192804
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 350227500.0,
+          "elapsed_ns_median": 353782543.0
+        },
+        "base": {
+          "child_cpu_ns_median": 350863000.0,
+          "elapsed_ns_median": 357613821.5
+        }
+      }
+    },
+    {
+      "target": "bfs-static",
+      "size": "minimal",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            644587,
+            644587,
+            644587,
+            644587
+          ],
+          "candidate": [
+            644587,
+            644587,
+            644587,
+            644587
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 32360500.0,
+          "elapsed_ns_median": 35481716.5
+        },
+        "candidate": {
+          "child_cpu_ns_median": 32522500.0,
+          "elapsed_ns_median": 35745556.0
+        }
+      }
+    },
+    {
+      "target": "bfs-static",
+      "size": "minimal",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            644587,
+            644587,
+            644587,
+            644587
+          ],
+          "candidate": [
+            644587,
+            644587,
+            644587,
+            644587
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate": [
+            2400,
+            2400,
+            2400,
+            2400
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate": [
+            7,
+            7,
+            7,
+            7
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            2580604,
+            2580604,
+            2580604,
+            2580604
+          ],
+          "candidate": [
+            2580604,
+            2580604,
+            2580604,
+            2580604
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 32784000.0,
+          "elapsed_ns_median": 35990016.0
+        },
+        "base": {
+          "child_cpu_ns_median": 32794000.0,
+          "elapsed_ns_median": 35922456.0
+        }
+      }
+    },
+    {
+      "target": "bfs-rust",
+      "size": "full",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            249758441,
+            249758441,
+            249758441,
+            249758441
+          ],
+          "candidate": [
+            249753226,
+            249753226,
+            249753226,
+            249753226
+          ],
+          "candidate_minus_base": [
+            -5215,
+            -5215,
+            -5215,
+            -5215
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 5215,
+          "max_absolute_ppm": 20.880175
+        },
+        "rep_bytes": {
+          "base": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 268485500.0,
+          "elapsed_ns_median": 271918883.5
+        },
+        "candidate": {
+          "child_cpu_ns_median": 266289000.0,
+          "elapsed_ns_median": 269769861.5
+        }
+      }
+    },
+    {
+      "target": "bfs-rust",
+      "size": "full",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            249768487,
+            249768487,
+            249768487,
+            249768487
+          ],
+          "candidate": [
+            249768391,
+            249768391,
+            249768391,
+            249768391
+          ],
+          "candidate_minus_base": [
+            -96,
+            -96,
+            -96,
+            -96
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 96,
+          "max_absolute_ppm": 0.384356
+        },
+        "rep_bytes": {
+          "base": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            999078284,
+            999078284,
+            999078284,
+            999078284
+          ],
+          "candidate": [
+            999077900,
+            999077900,
+            999077900,
+            999077900
+          ],
+          "candidate_minus_base": [
+            -384,
+            -384,
+            -384,
+            -384
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 384,
+          "max_absolute_ppm": 0.384354
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 320192000.0,
+          "elapsed_ns_median": 329214409.5
+        },
+        "base": {
+          "child_cpu_ns_median": 323671000.0,
+          "elapsed_ns_median": 327006742.5
+        }
+      }
+    },
+    {
+      "target": "bfs-rust",
+      "size": "minimal",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            537895,
+            537895,
+            537895,
+            537895
+          ],
+          "candidate": [
+            532680,
+            532680,
+            532680,
+            532680
+          ],
+          "candidate_minus_base": [
+            -5215,
+            -5215,
+            -5215,
+            -5215
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 5215,
+          "max_absolute_ppm": 9695.200736
+        },
+        "rep_bytes": {
+          "base": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 44361000.0,
+          "elapsed_ns_median": 47723351.5
+        },
+        "candidate": {
+          "child_cpu_ns_median": 44502500.0,
+          "elapsed_ns_median": 47799621.5
+        }
+      }
+    },
+    {
+      "target": "bfs-rust",
+      "size": "minimal",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            547941,
+            547941,
+            547941,
+            547941
+          ],
+          "candidate": [
+            547845,
+            547845,
+            547845,
+            547845
+          ],
+          "candidate_minus_base": [
+            -96,
+            -96,
+            -96,
+            -96
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 96,
+          "max_absolute_ppm": 175.201345
+        },
+        "rep_bytes": {
+          "base": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate": [
+            3408,
+            3408,
+            3408,
+            3408
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            2196100,
+            2196100,
+            2196100,
+            2196100
+          ],
+          "candidate": [
+            2195716,
+            2195716,
+            2195716,
+            2195716
+          ],
+          "candidate_minus_base": [
+            -384,
+            -384,
+            -384,
+            -384
+          ],
+          "exact_pairs": 0,
+          "max_absolute_difference": 384,
+          "max_absolute_ppm": 174.855426
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 46938000.0,
+          "elapsed_ns_median": 50141857.0
+        },
+        "base": {
+          "child_cpu_ns_median": 47095500.0,
+          "elapsed_ns_median": 50568712.0
+        }
+      }
+    },
+    {
+      "target": "dfs-dynamic",
+      "size": "full",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            1349860661,
+            1349860661,
+            1349860661,
+            1349860661
+          ],
+          "candidate": [
+            1349860661,
+            1349860661,
+            1349860661,
+            1349860661
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 1285153500.0,
+          "elapsed_ns_median": 1288555800.0
+        },
+        "candidate": {
+          "child_cpu_ns_median": 1249023000.0,
+          "elapsed_ns_median": 1252811244.0
+        }
+      }
+    },
+    {
+      "target": "dfs-dynamic",
+      "size": "full",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            1349860661,
+            1349860661,
+            1349860661,
+            1349860661
+          ],
+          "candidate": [
+            1349860661,
+            1349860661,
+            1349860661,
+            1349860661
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            5399452428,
+            5399452428,
+            5399452428,
+            5399452428
+          ],
+          "candidate": [
+            5399452428,
+            5399452428,
+            5399452428,
+            5399452428
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 1474239000.0,
+          "elapsed_ns_median": 1478019743.0
+        },
+        "base": {
+          "child_cpu_ns_median": 1597503500.0,
+          "elapsed_ns_median": 1601250881.0
+        }
+      }
+    },
+    {
+      "target": "dfs-dynamic",
+      "size": "minimal",
+      "mode": "plain",
+      "fields": {
+        "instructions": {
+          "base": [
+            1777226,
+            1777226,
+            1777226,
+            1777226
+          ],
+          "candidate": [
+            1777226,
+            1777226,
+            1777226,
+            1777226
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "base": {
+          "child_cpu_ns_median": 52666500.0,
+          "elapsed_ns_median": 56012888.0
+        },
+        "candidate": {
+          "child_cpu_ns_median": 52516000.0,
+          "elapsed_ns_median": 55991842.5
+        }
+      }
+    },
+    {
+      "target": "dfs-dynamic",
+      "size": "minimal",
+      "mode": "latency",
+      "fields": {
+        "instructions": {
+          "base": [
+            1777226,
+            1777226,
+            1777226,
+            1777226
+          ],
+          "candidate": [
+            1777226,
+            1777226,
+            1777226,
+            1777226
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_bytes": {
+          "base": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate": [
+            4840,
+            4840,
+            4840,
+            4840
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "rep_entries": {
+          "base": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        },
+        "cycles_x16": {
+          "base": [
+            7118168,
+            7118168,
+            7118168,
+            7118168
+          ],
+          "candidate": [
+            7118168,
+            7118168,
+            7118168,
+            7118168
+          ],
+          "candidate_minus_base": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "exact_pairs": 4,
+          "max_absolute_difference": 0,
+          "max_absolute_ppm": 0.0
+        }
+      },
+      "times": {
+        "candidate": {
+          "child_cpu_ns_median": 54925500.0,
+          "elapsed_ns_median": 58445419.0
+        },
+        "base": {
+          "child_cpu_ns_median": 54200000.0,
+          "elapsed_ns_median": 57459110.5
+        }
+      }
+    }
+  ]
+}
