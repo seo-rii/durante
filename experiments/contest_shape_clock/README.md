@@ -4,7 +4,7 @@ Two historical native timings of the **same executable** put 14 of 16 new predic
 
 | Frozen model | Within ±20%, first / second boot | Median absolute error | Largest absolute error |
 |---|---:|---:|---:|
-| Shared offset and scale from six old inputs | 7/16 · 7/16 | 21.3% · 21.8% | 33.4% · 33.0% |
+| Shared offset and scale from six old inputs | 7/16 · 7/16 | 21.3% · 21.8% | 33.3% · 33.0% |
 | Shared offset and scale from the 18 size cells | 8/16 · 8/16 | 21.2% · 21.3% | 35.3% · 34.8% |
 | Shared offset and separate cycles/bytes prices from the 18 size cells | 10/16 · 9/16 | 17.7% · 18.7% | 37.5% · 36.9% |
 | Same independent prices, with target-problem examples excluded from training | 7/16 · 7/16 | 28.7% · 28.3% | 42.1% · 43.0% |
