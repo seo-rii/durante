@@ -138,12 +138,14 @@ static int tls_index;
  * store. Mirror the drmgr-owned pointer for a single segment-relative load. */
 static bool raw_tls_enabled;
 static reg_id_t raw_tls_register;
-static uint raw_tls_offset;
+static uint raw_tls_offset, raw_tls_slots;
+static bool packed_memory_writes;
 /* Client-owned raw TLS slots: the accounting pointer, two scratch spills and
- * the flat write checkpoint. Private spill slots let restore_state() recognize
+ * the packed write checkpoint. Operand-byte mode also uses a word for the
+ * suffix and operand widths. Private spill slots let restore_state() recognize
  * exactly this client's sequences; the runtime's shared spill slots are also
  * used by its mangling. */
-enum { RAW_TLS_STATE, RAW_TLS_SPILL_RCX, RAW_TLS_SPILL_R11, RAW_TLS_WRITE, RAW_TLS_SLOTS };
+enum { RAW_TLS_STATE, RAW_TLS_SPILL_RCX, RAW_TLS_SPILL_R11, RAW_TLS_WRITE, RAW_TLS_WRITE_BYTES };
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
  * generated code. Restart validation moves from block entry to the callbacks
@@ -720,7 +722,7 @@ static void set_raw_accounting_state(thread_data_t *d) {
   }
 }
 
-/* Flat inline code keeps the write checkpoint as one word in RAW_TLS_WRITE,
+/* Inline writes keep the checkpoint identity as one word in RAW_TLS_WRITE,
  * stored with immediates and no scratch register: the write's address, its
  * length and its block suffix. A block entry stores zero. Callbacks settle
  * the word into the checkpoint fields before they read or replace them, and
@@ -741,7 +743,7 @@ static bool pack_write_checkpoint(app_pc pc, app_pc next_pc, int suffix, uint64_
 }
 
 SCALAR static inline uint64_t *write_word(thread_data_t *d) {
-  return flat_inline && d->raw_tls_base
+  return (flat_inline || packed_memory_writes) && d->raw_tls_base
              ? (uint64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_WRITE
              : NULL;
 }
@@ -761,7 +763,12 @@ static void settle_write_checkpoint(thread_data_t *d) {
   d->write_next_pc = pc + (packed >> WRITE_WORD_PC_BITS & ((1 << WRITE_WORD_LENGTH_BITS) - 1));
   d->write_suffix = packed >> (WRITE_WORD_PC_BITS + WRITE_WORD_LENGTH_BITS);
   d->write_rep = false;
-  /* An entry zeroes the word before it replaces the block fields, so a packed
+  if (packed_memory_writes) {
+    uint64_t widths = word[RAW_TLS_WRITE_BYTES - RAW_TLS_WRITE];
+    d->write_suffix_bytes = (uint32_t)widths;
+    d->write_operand_bytes = (uint32_t)(widths >> 32);
+  }
+  /* An entry discards the word before it replaces the block fields, so a packed
    * word belongs to the block they describe, as at before_write(). */
   d->write_block_instructions = d->block_instructions;
   d->write_block_bound_x16 = d->block_bound_x16;
@@ -1864,10 +1871,10 @@ static const patched_template_t *write_checkpoint_template(void *ctx) {
                           "cannot lay out the write checkpoint");
 }
 
-/* Flat write checkpoint: the two halves of the packed word, stored straight
- * to the raw TLS slot. It needs no scratch register, so restore_state() has
- * nothing to recover inside it. */
-enum { PACKED_LOW, PACKED_HIGH, PACKED_IMMEDIATES };
+/* Store the packed checkpoint directly in raw TLS using flag-neutral moves.
+ * The byte-mode layout puts both widths before the identity; every store is
+ * complete before the application write. Neither layout spills a register. */
+enum { PACKED_WORD_HALVES = 2, PACKED_BYTE_IMMEDIATES = 4 };
 static patched_template_t *packed_checkpoint_template;
 
 static const patched_template_t *packed_write_template(void *ctx) {
@@ -1875,30 +1882,38 @@ static const patched_template_t *packed_write_template(void *ctx) {
   if (t)
     return t;
   instrlist_t *ilist = instrlist_create(ctx);
-  instr_t *imm[PACKED_IMMEDIATES];
-  for (int i = 0; i < PACKED_IMMEDIATES; ++i) {
-    opnd_t half = raw_slot(RAW_TLS_WRITE);
-    opnd_set_disp(&half, opnd_get_disp(half) + 4 * i);
+  instr_t *imm[PACKED_BYTE_IMMEDIATES];
+  uint count = packed_memory_writes ? PACKED_BYTE_IMMEDIATES : PACKED_WORD_HALVES;
+  for (uint i = 0; i < count; ++i) {
+    opnd_t half = raw_slot(i < count - PACKED_WORD_HALVES ? RAW_TLS_WRITE_BYTES : RAW_TLS_WRITE);
+    opnd_set_disp(&half, opnd_get_disp(half) + 4 * (i % PACKED_WORD_HALVES));
     opnd_set_size(&half, OPSZ_4);
     imm[i] = INSTR_CREATE_mov_st(ctx, half, OPND_CREATE_INT32(0x7fffffff));
     instrlist_meta_append(ilist, imm[i]);
   }
-  return publish_template(ctx, &packed_checkpoint_template, ilist, imm, PACKED_IMMEDIATES,
+  return publish_template(ctx, &packed_checkpoint_template, ilist, imm, count,
                           "cannot lay out the packed write checkpoint");
 }
 
-/* Returns false when this write needs the callback instead: flat code only
- * stores checkpoints that fit the packed word. */
+static bool insert_packed_write(void *ctx, instrlist_t *bb, instr_t *where,
+                                app_pc pc, app_pc next_pc, int suffix,
+                                uint32_t suffix_bytes, uint32_t operand_bytes) {
+  uint64_t word;
+  if (!pack_write_checkpoint(pc, next_pc, suffix, &word))
+    return false;
+  const uint32_t values[PACKED_BYTE_IMMEDIATES] = {
+      suffix_bytes, operand_bytes, (uint32_t)word, (uint32_t)(word >> 32)};
+  uint start = packed_memory_writes ? 0 : PACKED_WORD_HALVES;
+  insert_patched(ctx, bb, where, packed_write_template(ctx), values + start,
+                 PACKED_BYTE_IMMEDIATES - start);
+  return true;
+}
+
+/* Writes that do not fit a packed checkpoint retain the callback. */
 static bool insert_write_checkpoint(void *ctx, instrlist_t *bb, instr_t *where,
                                     app_pc pc, app_pc next_pc, int suffix) {
-  if (flat_inline) {
-    uint64_t word;
-    if (!pack_write_checkpoint(pc, next_pc, suffix, &word))
-      return false;
-    const uint32_t value[PACKED_IMMEDIATES] = {(uint32_t)word, (uint32_t)(word >> 32)};
-    insert_patched(ctx, bb, where, packed_write_template(ctx), value, PACKED_IMMEDIATES);
-    return true;
-  }
+  if (flat_inline)
+    return insert_packed_write(ctx, bb, where, pc, next_pc, suffix, 0, 0);
   if (raw_tls_enabled) {
     const uint32_t value[CHECKPOINT_IMMEDIATES] = {
         (uint32_t)(ptr_uint_t)pc, (uint32_t)((ptr_uint_t)pc >> 32),
@@ -2186,11 +2201,14 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
       inline_write = select_inline_block(drcontext, bb, translating, &flags);
 #endif
     if (memory_operand_bytes_enabled) {
-      dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
-                           OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
-                           OPND_CREATE_INT32(suffix),
-                           OPND_CREATE_INT32((int)suffix_memory_bytes(where)),
-                           OPND_CREATE_INT32((int)instruction_memory_bytes(where)));
+      uint32_t suffix_bytes = suffix_memory_bytes(where);
+      uint32_t operand_bytes = instruction_memory_bytes(where);
+      if (!packed_memory_writes || !insert_packed_write(drcontext, bb, where, pc, next_pc, suffix,
+                                                        suffix_bytes, operand_bytes))
+        dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
+                             OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
+                             OPND_CREATE_INT32(suffix), OPND_CREATE_INT32((int)suffix_bytes),
+                             OPND_CREATE_INT32((int)operand_bytes));
     } else if ((!latency_bound_enabled || flat_inline) && inline_write &&
                insert_write_checkpoint(drcontext, bb, where, pc, next_pc, suffix)) {
       /* A flat checkpoint takes its block's bound when it is settled. */
@@ -2520,7 +2538,7 @@ static void process_exit(void) {
   dr_unregister_durante_code_replay_event(code_replay);
   if (raw_tls_enabled) {
     drmgr_unregister_restore_state_ex_event(restore_state);
-    dr_raw_tls_cfree(raw_tls_offset, RAW_TLS_SLOTS);
+    dr_raw_tls_cfree(raw_tls_offset, raw_tls_slots);
   }
   drmgr_unregister_tls_field(tls_index);
 #ifdef DURANTE_L1D_PROBE
@@ -2667,12 +2685,15 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
   /* Isolate the existing non-flat accounting path in the graph cost experiment. */
   const bool flat_candidate = false;
 #else
-  /* Operand bytes keep their entry and write callbacks. */
+  /* Operand bytes still charge each block in the full entry callback. */
   const bool flat_candidate = !memory_operand_bytes_enabled && !cache_probe_enabled();
 #endif
-  raw_tls_enabled = (static_text_end != 0 || flat_candidate) &&
-                    dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, RAW_TLS_SLOTS, 0);
+  bool memory_candidate = memory_operand_bytes_enabled && !cache_probe_enabled();
+  raw_tls_slots = RAW_TLS_WRITE_BYTES + (memory_candidate ? 1 : 0);
+  raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
+                    dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;
+  packed_memory_writes = memory_candidate && raw_tls_enabled;
 #ifdef DURANTE_TEST_FLAT_CACHE
   if (flat_candidate && cache_probe_enabled() && !flat_inline)
     fail("flat cache experiment requires raw TLS");
