@@ -1,10 +1,12 @@
 """Compare equally weighted cell medians and fixed forecasts across independently verified boots."""
 import argparse
 import json
+import sys
 from pathlib import Path
 from statistics import median
 
-from replay import HERE, encoded, replay
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from experiments.contest_size_clock.replay import HERE, encoded, replay
 
 
 def compare(primary, repeat):
