@@ -1,7 +1,9 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -63,15 +65,65 @@ class ContestCorpusTest(unittest.TestCase):
             root = Path(temp)
             out = root / "results"
             with patch.object(corpus, "CONTEST", root), patch.object(corpus, "prepare_inputs", return_value={}), \
+                    patch.object(corpus.subprocess, "run", side_effect=OSError("probe unavailable")), \
                     contextlib.redirect_stdout(io.StringIO()):
                 status = corpus.main(["--native-only", "--sdk", temp, "--client", temp, "--runner-bin", temp,
                                       "--output-dir", str(out), "--lang", "python", "--problem", "lcs"])
             self.assertEqual(status, 1)
             result = json.loads((out / "results.json").read_text())
             self.assertEqual(result["summaries"], [])
+            self.assertEqual(result["host_profile"], {"error": "probe unavailable"})
             failure, = result["build_failures"]
             self.assertEqual((failure["problem"], failure["lang"]), ("lcs", "python"))
             self.assertIn("sol.py", failure["error"])
+
+    def test_host_probe_uses_the_submissions_cpu_list_and_personality(self):
+        profile = {"affinity": [2, 4], "cpus": [{"processor": "2"}, {"processor": "4"}]}
+        observed = subprocess.CompletedProcess([], 0, json.dumps(profile), "")
+        with patch.object(corpus.subprocess, "run", return_value=observed) as run:
+            self.assertEqual(corpus.contest_host_profile("2-5:2", True), profile)
+        self.assertEqual(run.call_args.args[0][:6], ["setarch", "x86_64", "-R", "taskset", "-c", "2-5:2"])
+
+    def test_native_snapshots_carry_one_profile_and_keep_the_existing_rows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "lcs").mkdir()
+            (root / "lcs/sol.py").write_text("print(42)\n")
+            stdin = root / "input"
+            stdin.write_bytes(b"")
+            out = root / "results"
+            results = out / "results.json"
+            inputs = {("lcs", "lite"): (stdin, b"42\n", "input-hash")}
+            initial = []
+            original = corpus.run_cell
+
+            def read_initial_then_run(args, cell):
+                initial.append(json.loads(results.read_bytes()))
+                return original(args, cell)
+
+            cpu = min(os.sched_getaffinity(0))
+            with patch.object(corpus, "CONTEST", root), patch.object(corpus, "prepare_inputs", return_value=inputs), \
+                    patch.object(corpus, "contest_host_profile", wraps=corpus.contest_host_profile) as probe, \
+                    patch.object(corpus, "run_cell", side_effect=read_initial_then_run), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                status = corpus.main(["--native-only", "--sdk", temp, "--client", temp, "--runner-bin", temp,
+                                      "--output-dir", str(out), "--lang", "python", "--problem", "lcs",
+                                      "--cpus", str(cpu)])
+            final = json.loads(results.read_bytes())
+            self.assertEqual(status, 0)
+            probe.assert_called_once_with(str(cpu), False)
+            self.assertEqual(initial[0]["rows"], [])
+            profile = initial[0]["host_profile"]
+            self.assertEqual(final["host_profile"], profile)
+            self.assertEqual(profile["affinity"], [cpu])
+            selected, = profile["cpus"]
+            self.assertEqual(selected["processor"], str(cpu))
+            self.assertTrue(selected["model name"])
+            self.assertTrue(selected["flags"])
+            self.assertEqual(final["schema"], 1)
+            self.assertEqual(final["settings"]["cpus"], str(cpu))
+            row, = final["rows"]
+            self.assertEqual((row["mode"], row["output_ok"], row["exit"]), ("native", True, 0))
 
 
 if __name__ == "__main__":

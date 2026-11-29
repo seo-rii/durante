@@ -59,6 +59,23 @@ python3 tests/contest_corpus.py --sdk toolkit/sdk/DynamoRIO-Linux-11.3.0-1 \
 
 ## Results
 
+Each new `results.json` has a top-level `host_profile` shared by all rows,
+including the initial file written before the first cell. A short probe runs
+once with the submissions' `taskset` list and `--no-aslr` setting. It records
+its effective affinity, the Linux kernel, architecture, process personality
+and the model, stepping, microcode and kernel-reported ISA flags of each
+selected logical CPU. `settings.cpus` retains the requested CPU list. Older
+schema-1 archives lack `host_profile`. A new archive with `host_profile.error`
+records a failed probe. In both cases the CPU profile is unknown.
+
+When comparing exact instruction counts across archives, check the CPU models
+and flags across their effective affinity sets. Even static C++ can select a
+different glibc routine on a CPU with different SIMD features. Matching profiles
+describe a similar CPU configuration. Establishing physical machine identity
+or the CPU on which an instruction ran requires separate evidence. Check the
+target binary, input, runtime, libraries, dispatch settings and ASLR independently
+when attributing a count difference.
+
 The full matrix (7 problems x 14 languages x 5 modes, 546 runs) ran on two
 CPUs of a Linux x86-64 guest with GCC 13.3, Clang 18, Rust 1.97, OpenJDK 21
 (`--release 17`), Node 22, CPython 3.13, PyPy 7.3 and PHP 8.3. Every run gave
