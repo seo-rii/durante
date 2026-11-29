@@ -29,12 +29,16 @@ def replay(payload=None, previous_payload=None):
         assert expected == {k: v for k, v in reg.items() if k != "archive_sha256"}
         if previous_payload is not None:
             assert prepare(previous_payload, corpus, root / "rebuilt.tar.gz") == reg
-    order = schedule(reg["cases"])
-    assert len(order) == len(set(order)) == 8 * len(reg["cases"])
+    return verify_boots(HERE, FREEZE, reg, schedule(reg["cases"]), payload, score)
+
+
+def verify_boots(folder, freeze, registration, order, payload, score_rows):
+    """Check two CPU1 guest receipts and score their complete ordered journals."""
+    assert len(order) == len(set(order)) == 8 * len(registration["cases"])
     observations = {}
     boot_ids, names = set(), set()
     for phase in ("primary", "repeat"):
-        evidence = HERE / "evidence" / phase
+        evidence = folder / "evidence" / phase
         cloud = json.loads((evidence / "cloud.json").read_bytes())
         assert cloud["attempt"]["phase"] == phase
         uploads = cloud["independent_downloads"]
@@ -42,8 +46,8 @@ def replay(payload=None, previous_payload=None):
         assert cloud["platform"]["zone"] == "asia-northeast3-a" and cloud["platform"]["image_id"] == "2250282185721494505"
         boot_ids.add(cloud["raw"]["boot_sha256"])
         names.add(cloud["independent_cleanup"]["name"])
-        rows = qualified_rows(HERE, FREEZE, order, reg["expected"], payload, evidence_dir=evidence)
-        observations[phase] = score(rows, reg["cases"])
+        rows = qualified_rows(folder, freeze, order, registration["expected"], payload, evidence_dir=evidence)
+        observations[phase] = score_rows(rows, registration["cases"])
     assert len(boot_ids) == len(names) == 2
     return observations
 
