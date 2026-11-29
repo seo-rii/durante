@@ -45,19 +45,10 @@ def previous():
     return stdout, features
 
 
-def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
+def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
     reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
-    prior = json.loads((PRIOR / "registration.json").read_bytes())
-    assert reg["parent_payload_sha256"] == prior["archive_sha256"]
-    expected = {r["file"]: r["sha256"] for r in prior["files"]}
-    expected["prior_guest.py"] = expected.pop("guest.py")
-    del expected["runtime/lib/libdurante.so"]
-    for name in ("guest.py", "paired.py"):
-        expected[name] = digest((HERE / name).read_bytes())
-    assert {k: v for k, v in files.items() if k not in ("client-a/lib/libdurante.so", "client-b/lib/libdurante.so")} == expected
-    assert files["client-a/lib/libdurante.so"] != files["client-b/lib/libdurante.so"]
     if payload is not None:
         assert digest(payload.read_bytes()) == reg["archive_sha256"]
         with tarfile.open(payload) as archive:
@@ -70,7 +61,7 @@ def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
     assert freeze == expected_freeze == cloud["registration"]["remote_head"] == cloud["attempt"]["commit"]
     assert cloud["registration"]["registration_sha256"] == digest(reg_raw)
     assert reg["archive_sha256"] == cloud["registration"]["payload_sha256"] == cloud["attempt"]["payload_sha256"]
-    assert cloud["registration"]["rows"] == raw["rows"] == len(schedule()) == 104
+    assert cloud["registration"]["rows"] == raw["rows"] == len(order)
     assert (identity["threads_per_core"], identity["machine_type"], identity["cpu_platform"]) == (1, "n2d-standard-4", "AMD Milan")
     assert identity["disk_auto_delete"] and not (identity["external_ip"] or identity["service_account"])
     assert cloud["guest_exit"]["returncode"] == 0 and cloud["cleanup"]["key_removed"]
@@ -80,10 +71,6 @@ def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
     path = evidence / "guest.tar.gz"
     assert digest(path.read_bytes()) == raw["remote_sha256"] == raw["local_sha256"]
     parser = reader(files["reader.py"], reg["reference_commit"])
-    stdout, history = previous()
-    matches = {}
-    comparisons = {}
-    historical_deltas = {}
     with tarfile.open(path) as archive:
         entries = archive.getmembers()
         assert len(entries) == len({m.name for m in entries})
@@ -95,12 +82,12 @@ def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
         platform = json.loads(read("platform.json"))
         assert platform["affinity"] == [1] and platform["siblings"] == "1" and platform["boot_sha256"] == raw["boot_sha256"]
         rows = [json.loads(line) for line in read("trials.jsonl").splitlines()]
-        assert len(rows) == len(schedule())
+        assert len(rows) == len(order)
         expect = {"output/platform.json", "output/trials.jsonl"}
         last = 0
-        for i, (r, cell) in enumerate(zip(rows, schedule())):
+        for i, (r, cell) in enumerate(zip(rows, order)):
             assert r["index"] == i and tuple(r[k] for k in ("graph", "solver", "rep", "mode", "arm")) == cell
-            graph, solver, _, mode, arm = cell
+            graph, _, _, mode, _ = cell
             assert last <= r["start_ns"] < r["end_ns"]
             last = r["end_ns"]
             assert r["cpu_ns"] == 1000 * (r["user_us"] + r["system_us"]) > 0
@@ -115,14 +102,42 @@ def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
             report = parser.aggregate({pid: parser.parse_records(pid, read(rec))}, pid)
             assert counters(report, mode, read(live)) == r["features"]
             r["terminal"] = terminal(report)
-            if arm == "reference":
-                for counter, value in r["features"].items():
-                    old = median(v[counter] for v in history[graph, solver, mode])
-                    historical_deltas.setdefault(mode, {}).setdefault(counter, []).append(value - old)
-            key = f"{arm}/{mode}"
-            matches[key] = matches.get(key, 0) + int(r["features"] in history[graph, solver, mode])
-            comparisons[key] = comparisons.get(key, 0) + 1
         assert names == expect, names ^ expect
+    return rows
+
+
+def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
+    reg_raw = (folder / "registration.json").read_bytes()
+    reg = json.loads(reg_raw)
+    files = {r["file"]: r["sha256"] for r in reg["files"]}
+    prior = json.loads((PRIOR / "registration.json").read_bytes())
+    assert reg["parent_payload_sha256"] == prior["archive_sha256"]
+    expected = {r["file"]: r["sha256"] for r in prior["files"]}
+    expected["prior_guest.py"] = expected.pop("guest.py")
+    del expected["runtime/lib/libdurante.so"]
+    for name in ("guest.py", "paired.py"):
+        expected[name] = digest((HERE / name).read_bytes())
+    assert {k: v for k, v in files.items() if k not in ("client-a/lib/libdurante.so", "client-b/lib/libdurante.so")} == expected
+    assert files["client-a/lib/libdurante.so"] != files["client-b/lib/libdurante.so"]
+    stdout, history = previous()
+    order = schedule()
+    assert len(order) == 104
+    rows = qualified_rows(folder, expected_freeze, order, stdout, payload)
+    matches = {}
+    comparisons = {}
+    historical_deltas = {}
+    for row in rows:
+        if row["mode"] == "native":
+            continue
+        graph, solver, mode, arm = (row[k] for k in ("graph", "solver", "mode", "arm"))
+        past = history[graph, solver, mode]
+        if arm == "reference":
+            for counter, value in row["features"].items():
+                old = median(v[counter] for v in past)
+                historical_deltas.setdefault(mode, {}).setdefault(counter, []).append(value - old)
+        key = f"{arm}/{mode}"
+        matches[key] = matches.get(key, 0) + int(row["features"] in past)
+        comparisons[key] = comparisons.get(key, 0) + 1
     ranges = {mode: {k: [min(v), max(v)] for k, v in counters_.items()} for mode, counters_ in historical_deltas.items()}
     return dict(summarize(rows), exact_matches_with_prior_guest=matches, comparisons_with_prior_guest=comparisons,
                 reference_minus_prior_median_ranges=ranges)
