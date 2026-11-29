@@ -9,7 +9,7 @@ def schedule(cases=None):
     if cases is None:
         cases = json.loads(Path("panel.json").read_bytes())["cases"]
     cells = sorted((case["case"], case["solver"]) for case in cases)
-    assert cells and len(cells) == len(set(cells))
+    assert len(cells) == len(set(cells)) == 16
     order = []
     counts = Counter()
     for repetition in range(8):

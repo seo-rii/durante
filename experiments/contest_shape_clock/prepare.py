@@ -1,4 +1,4 @@
-"""Build the input-shape payload from the sealed size-study runtime and two original solvers."""
+"""Build the input-shape payload from the sealed size-study runtime and four original solvers."""
 import argparse
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ from experiments.contest_size_clock.prepare import LIBRARY, CLIENT_HASH, digest,
 
 BASE = "66c1a4546926c48a45deb06b73f28756786112e8885815e6345c979670119dd3"
 MERGE = "f49b1939c00951547c719c45b1fe3439214f8e57"
-SOLVERS = {"bin/block8", "bin/bundles"}
+SOLVERS = {"bin/block8", "bin/radix", "bin/bundles", "bin/residue"}
 
 
 def manifest(corpus_dir):
@@ -42,6 +42,7 @@ def manifest(corpus_dir):
         path = "inputs/" + key
         supplied[path] = (corpus_dir / path).read_bytes()
         assert digest(supplied[path]) == row["input_sha256"]
+    assert len(expected) == 8 and len(cases) == 16
     plan = {"cases": cases, "expected": expected}
     supplied["panel.json"] = encoded(plan)
     hashes.update({k: digest(v) for k, v in supplied.items()})
