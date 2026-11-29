@@ -15,6 +15,16 @@ def digest(b):
     return hashlib.sha256(b).hexdigest()
 
 
+def write_payload(files, output):
+    with output.open("wb") as out, gzip.GzipFile(fileobj=out, filename="", mode="wb", mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w") as archive:
+            for name, data in sorted(files.items()):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o755 if name.startswith("bin/") or name.endswith(("/drrun", "/libdynamorio.so")) else 0o644
+                archive.addfile(info, io.BytesIO(data))
+
+
 def prepare(base, ref, candidate, candidate_commit, output):
     reg = json.loads((PRIOR / "registration.json").read_bytes())
     assert digest(base.read_bytes()) == reg["archive_sha256"]
@@ -29,13 +39,7 @@ def prepare(base, ref, candidate, candidate_commit, output):
     for arm, client in (("client-a", ref), ("client-b", candidate)):
         files[arm + "/lib/libdurante.so"] = client.read_bytes()
     assert files["client-a/lib/libdurante.so"] != files["client-b/lib/libdurante.so"]
-    with output.open("wb") as out, gzip.GzipFile(fileobj=out, filename="", mode="wb", mtime=0) as gz:
-        with tarfile.open(fileobj=gz, mode="w") as archive:
-            for name, data in sorted(files.items()):
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                info.mode = 0o755 if name.startswith("bin/") or name.endswith(("/drrun", "/libdynamorio.so")) else 0o644
-                archive.addfile(info, io.BytesIO(data))
+    write_payload(files, output)
     return dict(reference_commit="f85b64040fe334b7b0bc73791f5d64b2cabd6e2c", candidate_commit=candidate_commit,
                 parent_payload_sha256=reg["archive_sha256"], archive_sha256=digest(output.read_bytes()),
                 files=[dict(file=k, sha256=digest(v)) for k, v in sorted(files.items())])

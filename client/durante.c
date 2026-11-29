@@ -1915,8 +1915,9 @@ static void insert_charge(void *ctx, instrlist_t *bb, instr_t *where, int count,
 /* The bound is charged at the same point as the count, so a block's bound is
  * counted exactly when its instructions are. */
 __attribute__((target("general-regs-only")))
-static thread_data_t *count_block_latency(int instructions, app_pc first_pc, int bound_x16) {
-  thread_data_t *data = charge_block(instructions, first_pc);
+static thread_data_t *charge_block_latency_state(thread_data_t *data, int instructions,
+                                                 app_pc first_pc, int bound_x16) {
+  data = charge_block_state(data, instructions, first_pc);
   if (data == NULL)
     return NULL;
   data->block_instructions = (uint32_t)instructions;
@@ -1930,12 +1931,21 @@ static thread_data_t *count_block_latency(int instructions, app_pc first_pc, int
   return data;
 }
 
+SCALAR static void count_block_latency(int instructions, app_pc first_pc, int bound_x16) {
+  charge_block_latency_state(accounting_thread_data(), instructions, first_pc, bound_x16);
+}
+
 /* Keep the incremental charge scalar even if the compiler coalesces adjacent
  * counters. The standard clean call also preserves application XMM/YMM/ZMM,
  * including across helpers. save_fpstate is only needed for x87/MMX. */
 __attribute__((target("general-regs-only")))
-static void count_block_memory(int instructions, app_pc pc, int bound_x16, uint32_t bytes) {
-  thread_data_t *d = count_block_latency(instructions, pc, bound_x16);
+static void count_block_memory(thread_data_t *d, int instructions, app_pc pc,
+                               int bound_x16, uint32_t bytes) {
+  if (d)
+    settle_live_count(d);
+  else
+    d = accounting_thread_data();
+  d = charge_block_latency_state(d, instructions, pc, bound_x16);
   if (d != NULL) {
     if (bytes == UINT32_MAX || UINT64_MAX - d->memory_operand_bytes < bytes)
       counter_error(&d->latency_error);
@@ -2332,7 +2342,8 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
     uint64_t packed = (uint64_t)(ptr_uint_t)user_data;
     int count = (int)(uint32_t)packed;
     if (memory_operand_bytes_enabled)
-      dr_insert_clean_call(drcontext, bb, where, (void *)count_block_memory, false, 4,
+      dr_insert_clean_call(drcontext, bb, where, (void *)count_block_memory, false, 5,
+                           packed_memory_writes ? raw_slot(RAW_TLS_STATE) : OPND_CREATE_INTPTR(NULL),
                            OPND_CREATE_INT32(count),
                            OPND_CREATE_INTPTR(first ? instr_get_app_pc(first) : NULL),
                            OPND_CREATE_INT32((int)(uint32_t)(packed >> 32)),

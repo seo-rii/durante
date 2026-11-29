@@ -56,12 +56,29 @@ wrap makes the measurement unavailable. An unanalyzable block still takes a
 callback that sets its error.
 
 `--memory-operand-bytes` charges instructions, the bound and operand bytes
-together in the block-entry callback. Each encodable write stores its packed
-checkpoint and two byte widths directly in thread-local slots using
+together in the block-entry callback. When the client can store packed byte
+checkpoints, it also passes the current thread's accounting pointer directly
+to this callback. Other configurations look up the state through DynamoRIO.
+Each encodable write stores its packed checkpoint and two byte widths
+directly in thread-local slots using
 flag-neutral moves. A write uses the original callback if the checkpoint
 cannot be packed or the client cannot reserve the slots. The Rust comparison
 below measured an earlier client that used both block and write callbacks.
 The equality checks under Evidence compare inline and callback accounting.
+
+On six CPU-pinned dynamic-connectivity workloads, passing the state directly
+reduced byte-mode CPU time by 18.39% relative to the packed-write client.
+All 40 paired executions across the three instrumented modes agreed on their
+requested counters. [Paired timings and scope](../experiments/operand_state_cost/README.md)
+
+In a direct comparison with the original byte client on twelve C++ solver/input
+pairs, both optimizations together reduced aggregate CPU by 37.79%. The final
+client still used 63.03 times native CPU. On six cases from three other problems,
+the published connectivity clock fell within 20% of native time once. Across
+four cases, even changing all five nonnegative counter prices and the fixed
+intercept leaves at least 25.0% error on one case within the observed ranges.
+[Timing evidence](../experiments/operand_state_cost/direct/README.md) ·
+[Clock forecasts and error bound](../experiments/operand_state_cost/direct/clock_transfer.md)
 
 ## Records and aggregate
 
