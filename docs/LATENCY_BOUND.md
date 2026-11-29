@@ -55,11 +55,13 @@ instructions, the next entry latches a wrap of the 64-bit counter, and the
 wrap makes the measurement unavailable. An unanalyzable block still takes a
 callback that sets its error.
 
-`--memory-operand-bytes` keeps the block-entry and write callbacks for every
-counter, so it costs far more than the bound alone. (The 0.86% marginal cost
-in the Rust comparison below was measured when the bound used those callbacks
-too.) The inline entries and the callbacks count the same instructions and
-bound; the equality checks under Evidence compare them.
+`--memory-operand-bytes` charges instructions, the bound and operand bytes
+together in the block-entry callback. Each encodable write stores its packed
+checkpoint and two byte widths directly in thread-local slots using
+flag-neutral moves. A write uses the original callback if the checkpoint
+cannot be packed or the client cannot reserve the slots. The Rust comparison
+below measured an earlier client that used both block and write callbacks.
+The equality checks under Evidence compare inline and callback accounting.
 
 ## Records and aggregate
 
@@ -118,7 +120,7 @@ checkpoint invalidates the measurement.
 ## Evidence
 
 The hand-counted fixture in `tests/latency_bound/memory_operand_bytes.S`
-must report exactly 623 bytes. Across its block and store callbacks it
+must report exactly 623 bytes. Across its instrumented blocks and stores it
 checks an application XMM register against a sentinel. The fixture covers
 scalar, SIMD and stack operands, read-modify-write, address-only instructions,
 fixed and variable save areas, and REP with zero and nonzero repeat counts.
@@ -150,6 +152,8 @@ With `--engine-debug` the same comparison also runs on the debug core.
 one whose bound always used callbacks. Every fixture must then match it too,
 including the fork and vfork fixtures, which observe SIGCHLD, and a fault
 handler that reads registers its block's entry spilled.
+With an operand-byte-capable reference client, `--reference-operand-bytes`
+also compares aggregate, process and image bytes in both live-clock modes.
 `tests/live_work_client.py --latency-bound` repeats the live page checks with
 the bound, including a signal at each point of the boundary routine with
 `--gdb`. `tests/jit_stress.py --latency-bound`, optionally with

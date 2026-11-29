@@ -1071,6 +1071,15 @@ int main(int argc, char **argv) {
         state.write_suffix = 9;
         settle_write_checkpoint(&state);
         assert(state.write_pc == WRITE && state.write_suffix == 9);
+        /* Byte-mode entries remain callbacks. Only their writes publish these words. */
+        flat_inline = false;
+        packed_memory_writes = true;
+        flat_write(WRITE, NEXT, 3);
+        flat_slots[RAW_TLS_WRITE_BYTES] = (UINT64_C(17) << 32) | 113;
+        settle_write_checkpoint(&state);
+        assert(state.write_suffix_bytes == 113 && state.write_operand_bytes == 17);
+        packed_memory_writes = false;
+        flat_inline = true;
         /* The widest fields and a non-positive suffix. */
         app_pc high = PC((UINT64_C(1) << 47) - 16);
         assert(pack_write_checkpoint(high, high + 15, 4095, &packed));

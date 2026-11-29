@@ -1,6 +1,8 @@
 """Hand-derived expectations of the static latency-bound fixtures."""
 import re
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import latency_bound
 
@@ -29,6 +31,30 @@ class LatencyBoundExpectationTests(unittest.TestCase):
         source = (latency_bound.ROOT / "tests/latency_bound/kernels.S").read_text()
         modes = {int(value) for value in re.findall(r"#(?:el)?if MODE == (\d+)", source)}
         self.assertEqual(modes, set(latency_bound.KERNELS))
+
+    def test_reference_operand_bytes_compare_each_scope_in_live_and_flat_modes(self):
+        def sample(root, process, image):
+            def counter(value):
+                return {"memory_operand_bytes": {"version": 1, "bytes": value}} if value is not None else {}
+            return {"valid": True, **counter(root), "processes": [counter(process)], "segments": [counter(image)]}
+
+        good = sample(32, 32, 32)
+        for candidate, reference, matches in (
+                (good, good, True), (good, sample(31, 32, 32), False),
+                (good, sample(32, 31, 32), False), (good, sample(32, 32, 31), False),
+                (sample(32, 32, None), sample(32, 32, None), False)):
+            with self.subTest(candidate=candidate, reference=reference):
+                def measured(sdk, runner, client, argv, directory, live, operand_bytes, debug):
+                    if operand_bytes:
+                        return (candidate if client == "current" else reference), 0, ""
+                    return sample(None, None, None), 0, ""
+
+                with patch.object(latency_bound, "measure", side_effect=measured):
+                    rows, failures = latency_bound.equality(
+                        None, None, "current", "baseline", [("fixture", [], "", False)],
+                        Path("."), False, reference_operand_bytes=True)
+                self.assertEqual([row["live"] for row in rows], [False, True])
+                self.assertEqual(len(failures), 0 if matches else 2)
 
 
 if __name__ == "__main__":
