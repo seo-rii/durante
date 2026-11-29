@@ -1,6 +1,8 @@
 {
   "original_registration": "97468715df909360c44085bb17bcf6e53c89c9e4",
   "file": "chain.py",
-  "sha256": "8a1054e7068e26a8584c0320f5563e7772267c1b19deaf7c9dd9b14fba1851b9",
-  "change": "Subtract the ELF image base from GNU objdump direct conditional branch operands, just as the disassembly stream already does for instruction PCs. Keep the prior relative/absolute mismatch as an explicit comparison. The issue was found on the original known pointer loop before viewing any files containing new target measurements. The registered rule, binaries, targets and guest capture do not change."
+  "sha256": "374f8c1014223039cbc18686c6636b60b4d5527d1478e4f5db6e90c91a5cb871",
+  "change": "Subtract the ELF image base from GNU objdump direct conditional branch operands, just as the disassembly stream already does for instruction PCs. Keep the prior relative/absolute mismatch as an explicit comparison. The issue was found on the original known pointer loop before viewing any files containing new target measurements. The registered rule, binaries, targets and guest capture do not change.",
+  "image_base_only_revision": "cb130690f2dfc184ac52966c4a3e1e18f6af9edb",
+  "target_format": "GNU disassembly of the registered stripped ET_EXEC uses 0x-prefixed targets. Accept that spelling and the unprefixed spelling in the original grammar. The image-base-only revision misses the same sites as the original on the first boot. Both bugs are reproduced on the original known pointer executable. The first boot has been opened; the repeat has not."
 }

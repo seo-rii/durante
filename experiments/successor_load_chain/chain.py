@@ -48,7 +48,7 @@ def witness(instructions, site, max_bytes, max_instructions, image_base=0):
             break
         if op not in JCC:
             continue
-        address = re.fullmatch(r"([0-9a-f]+)(?: <.*>)?", args)
+        address = re.fullmatch(r"(?:0x)?([0-9a-f]+)(?: <.*>)?", args)
         if not address:
             continue
         target = int(address[1], 16) - image_base
