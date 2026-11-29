@@ -69,9 +69,15 @@ if __name__ == "__main__":
     print()
     print("| Published model | Within ±20% | Median absolute error | Worst absolute error |")
     print("|---|---:|---:|---:|")
-    for name in cells[0]["errors"]:
+    labels = {
+        "fixed_178282": "Fixed 178282 per million", "fixed_444139": "Fixed 444139 per million",
+        "fitted_i": "Instructions", "fitted_cycles": "Static cycles", "fitted_bytes": "Operand bytes",
+        "fitted_i_bytes": "Instructions + bytes", "fitted_cycles_bytes": "Static cycles + bytes",
+    }
+    assert set(labels) == set(cells[0]["errors"])
+    for name, label in labels.items():
         errors = [abs(c["errors"][name]) for c in cells]
-        print(f"| {name} | {sum(e <= .2 for e in errors)}/{len(errors)} | {median(errors):.1%} | {max(errors):.1%} |")
+        print(f"| {label} | {sum(e <= .2 for e in errors)}/{len(errors)} | {median(errors):.1%} | {max(errors):.1%} |")
 
     print()
     print("| Nonnegative model | Fast / slow solver | Native ratio floor | Model ratio ceiling | Error lower bound |")

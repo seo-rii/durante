@@ -71,6 +71,15 @@ reduced byte-mode CPU time by 18.39% relative to the packed-write client.
 All 40 paired executions across the three instrumented modes agreed on their
 requested counters. [Paired timings and scope](../experiments/operand_state_cost/README.md)
 
+In a direct comparison with the original byte client on twelve C++ solver/input
+pairs, both optimizations together reduced aggregate CPU by 37.79%. The final
+client still used 63.03 times native CPU. On six cases from three other problems,
+the published connectivity clock fell within 20% of native time once. Across
+four cases, even changing all five nonnegative counter prices and the fixed
+intercept leaves at least 25.0% error on one case within the observed ranges.
+[Timing evidence](../experiments/operand_state_cost/direct/README.md) ·
+[Clock forecasts and error bound](../experiments/operand_state_cost/direct/clock_transfer.md)
+
 ## Records and aggregate
 
 With the option, every `start` adds `latency_bound_version: 1`, and every `end`
