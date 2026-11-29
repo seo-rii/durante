@@ -1,0 +1,3057 @@
+{
+  "prices": {
+    "work": "0",
+    "feedback": "111848771233/4471864320",
+    "word": "111848771233/4471864320"
+  },
+  "boots": {
+    "primary": {
+      "raw": {
+        "small-full-table": {
+          "work": 119244663,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              13377,
+              13336,
+              12480,
+              12322,
+              12537
+            ],
+            "rep": [
+              48559,
+              48669
+            ],
+            "joint": [
+              61182,
+              60668
+            ]
+          }
+        },
+        "small-full16": {
+          "work": 124261090,
+          "feedback": 6420480,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              29781,
+              30394,
+              30032,
+              29948,
+              29852
+            ],
+            "rep": [
+              56312,
+              55581
+            ],
+            "joint": [
+              66952,
+              66544
+            ]
+          }
+        },
+        "small-two-row": {
+          "work": 116458119,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              8739,
+              8609,
+              8595,
+              8580,
+              8556
+            ],
+            "rep": [
+              44895,
+              44572
+            ],
+            "joint": [
+              57965,
+              56035
+            ]
+          }
+        },
+        "small-s16a32": {
+          "work": 124261090,
+          "feedback": 6420480,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              30488,
+              30174,
+              29985,
+              29945,
+              29979
+            ],
+            "rep": [
+              55410,
+              54863
+            ],
+            "joint": [
+              67267,
+              66696
+            ]
+          }
+        },
+        "small-s16carry": {
+          "work": 124263153,
+          "feedback": 0,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              15570,
+              15628,
+              15484,
+              15234,
+              15597
+            ],
+            "rep": [
+              47432,
+              47108
+            ],
+            "joint": [
+              58529,
+              58277
+            ]
+          }
+        },
+        "small-s32a32": {
+          "work": 119244627,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              14539,
+              14530,
+              14553,
+              14272,
+              14506
+            ],
+            "rep": [
+              49071,
+              49001
+            ],
+            "joint": [
+              60477,
+              60672
+            ]
+          }
+        },
+        "small-s32a64": {
+          "work": 125667152,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              14537,
+              14434,
+              14568,
+              14330,
+              14485
+            ],
+            "rep": [
+              49538,
+              48477
+            ],
+            "joint": [
+              60392,
+              60488
+            ]
+          }
+        },
+        "small-s32carry": {
+          "work": 125669215,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              14437,
+              14422,
+              14346,
+              14528,
+              14511
+            ],
+            "rep": [
+              49035,
+              48495
+            ],
+            "joint": [
+              60716,
+              60653
+            ]
+          }
+        },
+        "large-full-table": {
+          "work": 484935311,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              48409,
+              47084,
+              47084,
+              46854,
+              46520
+            ],
+            "rep": [
+              113988,
+              113491
+            ],
+            "joint": [
+              124926,
+              125282
+            ]
+          }
+        },
+        "large-full16": {
+          "work": 505412976,
+          "feedback": 26210304,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              117259,
+              117808,
+              118233,
+              117019,
+              118140
+            ],
+            "rep": [
+              139131,
+              139370
+            ],
+            "joint": [
+              147454,
+              147665
+            ]
+          }
+        },
+        "large-two-row": {
+          "work": 473513542,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              33393,
+              33324,
+              33326,
+              33328,
+              33586
+            ],
+            "rep": [
+              100113,
+              97708
+            ],
+            "joint": [
+              110299,
+              110763
+            ]
+          }
+        },
+        "large-s16a32": {
+          "work": 505412976,
+          "feedback": 26210304,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              117474,
+              117801,
+              117201,
+              117045,
+              117903
+            ],
+            "rep": [
+              135940,
+              135603
+            ],
+            "joint": [
+              147733,
+              148246
+            ]
+          }
+        },
+        "large-s16carry": {
+          "work": 505417087,
+          "feedback": 0,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              58250,
+              58663,
+              57842,
+              57891,
+              58766
+            ],
+            "rep": [
+              105305,
+              104331
+            ],
+            "joint": [
+              115244,
+              115689
+            ]
+          }
+        },
+        "large-s32a32": {
+          "work": 484935275,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              53976,
+              55095,
+              53748,
+              53878,
+              54804
+            ],
+            "rep": [
+              113258,
+              112536
+            ],
+            "joint": [
+              126021,
+              124979
+            ]
+          }
+        },
+        "large-s32a64": {
+          "work": 511149672,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              54217,
+              54526,
+              54117,
+              53436,
+              53620
+            ],
+            "rep": [
+              114226,
+              113723
+            ],
+            "joint": [
+              125637,
+              125365
+            ]
+          }
+        },
+        "large-s32carry": {
+          "work": 511153783,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              55315,
+              54990,
+              54500,
+              53837,
+              54122
+            ],
+            "rep": [
+              113944,
+              113176
+            ],
+            "joint": [
+              125135,
+              125345
+            ]
+          }
+        },
+        "new-full-table": {
+          "work": 278096674,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              27469,
+              26880,
+              26647,
+              26433,
+              27124
+            ],
+            "rep": [
+              77642,
+              77088
+            ],
+            "joint": [
+              89629,
+              89208
+            ]
+          }
+        },
+        "new-full16": {
+          "work": 289826089,
+          "feedback": 15012928,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              68283,
+              67943,
+              67854,
+              67785,
+              68433
+            ],
+            "rep": [
+              89030,
+              88784
+            ],
+            "joint": [
+              101690,
+              101899
+            ]
+          }
+        },
+        "new-two-row": {
+          "work": 271561865,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              19490,
+              19432,
+              19277,
+              19397,
+              19738
+            ],
+            "rep": [
+              67751,
+              68039
+            ],
+            "joint": [
+              79532,
+              79584
+            ]
+          }
+        },
+        "new-s16a32": {
+          "work": 289826089,
+          "feedback": 15012928,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              68350,
+              68059,
+              68251,
+              68415,
+              68754
+            ],
+            "rep": [
+              92584,
+              92936
+            ],
+            "joint": [
+              100848,
+              101287
+            ]
+          }
+        },
+        "new-s16carry": {
+          "work": 289829108,
+          "feedback": 0,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              34341,
+              33881,
+              34396,
+              34012,
+              34258
+            ],
+            "rep": [
+              72735,
+              71175
+            ],
+            "joint": [
+              82796,
+              82629
+            ]
+          }
+        },
+        "new-s32a32": {
+          "work": 278096638,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              31120,
+              32031,
+              31745,
+              31068,
+              31545
+            ],
+            "rep": [
+              77650,
+              76738
+            ],
+            "joint": [
+              89112,
+              89658
+            ]
+          }
+        },
+        "new-s32a64": {
+          "work": 293112571,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              31040,
+              30649,
+              31742,
+              30782,
+              31220
+            ],
+            "rep": [
+              77480,
+              77125
+            ],
+            "joint": [
+              88543,
+              89451
+            ]
+          }
+        },
+        "new-s32carry": {
+          "work": 293115590,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              30948,
+              31054,
+              31151,
+              30572,
+              31558
+            ],
+            "rep": [
+              77267,
+              78326
+            ],
+            "joint": [
+              89854,
+              89117
+            ]
+          }
+        }
+      },
+      "steal_ticks": 0,
+      "groups": {
+        "small-two-row": {
+          "native_ratio": "955/1393",
+          "predicted": {
+            "work": "12939791/13249407",
+            "feedback": "12939791/13249407",
+            "word": "12939791/13249407"
+          },
+          "relative_error": {
+            "work": "5371945178/12653183685",
+            "feedback": "5371945178/12653183685",
+            "word": "5371945178/12653183685"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s16a32": {
+          "native_ratio": "9995/4179",
+          "predicted": {
+            "work": "124261090/119244663",
+            "feedback": "29948/12537",
+            "word": "29948/12537"
+          },
+          "relative_error": {
+            "work": "-44837554105/79456693779",
+            "feedback": "-37/29985",
+            "word": "-37/29985"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s16carry": {
+          "native_ratio": "1730/1393",
+          "predicted": {
+            "work": "4602339/4416469",
+            "feedback": "4602339/4416469",
+            "word": "396796114595/166107815559"
+          },
+          "relative_error": {
+            "work": "-1229433143/7640491370",
+            "feedback": "-1229433143/7640491370",
+            "word": "38100569521/41258653398"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32a32": {
+          "native_ratio": "14530/12537",
+          "predicted": {
+            "work": "13249403/13249407",
+            "feedback": "13249403/13249407",
+            "word": "13249403/13249407"
+          },
+          "relative_error": {
+            "work": "-8802039433/64171294570",
+            "feedback": "-8802039433/64171294570",
+            "word": "-8802039433/64171294570"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32a64": {
+          "native_ratio": "14485/12537",
+          "predicted": {
+            "work": "125667152/119244663",
+            "feedback": "125667152/119244663",
+            "word": "125667152/119244663"
+          },
+          "relative_error": {
+            "work": "-16863317659/191917660395",
+            "feedback": "-16863317659/191917660395",
+            "word": "-16863317659/191917660395"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32carry": {
+          "native_ratio": "14437/12537",
+          "predicted": {
+            "work": "125669215/119244663",
+            "feedback": "125669215/119244663",
+            "word": "125669215/119244663"
+          },
+          "relative_error": {
+            "work": "-16224472364/191281688859",
+            "feedback": "-16224472364/191281688859",
+            "word": "-16224472364/191281688859"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-full16": {
+          "native_ratio": "29452/11771",
+          "predicted": {
+            "work": "505412976/484935311",
+            "feedback": "1690015804128516/705913058193035",
+            "word": "1690015804128516/705913058193035"
+          },
+          "relative_error": {
+            "work": "-2083274659769/3570578694893",
+            "feedback": "-224343839876126246/5197637847475316705",
+            "word": "-224343839876126246/5197637847475316705"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-two-row": {
+          "native_ratio": "8332/11771",
+          "predicted": {
+            "work": "473513542/484935311",
+            "feedback": "473513542/484935311",
+            "word": "473513542/484935311"
+          },
+          "relative_error": {
+            "work": "766623445815/2020240505626",
+            "feedback": "766623445815/2020240505626",
+            "word": "766623445815/2020240505626"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s16a32": {
+          "native_ratio": "58737/23542",
+          "predicted": {
+            "work": "505412976/484935311",
+            "feedback": "1690015804128516/705913058193035",
+            "word": "1690015804128516/705913058193035"
+          },
+          "relative_error": {
+            "work": "-5528404360405/9494548454069",
+            "feedback": "-558954412763591041/13821071766361432265",
+            "word": "-558954412763591041/13821071766361432265"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s16carry": {
+          "native_ratio": "29125/23542",
+          "predicted": {
+            "work": "72202441/69276473",
+            "feedback": "72202441/69276473",
+            "word": "1690021788449551/705913058193035"
+          },
+          "relative_error": {
+            "work": "-317887410103/2017677276125",
+            "feedback": "-317887410103/2017677276125",
+            "word": "19226775123807185267/20559717819872144375"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32a32": {
+          "native_ratio": "13494/11771",
+          "predicted": {
+            "work": "484935275/484935311",
+            "feedback": "484935275/484935311",
+            "word": "484935275/484935311"
+          },
+          "relative_error": {
+            "work": "-835543964609/6543717086634",
+            "feedback": "-835543964609/6543717086634",
+            "word": "-835543964609/6543717086634"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32a64": {
+          "native_ratio": "54117/47084",
+          "predicted": {
+            "work": "511149672/484935311",
+            "feedback": "511149672/484935311",
+            "word": "511149672/484935311"
+          },
+          "relative_error": {
+            "work": "-241808118771/2915916025043",
+            "feedback": "-241808118771/2915916025043",
+            "word": "-241808118771/2915916025043"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32carry": {
+          "native_ratio": "13625/11771",
+          "predicted": {
+            "work": "73021969/69276473",
+            "feedback": "73021969/69276473",
+            "word": "73021969/69276473"
+          },
+          "relative_error": {
+            "work": "-84350347526/943891944625",
+            "feedback": "-84350347526/943891944625",
+            "word": "-84350347526/943891944625"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-full16": {
+          "native_ratio": "67943/26880",
+          "predicted": {
+            "work": "289826089/278096674",
+            "feedback": "6641161821012823/2775916504400160",
+            "word": "6641161821012823/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-5552098524631/9447361160791",
+            "feedback": "-21020136061740393/392925198038458481",
+            "word": "-21020136061740393/392925198038458481"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-two-row": {
+          "native_ratio": "347/480",
+          "predicted": {
+            "work": "271561865/278096674",
+            "feedback": "271561865/278096674",
+            "word": "271561865/278096674"
+          },
+          "relative_error": {
+            "work": "16925074661/48249772939",
+            "feedback": "16925074661/48249772939",
+            "word": "16925074661/48249772939"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s16a32": {
+          "native_ratio": "6835/2688",
+          "predicted": {
+            "work": "289826089/278096674",
+            "feedback": "6641161821012823/2775916504400160",
+            "word": "6641161821012823/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-560869119779/950395383395",
+            "feedback": "-11686940965548181/197639471953907225",
+            "word": "-11686940965548181/197639471953907225"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s16carry": {
+          "native_ratio": "2447/1920",
+          "predicted": {
+            "work": "144914554/139048337",
+            "feedback": "144914554/139048337",
+            "word": "6641191956187783/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-62015336959/340251280639",
+            "feedback": "-62015336959/340251280639",
+            "word": "12413376811694483/14151391013056649"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32a32": {
+          "native_ratio": "2103/1792",
+          "predicted": {
+            "work": "139048319/139048337",
+            "feedback": "139048319/139048337",
+            "word": "139048319/139048337"
+          },
+          "relative_error": {
+            "work": "-43244065063/292418652711",
+            "feedback": "-43244065063/292418652711",
+            "word": "-43244065063/292418652711"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32a64": {
+          "native_ratio": "97/84",
+          "predicted": {
+            "work": "293112571/278096674",
+            "feedback": "293112571/278096674",
+            "word": "293112571/278096674"
+          },
+          "relative_error": {
+            "work": "-1176960707/13487688689",
+            "feedback": "-1176960707/13487688689",
+            "word": "-1176960707/13487688689"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32carry": {
+          "native_ratio": "15527/13440",
+          "predicted": {
+            "work": "146557795/139048337",
+            "feedback": "146557795/139048337",
+            "word": "146557795/139048337"
+          },
+          "relative_error": {
+            "work": "-189266763799/2159003528599",
+            "feedback": "-189266763799/2159003528599",
+            "word": "-189266763799/2159003528599"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        }
+      },
+      "within_20": {
+        "work": 12,
+        "feedback": 17,
+        "word": 14
+      },
+      "median_absolute_error": {
+        "work": "981883065733931984397/6166418326271267816500",
+        "feedback": "6421094209735541813129/72459813471246758250750",
+        "word": "6421094209735541813129/72459813471246758250750"
+      },
+      "verdicts": {
+        "work": {
+          "false_TLE": 3,
+          "correct": 75,
+          "false_AC": 15,
+          "native_mixed": 7
+        },
+        "feedback": {
+          "false_TLE": 3,
+          "correct": 90,
+          "native_mixed": 7
+        },
+        "word": {
+          "false_TLE": 9,
+          "correct": 84,
+          "native_mixed": 7
+        }
+      },
+      "new_errors": {
+        "work": [],
+        "feedback": [],
+        "word": [
+          [
+            "small-s16carry",
+            "3/2"
+          ],
+          [
+            "small-s16carry",
+            "2"
+          ],
+          [
+            "large-s16carry",
+            "3/2"
+          ],
+          [
+            "large-s16carry",
+            "2"
+          ],
+          [
+            "new-s16carry",
+            "3/2"
+          ],
+          [
+            "new-s16carry",
+            "2"
+          ]
+        ]
+      },
+      "accuracy_pass": false,
+      "joint_over_rep": {
+        "small-full-table": "60925/48614",
+        "small-full16": "133496/111893",
+        "small-two-row": "114000/89467",
+        "small-s16a32": "133963/110273",
+        "small-s16carry": "58403/47270",
+        "small-s32a32": "121149/98072",
+        "small-s32a64": "24176/19603",
+        "small-s32carry": "121369/97530",
+        "large-full-table": "35744/32497",
+        "large-full16": "295119/278501",
+        "large-two-row": "221062/197821",
+        "large-s16a32": "7219/6623",
+        "large-s16carry": "230933/209636",
+        "large-s32a32": "125500/112897",
+        "large-s32a64": "251002/227949",
+        "large-s32carry": "3131/2839",
+        "new-full-table": "178837/154730",
+        "new-full16": "203589/177814",
+        "new-two-row": "79558/67895",
+        "new-s16a32": "40427/37104",
+        "new-s16carry": "2545/2214",
+        "new-s32a32": "89385/77194",
+        "new-s32a64": "177994/154605",
+        "new-s32carry": "178971/155593"
+      },
+      "median_joint_over_rep": "55364431897/48110911530",
+      "overhead_pass": true
+    },
+    "repeat": {
+      "raw": {
+        "small-full-table": {
+          "work": 119244663,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              12676,
+              12435,
+              12648,
+              12207,
+              12417
+            ],
+            "rep": [
+              49499,
+              48486
+            ],
+            "joint": [
+              60908,
+              60307
+            ]
+          }
+        },
+        "small-full16": {
+          "work": 124261090,
+          "feedback": 6420480,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              30218,
+              29969,
+              29911,
+              29605,
+              29766
+            ],
+            "rep": [
+              55289,
+              56141
+            ],
+            "joint": [
+              67005,
+              66412
+            ]
+          }
+        },
+        "small-two-row": {
+          "work": 116458119,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              8650,
+              8564,
+              8582,
+              8551,
+              8590
+            ],
+            "rep": [
+              44294,
+              44223
+            ],
+            "joint": [
+              56495,
+              56079
+            ]
+          }
+        },
+        "small-s16a32": {
+          "work": 124261090,
+          "feedback": 6420480,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              29848,
+              29592,
+              29789,
+              29622,
+              29852
+            ],
+            "rep": [
+              54468,
+              55554
+            ],
+            "joint": [
+              66737,
+              66402
+            ]
+          }
+        },
+        "small-s16carry": {
+          "work": 124263153,
+          "feedback": 0,
+          "word": 6420480,
+          "cpu_us": {
+            "native": [
+              15256,
+              15127,
+              15110,
+              15236,
+              15329
+            ],
+            "rep": [
+              46999,
+              48055
+            ],
+            "joint": [
+              58307,
+              58433
+            ]
+          }
+        },
+        "small-s32a32": {
+          "work": 119244627,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              14060,
+              14280,
+              13988,
+              13860,
+              14225
+            ],
+            "rep": [
+              48591,
+              48676
+            ],
+            "joint": [
+              60113,
+              60813
+            ]
+          }
+        },
+        "small-s32a64": {
+          "work": 125667152,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              13852,
+              14386,
+              13938,
+              14020,
+              14133
+            ],
+            "rep": [
+              48465,
+              48826
+            ],
+            "joint": [
+              60427,
+              61675
+            ]
+          }
+        },
+        "small-s32carry": {
+          "work": 125669215,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              15066,
+              14249,
+              14388,
+              14347,
+              14317
+            ],
+            "rep": [
+              48545,
+              48893
+            ],
+            "joint": [
+              61203,
+              60970
+            ]
+          }
+        },
+        "large-full-table": {
+          "work": 484935311,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              46522,
+              46509,
+              46278,
+              46347,
+              46295
+            ],
+            "rep": [
+              113021,
+              112900
+            ],
+            "joint": [
+              124736,
+              124779
+            ]
+          }
+        },
+        "large-full16": {
+          "work": 505412976,
+          "feedback": 26210304,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              116919,
+              117505,
+              116972,
+              117400,
+              117290
+            ],
+            "rep": [
+              138439,
+              138182
+            ],
+            "joint": [
+              146749,
+              146572
+            ]
+          }
+        },
+        "large-two-row": {
+          "work": 473513542,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              33289,
+              33417,
+              33347,
+              33317,
+              33318
+            ],
+            "rep": [
+              97197,
+              98901
+            ],
+            "joint": [
+              110411,
+              108875
+            ]
+          }
+        },
+        "large-s16a32": {
+          "work": 505412976,
+          "feedback": 26210304,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              116730,
+              117312,
+              117736,
+              117033,
+              116876
+            ],
+            "rep": [
+              134989,
+              135855
+            ],
+            "joint": [
+              146826,
+              146664
+            ]
+          }
+        },
+        "large-s16carry": {
+          "work": 505417087,
+          "feedback": 0,
+          "word": 26210304,
+          "cpu_us": {
+            "native": [
+              57634,
+              58197,
+              58378,
+              58160,
+              57583
+            ],
+            "rep": [
+              104556,
+              105089
+            ],
+            "joint": [
+              114421,
+              115532
+            ]
+          }
+        },
+        "large-s32a32": {
+          "work": 484935275,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              54035,
+              54078,
+              53606,
+              53632,
+              53536
+            ],
+            "rep": [
+              112281,
+              112343
+            ],
+            "joint": [
+              124579,
+              125168
+            ]
+          }
+        },
+        "large-s32a64": {
+          "work": 511149672,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              53796,
+              53794,
+              53575,
+              53956,
+              54502
+            ],
+            "rep": [
+              113149,
+              113096
+            ],
+            "joint": [
+              125303,
+              124685
+            ]
+          }
+        },
+        "large-s32carry": {
+          "work": 511153783,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              54817,
+              53751,
+              53604,
+              53764,
+              53639
+            ],
+            "rep": [
+              112911,
+              112865
+            ],
+            "joint": [
+              124432,
+              125987
+            ]
+          }
+        },
+        "new-full-table": {
+          "work": 278096674,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              26684,
+              26995,
+              26827,
+              26813,
+              26933
+            ],
+            "rep": [
+              77112,
+              77653
+            ],
+            "joint": [
+              88765,
+              88827
+            ]
+          }
+        },
+        "new-full16": {
+          "work": 289826089,
+          "feedback": 15012928,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              68234,
+              68096,
+              67958,
+              67805,
+              68205
+            ],
+            "rep": [
+              88622,
+              88559
+            ],
+            "joint": [
+              101138,
+              101775
+            ]
+          }
+        },
+        "new-two-row": {
+          "work": 271561865,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              19365,
+              19398,
+              19311,
+              19292,
+              19427
+            ],
+            "rep": [
+              68405,
+              67595
+            ],
+            "joint": [
+              79291,
+              79378
+            ]
+          }
+        },
+        "new-s16a32": {
+          "work": 289826089,
+          "feedback": 15012928,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              67872,
+              67725,
+              67689,
+              67814,
+              68476
+            ],
+            "rep": [
+              93381,
+              92393
+            ],
+            "joint": [
+              100837,
+              100822
+            ]
+          }
+        },
+        "new-s16carry": {
+          "work": 289829108,
+          "feedback": 0,
+          "word": 15012928,
+          "cpu_us": {
+            "native": [
+              34255,
+              33842,
+              33932,
+              34114,
+              33984
+            ],
+            "rep": [
+              71519,
+              71379
+            ],
+            "joint": [
+              81847,
+              82302
+            ]
+          }
+        },
+        "new-s32a32": {
+          "work": 278096638,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              30937,
+              30878,
+              30528,
+              31229,
+              31440
+            ],
+            "rep": [
+              76585,
+              76811
+            ],
+            "joint": [
+              88555,
+              88897
+            ]
+          }
+        },
+        "new-s32a64": {
+          "work": 293112571,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              31121,
+              30900,
+              30668,
+              31157,
+              31485
+            ],
+            "rep": [
+              77606,
+              76745
+            ],
+            "joint": [
+              88383,
+              88434
+            ]
+          }
+        },
+        "new-s32carry": {
+          "work": 293115590,
+          "feedback": 0,
+          "word": 0,
+          "cpu_us": {
+            "native": [
+              32149,
+              30704,
+              31000,
+              30634,
+              31192
+            ],
+            "rep": [
+              77388,
+              76639
+            ],
+            "joint": [
+              88556,
+              88477
+            ]
+          }
+        }
+      },
+      "steal_ticks": 0,
+      "groups": {
+        "small-two-row": {
+          "native_ratio": "8582/12435",
+          "predicted": {
+            "work": "12939791/13249407",
+            "feedback": "12939791/13249407",
+            "word": "12939791/13249407"
+          },
+          "relative_error": {
+            "work": "15733296737/37902136958",
+            "feedback": "15733296737/37902136958",
+            "word": "15733296737/37902136958"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s16a32": {
+          "native_ratio": "29789/12435",
+          "predicted": {
+            "work": "124261090/119244663",
+            "feedback": "29948/12537",
+            "word": "29948/12537"
+          },
+          "relative_error": {
+            "work": "-668997537319/1184059755369",
+            "feedback": "-353771/124488231",
+            "word": "-353771/124488231"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s16carry": {
+          "native_ratio": "15236/12435",
+          "predicted": {
+            "work": "4602339/4416469",
+            "feedback": "4602339/4416469",
+            "word": "396796114595/166107815559"
+          },
+          "relative_error": {
+            "work": "-10059236219/67289321684",
+            "feedback": "-10059236219/67289321684",
+            "word": "801113669043967/843606225952308"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32a32": {
+          "native_ratio": "2812/2487",
+          "predicted": {
+            "work": "13249403/13249407",
+            "feedback": "13249403/13249407",
+            "word": "13249403/13249407"
+          },
+          "relative_error": {
+            "work": "-75545039/653637412",
+            "feedback": "-75545039/653637412",
+            "word": "-75545039/653637412"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32a64": {
+          "native_ratio": "2804/2487",
+          "predicted": {
+            "work": "125667152/119244663",
+            "feedback": "125667152/119244663",
+            "word": "125667152/119244663"
+          },
+          "relative_error": {
+            "work": "-1818985669/27863502921",
+            "feedback": "-1818985669/27863502921",
+            "word": "-1818985669/27863502921"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "small-s32carry": {
+          "native_ratio": "14347/12435",
+          "predicted": {
+            "work": "125669215/119244663",
+            "feedback": "125669215/119244663",
+            "word": "125669215/119244663"
+          },
+          "relative_error": {
+            "work": "-49368830512/570267726687",
+            "feedback": "-49368830512/570267726687",
+            "word": "-49368830512/570267726687"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-full16": {
+          "native_ratio": "117290/46347",
+          "predicted": {
+            "work": "505412976/484935311",
+            "feedback": "1690015804128516/705913058193035",
+            "word": "1690015804128516/705913058193035"
+          },
+          "relative_error": {
+            "work": "-2389549102037/4062718759085",
+            "feedback": "-319241437251196007/5914038756818648225",
+            "word": "-319241437251196007/5914038756818648225"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-two-row": {
+          "native_ratio": "11106/15449",
+          "predicted": {
+            "work": "473513542/484935311",
+            "feedback": "473513542/484935311",
+            "word": "473513542/484935311"
+          },
+          "relative_error": {
+            "work": "137829939028/384692254569",
+            "feedback": "137829939028/384692254569",
+            "word": "137829939028/384692254569"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s16a32": {
+          "native_ratio": "5573/2207",
+          "predicted": {
+            "work": "505412976/484935311",
+            "feedback": "1690015804128516/705913058193035",
+            "word": "1690015804128516/705913058193035"
+          },
+          "relative_error": {
+            "work": "-1587098050171/2702544488203",
+            "feedback": "-204188593598149243/3934053473309784055",
+            "word": "-204188593598149243/3934053473309784055"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s16carry": {
+          "native_ratio": "58160/46347",
+          "predicted": {
+            "work": "72202441/69276473",
+            "feedback": "72202441/69276473",
+            "word": "1690021788449551/705913058193035"
+          },
+          "relative_error": {
+            "work": "-97536162379/575588524240",
+            "feedback": "-97536162379/575588524240",
+            "word": "5324505194966346371/5865129066358130800"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "mixed",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32a32": {
+          "native_ratio": "53632/46347",
+          "predicted": {
+            "work": "484935275/484935311",
+            "feedback": "484935275/484935311",
+            "word": "484935275/484935311"
+          },
+          "relative_error": {
+            "work": "-504679344161/3715435799936",
+            "feedback": "-504679344161/3715435799936",
+            "word": "-504679344161/3715435799936"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32a64": {
+          "native_ratio": "17932/15449",
+          "predicted": {
+            "work": "511149672/484935311",
+            "feedback": "511149672/484935311",
+            "word": "511149672/484935311"
+          },
+          "relative_error": {
+            "work": "-28539596933/310566428459",
+            "feedback": "-28539596933/310566428459",
+            "word": "-28539596933/310566428459"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "large-s32carry": {
+          "native_ratio": "17917/15449",
+          "predicted": {
+            "work": "73021969/69276473",
+            "feedback": "73021969/69276473",
+            "word": "73021969/69276473"
+          },
+          "relative_error": {
+            "work": "-16158595380/177318080963",
+            "feedback": "-16158595380/177318080963",
+            "word": "-16158595380/177318080963"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-full16": {
+          "native_ratio": "68096/26827",
+          "predicted": {
+            "work": "289826089/278096674",
+            "feedback": "6641161821012823/2775916504400160",
+            "word": "6641161821012823/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-1594586660443/2705324444672",
+            "feedback": "-10866362111322292739/189028810283633295360",
+            "word": "-10866362111322292739/189028810283633295360"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-two-row": {
+          "native_ratio": "19365/26827",
+          "predicted": {
+            "work": "271561865/278096674",
+            "feedback": "271561865/278096674",
+            "word": "271561865/278096674"
+          },
+          "relative_error": {
+            "work": "379969612069/1077068418402",
+            "feedback": "379969612069/1077068418402",
+            "word": "379969612069/1077068418402"
+          },
+          "cells": {
+            "9/10": {
+              "native": "AC",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s16a32": {
+          "native_ratio": "67814/26827",
+          "predicted": {
+            "work": "289826089/278096674",
+            "feedback": "6641161821012823/2775916504400160",
+            "word": "6641161821012823/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-270333740513/459971898796",
+            "feedback": "-10083553657081447619/188246001829392450240",
+            "word": "-10083553657081447619/188246001829392450240"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s16carry": {
+          "native_ratio": "33984/26827",
+          "predicted": {
+            "work": "144914554/139048337",
+            "feedback": "144914554/139048337",
+            "word": "6641191956187783/2775916504400160"
+          },
+          "relative_error": {
+            "work": "-418897972225/2362709342304",
+            "feedback": "-418897972225/2362709342304",
+            "word": "83826510123114617101/94336746485535037440"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "TLE",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "TLE"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32a32": {
+          "native_ratio": "30937/26827",
+          "predicted": {
+            "work": "139048319/139048337",
+            "feedback": "139048319/139048337",
+            "word": "139048319/139048337"
+          },
+          "relative_error": {
+            "work": "-571489147956/4301738401769",
+            "feedback": "-571489147956/4301738401769",
+            "word": "-571489147956/4301738401769"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32a64": {
+          "native_ratio": "31121/26827",
+          "predicted": {
+            "work": "293112571/278096674",
+            "feedback": "293112571/278096674",
+            "word": "293112571/278096674"
+          },
+          "relative_error": {
+            "work": "-791315649337/8654646591554",
+            "feedback": "-791315649337/8654646591554",
+            "word": "-791315649337/8654646591554"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        },
+        "new-s32carry": {
+          "native_ratio": "31000/26827",
+          "predicted": {
+            "work": "146557795/139048337",
+            "feedback": "146557795/139048337",
+            "word": "146557795/139048337"
+          },
+          "relative_error": {
+            "work": "-75758496107/862099689400",
+            "feedback": "-75758496107/862099689400",
+            "word": "-75758496107/862099689400"
+          },
+          "cells": {
+            "9/10": {
+              "native": "TLE",
+              "work": "TLE",
+              "feedback": "TLE",
+              "word": "TLE"
+            },
+            "5/4": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "3/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            },
+            "5/2": {
+              "native": "AC",
+              "work": "AC",
+              "feedback": "AC",
+              "word": "AC"
+            }
+          }
+        }
+      },
+      "within_20": {
+        "work": 12,
+        "feedback": 17,
+        "word": 14
+      },
+      "median_absolute_error": {
+        "work": "3088280784104789293699/19365480682602095810080",
+        "feedback": "492756200318819983385565/5375685363027567069270572",
+        "word": "492756200318819983385565/5375685363027567069270572"
+      },
+      "verdicts": {
+        "work": {
+          "false_TLE": 3,
+          "correct": 75,
+          "false_AC": 20,
+          "native_mixed": 2
+        },
+        "feedback": {
+          "false_TLE": 3,
+          "correct": 90,
+          "native_mixed": 2,
+          "false_AC": 5
+        },
+        "word": {
+          "false_TLE": 9,
+          "correct": 85,
+          "native_mixed": 2,
+          "false_AC": 4
+        }
+      },
+      "new_errors": {
+        "work": [],
+        "feedback": [],
+        "word": [
+          [
+            "small-s16carry",
+            "3/2"
+          ],
+          [
+            "small-s16carry",
+            "2"
+          ],
+          [
+            "large-s16carry",
+            "3/2"
+          ],
+          [
+            "large-s16carry",
+            "2"
+          ],
+          [
+            "new-s16carry",
+            "3/2"
+          ],
+          [
+            "new-s16carry",
+            "2"
+          ]
+        ]
+      },
+      "accuracy_pass": false,
+      "joint_over_rep": {
+        "small-full-table": "24243/19597",
+        "small-full16": "133417/111430",
+        "small-two-row": "10234/8047",
+        "small-s16a32": "133139/110022",
+        "small-s16carry": "58370/47527",
+        "small-s32a32": "120926/97267",
+        "small-s32a64": "122102/97291",
+        "small-s32carry": "122173/97438",
+        "large-full-table": "249515/225921",
+        "large-full16": "293321/276621",
+        "large-two-row": "109643/98049",
+        "large-s16a32": "146745/135422",
+        "large-s16carry": "229953/209645",
+        "large-s32a32": "249747/224624",
+        "large-s32a64": "249988/226245",
+        "large-s32carry": "250419/225776",
+        "new-full-table": "177592/154765",
+        "new-full16": "202913/177181",
+        "new-two-row": "158669/136000",
+        "new-s16a32": "201659/185774",
+        "new-s16carry": "164149/142898",
+        "new-s32a32": "44363/38349",
+        "new-s32a64": "176817/154351",
+        "new-s32carry": "177033/154027"
+      },
+      "median_joint_over_rep": "50782061601/44231217940",
+      "overhead_pass": true
+    }
+  },
+  "accuracy_pass": false,
+  "overhead_pass": true
+}
