@@ -4,6 +4,7 @@ import json
 import sys
 import tarfile
 from pathlib import Path
+from statistics import median
 
 from paired import schedule, summarize
 from prepare import HERE, PRIOR, digest
@@ -82,6 +83,7 @@ def replay(payload=None):
     stdout, history = previous()
     matches = {}
     comparisons = {}
+    historical_deltas = {}
     with tarfile.open(path) as archive:
         entries = archive.getmembers()
         assert len(entries) == len({m.name for m in entries})
@@ -113,11 +115,17 @@ def replay(payload=None):
             report = parser.aggregate({pid: parser.parse_records(pid, read(rec))}, pid)
             assert counters(report, mode, read(live)) == r["features"]
             r["terminal"] = terminal(report)
+            if arm == "reference":
+                for counter, value in r["features"].items():
+                    old = median(v[counter] for v in history[graph, solver, mode])
+                    historical_deltas.setdefault(mode, {}).setdefault(counter, []).append(value - old)
             key = f"{arm}/{mode}"
             matches[key] = matches.get(key, 0) + int(r["features"] in history[graph, solver, mode])
             comparisons[key] = comparisons.get(key, 0) + 1
         assert names == expect, names ^ expect
-    return dict(summarize(rows), exact_matches_with_prior_guest=matches, comparisons_with_prior_guest=comparisons)
+    ranges = {mode: {k: [min(v), max(v)] for k, v in counters_.items()} for mode, counters_ in historical_deltas.items()}
+    return dict(summarize(rows), exact_matches_with_prior_guest=matches, comparisons_with_prior_guest=comparisons,
+                reference_minus_prior_median_ranges=ranges)
 
 
 if __name__ == "__main__":
