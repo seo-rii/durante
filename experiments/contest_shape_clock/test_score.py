@@ -35,11 +35,12 @@ class ForecastTests(unittest.TestCase):
             self.assertEqual(earlier["forecast_ns"], later["forecast_ns"])
             self.assertNotEqual(earlier["signed_relative_error"], later["signed_relative_error"])
         self.assertEqual({k: v["cases"] for k, v in after["overall"].items()},
-                         {"pooled": 16, "anchored_work": 16, "anchored_operations": 8})
+                         {"pooled": 16, "ladder_affine": 16, "ladder_cycles_bytes": 16,
+                          "unseen_cycles_bytes": 16, "anchored_work": 16, "anchored_operations": 8})
         with self.assertRaises(AssertionError):
             score(rows[:-1], cases)
 
     def test_calibration(self):
-        models, cells = history()
+        models, _, cells = history()
         self.assertEqual(cells["block8", "large"]["median_native_ns"], 54860000)
         self.assertGreater(models["prices"]["cycles"], 0)

@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median
 
 from experiments.contest_shape_clock.corpus import operation_counts
+from experiments.contest_shape_clock.ladder import ladder_models
 from experiments.contest_size_clock.score import work_ns
 
 HERE = Path(__file__).resolve().parent
@@ -19,7 +20,7 @@ def history():
     assert hashlib.sha256(data).hexdigest() == HISTORY_SHA256
     previous = json.loads(data)
     endpoints = {(c["solver"], c["size"]): c for c in previous["cells"] if c["size"] in ("small", "large")}
-    return previous["models"], endpoints
+    return previous["models"], ladder_models(previous["cells"]), endpoints
 
 
 def project(value, endpoints):
@@ -41,7 +42,7 @@ def summarize(cells):
 
 
 def score(rows, cases):
-    models, calibration = history()
+    models, ladder, calibration = history()
     operations = operation_counts()
     by_case = defaultdict(list)
     for row in rows:
@@ -60,9 +61,15 @@ def score(rows, cases):
         assert min(native_ns) > 0
         feature_samples = {k: [r["features"][k] for r in counted]
                            for k in ("instructions", "cycles", "bytes", "movs", "stos")}
-        work = work_ns(models["prices"], {k: median(v) for k, v in feature_samples.items()})
+        central = {k: median(v) for k, v in feature_samples.items()}
+        work = work_ns(models["prices"], central)
         anchors = [calibration[solver, size] for size in ("small", "large")]
         predicted = {"pooled": models["pooled"]["offset_ns"] + models["pooled"]["scale"] * work}
+        affine = ladder["ladder_affine"]
+        predicted["ladder_affine"] = affine["offset_ns"] + affine["scale"] * work
+        for label, coeff in (("ladder_cycles_bytes", ladder["ladder_cycles_bytes"]),
+                             ("unseen_cycles_bytes", ladder["unseen_cycles_bytes"][problem])):
+            predicted[label] = coeff["offset_ns"] + work_ns(coeff, central)
         positions = {}
         predicted["anchored_work"], positions["anchored_work"] = project(
             work, [(c["forecast_ns"]["connectivity"], c["median_native_ns"]) for c in anchors])
@@ -83,4 +90,5 @@ def score(rows, cases):
             selected = [c for c in cells if c["solver"] == solver]
             assert len(selected) == 4
             by_solver[solver] = summarize(selected)
-    return {"calibration_sha256": HISTORY_SHA256, "overall": summarize(cells), "by_solver": by_solver, "cells": cells}
+    return {"calibration_sha256": HISTORY_SHA256, "ladder_models": ladder, "overall": summarize(cells),
+            "by_solver": by_solver, "cells": cells}
