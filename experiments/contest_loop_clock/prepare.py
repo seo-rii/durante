@@ -14,7 +14,7 @@ from experiments.contest_loop_clock.guest import schedule
 PRIOR = HERE.parent / "contest_coin_transfer"
 PREVIOUS_PAYLOAD = "b6c2712f66f5ae825b77b25dba19718b5cf754d000b0b00ce65ea5bc6b655591"
 PROFILE = "profile/libloop_profile.so"
-PROFILE_SHA256 = "TO_BE_FROZEN"
+PROFILE_SHA256 = "eeda947593ad9bc219199b4b6f35449fe7372479d950313664976da766b853f3"
 
 
 def manifest(corpus):
