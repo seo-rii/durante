@@ -1,0 +1,301 @@
+{
+  "protocol": {
+    "inputs": {
+      "small": {
+        "prior": "2048"
+      },
+      "large": {
+        "prior": "4096"
+      },
+      "new": {
+        "first": 3008,
+        "second": 4992,
+        "seed_first": 730247,
+        "seed_second": 563119,
+        "alphabet": "abcdefghijklmnop"
+      }
+    },
+    "controls": {
+      "s16a32": [
+        16,
+        32,
+        0
+      ],
+      "s16a64": [
+        16,
+        64,
+        0
+      ],
+      "s32a32": [
+        32,
+        32,
+        0
+      ],
+      "s32a64": [
+        32,
+        64,
+        0
+      ],
+      "s16carry": [
+        16,
+        64,
+        1
+      ],
+      "s32carry": [
+        32,
+        64,
+        1
+      ]
+    },
+    "anchors": [
+      "two-row",
+      "full-table",
+      "full16"
+    ],
+    "modes": {
+      "native": [],
+      "rep": [
+        "-rep_bytes"
+      ],
+      "latency": [
+        "-rep_bytes",
+        "-latency_bound",
+        "-memory_operand_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "rep",
+      "latency",
+      "native",
+      "native",
+      "latency",
+      "rep",
+      "native",
+      "native"
+    ],
+    "limit_factors": [
+      "5/4",
+      "3/2",
+      "2"
+    ],
+    "comparisons": {
+      "cell32arith": [
+        "s16a32",
+        "s32a32"
+      ],
+      "cell64arith": [
+        "s16a64",
+        "s32a64"
+      ],
+      "arith16cell": [
+        "s16a64",
+        "s16a32"
+      ],
+      "arith32cell": [
+        "s32a64",
+        "s32a32"
+      ],
+      "carry16": [
+        "s16a64",
+        "s16carry"
+      ],
+      "carry32": [
+        "s32a64",
+        "s32carry"
+      ],
+      "cellcarried": [
+        "s16carry",
+        "s32carry"
+      ],
+      "original": [
+        "full16",
+        "full-table"
+      ]
+    },
+    "analysis": "With unsigned indices and identical compiler flags, cross cell width (16 or 32 bits) with unsigned intermediate width (32 or 64 bits). Two extra variants explicitly carry the untruncated winning value to the next column at 64-bit arithmetic. Use the registered expensive 16-bit, original 32-bit and two-row submitted ELF files as anchors. For each contrast use its first solver divided by its second. On each separate boot/input, report the native median CPU ratio and its full 5x5 range, W (instructions + REP bytes), L (latency_x16) and B (explicit memory operand bytes) ratios. For each ratio, a marked slowdown must exceed 1.25 in all 25 native pairings on both boots and all three inputs. Native minute variations, code generation and control source identity are reported separately. An explicit source carry need not produce a register change if the compiler already eliminated the memory read.",
+    "clock_evaluation": "With the same-input two-row anchor compare the independent W, L and B ratio clocks against native. Apply the fixed factors and include every native cross-pair; a mixed native cell cannot count as a success. On each guest require all 24 alternative/reference ratios within 20 percent and no incorrect determinate cutoff on any input for an individual feature to qualify. No weights are fitted in this study.",
+    "collection": "Two independent AMD Milan GCE boots, CPU 1, one hardware thread per core. Repeat guest reverses the entire schedule. Nine binaries run at each of three inputs, five native and two per counter arm. Record user and system CPU along with minor and major page fault deltas of waited children. Preserve all answer, ELF, input, client and execution receipts."
+  },
+  "cases": {
+    "small-two-row": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "small-full-table": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "small-full16": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "small-s16a32": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "small-s16a64": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "small-s32a32": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "small-s32a64": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "small-s16carry": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "small-s32carry": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    },
+    "large-two-row": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "large-full-table": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "large-full16": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "large-s16a32": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "large-s16a64": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "large-s32a32": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "large-s32a64": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "large-s16carry": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "large-s32carry": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    },
+    "new-two-row": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "new-full-table": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "new-full16": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "new-s16a32": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "new-s16a64": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "new-s32a32": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "new-s32a64": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "new-s16carry": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "new-s32carry": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    }
+  },
+  "clients": {
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a"
+  },
+  "source_sha256": "be24408206bc7981a9614552caf76d4670b071bc028c4f797aaae627fa38a576",
+  "flags": [
+    "-std=c++20",
+    "-O2",
+    "-static",
+    "-s",
+    "-Wl,--build-id=none"
+  ],
+  "compiler": "12.2.0",
+  "source_artifacts": [
+    "dade602c73756a7809891175dcab696011952c34131bd094c77e0c7ceb650580",
+    "9a009e8c13eea7e53c657ca9c96b034d01da10e91d264d7ca2ed118e56b08e57",
+    "2a161fd71a43213386c6409a6b38796e5772af0502320321c60e78f6839477b8"
+  ]
+}
