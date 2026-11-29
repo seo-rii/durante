@@ -1,0 +1,97 @@
+{
+  "registration": {
+    "commit": "97468715df909360c44085bb17bcf6e53c89c9e4",
+    "remote_head": "97468715df909360c44085bb17bcf6e53c89c9e4",
+    "registration_sha256": "1e2ad2fd48af0ded969c4bfe7d10425cd52566fc0f800578afe7242d14566a71",
+    "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+    "rows": 108
+  },
+  "raw": {
+    "local_sha256": "a5c8dd5fa3e6f926ae942b509ac791067334b6c9e9cd7c0bbe53f806208b6210",
+    "remote_sha256": "a5c8dd5fa3e6f926ae942b509ac791067334b6c9e9cd7c0bbe53f806208b6210",
+    "bytes": 208222,
+    "rows": 108,
+    "boot_sha256": "55a434c5e47f64a306ea589c56516086eeda82dae46dd1bb5343e1de9ba541de"
+  },
+  "platform": {
+    "zone": "asia-northeast3-a",
+    "machine_type": "n2d-standard-4",
+    "threads_per_core": 1,
+    "cpu_platform": "AMD Milan",
+    "image": "debian-12-bookworm-v20261117",
+    "image_id": "2250282185721494505",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "service_account": false,
+    "created_at": "2026-11-29T00:37:59.072-08:00"
+  },
+  "identity": {
+    "instance": "6039700065426496137",
+    "disk": "7511216866751568521"
+  },
+  "guest_exit": {
+    "returncode": 0,
+    "finished_at": "2026-11-29T08:38:36.049630+00:00"
+  },
+  "cleanup": {
+    "instance_http": 404,
+    "boot_disk_http": 404,
+    "key_removed": true,
+    "verified_at": "2026-11-29T08:40:36.181840+00:00"
+  },
+  "independent_cleanup": {
+    "name": "durante-chain-fd124a360609",
+    "instances": 404,
+    "disks": 404,
+    "key_absent": true
+  },
+  "attempt": {
+    "name": "durante-chain-fd124a360609",
+    "project": "hancomac",
+    "zone": "asia-northeast3-a",
+    "phase": "primary",
+    "commit": "97468715df909360c44085bb17bcf6e53c89c9e4",
+    "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+    "started_at": "2026-11-29T08:37:52.023856+00:00"
+  },
+  "aborted_before_targets": {
+    "cause": "Host ENOSPC while writing infrastructure identity; no target launched",
+    "exit": 1,
+    "attempt": {
+      "name": "durante-chain-9a2095aee9e3",
+      "project": "hancomac",
+      "zone": "asia-northeast3-a",
+      "phase": "primary",
+      "commit": "97468715df909360c44085bb17bcf6e53c89c9e4",
+      "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+      "started_at": "2026-11-29T08:35:01.436250+00:00"
+    },
+    "cleanup": {
+      "name": "durante-chain-9a2095aee9e3",
+      "instances": 404,
+      "disks": 404,
+      "key_absent": true
+    }
+  },
+  "prior_to_analysis": {
+    "checked_at": "2026-11-29T08:39:42.168006+00:00",
+    "remote_head": "cb130690f2dfc184ac52966c4a3e1e18f6af9edb",
+    "registration": "97468715df909360c44085bb17bcf6e53c89c9e4",
+    "first_model_validation": "#156 pointer on earlier VM only; branch operand lacked subtraction of ELF load base",
+    "new_raw_stat_before_analysis": {
+      "guest-exit.json": {
+        "size": 75,
+        "mtime_ns": 1795941516045580636
+      },
+      "raw.tar.gz": {
+        "size": 208222,
+        "mtime_ns": 1795941517413578891
+      },
+      "raw-archive.json": {
+        "size": 295,
+        "mtime_ns": 1795941517453578839
+      },
+      "job.exit": null
+    }
+  }
+}

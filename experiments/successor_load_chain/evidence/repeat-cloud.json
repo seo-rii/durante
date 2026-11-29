@@ -1,0 +1,82 @@
+{
+  "registration": {
+    "commit": "cb130690f2dfc184ac52966c4a3e1e18f6af9edb",
+    "remote_head": "cb130690f2dfc184ac52966c4a3e1e18f6af9edb",
+    "registration_sha256": "1e2ad2fd48af0ded969c4bfe7d10425cd52566fc0f800578afe7242d14566a71",
+    "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+    "rows": 108
+  },
+  "raw": {
+    "local_sha256": "ca72b94cf6b292c0ad38f099b638609b1fd2e676bc131e23ba740431dfda2759",
+    "remote_sha256": "ca72b94cf6b292c0ad38f099b638609b1fd2e676bc131e23ba740431dfda2759",
+    "bytes": 208237,
+    "rows": 108,
+    "boot_sha256": "055169d8c4e524926e031217246fa1641e163be687cb4e1a1e50ac654ef27003"
+  },
+  "platform": {
+    "zone": "asia-northeast3-a",
+    "machine_type": "n2d-standard-4",
+    "threads_per_core": 1,
+    "cpu_platform": "AMD Milan",
+    "image": "debian-12-bookworm-v20261117",
+    "image_id": "2250282185721494505",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "service_account": false,
+    "created_at": "2026-11-29T00:41:02.898-08:00"
+  },
+  "identity": {
+    "instance": "9169248446881094641",
+    "disk": "4564127414814661617"
+  },
+  "guest_exit": {
+    "returncode": 0,
+    "finished_at": "2026-11-29T08:41:39.614067+00:00"
+  },
+  "cleanup": {
+    "instance_http": 404,
+    "boot_disk_http": 404,
+    "key_removed": true,
+    "verified_at": "2026-11-29T08:43:35.169188+00:00"
+  },
+  "independent_cleanup": {
+    "name": "durante-chain-ccfbb2823f27",
+    "instances": 404,
+    "disks": 404,
+    "key_absent": true
+  },
+  "attempt": {
+    "name": "durante-chain-ccfbb2823f27",
+    "project": "hancomac",
+    "zone": "asia-northeast3-a",
+    "phase": "repeat",
+    "commit": "cb130690f2dfc184ac52966c4a3e1e18f6af9edb",
+    "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+    "started_at": "2026-11-29T08:40:58.626770+00:00"
+  },
+  "aborted_before_targets": {
+    "cause": "Host ENOSPC while writing infrastructure identity; no target launched",
+    "exit": 1,
+    "attempt": {
+      "name": "durante-chain-9a2095aee9e3",
+      "project": "hancomac",
+      "zone": "asia-northeast3-a",
+      "phase": "primary",
+      "commit": "97468715df909360c44085bb17bcf6e53c89c9e4",
+      "payload_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+      "started_at": "2026-11-29T08:35:01.436250+00:00"
+    },
+    "cleanup": {
+      "name": "durante-chain-9a2095aee9e3",
+      "instances": 404,
+      "disks": 404,
+      "key_absent": true
+    }
+  },
+  "prior_to_analysis": {
+    "checked_at": "2026-11-29T08:43:20.196244+00:00",
+    "remote_head": "b3ad13e5c17107526a3a94ee3324836c0f12c03f",
+    "not_viewed": "Repeat observations had only been validated automatically by the collector. Both new raw files existed; this is not a pre-capture commit.",
+    "repeat_raw_mtime_ns": 1795941700593345154
+  }
+}
