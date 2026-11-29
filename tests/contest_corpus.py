@@ -147,6 +147,26 @@ def stack_limit(value):
     return int(value) << 20
 
 
+def pinned_command(cpus, no_aslr, command):
+    # The personality and affinity are inherited by the whole measured tree.
+    return (["setarch", "x86_64", "-R"] if no_aslr else []) + ["taskset", "-c", cpus, *command]
+
+
+def contest_host_profile(cpus, no_aslr):
+    """Observe one process with the same launch prefix as the submissions."""
+    probe = ("import json, os; from runtime_repeatability import host_profile; "
+             "print(json.dumps(host_profile(os.sched_getaffinity(0))))")
+    command = pinned_command(cpus, no_aslr, [sys.executable, "-E", "-s", "-B", "-c", probe])
+    try:
+        proc = subprocess.run(command, cwd=Path(__file__).resolve().parent, env=clean_env(),
+                              capture_output=True, text=True, timeout=10)
+        if proc.returncode:
+            return {"error": f"CPU profile probe exited {proc.returncode}: {proc.stderr.strip()[-500:]}"}
+        return json.loads(proc.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return {"error": str(error)}
+
+
 def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=False):
     """Run one command pinned to `cpus`; return exit status, times and outputs."""
     def limits():
@@ -155,8 +175,7 @@ def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=F
         resource.setrlimit(resource.RLIMIT_STACK, (soft, hard))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
-    # The personality flag is inherited, so the whole measured tree runs without ASLR.
-    full = (["setarch", "x86_64", "-R"] if no_aslr else []) + ["taskset", "-c", cpus, *command]
+    full = pinned_command(cpus, no_aslr, command)
     out_path, err_path = workdir / "stdout.tmp", workdir / "stderr.tmp"
     with open(stdin_path, "rb") as stdin, open(out_path, "wb") as out, open(err_path, "wb") as err:
         started = time.monotonic()
@@ -457,8 +476,10 @@ def main(argv=None):
                           "env": clean_env(EXTRA_ENV.get((lang, problem)))})
     summaries, rows = [], []
     results = args.output_dir / "results.json"
+    host = contest_host_profile(args.cpus, args.no_aslr)
     def write_results():
-        results.write_text(json.dumps({"schema": 1, "build_failures": build_failures, "builds": builds,
+        results.write_text(json.dumps({"schema": 1, "host_profile": host,
+                                       "build_failures": build_failures, "builds": builds,
                                        "summaries": summaries, "rows": rows,
                                        "settings": {"timeout_ms": args.timeout_ms, "stack_limit": args.stack_limit,
                                                     "latency_timeout_ms": args.latency_timeout_ms,
