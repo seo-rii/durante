@@ -32,6 +32,8 @@ Four-cell witness: weighted native floor 1419.874 ms, ceiling 851.900 ms, unavoi
 
 ## What changing the prices can achieve
 
+The two-case ratio bound in the table assumes a nonnegative fixed intercept. The four-case bound below also allows a negative intercept because the total weights match.
+
 Write a linear clock as a fixed intercept plus nonnegative prices on instructions, MOVS bytes, STOS bytes, latency cycles and operand bytes. Take the weighted sum of 27 block8 and 61 radix launches on the left, and 85 block-myers and 3 bundles launches on the right. There are 88 launches on each side, so the fixed intercept contributes equally. For every counter, even the largest observed left-hand total is at most the smallest right-hand total. Any clock of this form must give the left side no more time than the right side. These are arithmetic weights on the four measured cases.
 
 Native time orders the sums the other way even at their most favorable observed extremes. If every prediction has relative error at most *e*, the native lower sum multiplied by *(1 − e)* must fit below the native upper sum multiplied by *(1 + e)*. The resulting lower bound applies to the largest individual error on these four programs. The weights were chosen after examining the readings. Native ranges cover four observations per program on this boot. The bound applies to the specified whole-launch measurements and linear clock family.
