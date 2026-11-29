@@ -1,0 +1,27 @@
+{
+  "registration_commit": "c606fa97b3e85da3b1373d3ea7d684e895677cfa",
+  "payload_sha256": "61557e9320fed55b4b6ad5f548bf342ad83beaf0cd0c7359be80dd2996b81da1",
+  "raw_sha256": "69f575e39c1f17c023d8b5439af538326f27857978fce7e65211b8e261c6fbc7",
+  "boot_sha256": "0b93712aa48a2eaa03f7b589d0735332a59e82ed38747843d82b862eba2c2951",
+  "platform": {
+    "zone": "asia-northeast3-a",
+    "machine_type": "n2d-standard-4",
+    "threads_per_core": 1,
+    "cpu_platform": "AMD Milan",
+    "image": "ubuntu-2404-noble-amd64-v20261125",
+    "image_id": "2951996004148525749",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "service_account": false,
+    "created_at": "2026-11-28T22:09:14.728-08:00"
+  },
+  "exit": 0,
+  "instance_id": "6860565987543383909",
+  "boot_disk_id": "224072557163609957",
+  "cleanup": {
+    "instance_http": 404,
+    "boot_disk_http": 404,
+    "key_removed": true
+  },
+  "verified_at": "2026-11-29T06:13:01.087033+00:00"
+}
