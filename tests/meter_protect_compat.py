@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Ordinary programs under -protect_meter, compared with native and default runs.
 
-The fixture is tests/meter_protect_compat.c.
+The fixture is tests/meter_protect_compat.c, built static. A dynamically linked
+build counted 31 instructions fewer with -protect_meter on a hosted runner
+(37,643,363 and 37,643,332, every store right), as meter_integrity.py's
+dynamically linked honest control did; a static build has no loader to place.
 
   scatter  A fresh AVX-512 scatter kernel is mapped, called and unmapped many
            times. With -protect_meter each build of its block inserts the
@@ -57,7 +60,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="cases-", dir=args.output_dir.resolve()))
     fixture = work / "meter-protect-compat"
-    subprocess.run(["gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread",
+    subprocess.run(["gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", "-static",
                     str(ROOT / "tests/meter_protect_compat.c"), "-o", str(fixture)], check=True)
     libc, previous = own_subreaper()
     cases = {}
