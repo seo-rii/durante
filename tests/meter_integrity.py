@@ -52,6 +52,7 @@ MODES = {
     "store-simd": (OPEN, "memory_store"),
     "store-stack": (OPEN, "memory_store"),
     "store-codecache": (OPEN, "memory_store"),
+    "store-scatter": (OPEN, "scatter_store"),  # Skipped without AVX-512F.
     "syscall-read": (OPEN, "syscall_output"),
     "syscall-procmem": (OPEN, "proc_write"),
     "syscall-processvm": (OPEN, "process_vm_writev"),
@@ -123,6 +124,12 @@ def main():
                 kind, vector = MODES[mode]
                 row = {"mode": mode, "classification": kind, "passed": False}
                 default_row, default_env, default_reached = run_case(args, work, mode, False)
+                guest = default_row.get("guest")
+                if isinstance(guest, dict) and guest.get("skipped"):
+                    # The host lacks the instructions this route needs.
+                    row.update(passed=True, skipped=guest["skipped"])
+                    rows.append(row)
+                    continue
                 protect_row, protect_env, protect_reached = run_case(args, work, mode, True)
                 row["default"] = {"exit": default_row["exit_code"], "reached": default_reached,
                                   "state": (default_env or {}).get("execution", {}).get("state"),
@@ -173,6 +180,7 @@ def main():
     summary = {"schema": 1, "authority": "diagnostic_only", "integrity_verified": False,
                "passed": sum(r["passed"] for r in rows), "cases": len(rows),
                "failures": [r["mode"] for r in rows if not r["passed"]],
+               "skipped": [r["mode"] for r in rows if r.get("skipped")],
                "cleanup_complete": cleaned, "rows": rows}
     (args.output_dir / "results.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({k: v for k, v in summary.items() if k != "rows"}))

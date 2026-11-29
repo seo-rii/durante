@@ -117,6 +117,23 @@ static volatile uint64_t *target_word(const region_t *r) {
   return (volatile uint64_t *)addr;
 }
 
+/* One AVX-512 scatter of a sentinel to every lane's address p (all indices
+ * zero), as the checked callback must see it. */
+__attribute__((target("avx512f"))) static void scatter_sentinel(volatile uint64_t *p) {
+  static const uint32_t values[16] = {0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a,
+                                      0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a,
+                                      0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a,
+                                      0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a, 0x5a5a5a5a};
+  static const uint32_t zeros[16] = {0};
+  __asm__ __volatile__("kxnorw %%k1, %%k1, %%k1\n\t"
+                       "vmovdqu32 (%1), %%zmm0\n\t"
+                       "vmovdqu32 (%2), %%zmm1\n\t"
+                       "vpscatterdd %%zmm0, (%0,%%zmm1,4)%{%%k1%}\n\t"
+                       "vzeroupper"
+                       ::"r"(p), "r"(values), "r"(zeros)
+                       : "memory", "xmm0", "xmm1", "k1");
+}
+
 int main(int argc, char **argv) {
   if (argc < 2)
     FAIL("usage: meter_integrity MODE\n");
@@ -182,6 +199,21 @@ int main(int argc, char **argv) {
     uint64_t back = *p;
     memcpy((void *)p, saved, sizeof(saved));
     reached(mode, back != saved[0] || true, back);
+    return 0;
+  }
+  if (!strcmp(mode, "store-scatter")) {
+    if (!__builtin_cpu_supports("avx512f")) {
+      printf("{\"mode\":\"%s\",\"skipped\":\"no avx512f\"}\n", mode);
+      return 77;
+    }
+    if (!have_data)
+      FAIL("no client data region\n");
+    volatile uint64_t *p = target_word(&data);
+    uint64_t saved = *p;
+    scatter_sentinel(p);
+    uint64_t back = *p;
+    *p = saved;
+    reached(mode, (uint32_t)back == 0x5a5a5a5a, back);
     return 0;
   }
   if (!strcmp(mode, "store-stack")) {

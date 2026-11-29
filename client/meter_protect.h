@@ -57,7 +57,6 @@ enum { PROTECT_MAX_FILES = 4 };
 static uint64_t protect_file_dev[PROTECT_MAX_FILES], protect_file_ino[PROTECT_MAX_FILES];
 static unsigned protect_files;
 static size_t protect_outdir_length;
-static uint64_t protect_scatter_sites;
 
 static bool protect_overlaps(ptr_uint_t start, ptr_uint_t length) {
   if (!length)
@@ -286,21 +285,38 @@ static void protect_check_bitop(uint regs, uint seg_scale, int disp, uint bit_re
     integrity_violation(ctx, "bit_store");
 }
 
-typedef struct {
-  app_pc pc;
-  uint length;
-  byte bytes[16];
-} protect_scatter_t;
+/* A scatter's check carries its instruction in the call's immediates: its
+ * address, its encoding in two words and its length. The data lives in the
+ * fragment that calls the check and goes when the fragment does; building
+ * the call allocates nothing, and rebuilding the block to translate a fault
+ * produces the same call. */
+enum { PROTECT_SCATTER_BYTES = 16 };
+
+/* Encode the instruction the block executes, not a fresh copy of application
+ * memory, which could have changed since the runtime decoded it. */
+static bool protect_scatter_encoding(void *ctx, instr_t *where, uint64_t words[2], uint *length) {
+  byte bytes[PROTECT_SCATTER_BYTES + MAX_INSTR_LENGTH] = {0};
+  byte *end = instr_encode_to_copy(ctx, where, bytes, instr_get_app_pc(where));
+  if (end == NULL || end <= bytes || end - bytes > PROTECT_SCATTER_BYTES)
+    return false;
+  memset(end, 0, (size_t)(bytes + sizeof(bytes) - end));
+  memcpy(words, bytes, PROTECT_SCATTER_BYTES);
+  *length = (uint)(end - bytes);
+  return true;
+}
 
 /* Scatters address one element per vector lane. Every lane DR computes is
  * checked, including lanes the mask may skip. */
-static void protect_check_scatter(protect_scatter_t *site) {
+static void protect_check_scatter(app_pc pc, uint64_t low, uint64_t high, uint length) {
   void *ctx = dr_get_current_drcontext();
   dr_mcontext_t mc = {.size = sizeof(mc), .flags = DR_MC_ALL};
+  byte bytes[PROTECT_SCATTER_BYTES];
+  memcpy(bytes, &low, sizeof(low));
+  memcpy(bytes + sizeof(low), &high, sizeof(high));
   instr_t instr;
   instr_init(ctx, &instr);
-  if (!dr_get_mcontext(ctx, &mc) ||
-      decode_from_copy(ctx, site->bytes, site->pc, &instr) != site->bytes + site->length)
+  if (length == 0 || length > PROTECT_SCATTER_BYTES || !dr_get_mcontext(ctx, &mc) ||
+      decode_from_copy(ctx, bytes, pc, &instr) != bytes + length)
     integrity_violation(ctx, "scatter_store");
   app_pc addr;
   bool write;
@@ -397,6 +413,7 @@ static void protect_update_registers(instr_t *where, protect_block_t *pb) {
 /* Before each application instruction of a block, in order. */
 static void protect_instrument(void *ctx, instrlist_t *bb, instr_t *where, bool translating,
                                protect_block_t *pb) {
+  (void)translating; /* Translation rebuilds the same checks, with no side effect. */
   int op = instr_get_opcode(where);
   if (op == OP_INVALID || op == OP_UNDECODED) {
     protect_insert_violation(ctx, bb, where, PROTECT_VECTOR_UNDECODED);
@@ -441,20 +458,18 @@ static void protect_instrument(void *ctx, instrlist_t *bb, instr_t *where, bool 
     int scale = opnd_get_scale(dst), disp = opnd_get_disp(dst);
     if (index != DR_REG_NULL && !reg_is_gpr(index)) {
       /* VSIB: one address per lane. */
-      if (++protect_scatter_sites > (UINT64_C(1) << 20))
-        fail("meter protection: too many scatter sites");
-      protect_scatter_t *site = NULL;
-      if (!translating) {
-        site = dr_global_alloc(sizeof(*site));
-        site->pc = instr_get_app_pc(where);
-        site->length = (uint)instr_length(ctx, where);
-        if (site->length > sizeof(site->bytes) ||
-            !dr_safe_read(site->pc, site->length, site->bytes, NULL))
-          fail("meter protection: cannot copy a scatter instruction");
+      uint64_t words[2];
+      uint length;
+      if (!protect_scatter_encoding(ctx, where, words, &length)) {
+        protect_insert_violation(ctx, bb, where, PROTECT_VECTOR_EXOTIC);
+        continue;
       }
       dr_insert_clean_call_ex(ctx, bb, where, (void *)protect_check_scatter,
-                              DR_CLEANCALL_READS_APP_CONTEXT, 1,
-                              OPND_CREATE_INTPTR(translating ? (void *)protect_window : site));
+                              DR_CLEANCALL_READS_APP_CONTEXT, 4,
+                              OPND_CREATE_INTPTR(instr_get_app_pc(where)),
+                              OPND_CREATE_INTPTR((ptr_int_t)words[0]),
+                              OPND_CREATE_INTPTR((ptr_int_t)words[1]),
+                              OPND_CREATE_INT32((int)length));
       continue;
     }
     uint regs = (uint)base | (uint)index << 16, seg_scale = (uint)seg | (uint)scale << 16;
