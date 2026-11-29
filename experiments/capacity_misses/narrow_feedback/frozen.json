@@ -1,0 +1,209 @@
+{
+  "protocol": {
+    "inputs": [
+      "small",
+      "large",
+      "new"
+    ],
+    "solvers": [
+      "full-table",
+      "full16",
+      "two-row",
+      "s16a32",
+      "s16carry",
+      "s32a32",
+      "s32a64",
+      "s32carry"
+    ],
+    "modes": {
+      "native": [],
+      "rep": [
+        "-rep_bytes"
+      ],
+      "joint": [
+        "-rep_bytes"
+      ]
+    },
+    "rounds": [
+      "native",
+      "rep",
+      "joint",
+      "native",
+      "native",
+      "joint",
+      "rep",
+      "native",
+      "native"
+    ],
+    "limit_factors": [
+      "9/10",
+      "5/4",
+      "3/2",
+      "2",
+      "5/2"
+    ],
+    "source": "Reuse the SHA-frozen edit_width payload bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361 at commit 7ac5f13625c2fd5cdaefcf2d0790cf61cc288387. Omit s16a64 because it is byte-identical to full16. For each input use its original signed 32-bit full-table as the reference.",
+    "features": "W counts instructions plus REP bytes under x86-64-v2. H counts visits to a direct single-basic-block conditional self-loop with one 16-bit GPR store and a preceding MOVZX word load, a supported exact next-iteration address equality and a syntactic register or flags path from the load to the stored value. U counts all visits to candidate word loops before checking address equality or dataflow, including H. Charge once at block entry. Scores are W, W+pH and W+qU.",
+    "fit": "Fit p and q separately from only the primary small input's full16/full-table ratio, using five native CPU measurements per solver and repeated identical features. Use the unique positive weight that matches the primary training median ratio exactly, otherwise report that model as unavailable. Freeze prices for all subsequent evaluations. Hold the small/full16 pair out of scoring on both guests. No alternative solver or larger input enters the fit.",
+    "criteria": "Per boot compare all 20 held-out alternative-to-full-table ratios against their native median ratios. Require strictly smaller median absolute relative error than W, all 20 within 20%, no newly wrong decisions versus W on determinate deadline cells, and no new mixed model predictions. Determine native decisions by all 25 combinations of the five complete CPU observations. Equality accepts. Report mixed cells separately. Contrast the wider U control and the untrained narrow register-carry and 32-bit intermediate cases explicitly. Measure median joint/rep CPU cost across all 24 input/ELF pairs and report its range and whether it stays at or below 1.25.",
+    "scope": "Two independent CPU1-pinned, one-thread-per-core GCE Milan guests. Repeat reverses the complete schedule. Only ordinary, output-checked, single-thread fixed ELF/input runs qualify for this diagnostic. No production clock or case admission changes."
+  },
+  "cases": {
+    "small-full-table": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "small-full16": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "small-two-row": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "small-s16a32": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "small-s16carry": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "small-s32a32": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "small-s32a64": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "small-s32carry": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    },
+    "large-full-table": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "large-full16": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "large-two-row": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "large-s16a32": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "large-s16carry": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "large-s32a32": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "large-s32a64": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "large-s32carry": {
+      "stdin": "inputs/large",
+      "stdin_sha256": "4a3a2fefd8861355df6ba4c8886967b0d0cf6ed9f2763b36528179bd75b78ded",
+      "expected_sha256": "76b405e4c358386838d0c0f5653b5315c470f278700d9cbcf777d49a88d38bc2",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    },
+    "new-full-table": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "aface376346eaa510884e7b4e791a6f16b1b3386f5828a5da8b427f48b1870c9"
+    },
+    "new-full16": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "new-two-row": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "new-s16a32": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "98dc25dc95ad484ba5bd84f6aff9912e69478ce1545597a7fa01ddc8fe6cae9a"
+    },
+    "new-s16carry": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "3ca4cbae73d22f29aa1366611eba0a584d1234960b675556bcbdc662894ca501"
+    },
+    "new-s32a32": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "1bd548383b55ac9585572c6fd6dccda4f538d8febbb4974cb2e5f34188921d07"
+    },
+    "new-s32a64": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "9167b3d47c2d19b269512464fad626d23f3ac1ce118cbb15095c57eb9be3bf6e"
+    },
+    "new-s32carry": {
+      "stdin": "inputs/new",
+      "stdin_sha256": "2718be7d7610460b5ada5b6b019f6b52c18f0af846b99668633e6ba0405ae0f5",
+      "expected_sha256": "38ee86eb766479f0c5b9ca284c26d3cfc62b438c53520bf1c2d02bdb6846b45e",
+      "elf_sha256": "91f657275abc55d5b2638ac10cd2c21b1431f0d4a20c9da1f8db50985661e44b"
+    }
+  },
+  "clients": {
+    "probe.so": "09898f86e63751526b5870309351dc8fc1a7ee7e16b459cd7849b59d7243355a",
+    "reuse.so": "ef76cd397652c647b40570371b0b5b24010adcba03c0a885ffc00dcbaab2228f"
+  },
+  "original_archive": "bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361",
+  "source_sha256": {
+    "client.c": "1c1f3324a3553aaf3d17afdac87c9e9775bd98ba148cddc76e666b085edbb356",
+    "prepare.py": "a464f1af1cad612951e18c872afb6298a0d3d45c291da1330e5ac60d415f78e8",
+    "CMakeLists.txt": "d45df5ebe176f6fb77fe23319f736f82c0c18d9f3369442cdf0fd20da698b472",
+    "fixture.S": "57a5bcf1e98c55dd00e5c8d1681d77018168d750821dee063238e4cbcd72e1d9",
+    "test_fixture.py": "8df32eb03dfef2538f8b26c686c75deda0b13667eedcc01489a40b72db46fbb5"
+  }
+}
