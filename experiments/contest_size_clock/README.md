@@ -19,7 +19,7 @@ The measured feature vectors had the same medians across boots in all 18 cases, 
 
 | Case | Predicted | Native median, primary / repeat | Signed error, primary / repeat |
 |---|---:|---:|---:|
-| Large shortest paths, block8 | 34.00 ms | 54.86 · 52.67 ms | −38.0% · −35.4% |
+| Large shortest paths, block8 | 34.00 ms | 54.86 · 52.67 ms | −38.0% · −35.5% |
 | Large minimum coins, bundles | 129.14 ms | 105.39 · 105.60 ms | +22.5% · +22.3% |
 
 For example, a 39 ms threshold lies between the shortest-path forecast and both observed native medians. This compares completed standalone CPU readings. An actual public verdict also depends on the controller, runtime envelope and registered clock policy. [Per-case comparison](comparison.json)
@@ -30,12 +30,12 @@ The three sizes keep graph edge density and weights fixed, use prefixes of two d
 
 | Solver | Work growth | Native CPU growth, primary / repeat | Middle estimate error, primary / repeat |
 |---|---:|---:|---:|
-| radix | 27.5× | 5.0× · 5.1× | +8.7% · +8.6% |
+| radix | 27.5× | 5.0× · 5.1× | +8.7% · +8.5% |
 | block8 | 177.9× | 35.8× · 34.5× | +8.8% · +6.8% |
 | block-myers | 75.3× | 2.0× · 2.1× | +0.1% · −4.5% |
 | one-row | 260.6× | 26.9× · 28.3× | +1.0% · +0.3% |
 | residue | 17.3× | 1.5× · 1.5× | −3.0% · −5.0% |
-| bundles | 429.4× | 68.9× · 70.6× | −3.3% · −4.3% |
+| bundles | 429.4× | 68.9× · 70.6× | −3.3% · −4.2% |
 
 All six middle work values fell between their endpoints; all twelve interpolations were within 9%. This uses two native calibrations for the *identical executable*, so it does not provide a general submission clock. Across cells, the median ratio of combined-meter to native CPU was 47.5× on the first boot and 48.0× on the second. [Independent boot protocol](replication.md) · [Scoring code](score.py)
 
