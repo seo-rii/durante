@@ -42,6 +42,21 @@ def transfer():
     return cells
 
 
+def weighted_bound(cells):
+    # The two sides have equal total weights, so any shared intercept cancels.
+    # The integers were selected after seeing the six cells; this is a witness
+    # about these observations, independent of the coefficients used by predict().
+    by_solver = {c["solver"]: c for c in cells}
+    left = [(27, by_solver["block8"]), (61, by_solver["radix"])]
+    right = [(85, by_solver["block-myers"]), (3, by_solver["bundles"])]
+    assert sum(w for w, c in left) == sum(w for w, c in right)
+    for k in ("instructions", "movs", "stos", "cycles", "bytes"):
+        assert sum(w * c["high"][k] for w, c in left) <= sum(w * c["low"][k] for w, c in right)
+    left_min = sum(w * c["native_min"] for w, c in left)
+    right_max = sum(w * c["native_max"] for w, c in right)
+    return left_min, right_max, (left_min - right_max) / (left_min + right_max)
+
+
 if __name__ == "__main__":
     cells = transfer()
     print("| Problem / solver | Native median ms (min–max) | Cycles + bytes ms | Signed error |")
@@ -68,3 +83,8 @@ if __name__ == "__main__":
             fast, slow = ("/".join(strongest[k]) for k in ("ac","tle"))
             print(f'| {" + ".join(fields)} | {fast} / {slow} | {strongest["observed_native_ratio_floor"]:.3f}'
                   f' | {strongest["nonnegative_prediction_ratio_ceiling"]:.3f} | {strongest["unavoidable_max_error_percent"]:.1f}% |')
+
+
+    left, right, error = weighted_bound(cells)
+    print(f"\nFour-cell witness: weighted native floor {left/1e6:.3f} ms, ceiling {right/1e6:.3f} ms,"
+          f" unavoidable maximum error {error:.3%}.")
