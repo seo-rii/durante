@@ -12,8 +12,8 @@ HERE = Path(__file__).resolve().parent
 def sha(blob):
     return hashlib.sha256(blob).hexdigest()
 
-def prepare(edit, coin, original, candidate, cli, root, archive, registration):
-    protocol = json.loads((HERE / 'protocol.json').read_bytes())
+def prepare(edit, coin, original, candidate, cli, root, archive, registration, protocol_file=HERE / "protocol.json"):
+    protocol = json.loads(protocol_file.read_bytes())
     root.mkdir()
     cases = {}
     for family, source in [('edit', edit), ('coin', coin)]:
@@ -58,4 +58,5 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('edit','coin','original','candidate','cli','root','archive','registration'):
         p.add_argument(name, type=Path)
+    p.add_argument("--protocol-file", type=Path, default=HERE / "protocol.json")
     prepare(**vars(p.parse_args()))

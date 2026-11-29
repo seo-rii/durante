@@ -17,8 +17,8 @@ REG = 'b1eed25a7c4e3b766cddf5d30db10c8b5b298c522ed424f8bceb5841492b4448'
 EXEC = re.compile(r'\[(\d+)\].*sched_process_exec:\s+filename=(\S+)\s+pid=(\d+)\s')
 BASE = '/var/tmp/durante-pr/'
 
-def read(name):
-    return json.loads((HERE / name).read_bytes())
+def read(name, root=HERE):
+    return json.loads((root / name).read_bytes())
 
 def verify_trace(trace, rows):
     processes = defaultdict(list)
@@ -37,7 +37,14 @@ def verify_trace(trace, rows):
         assert paths == [BASE+'dynamorio/bin64/drrun', BASE+'dynamorio/lib64/release/libdynamorio.so'], paths
     return len(seen)
 
-def score(rows, plan, phase):
+def cold_cost(cells):
+    cold = sum(F(v['paired_median']) <= F(95,100) for k,v in cells.items() if '/tiny/' in k)
+    no_regression = all(F(v['paired_median']) <= F(105,100) for k,v in cells.items() if k.endswith('/full/ample'))
+    return dict(cold_improvements=cold,full_without_material_regression=no_regression,
+                passes=cold >= 3 and no_regression)
+
+
+def score(rows, plan, phase, accept=cold_cost):
     pairs = defaultdict(dict)
     values = defaultdict(set)
     for i, (row, task) in enumerate(zip(rows, schedule(plan, phase), strict=True)):
@@ -68,24 +75,23 @@ def score(rows, plan, phase):
             baseline_median_us=median(x['baseline'] for x in samples),
             candidate_median_us=median(x['candidate'] for x in samples),
             paired_median=str(median(ratios)), faster_pairs=sum(r < 1 for r in ratios))
-    cold = sum(F(v['paired_median']) <= F(95,100) for k,v in cells.items() if '/tiny/' in k)
-    no_regression = all(F(v['paired_median']) <= F(105,100) for k,v in cells.items() if k.endswith('/full/ample'))
-    return dict(cells=cells,cold_improvements=cold,full_without_material_regression=no_regression,
-                passes=cold >= 3 and no_regression,unanimous_counts={'/'.join(k):list(next(iter(v))) for k,v in values.items()},
+    return dict(cells=cells, **accept(cells),
+                unanimous_counts={'/'.join(k):list(next(iter(v))) for k,v in values.items()},
                 live_stops=sum(r['budget']=='tight' for r in rows),completed=sum(r['budget']=='ample' for r in rows))
 
-def replay(payload=None):
-    reg, plan = read('registration.json'), read('plan.json')
-    assert HASH((HERE/'registration.json').read_bytes()) == REG
-    assert HASH((HERE/'plan.json').read_bytes()) == reg['payload']['plan.json']
+
+def replay(payload=None, *, root=HERE, freeze=FREEZE, registration_hash=REG, accept=cold_cost):
+    reg, plan = read('registration.json', root), read('plan.json', root)
+    assert HASH((root/'registration.json').read_bytes()) == registration_hash
+    assert HASH((root/'plan.json').read_bytes()) == reg['payload']['plan.json']
     assert HASH((HERE/'guest.py').read_bytes()) == reg['payload']['guest.py']
-    assert {k:v for k,v in plan['protocol'].items() if k!='rounds'} == read('protocol.json')
+    assert {k:v for k,v in plan['protocol'].items() if k!='rounds'} == read('protocol.json', root)
     assert reg['expected_rows']=={'.':192}
     if payload:
         assert HASH(payload.read_bytes()) == reg['archive_sha256']
         with tarfile.open(payload) as tar:
             assert {m.name:HASH(tar.extractfile(m).read()) for m in tar} == reg['payload']
-    hosts = read('evidence/cloud.json')
+    hosts = read('evidence/cloud.json', root)
     assert set(hosts) == {'primary','repeat'}
     for field in ('boot_sha256','boot_disk_id','instance_id'):
         assert len({h[field] for h in hosts.values()}) == 2
@@ -94,10 +100,10 @@ def replay(payload=None):
         platform = host['platform']
         assert platform['machine_type']=='n2d-standard-4' and platform['cpu_platform']=='AMD Milan'
         assert platform['threads_per_core']==1 and not platform['external_ip'] and not platform['service_account']
-        assert host['exit']==0 and host['registration_commit']==FREEZE and host['archive_sha256']==reg['archive_sha256']
+        assert host['exit']==0 and host['registration_commit']==freeze and host['archive_sha256']==reg['archive_sha256']
         cleanup=host['cleanup']
         assert cleanup['instance_http']==cleanup['boot_disk_http']==404 and cleanup['key_removed']
-        p=HERE/'evidence'/(phase+'.tar.gz')
+        p=root/'evidence'/(phase+'.tar.gz')
         assert HASH(p.read_bytes())==host['raw_sha256']
         with tarfile.open(p) as tar:
             placement=json.load(tar.extractfile('output/platform.json'))
@@ -105,7 +111,7 @@ def replay(payload=None):
             trace=tar.extractfile('output/exec-trace.txt').read().decode()
         assert placement['phase']==phase and placement['boot_sha256']==host['boot_sha256']
         assert placement['cpus']==[1] and placement['siblings']=='1' and placement['steal_ticks']>=0
-        result[phase]=dict(**score(rows,plan,phase),trace_verified_processes=verify_trace(trace,rows),steal_ticks=placement['steal_ticks'])
+        result[phase]=dict(**score(rows,plan,phase,accept),trace_verified_processes=verify_trace(trace,rows),steal_ticks=placement['steal_ticks'])
     assert result['primary']['unanimous_counts']==result['repeat']['unanimous_counts']
     return result
 

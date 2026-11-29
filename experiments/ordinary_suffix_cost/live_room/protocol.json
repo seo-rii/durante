@@ -1,0 +1,25 @@
+{
+  "base": "2cc1ae000fe956a54ac76d35ede605ecb9dd20d0",
+  "edit_archive": "bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361",
+  "coin_archive": "8b62463c3b18a961efafc50fc522179c4bd45de588758510d8160b6d20a17958",
+  "solvers": {
+    "small-two-row": "edit",
+    "small-full16": "edit",
+    "train-amount-first": "coin",
+    "train-coin-first": "coin"
+  },
+  "tiny": {
+    "edit": [
+      "kitten\nsitting\n",
+      "3\n"
+    ],
+    "coin": [
+      "7 3\n1 2 4\n",
+      "3\n"
+    ]
+  },
+  "pairs": 8,
+  "short_budget": 2000000,
+  "cpu": 1,
+  "design": "Compare the main client to the candidate that reuses the live countdown load for its checkpoint and charge. Use the same two independent pinned Milan boots, same ELF, x86-64-v2, complete work-clock CLI, inputs and eight alternating pairs per solver/size/budget as the parent experiment. Require exact answers and terminal counts, actual live stops, and agreement across boots. A material improvement means a median paired candidate/baseline CPU ratio of 0.98 or lower in at least three of four full ample workloads on each boot, and no median above 1.05 on any tiny or full ample workload on either boot. Report each outcome."
+}
