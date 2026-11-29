@@ -1,0 +1,45 @@
+{
+  "question": "Can the existing fixed-phase address sampler separate the two known false-AC solver/input pairs from 13 other pairs?",
+  "scope": "Retrospective native labels from Aonohako 877395d970bdf1941262ca29db623939bc6c8518. Freeze this source-independent trigger before collecting address counters. No claim of unseen accuracy or marginal CPU cost.",
+  "minimum_pairs": 1024,
+  "far_numerator": 9,
+  "far_denominator": 10,
+  "repetitions": 3,
+  "period": 1024,
+  "line_bytes": 64,
+  "decision": "For each repetition, trigger if ANY main-module eligible scalar load instruction has >=1024 pairs and >=90% far pairs (line distance >=2). Report disagreement between the three repeats as unstable, never as a stable route. Retain every site and cell. Compare independently timed 96 ms correct-output controls and measured judgments; distinguish additional confirmations and potential replacements. Preserve existing virtual-clock confirmations. No tuning or cost-based gate.",
+  "successor_payload": "e811cee34077e7fe71a639c38043cfbe834056564dc7ac415a166244d6fa7a98",
+  "runtime_bundle": "6a2b1015ca9224ee1557c664a31f7c077bf10170d70e1daddd1acb83aa0840eb",
+  "tools": {
+    "sdk/bin64/drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "sdk/lib64/release/libdynamorio.so": "6c70ed675a35d9ebd87c13724f3c35a5061f2b33b88e093942a938fad1fc7355",
+    "sdk/lib64/release/libdrpreload.so": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113",
+    "sdk/ext/lib64/release/libdrmgr.so": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a",
+    "libaccess_sample.so": "b9fa92fc3b7b1336e9467c360ae0c985fe37d4316532b5728d36b8b9bae21dbc"
+  },
+  "inputs": {
+    "linear": {
+      "stdin": "849e9ddf939a65d1c4a552e9f6788fb370fbbc3fa564ae0595ceed3b05a5e167",
+      "stdout": "05849f89351206f967d3267d3237866f653e7c7dbd8f480fa5f08af336cc494e"
+    },
+    "permuted": {
+      "stdin": "9d1242a7c2ac08d62c74acf32ee0ef72d3c8406d179caaf0eabf18ab98f734c3",
+      "stdout": "ea4fe79dcb6f659997d6dcd8fb162f7e866a6706f2596275a40dc8bc15781633"
+    },
+    "holdout": {
+      "stdin": "c20157fc031d578f471b9d75b68c084667b13790984558af72a3cb4fb8920139",
+      "stdout": "eca2ac920c8b80ecb54abab7f6da609a9f3cec0cc5260a6480e66b02debb0c75"
+    }
+  },
+  "solvers": {
+    "binary_lifting": "bf3a5db98c50d53c2190945b52b9fd02356051d2fd1a8d142037ef48160cdebc",
+    "cycles": "3ade7b7e66b88bb1c43a0e642375e3be57c95878b5afb17bbc75bdfb9b4b8e1c",
+    "block_jumps": "fc2cb1d7435ad2acd04e203324b98bfc83d9f67b8b8c7cea97103b9e6ea4de10",
+    "pointer": "b0378cc3c3cc3ca59a46c3d79bbae155adf9182b8f4eabe812bc55e269e0d896",
+    "rolling": "4ac0df15cae6a07308916c8c6cdee6629d3f08fa491bb4d95b1ef5ac803498c8"
+  },
+  "native_evidence": {
+    "primary": "8d0eeb7ab8f0ce129434e96ddc3c70cc0babf51bf0cb6af564d856b53fad1e68",
+    "repeat": "80b30a60c3ea415b8ba158569d510ce3d9605adef301d9b29a5b7db143c6a524"
+  }
+}
