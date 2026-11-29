@@ -23,8 +23,6 @@ static instr_t *probe_block_last;
 static thread_data_t *probe_thread_data;
 static bool probe_inline_block;
 
-static uint write_suffix(instrlist_t *bb, instr_t *where);
-
 /* Low byte holds index scale and flags, followed by width, then signed disp32. */
 enum { PROBE_ADDR32 = 16, PROBE_TWICE = 32, PROBE_DEPENDENT = 64, PROBE_SIZE_SHIFT = 8 };
 /* The byte-count arguments of the read callbacks carry the dependent flag here. */
@@ -231,7 +229,7 @@ static void probe_find_dependent(instrlist_t *bb) {
 }
 
 static void probe_operand(void *ctx, instrlist_t *bb, instr_t *where, opnd_t mem,
-                          bool twice, bool fused, bool read) {
+                          bool twice, bool fused, bool read, uint suffix) {
   unsigned bytes = opnd_size_in_bytes(opnd_get_size(mem));
   opnd_t base_arg = OPND_CREATE_INTPTR(0), index_arg = OPND_CREATE_INTPTR(0);
   bool dependent = (read || twice) && probe_is_dependent(where);
@@ -273,7 +271,7 @@ static void probe_operand(void *ctx, instrlist_t *bb, instr_t *where, opnd_t mem
     dr_insert_clean_call_ex(ctx, bb, where, (void *)probe_scalar_write,
                             DR_CLEANCALL_NOSAVE_XMM, 6, base_arg, index_arg,
                             OPND_CREATE_INTPTR(spec), OPND_CREATE_INTPTR(pc),
-                            OPND_CREATE_INTPTR(next), OPND_CREATE_INT32(write_suffix(bb, where)));
+                            OPND_CREATE_INTPTR(next), OPND_CREATE_INT32(suffix));
   } else if (supported && !twice && probe_inline_block) {
     probe_read(ctx, bb, where, mem, bytes, (spec & PROBE_ADDR32) != 0, dependent);
   } else if (supported && !twice && !(spec & PROBE_ADDR32) && !opnd_is_reg(index_arg)) {
@@ -338,7 +336,7 @@ static void probe_instrument_string(void *ctx, instrlist_t *bb, instr_t *where,
 /* Return whether this instruction's store callback supplies before_write's
  * checkpoint. The last read may coincide with the first write (RMW). */
 static bool probe_instrument_operands(void *ctx, instrlist_t *bb, instr_t *where,
-                                      bool writes_memory) {
+                                      bool writes_memory, uint suffix) {
   if (!instr_is_app(where))
     return false;
   int op = instr_get_opcode(where);
@@ -380,25 +378,25 @@ static bool probe_instrument_operands(void *ctx, instrlist_t *bb, instr_t *where
       if (!opnd_is_memory_reference(src))
         continue;
       if (!opnd_is_null(pending))
-        probe_operand(ctx, bb, where, pending, false, false, true);
+        probe_operand(ctx, bb, where, pending, false, false, true, 0);
       pending = src;
     }
   }
   bool twice = first_write >= 0 && opnd_same(pending, instr_get_dst(where, first_write));
   if (!twice && !opnd_is_null(pending))
-    probe_operand(ctx, bb, where, pending, false, false, true);
+    probe_operand(ctx, bb, where, pending, false, false, true, 0);
   if (first_write >= 0) {
     for (int i = first_write; i < instr_num_dsts(where); ++i) {
       opnd_t dst = instr_get_dst(where, i);
       if (opnd_is_memory_reference(dst))
-        probe_operand(ctx, bb, where, dst, twice && i == first_write, fused, false);
+        probe_operand(ctx, bb, where, dst, twice && i == first_write, fused, false, suffix);
     }
   }
   return fused;
 }
 
 static bool probe_instrument(void *ctx, instrlist_t *bb, instr_t *where, bool writes_memory,
-                             bool first_in_block) {
+                             bool first_in_block, uint suffix) {
   /* The client handles blocks without drmgr's instruction iteration, so the
    * caller says which instruction starts the block. */
   if (first_in_block) {
@@ -407,7 +405,7 @@ static bool probe_instrument(void *ctx, instrlist_t *bb, instr_t *where, bool wr
     if (probe_outer_enabled)
       probe_find_dependent(bb);
   }
-  bool fused = probe_instrument_operands(ctx, bb, where, writes_memory);
+  bool fused = probe_instrument_operands(ctx, bb, where, writes_memory, suffix);
   /* Signals and partial-block replays suppress the diagnostic report.
    * Every reported block reached all of its instrumented operands. */
   if (OUTER_LEVELS > 1 && where == probe_block_last && probe_block_reads) {
