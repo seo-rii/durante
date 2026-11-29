@@ -5,9 +5,14 @@ Launch it with `-outdir ABSOLUTE_PRIVATE_DIRECTORY`, optionally followed by
 `-rep_bytes`. Add `-protect_meter` to isolate the counters, code cache and
 records from the measured application; this requires the prepared runtime
 launched with `-durante_window BASE` (the `durante run --protect-meter` flag
-sets both) and reports `meter_protection` in each image's start record. See
+sets both) and reports `meter_protection_version: 1` in each image's start
+record. The collector turns a tree whose images all carry it into
+`meter_protection: {"version": 1}` in the measurement; `SECURITY.md` lists
+every receipt field and its scope. The measurement contract keeps
+`counter_integrity: application_mutable` either way. See
 `client/meter_protect.h` and `SECURITY.md` for the protected ranges, the
-per-store range check and the allow-listed system calls. Add `-disallow_cpu_feature avx` and/or
+per-store range check, the allow-listed system calls and the compatibility
+limits. Add `-disallow_cpu_feature avx` and/or
 `-disallow_cpu_feature simd` to stop before selected instructions execute.
 Add `-cpuid_profile x86-64-v1` or `x86-64-v2` to report one fixed virtual
 processor to application CPUID/XGETBV ([CPUID profiles](../docs/CPUID_PROFILE.md)).

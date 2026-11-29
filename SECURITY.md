@@ -33,20 +33,44 @@ validated.
 
 `durante run --protect-meter` (client `-protect_meter`) enables software fault
 isolation of the meter against the measured application, without a hardware PMU
-or an out-of-process backend. The report of such a run sets
-`meter_protection_requested: true`. Only a valid and complete terminal
-measurement whose images all carry the client's receipt also gets
-`security.counter_integrity: protected_in_process_v1` and a
-`meter_protection: {version: 1}` receipt at the top level; the runner rejects a
-tree whose images do not all carry the receipt. A launch failure, an incomplete
-or invalid measurement, or an integrity violation keeps
-`counter_integrity: application_mutable` and has no top-level receipt, and
-`authority` stays `diagnostic_only` in every case. A detected attempt to change the counts is a
+or an out-of-process backend. A detected attempt to change the counts is a
 sticky, fail-closed `integrity_violation`: the live page is invalidated, a
 record names the vector, the process exits before the attempt takes effect, and
 the measurement is invalid with no usable totals. This is still not a
 hardware-attested count, and it depends on the prepared runtime (below); treat
 it as the strongest available in-process guarantee, not a trusted enclave.
+
+**Receipt fields.** Each field has its own scope:
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `meter_protection_version: 1` | each image's start record in the raw lifecycle stream | the client of that image ran with `-protect_meter` |
+| `meter_protection: {"version": 1}` | the collected `measurement` | every image of the tree carried that start-record field; the runner rejects a tree where they disagree |
+| `meter_protection_requested: true` | top level of the run report | `--protect-meter` was requested, whatever the outcome |
+| `meter_protection: {"version": 1}` and `security.counter_integrity: protected_in_process_v1` | top level of the run report | published only after the terminal measurement is valid and complete and carries the collected receipt |
+| `measurement_contract.counter_integrity: application_mutable`, `trusted_verdict_eligible: false` | every report and collected measurement | unchanged by protection: the version-1 counter contract has no attested integrity |
+| `authority: diagnostic_only` | every report | unchanged by protection |
+
+A launch failure, an incomplete or invalid measurement, or an integrity
+violation keeps the top-level `counter_integrity: application_mutable` and has
+no top-level receipt. A protected, valid result is still a diagnostic: it does
+not by itself qualify a workload or a language for time-limit verdicts.
+
+**Compatibility limits.** Protection changes what some ordinary programs can do:
+
+- `set_robust_list` is reported successful but not registered, because the
+  kernel would later write the futex words the list names, and the program
+  can point them anywhere. So when a thread or process dies holding a robust
+  mutex, the kernel does not mark it owner-dead: a waiter keeps waiting where
+  native execution returns `EOWNERDEAD`. `tests/meter_protect_compat.py`
+  checks exactly this: native and default runs get `EOWNERDEAD`, a protected
+  run times out. Workloads that rely on owner-death recovery are outside
+  protected-mode support and must not be used for verdict qualification until
+  owner-death semantics are verified.
+- System calls outside the allow-list fail with `EPERM`, which includes
+  `execve`, sockets and `epoll`.
+- `durante isolate` does not offer the mode, and the Python collector does not
+  read the receipt fields.
 
 **Protected ranges.** The prepared runtime (`-durante_window`, set by the runner
 to one 4 GiB-aligned window) reserves the whole window `PROT_NONE` before the
@@ -66,7 +90,8 @@ path checks, and the final report by the device and inode the runner passes with
 with a flag- and register-preserving inline sequence (`lea; bswap; mov ecx,ecx;
 lea; jrcxz`); stores whose address cannot be formed inline (segment-relative
 with a clashing register, register bit offsets, AVX-512 scatter) take a checked
-callback, and stores that cannot be decoded or that change FS/GS, plus exotic
+callback (a scatter's callback gets the instruction as immediates of the call,
+so its data go with the code that calls it), and stores that cannot be decoded or that change FS/GS, plus exotic
 forms such as `movdir64b`/`enqcmd`, are denied. System calls are allow-listed:
 output buffers, kernel-written user pointers (`set_tid_address`, clone
 TID/pidfd, `rseq`, `set_robust_list`), mapping changes (`mmap MAP_FIXED`,

@@ -209,6 +209,16 @@ The event does not expose or alter an application context. Its callback performs
 bounded TLS/atomic bookkeeping without allocation, locks or I/O. Runtime patch
 hashes are installation consistency checks, not hostile-host attestation.
 
+**Known runtime limit: AVX-512 scatters in sandboxed code.** After more than
+`-ro2sandbox_threshold` writes to a page, the runtime sandboxes the page's code:
+each write in a block is followed by a check of whether it hit the block. The
+runtime cannot encode that check for a VSIB (scatter) destination. A block with
+an AVX-512 scatter on such a page therefore aborts the runtime (debug: "instr_encode
+error: no encoding found"), with or without the client and with main's runtime as
+well. An RWX page that holds `vpscatterdd` and is rewritten in place about a dozen
+times reproduces it. Code that is mapped, run and unmapped, as
+`tests/meter_protect_compat.py` does, is not sandboxed and is not affected.
+
 ## Reproduce
 
 Build the pinned SDK, client and release CLI as described in the README, then:
