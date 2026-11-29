@@ -45,8 +45,8 @@ def previous():
     return stdout, features
 
 
-def replay(payload=None):
-    reg_raw = (HERE / "registration.json").read_bytes()
+def replay(payload=None, *, folder=HERE, expected_freeze=FREEZE):
+    reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
     prior = json.loads((PRIOR / "registration.json").read_bytes())
@@ -63,11 +63,11 @@ def replay(payload=None):
         with tarfile.open(payload) as archive:
             assert {m.name: digest(archive.extractfile(m).read()) for m in archive if m.isfile()} == files
 
-    evidence = HERE / "evidence"
+    evidence = folder / "evidence"
     cloud = json.loads((evidence / "cloud.json").read_bytes())
     identity, raw = cloud["platform"], cloud["raw"]
     freeze = cloud["registration"]["commit"]
-    assert freeze == FREEZE == cloud["registration"]["remote_head"] == cloud["attempt"]["commit"]
+    assert freeze == expected_freeze == cloud["registration"]["remote_head"] == cloud["attempt"]["commit"]
     assert cloud["registration"]["registration_sha256"] == digest(reg_raw)
     assert reg["archive_sha256"] == cloud["registration"]["payload_sha256"] == cloud["attempt"]["payload_sha256"]
     assert cloud["registration"]["rows"] == raw["rows"] == len(schedule()) == 104
