@@ -1,0 +1,66 @@
+{
+  "archive_sha256": "a9b8e645be434fff4906df62a56d2a14509cd4209cbbdf45085a5f1b81e455b5",
+  "expected_rows": 45,
+  "payload": [
+    {
+      "file": "bin/binary_lifting",
+      "sha256": "bf3a5db98c50d53c2190945b52b9fd02356051d2fd1a8d142037ef48160cdebc"
+    },
+    {
+      "file": "bin/block_jumps",
+      "sha256": "fc2cb1d7435ad2acd04e203324b98bfc83d9f67b8b8c7cea97103b9e6ea4de10"
+    },
+    {
+      "file": "bin/cycles",
+      "sha256": "3ade7b7e66b88bb1c43a0e642375e3be57c95878b5afb17bbc75bdfb9b4b8e1c"
+    },
+    {
+      "file": "bin/pointer",
+      "sha256": "b0378cc3c3cc3ca59a46c3d79bbae155adf9182b8f4eabe812bc55e269e0d896"
+    },
+    {
+      "file": "bin/rolling",
+      "sha256": "4ac0df15cae6a07308916c8c6cdee6629d3f08fa491bb4d95b1ef5ac803498c8"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "c9ccae3f1a3f433d83564056cac3b8c7e9ecdbbc7c581399a91c1fa4389dfe3c"
+    },
+    {
+      "file": "inputs/holdout",
+      "sha256": "c20157fc031d578f471b9d75b68c084667b13790984558af72a3cb4fb8920139"
+    },
+    {
+      "file": "inputs/linear",
+      "sha256": "849e9ddf939a65d1c4a552e9f6788fb370fbbc3fa564ae0595ceed3b05a5e167"
+    },
+    {
+      "file": "inputs/permuted",
+      "sha256": "9d1242a7c2ac08d62c74acf32ee0ef72d3c8406d179caaf0eabf18ab98f734c3"
+    },
+    {
+      "file": "libaccess_sample.so",
+      "sha256": "b9fa92fc3b7b1336e9467c360ae0c985fe37d4316532b5728d36b8b9bae21dbc"
+    },
+    {
+      "file": "protocol.json",
+      "sha256": "3cfe614b37e767966886a14d23b045bc5d567c8d3a001e338533d3fffe1b4f73"
+    },
+    {
+      "file": "sdk/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "sdk/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "sdk/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "sdk/lib64/release/libdynamorio.so",
+      "sha256": "6c70ed675a35d9ebd87c13724f3c35a5061f2b33b88e093942a938fad1fc7355"
+    }
+  ]
+}

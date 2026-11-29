@@ -1,0 +1,42 @@
+{
+  "linear": {
+    "loads": 12549755,
+    "pairs": 12256,
+    "possible_far_pairs": [
+      4
+    ],
+    "observed_far_pairs": [
+      4,
+      4,
+      4
+    ]
+  },
+  "permuted": {
+    "loads": 12549755,
+    "pairs": 12256,
+    "possible_far_pairs": [
+      12249,
+      12250,
+      12251,
+      12252
+    ],
+    "observed_far_pairs": [
+      12251,
+      12251,
+      12251
+    ]
+  },
+  "holdout": {
+    "loads": 12355573,
+    "pairs": 12066,
+    "possible_far_pairs": [
+      12063,
+      12064
+    ],
+    "observed_far_pairs": [
+      12063,
+      12063,
+      12063
+    ]
+  }
+}
