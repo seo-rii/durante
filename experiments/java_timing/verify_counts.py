@@ -17,6 +17,20 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def validate_cells(arm, cells, expected_cells):
+    require(set(cells) == expected_cells, f"{arm}: missing or extra contest cells")
+    for cell, row in cells.items():
+        complete = not cell.endswith("/budget-half")
+        require(row["errors"] == [] and row["valid"] is complete and row["complete"] is complete,
+                f"{arm}/{cell}: unexpected measurement state")
+        for counter in COUNTERS:
+            value = row[counter]
+            if complete:
+                require(type(value) is int and 0 <= value < 2**64, f"{arm}/{cell}: invalid {counter}")
+            else:
+                require(value is None, f"{arm}/{cell}: stopped measurement has a complete counter")
+
+
 def verify(evidence, timing):
     provenance = timing["provenance"]
     require(evidence["schema"] == 1 and evidence["langs"] == list(LANGUAGES),
@@ -31,17 +45,7 @@ def verify(evidence, timing):
     expected_cells = {"/".join(parts) for parts in product(problems, LANGUAGES, MODES)}
     require(len(problems) == 7, "incomplete contest problem panel")
     for arm, cells in evidence["cells"].items():
-        require(set(cells) == expected_cells, f"{arm}: missing or extra contest cells")
-        for cell, row in cells.items():
-            complete = not cell.endswith("/budget-half")
-            require(row["errors"] == [] and row["valid"] is complete and row["complete"] is complete,
-                    f"{arm}/{cell}: unexpected measurement state")
-            for counter in COUNTERS:
-                value = row[counter]
-                if complete:
-                    require(type(value) is int and 0 <= value < 2**64, f"{arm}/{cell}: invalid {counter}")
-                else:
-                    require(value is None, f"{arm}/{cell}: stopped measurement has a complete counter")
+        validate_cells(arm, cells, expected_cells)
 
     compared = Counter()
     stopped = 0

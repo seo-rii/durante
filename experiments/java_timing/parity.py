@@ -21,6 +21,7 @@ are mapped: its differences are reported separately and do not fail the check.
 """
 import argparse
 import hashlib
+from itertools import product
 import json
 from pathlib import Path
 import shutil
@@ -31,7 +32,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tests" / "contest"))
-from contest_corpus import LANGS as CORPUS_LANGS  # noqa: E402
+from contest_corpus import LANGS as CORPUS_LANGS, MODES, problems  # noqa: E402
+from verify_counts import COUNTERS, require, validate_cells  # noqa: E402
 
 LANGS = ("cpp-static", "cpp-dyn", "rust")
 
@@ -54,16 +56,50 @@ def run(config, sdk, client, args, work):
                     "--no-aslr", "--repeat", "1", *[a for lang in LANGS for a in ("--lang", lang)]],
                    check=True, capture_output=True)
     results = json.loads((out / "results.json").read_text())
+    return counts_by_cell(results)
+
+
+def counts_by_cell(results):
+    require(results["schema"] == 1 and results["build_failures"] == [] and
+            results["settings"]["repeat"] == 1 and results["settings"]["no_aslr"] is True,
+            "incomplete corpus build or unexpected execution settings")
     cells = {}
+    native = set()
     for row in results["rows"]:
-        if row["mode"] == "native":
-            continue
-        m = (row.get("report") or {}).get("measurement", {})
         key = f'{row["problem"]}/{row["lang"]}/{row["mode"]}'
-        cells[key] = {"errors": row["errors"], "valid": m.get("valid"), "complete": m.get("complete"),
-                      "instructions": m.get("instructions"), "rep_bytes": m.get("rep_bytes"),
-                      "rep_entries": m.get("rep_entries")}
+        if row["mode"] == "native":
+            require(key not in native and row["errors"] == [] and row["exit"] == 0 and
+                    row["output_ok"] is True, f"duplicate or failed native control: {key}")
+            native.add(key)
+            continue
+        require(key not in cells, f"duplicate measured contest cell: {key}")
+        m = (row.get("report") or {}).get("measurement", {})
+        cells[key] = {"errors": row["errors"], **{k: m.get(k) for k in ("valid", "complete", *COUNTERS)}}
+    expected_native = {f"{p}/{lang}/native" for p in problems.PROBLEMS for lang in LANGS}
+    require(native == expected_native, "missing or extra native controls")
     return cells
+
+
+def compare(cells):
+    require(len(cells) >= 2, "count parity needs at least two configurations")
+    expected = {"/".join(parts) for parts in product(problems.PROBLEMS, LANGS, MODES)
+                if parts[2] != "native"}
+    for name, rows in cells.items():
+        validate_cells(name, rows, expected)
+
+    baseline, *others = cells
+    differences, maps_dependent, compared = [], [], 0
+    for key, base in cells[baseline].items():
+        _, lang, mode = key.split("/")
+        if mode == "budget-half":
+            continue
+        for name in others:
+            other = cells[name][key]
+            compared += 1
+            if any(other[k] != base[k] for k in COUNTERS):
+                target = maps_dependent if CORPUS_LANGS[lang].reads_maps else differences
+                target.append({"cell": key, "config": name, "base": base, "other": other})
+    return compared, differences, maps_dependent
 
 
 def main():
@@ -73,33 +109,22 @@ def main():
     parser.add_argument("--config", action="append", required=True, help="NAME=SDK,CLIENT")
     args = parser.parse_args()
     args.runner_bin = args.runner_bin.resolve()
-    configs, provenance = {}, {}
+    configs = {}
     for spec in args.config:
-        name, paths = spec.split("=", 1)
-        sdk, client = (Path(p).resolve() for p in paths.split(","))
-        configs[name] = (sdk, client)
-        provenance[name] = {"libdynamorio_release_sha256": sha256(sdk / "lib64/release/libdynamorio.so"),
-                            "client_sha256": sha256(client)}
+        name, sep, paths = spec.partition("=")
+        files = paths.split(",")
+        if not sep or not name or len(files) != 2 or not all(files):
+            parser.error("expected NAME=SDK,CLIENT")
+        if name in configs:
+            parser.error(f"repeated configuration: {name}")
+        configs[name] = tuple(Path(p).resolve() for p in files)
+    if len(configs) < 2:
+        parser.error("count parity needs at least two configurations")
+    provenance = {name: {"libdynamorio_release_sha256": sha256(sdk / "lib64/release/libdynamorio.so"),
+                         "client_sha256": sha256(client)} for name, (sdk, client) in configs.items()}
     with tempfile.TemporaryDirectory(prefix="count-parity-", dir=args.output.resolve().parent) as tmp:
         cells = {name: run(name, sdk, client, args, Path(tmp)) for name, (sdk, client) in configs.items()}
-    first = next(iter(cells))
-    differences, maps_dependent, compared = [], [], 0
-    for key, base in cells[first].items():
-        for name in cells:
-            other = cells[name].get(key)
-            if other is None or other["errors"] or base["errors"]:
-                differences.append({"cell": key, "config": name, "reason": "missing or failed"})
-                continue
-            if "budget-half" in key:
-                same = other["valid"] == base["valid"]
-            else:
-                same = all(other[k] == base[k] for k in ("valid", "complete", "instructions", "rep_bytes",
-                                                         "rep_entries"))
-                compared += name != first
-            if not same:
-                lang = key.split("/")[1]
-                (maps_dependent if CORPUS_LANGS[lang].reads_maps else differences).append(
-                    {"cell": key, "config": name, "base": base, "other": other})
+    compared, differences, maps_dependent = compare(cells)
     git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
     result = {"schema": 1, "command": sys.argv, "git_head": git.stdout.strip(), "langs": list(LANGS),
               "configs": provenance, "cells": cells, "compared": compared, "differences": differences,
