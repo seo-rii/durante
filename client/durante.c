@@ -145,7 +145,7 @@ static bool packed_memory_writes;
  * suffix and operand widths. Private spill slots let restore_state() recognize
  * exactly this client's sequences; the runtime's shared spill slots are also
  * used by its mangling. */
-enum { RAW_TLS_STATE, RAW_TLS_SPILL_RCX, RAW_TLS_SPILL_R11, RAW_TLS_WRITE, RAW_TLS_WRITE_BYTES };
+enum { RAW_TLS_STATE, RAW_TLS_SPILL_RCX, RAW_TLS_SPILL_R11, RAW_TLS_WRITE, RAW_TLS_WRITE_BYTES, RAW_TLS_SLOTS };
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
  * generated code. Restart validation moves from block entry to the callbacks
@@ -2700,7 +2700,7 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
   const bool flat_candidate = !memory_operand_bytes_enabled && !cache_probe_enabled();
 #endif
   bool memory_candidate = memory_operand_bytes_enabled && !cache_probe_enabled();
-  raw_tls_slots = RAW_TLS_WRITE_BYTES + (memory_candidate ? 1 : 0);
+  raw_tls_slots = memory_candidate ? RAW_TLS_SLOTS : RAW_TLS_WRITE_BYTES;
   raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
                     dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;

@@ -1,0 +1,104 @@
+{
+  "archive_sha256": "4777a87a1c22d7cb7828e228a4bb46c22d767fe169d717a3a2ed399b13a13245",
+  "candidate_commit": "15fe5e3a1db499294589bca35f269115767bd7e1",
+  "files": [
+    {
+      "file": "bin/block_dsu",
+      "sha256": "be562c3cee41203b791bc68b537c6ebbee86dd614ca63160941764c3e85debb9"
+    },
+    {
+      "file": "bin/component_labels",
+      "sha256": "95ce735ef64320e31b4df296e05ce10ce0584c06e84bc9f3f4c4cd6be9071922"
+    },
+    {
+      "file": "bin/component_scan",
+      "sha256": "60629598038108bb91324745e2677f9eb6837246c105deec4e49ca277e16b9a7"
+    },
+    {
+      "file": "bin/lazy_snapshot",
+      "sha256": "359c478d9402049239c9e728c065090f24c4ce0aa6b90f49259ea2d06d9b023e"
+    },
+    {
+      "file": "bin/rebuild",
+      "sha256": "45cd007bd43204cc9deb32710253d7159bd8d904ba189afc45ff0439b9c549d8"
+    },
+    {
+      "file": "bin/rollback",
+      "sha256": "87d0b9a3b109c2aa3a644a73ab3aa2462e6faf743cbc1783f3594613e7cb10d0"
+    },
+    {
+      "file": "bin/search",
+      "sha256": "d74b2143e6a9a3ad40aa6e19f6d66951f903da6490c88695c734087d43352800"
+    },
+    {
+      "file": "client-a/lib/libdurante.so",
+      "sha256": "2331175d7734b3a6b2b6d68fe73274f5bf3f171137c1311f49eb524692064930"
+    },
+    {
+      "file": "client-b/lib/libdurante.so",
+      "sha256": "bab8075b9068028093af3cf208ca8073f26cb0f18e401b7325dab91d108bcbb7"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "78a55d38d559ab662e449705c7a490f854f0d2009354262ecfde790547398c64"
+    },
+    {
+      "file": "inputs/dc-braided",
+      "sha256": "40e8fccaae054a95e50da4c45ff356ab97891704b81f3e0bbd059b5e5aad1d20"
+    },
+    {
+      "file": "inputs/dc-ordered",
+      "sha256": "07c04f8e085ef0fd74d432f6ff8305083656de51422cac38efa30baf727e24cb"
+    },
+    {
+      "file": "inputs/dc-shuffled",
+      "sha256": "9ca6431b67bc928c4b1e86c7b5a2331694f80f26a14b9ff1e14cee274745dec2"
+    },
+    {
+      "file": "inputs/dc-tree",
+      "sha256": "a0897b9a2c86ea4baf1643565aa4bd5f298a0c61d9ece9f3d6fee9a9a13cf0bc"
+    },
+    {
+      "file": "model.py",
+      "sha256": "119a4390e870fd1112496dc4e183d16ec02f8b3367b3b65cdc49c3de50f364c5"
+    },
+    {
+      "file": "paired.py",
+      "sha256": "27bc7375b6cf08e20242cc72419db4fe057b4b52cc8aadb462ebd7352c946d0b"
+    },
+    {
+      "file": "panel.json",
+      "sha256": "3a834e0cb56d782efbccfa8d5a7fe403f2e4e1d30ce7df9fa07c67be2bc2eabd"
+    },
+    {
+      "file": "prior_guest.py",
+      "sha256": "d6dbc1a511c7ed277b96d4a3b4be9bf24e2956cf4f69e7e8ec096eb6f8e6fec2"
+    },
+    {
+      "file": "reader.py",
+      "sha256": "c6819e11e3c2e7fb73f0c90564d36fec96b9d23b2a0b5e147e6bb8815682fe0a"
+    },
+    {
+      "file": "runtime/dynamorio/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "runtime/dynamorio/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdynamorio.so",
+      "sha256": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f"
+    },
+    {
+      "file": "study.py",
+      "sha256": "8da4a3d40ba09c9d71b7a7f0012d1be289d2c52fd650e017d1af22e7691c7de9"
+    }
+  ],
+  "parent_payload_sha256": "dffadd9d271dad21f3dea2b684c8871c6e4cb2e90a01088b5afbfd4e16cafc37",
+  "reference_commit": "f85b64040fe334b7b0bc73791f5d64b2cabd6e2c"
+}
