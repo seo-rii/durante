@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parent / "operand_checkpoint_cost"))
 from replay_cost import qualified_rows
 
 # Both boots are declared in one registration. Record its commit after publication.
-FREEZE = ""
+FREEZE = "e5ae1062badd83bfa0ff33d03a478a3b0916cd55"
 
 
 def replay(payload=None, previous_payload=None):
