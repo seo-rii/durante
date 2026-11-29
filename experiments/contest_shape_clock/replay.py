@@ -9,7 +9,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 from experiments.contest_shape_clock.guest import schedule
-from experiments.contest_shape_clock.prepare import digest, encoded, manifest, prepare
+from experiments.contest_shape_clock.prepare import encoded, manifest, prepare
 from experiments.contest_shape_clock.score import score
 
 sys.path.insert(0, str(HERE.parent / "operand_checkpoint_cost"))
