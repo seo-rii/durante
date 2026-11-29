@@ -15,6 +15,8 @@ Aggregate target CPU was 86.022 s for the reference and 70.201 s for the candida
 
 The reference here is the exact candidate library from the previous six-case write-checkpoint study. Its 40 of 40 matched repetitions across the two boots produced identical feature vectors. Cross-guest drift does not enter the paired cost gate. The runtime, shuffled arm order, workload and output hashes were frozen before the new guest was created. The measurement covers complete static C++ launches on one SMT-off AMD Milan CPU with live publication enabled. [Reference experiment](../operand_checkpoint_cost/README.md) · [Registered client hashes](registration.json) · [Instance, disk and credential cleanup](evidence/cloud.json)
 
+The direct original-to-final study also tested six previously unmeasured shortest-path, edit-distance and minimum-coins combinations on the same guest as the six known cells. [Direct cost confirmation, per-cell results and raw captures](direct/README.md)
+
 ## Replay
 
 From this directory:
