@@ -37,7 +37,14 @@ def verify_trace(trace, rows):
         assert paths == [BASE+'dynamorio/bin64/drrun', BASE+'dynamorio/lib64/release/libdynamorio.so'], paths
     return len(seen)
 
-def score(rows, plan, phase, accept):
+def cold_cost(cells):
+    cold = sum(F(v['paired_median']) <= F(95,100) for k,v in cells.items() if '/tiny/' in k)
+    no_regression = all(F(v['paired_median']) <= F(105,100) for k,v in cells.items() if k.endswith('/full/ample'))
+    return dict(cold_improvements=cold,full_without_material_regression=no_regression,
+                passes=cold >= 3 and no_regression)
+
+
+def score(rows, plan, phase, accept=cold_cost):
     pairs = defaultdict(dict)
     values = defaultdict(set)
     for i, (row, task) in enumerate(zip(rows, schedule(plan, phase), strict=True)):
@@ -71,13 +78,6 @@ def score(rows, plan, phase, accept):
     return dict(cells=cells, **accept(cells),
                 unanimous_counts={'/'.join(k):list(next(iter(v))) for k,v in values.items()},
                 live_stops=sum(r['budget']=='tight' for r in rows),completed=sum(r['budget']=='ample' for r in rows))
-
-
-def cold_cost(cells):
-    cold = sum(F(v['paired_median']) <= F(95,100) for k,v in cells.items() if '/tiny/' in k)
-    no_regression = all(F(v['paired_median']) <= F(105,100) for k,v in cells.items() if k.endswith('/full/ample'))
-    return dict(cold_improvements=cold,full_without_material_regression=no_regression,
-                passes=cold >= 3 and no_regression)
 
 
 def replay(payload=None, *, root=HERE, freeze=FREEZE, registration_hash=REG, accept=cold_cost):
