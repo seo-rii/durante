@@ -1,0 +1,21 @@
+{
+  "inputs": {
+    "small": {"prior": "2048"},
+    "large": {"prior": "4096"},
+    "new": {"first": 3008, "second": 4992, "seed_first": 730247, "seed_second": 563119, "alphabet": "abcdefghijklmnop"}
+  },
+  "controls": {"s16a32": [16,32,0], "s16a64": [16,64,0], "s32a32": [32,32,0], "s32a64": [32,64,0], "s16carry": [16,64,1], "s32carry": [32,64,1]},
+  "anchors": ["two-row","full-table","full16"],
+  "modes": {"native": [], "rep": ["-rep_bytes"], "latency": ["-rep_bytes","-latency_bound","-memory_operand_bytes"]},
+  "rounds": ["native","rep","latency","native","native","latency","rep","native","native"],
+  "limit_factors": ["5/4","3/2","2"],
+  "comparisons": {
+    "cell32arith": ["s16a32","s32a32"], "cell64arith": ["s16a64","s32a64"],
+    "arith16cell": ["s16a64","s16a32"], "arith32cell": ["s32a64","s32a32"],
+    "carry16": ["s16a64","s16carry"], "carry32": ["s32a64","s32carry"],
+    "cellcarried": ["s16carry","s32carry"], "original": ["full16","full-table"]
+  },
+  "analysis": "With unsigned indices and identical compiler flags, cross cell width (16 or 32 bits) with unsigned intermediate width (32 or 64 bits). Two extra variants explicitly carry the untruncated winning value to the next column at 64-bit arithmetic. Use the registered expensive 16-bit, original 32-bit and two-row submitted ELF files as anchors. For each contrast use its first solver divided by its second. On each separate boot/input, report the native median CPU ratio and its full 5x5 range, W (instructions + REP bytes), L (latency_x16) and B (explicit memory operand bytes) ratios. For each ratio, a marked slowdown must exceed 1.25 in all 25 native pairings on both boots and all three inputs. Native minute variations, code generation and control source identity are reported separately. An explicit source carry need not produce a register change if the compiler already eliminated the memory read.",
+  "clock_evaluation": "With the same-input two-row anchor compare the independent W, L and B ratio clocks against native. Apply the fixed factors and include every native cross-pair; a mixed native cell cannot count as a success. On each guest require all 24 alternative/reference ratios within 20 percent and no incorrect determinate cutoff on any input for an individual feature to qualify. No weights are fitted in this study.",
+  "collection": "Two independent AMD Milan GCE boots, CPU 1, one hardware thread per core. Repeat guest reverses the entire schedule. Nine binaries run at each of three inputs, five native and two per counter arm. Record user and system CPU along with minor and major page fault deltas of waited children. Preserve all answer, ELF, input, client and execution receipts."
+}
