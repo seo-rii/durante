@@ -1,0 +1,567 @@
+{
+  "both": {
+    "candidate_over_reference_cpu": 0.8160789523714376,
+    "cells": [
+      {
+        "candidate_cpu_ns": [
+          1628988000,
+          1628112000,
+          1624160000,
+          1647336000
+        ],
+        "candidate_elapsed_ns": [
+          1629120793,
+          1628190596,
+          1624216072,
+          1647530475
+        ],
+        "graph": "dc-ordered",
+        "median_candidate_cpu_ns": 1628550000.0,
+        "median_native_cpu_ns": 30981500.0,
+        "median_reference_cpu_ns": 1990345500.0,
+        "native_cpu_ns": [
+          29892000,
+          31193000,
+          30857000,
+          31106000
+        ],
+        "paired_cpu_ratios": [
+          0.8193729562680984,
+          0.821070818538181,
+          0.8150958546622503,
+          0.8252834924364444
+        ],
+        "ratio_of_median_cpu": 0.818224775547763,
+        "reference_cpu_ns": [
+          1988091000,
+          1982913000,
+          1992600000,
+          1996085000
+        ],
+        "reference_elapsed_ns": [
+          1987610198,
+          1983342143,
+          1992582613,
+          1995789040
+        ],
+        "solver": "lazy_snapshot"
+      },
+      {
+        "candidate_cpu_ns": [
+          1663039000,
+          1671568000,
+          1666852000,
+          1659139000
+        ],
+        "candidate_elapsed_ns": [
+          1662629642,
+          1671643357,
+          1667254747,
+          1658893870
+        ],
+        "graph": "dc-shuffled",
+        "median_candidate_cpu_ns": 1664945500.0,
+        "median_native_cpu_ns": 32918500.0,
+        "median_reference_cpu_ns": 2032529000.0,
+        "native_cpu_ns": [
+          31594000,
+          33513000,
+          32324000,
+          36971000
+        ],
+        "paired_cpu_ratios": [
+          0.8178604132385038,
+          0.8169156981205106,
+          0.820451785687038,
+          0.8166436640848648
+        ],
+        "ratio_of_median_cpu": 0.8191496898691236,
+        "reference_cpu_ns": [
+          2033402000,
+          2046194000,
+          2031627000,
+          2031656000
+        ],
+        "reference_elapsed_ns": [
+          2033182752,
+          2046238138,
+          2031584452,
+          2031291829
+        ],
+        "solver": "lazy_snapshot"
+      },
+      {
+        "candidate_cpu_ns": [
+          3006464000,
+          3003348000,
+          3002667000,
+          3000663000
+        ],
+        "candidate_elapsed_ns": [
+          3005864395,
+          3003391620,
+          3002358092,
+          3000422795
+        ],
+        "graph": "dc-braided",
+        "median_candidate_cpu_ns": 3003007500.0,
+        "median_native_cpu_ns": 59188000.0,
+        "median_reference_cpu_ns": 3686131000.0,
+        "native_cpu_ns": [
+          57405000,
+          59031000,
+          59345000,
+          59736000
+        ],
+        "paired_cpu_ratios": [
+          0.8144872921935341,
+          0.8110153529587288,
+          0.816639147707323,
+          0.8151700598773114
+        ],
+        "ratio_of_median_cpu": 0.8146773676790109,
+        "reference_cpu_ns": [
+          3691235000,
+          3703195000,
+          3676859000,
+          3681027000
+        ],
+        "reference_elapsed_ns": [
+          3689874126,
+          3703542886,
+          3676401506,
+          3680281637
+        ],
+        "solver": "lazy_snapshot"
+      },
+      {
+        "candidate_cpu_ns": [
+          2385758000,
+          2377791000,
+          2380040000,
+          2381255000
+        ],
+        "candidate_elapsed_ns": [
+          2384912815,
+          2377952765,
+          2380229023,
+          2380807583
+        ],
+        "graph": "dc-tree",
+        "median_candidate_cpu_ns": 2380647500.0,
+        "median_native_cpu_ns": 51491500.0,
+        "median_reference_cpu_ns": 2925365000.0,
+        "native_cpu_ns": [
+          47195000,
+          52026000,
+          51240000,
+          51743000
+        ],
+        "paired_cpu_ratios": [
+          0.8109841369553261,
+          0.8151561754364794,
+          0.8139543632350517,
+          0.813635841792281
+        ],
+        "ratio_of_median_cpu": 0.81379503070557,
+        "reference_cpu_ns": [
+          2941806000,
+          2916976000,
+          2924046000,
+          2926684000
+        ],
+        "reference_elapsed_ns": [
+          2941201403,
+          2917183855,
+          2923702986,
+          2926135776
+        ],
+        "solver": "lazy_snapshot"
+      },
+      {
+        "candidate_cpu_ns": [
+          4232117000,
+          4226348000,
+          4228527000,
+          4227464000
+        ],
+        "candidate_elapsed_ns": [
+          4234535368,
+          4226945736,
+          4227851125,
+          4226972080
+        ],
+        "graph": "dc-tree",
+        "median_candidate_cpu_ns": 4227995500.0,
+        "median_native_cpu_ns": 59762000.0,
+        "median_reference_cpu_ns": 5185200000.0,
+        "native_cpu_ns": [
+          59927000,
+          59786000,
+          59738000,
+          59691000
+        ],
+        "paired_cpu_ratios": [
+          0.8161298042480387,
+          0.8136459483825931,
+          0.8156201103611737,
+          0.8153560971507715
+        ],
+        "ratio_of_median_cpu": 0.8153968024377073,
+        "reference_cpu_ns": [
+          5185593000,
+          5194333000,
+          5184432000,
+          5184807000
+        ],
+        "reference_elapsed_ns": [
+          5183917608,
+          5195173458,
+          5183538588,
+          5183661106
+        ],
+        "solver": "rebuild"
+      },
+      {
+        "candidate_cpu_ns": [
+          4625769000,
+          4630440000,
+          4681855000,
+          4620869000
+        ],
+        "candidate_elapsed_ns": [
+          4627339198,
+          4630055266,
+          4681326846,
+          4619921239
+        ],
+        "graph": "dc-braided",
+        "median_candidate_cpu_ns": 4628104500.0,
+        "median_native_cpu_ns": 88335500.0,
+        "median_reference_cpu_ns": 5674095000.0,
+        "native_cpu_ns": [
+          88845000,
+          87826000,
+          85140000,
+          92788000
+        ],
+        "paired_cpu_ratios": [
+          0.8158158724851035,
+          0.813796887513904,
+          0.82470699271727,
+          0.8147959214261254
+        ],
+        "ratio_of_median_cpu": 0.8156550956584265,
+        "reference_cpu_ns": [
+          5670114000,
+          5689921000,
+          5676992000,
+          5671198000
+        ],
+        "reference_elapsed_ns": [
+          5671443914,
+          5689574393,
+          5675970685,
+          5669910705
+        ],
+        "solver": "component_scan"
+      }
+    ],
+    "max_paired_ratio": 0.8252834924364444,
+    "median_paired_ratio": 0.8154881037559726,
+    "min_paired_ratio": 0.8109841369553261,
+    "total_cpu_ns": {
+      "candidate": 70200569000,
+      "native": 1288912000,
+      "reference": 86021786000
+    },
+    "total_elapsed_ns": {
+      "candidate": 70200365498,
+      "reference": 86013135797
+    }
+  },
+  "comparisons_with_prior_guest": {
+    "candidate/both": 24,
+    "candidate/latency": 8,
+    "candidate/ordinary": 8,
+    "reference/both": 24,
+    "reference/latency": 8,
+    "reference/ordinary": 8
+  },
+  "exact_matches_with_prior_guest": {
+    "candidate/both": 4,
+    "candidate/latency": 4,
+    "candidate/ordinary": 4,
+    "reference/both": 4,
+    "reference/latency": 4,
+    "reference/ordinary": 4
+  },
+  "latency": {
+    "candidate_over_reference_cpu": 1.005014947126094,
+    "cells": [
+      {
+        "candidate_cpu_ns": [
+          555747000,
+          556125000,
+          551802000,
+          553675000
+        ],
+        "candidate_elapsed_ns": [
+          556624414,
+          556469717,
+          551942926,
+          553779779
+        ],
+        "graph": "dc-tree",
+        "median_candidate_cpu_ns": 554711000.0,
+        "median_native_cpu_ns": 59762000.0,
+        "median_reference_cpu_ns": 552558500.0,
+        "native_cpu_ns": [
+          59927000,
+          59786000,
+          59738000,
+          59691000
+        ],
+        "paired_cpu_ratios": [
+          1.0047748532830958,
+          1.0074527500357782,
+          1.0018100779767793,
+          1.0003378573699881
+        ],
+        "ratio_of_median_cpu": 1.0038955151355016,
+        "reference_cpu_ns": [
+          553106000,
+          552011000,
+          550805000,
+          553488000
+        ],
+        "reference_elapsed_ns": [
+          553619267,
+          552330537,
+          551299854,
+          553636754
+        ],
+        "solver": "rebuild"
+      },
+      {
+        "candidate_cpu_ns": [
+          659770000,
+          659961000,
+          656127000,
+          661377000
+        ],
+        "candidate_elapsed_ns": [
+          660042063,
+          660630689,
+          656206280,
+          661445715
+        ],
+        "graph": "dc-braided",
+        "median_candidate_cpu_ns": 659865500.0,
+        "median_native_cpu_ns": 88335500.0,
+        "median_reference_cpu_ns": 655058000.0,
+        "native_cpu_ns": [
+          88845000,
+          87826000,
+          85140000,
+          92788000
+        ],
+        "paired_cpu_ratios": [
+          1.0088457686338372,
+          1.0058372489640026,
+          1.0037649196990512,
+          1.0064047549485062
+        ],
+        "ratio_of_median_cpu": 1.0073390447868737,
+        "reference_cpu_ns": [
+          653985000,
+          656131000,
+          653666000,
+          657168000
+        ],
+        "reference_elapsed_ns": [
+          654283535,
+          656372152,
+          653742468,
+          657721536
+        ],
+        "solver": "component_scan"
+      }
+    ],
+    "max_paired_ratio": 1.0088457686338372,
+    "median_paired_ratio": 1.0053060511235492,
+    "min_paired_ratio": 1.0003378573699881,
+    "total_cpu_ns": {
+      "candidate": 4854584000,
+      "native": 593741000,
+      "reference": 4830360000
+    },
+    "total_elapsed_ns": {
+      "candidate": 4857141583,
+      "reference": 4833006103
+    }
+  },
+  "matched_reference_repetitions_across_two_guests": 40,
+  "ordinary": {
+    "candidate_over_reference_cpu": 1.0037063285780943,
+    "cells": [
+      {
+        "candidate_cpu_ns": [
+          454627000,
+          438902000,
+          438458000,
+          439074000
+        ],
+        "candidate_elapsed_ns": [
+          455073358,
+          439223638,
+          441737652,
+          439584131
+        ],
+        "graph": "dc-tree",
+        "median_candidate_cpu_ns": 438988000.0,
+        "median_native_cpu_ns": 59762000.0,
+        "median_reference_cpu_ns": 438750000.0,
+        "native_cpu_ns": [
+          59927000,
+          59786000,
+          59738000,
+          59691000
+        ],
+        "paired_cpu_ratios": [
+          1.038032285316346,
+          1.0029661520461421,
+          0.9975610311014038,
+          0.9989557098101849
+        ],
+        "ratio_of_median_cpu": 1.0005424501424502,
+        "reference_cpu_ns": [
+          437970000,
+          437604000,
+          439530000,
+          439533000
+        ],
+        "reference_elapsed_ns": [
+          438439649,
+          438263372,
+          439681370,
+          439675457
+        ],
+        "solver": "rebuild"
+      },
+      {
+        "candidate_cpu_ns": [
+          497135000,
+          496352000,
+          494642000,
+          496657000
+        ],
+        "candidate_elapsed_ns": [
+          497405757,
+          496594295,
+          495177458,
+          496754057
+        ],
+        "graph": "dc-braided",
+        "median_candidate_cpu_ns": 496504500.0,
+        "median_native_cpu_ns": 88335500.0,
+        "median_reference_cpu_ns": 497052500.0,
+        "native_cpu_ns": [
+          88845000,
+          87826000,
+          85140000,
+          92788000
+        ],
+        "paired_cpu_ratios": [
+          1.0033199459121274,
+          0.994282921278991,
+          1.0012387911665284,
+          0.996073122549462
+        ],
+        "ratio_of_median_cpu": 0.9988975007670216,
+        "reference_cpu_ns": [
+          495490000,
+          499206000,
+          494030000,
+          498615000
+        ],
+        "reference_elapsed_ns": [
+          496136215,
+          499464137,
+          494147916,
+          498749922
+        ],
+        "solver": "component_scan"
+      }
+    ],
+    "max_paired_ratio": 1.038032285316346,
+    "median_paired_ratio": 1.0000972504883565,
+    "min_paired_ratio": 0.994282921278991,
+    "total_cpu_ns": {
+      "candidate": 3755847000,
+      "native": 593741000,
+      "reference": 3741978000
+    },
+    "total_elapsed_ns": {
+      "candidate": 3761550346,
+      "reference": 3744558038
+    }
+  },
+  "passes_cpu_gate": true,
+  "reference_minus_prior_median_ranges": {
+    "both": {
+      "bytes": [
+        -32,
+        32
+      ],
+      "cycles": [
+        -5.5,
+        7.75
+      ],
+      "instructions": [
+        -22,
+        31
+      ],
+      "movs": [
+        0,
+        0
+      ],
+      "stos": [
+        0,
+        0
+      ]
+    },
+    "latency": {
+      "cycles": [
+        0.0,
+        7.75
+      ],
+      "instructions": [
+        0,
+        31
+      ],
+      "movs": [
+        0,
+        0
+      ],
+      "stos": [
+        0,
+        0
+      ]
+    },
+    "ordinary": {
+      "instructions": [
+        0,
+        31
+      ],
+      "movs": [
+        0,
+        0
+      ],
+      "stos": [
+        0,
+        0
+      ]
+    }
+  }
+}

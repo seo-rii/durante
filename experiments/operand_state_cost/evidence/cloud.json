@@ -1,0 +1,57 @@
+{
+  "attempt": {
+    "commit": "62ea49bad4e37a3c0702aec9b6864799ca266327",
+    "name": "durante-opstate-1c5605f6d03b",
+    "payload_sha256": "61efaa3432ac91236f1009a2880ed1a4dbef657f5297a9164ee56ec05e050d00",
+    "phase": "primary",
+    "project": "hancomac",
+    "started_at": "2026-11-29T10:54:38.334338+00:00",
+    "zone": "asia-northeast3-a"
+  },
+  "cleanup": {
+    "boot_disk_http": 404,
+    "instance_http": 404,
+    "key_removed": true,
+    "verified_at": "2026-11-29T11:00:22.332271+00:00"
+  },
+  "guest_exit": {
+    "finished_at": "2026-11-29T10:58:04.666906+00:00",
+    "returncode": 0
+  },
+  "identity": {
+    "disk": "6642408097314880157",
+    "instance": "1739616222131108509"
+  },
+  "independent_cleanup": {
+    "disks": 404,
+    "instances": 404,
+    "key_absent": true,
+    "name": "durante-opstate-1c5605f6d03b"
+  },
+  "platform": {
+    "cpu_platform": "AMD Milan",
+    "created_at": "2026-11-29T02:54:42.888-08:00",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "image": "debian-12-bookworm-v20261117",
+    "image_id": "2250282185721494505",
+    "machine_type": "n2d-standard-4",
+    "service_account": false,
+    "threads_per_core": 1,
+    "zone": "asia-northeast3-a"
+  },
+  "raw": {
+    "boot_sha256": "4a381b886be85f3151672d55d1523c591668b3277c35172f92f3ed606c1d8175",
+    "bytes": 14772,
+    "local_sha256": "f1d40fa7e9193fa46c77cbdc92c6d5070cc5691221a3a8b222d08c899f028894",
+    "remote_sha256": "f1d40fa7e9193fa46c77cbdc92c6d5070cc5691221a3a8b222d08c899f028894",
+    "rows": 104
+  },
+  "registration": {
+    "commit": "62ea49bad4e37a3c0702aec9b6864799ca266327",
+    "payload_sha256": "61efaa3432ac91236f1009a2880ed1a4dbef657f5297a9164ee56ec05e050d00",
+    "registration_sha256": "08acc08915f47518c0b69db02c74c5d07a25e04b88f4ca5560317208ee23040c",
+    "remote_head": "62ea49bad4e37a3c0702aec9b6864799ca266327",
+    "rows": 104
+  }
+}
