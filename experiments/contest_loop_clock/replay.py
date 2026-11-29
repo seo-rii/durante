@@ -13,7 +13,7 @@ from experiments.contest_loop_clock.prepare import digest, encoded, manifest, pr
 from experiments.contest_loop_clock.score import score
 from experiments.contest_shape_clock.replay import verify_boots
 
-FREEZE = ""
+FREEZE = "623e885a6932108ebd9dfbdaaa8540a97bfa605d"
 
 
 def histogram_row(row, read):
