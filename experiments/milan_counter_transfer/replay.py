@@ -32,6 +32,9 @@ def counters(report, mode, profile):
     require(e["state"] == "complete" and e["exit_code"] == 0 and e["cleanup_complete"] is True
             and m["valid"] is True and m["complete"] is True and m["quality"] == "uninterrupted",
             "failed or incomplete ordinary measurement")
+    require(m["metric"] == "bb_entry_app_instructions" and m["scope"] == "process_tree_user_code" and
+            m["rep_bytes_enabled"] is True and m["rep_telemetry_status"] == "movs_stos_only",
+            "different work metric, scope or REP telemetry")
     require(report["cpuid_profile"] == m["cpuid_profile"] == profile, "wrong virtual CPU profile")
     result = {k: m[k] for k in COUNTERS}
     if mode == "latency":

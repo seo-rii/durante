@@ -41,6 +41,16 @@ class MilanCounterTransfer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "virtual CPU"):
             counters(report, "plain", "x86-64-v1")
 
+    def test_incompatible_counting_contracts(self):
+        report = next(x["report"] for x in self.rows if x["mode"] == "plain")
+        for field, wrong in (("metric", "retired_instructions"), ("scope", "single_thread"),
+                             ("rep_bytes_enabled", False), ("rep_telemetry_status", "disabled")):
+            with self.subTest(field=field):
+                modified = copy.deepcopy(report)
+                modified["measurement"][field] = wrong
+                with self.assertRaisesRegex(ValueError, "work metric, scope or REP telemetry"):
+                    counters(modified, "plain", "x86-64-v2")
+
     def test_signed_difference_even_when_output_matches(self):
         rows = copy.deepcopy(self.rows)
         row = next(r for r in rows if r["target"] == "bfs-static" and r["size"] == "minimal"
