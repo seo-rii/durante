@@ -17,10 +17,11 @@ sys.path.insert(0, str(HERE.parent / "operand_checkpoint_cost"))
 from replay_cost import qualified_rows
 
 # Filled after publication of the registration, before collection of any outcomes.
-FREEZE = ""
+FREEZE = "32ab8eed01f040ee9cd6d7387da17f2e479a15cd"
+REPEAT_FREEZE = "ee6689a6f1a938a46e0eb8a88932366bada240eb"
 
 
-def replay(payload=None, previous_payload=None):
+def replay(payload=None, previous_payload=None, *, repeat=False):
     reg = json.loads((HERE / "registration.json").read_bytes())
     assert reg["previous_payload_sha256"] == BASE and reg["reference_commit"] == MERGE
     with tempfile.TemporaryDirectory() as scratch:
@@ -44,12 +45,15 @@ def replay(payload=None, previous_payload=None):
     order = schedule(plan["cases"])
     assert len(order) == 144 and len(set(order)) == 144
     assert digest(encoded(order)) == reg["schedule_sha256"]
-    receipts = json.loads((HERE / "evidence/cloud.json").read_bytes())
+    evidence = HERE / "evidence/repeat" if repeat else HERE / "evidence"
+    freeze = REPEAT_FREEZE if repeat else FREEZE
+    receipts = json.loads((evidence / "cloud.json").read_bytes())
+    assert receipts["attempt"]["phase"] == ("repeat" if repeat else "primary")
     uploads = receipts["independent_downloads"]
     assert uploads["first_sha256"] == uploads["second_sha256"] == uploads["remote_sha256"] == receipts["raw"]["remote_sha256"]
     assert receipts["platform"]["zone"] == "asia-northeast3-a"
     assert receipts["platform"]["image_id"] == "2250282185721494505"
-    rows = qualified_rows(HERE, FREEZE, order, plan["expected"], payload)
+    rows = qualified_rows(HERE, freeze, order, plan["expected"], payload, evidence_dir=evidence)
     return score(rows, plan["cases"])
 
 
@@ -58,9 +62,10 @@ if __name__ == "__main__":
     parser.add_argument("--payload", type=Path)
     parser.add_argument("--previous-payload", type=Path)
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--repeat", action="store_true", help="check the independent repeat boot")
     args = parser.parse_args()
-    result = encoded(replay(args.payload, args.previous_payload))
-    output = HERE / "results.json"
+    result = encoded(replay(args.payload, args.previous_payload, repeat=args.repeat))
+    output = HERE / ("repeat-results.json" if args.repeat else "results.json")
     if args.write:
         output.write_bytes(result)
     else:
