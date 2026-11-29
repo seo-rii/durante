@@ -45,7 +45,7 @@ def previous():
     return stdout, features
 
 
-def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
+def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None):
     reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
@@ -54,7 +54,7 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
         with tarfile.open(payload) as archive:
             assert {m.name: digest(archive.extractfile(m).read()) for m in archive if m.isfile()} == files
 
-    evidence = folder / "evidence"
+    evidence = folder / "evidence" if evidence_dir is None else evidence_dir
     cloud = json.loads((evidence / "cloud.json").read_bytes())
     identity, raw = cloud["platform"], cloud["raw"]
     freeze = cloud["registration"]["commit"]

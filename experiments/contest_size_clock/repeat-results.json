@@ -1,0 +1,1239 @@
+{
+  "by_problem": {
+    "20011": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.8863895596463479,
+        "median_absolute_relative_error": 0.5505218912227473,
+        "within_20_percent": 0
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.4414342271270659,
+        "median_absolute_relative_error": 0.15139909967288573,
+        "within_20_percent": 3
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.3545036001057893,
+        "median_absolute_relative_error": 0.11915146168888463,
+        "within_20_percent": 5
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.7893940841786795,
+        "median_absolute_relative_error": 0.18916948317317916,
+        "within_20_percent": 3
+      }
+    },
+    "2879": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9827636290236054,
+        "median_absolute_relative_error": 0.6340913132737431,
+        "within_20_percent": 1
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.22362869330091129,
+        "median_absolute_relative_error": 0.18607274507462113,
+        "within_20_percent": 3
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.1714844184766382,
+        "median_absolute_relative_error": 0.11330008809139913,
+        "within_20_percent": 6
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9497124779196876,
+        "median_absolute_relative_error": 0.7525479841920256,
+        "within_20_percent": 1
+      }
+    },
+    "3610093": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9758891308118831,
+        "median_absolute_relative_error": 0.7636562974141408,
+        "within_20_percent": 2
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.49748339932670627,
+        "median_absolute_relative_error": 0.10569110765148682,
+        "within_20_percent": 4
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.22291444985807352,
+        "median_absolute_relative_error": 0.1171134441671815,
+        "within_20_percent": 5
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 1.4430777181694001,
+        "median_absolute_relative_error": 0.5332357870734987,
+        "within_20_percent": 1
+      }
+    }
+  },
+  "by_size": {
+    "large": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.7220748460680246,
+        "median_absolute_relative_error": 0.3798482026168342,
+        "within_20_percent": 2
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.49748339932670627,
+        "median_absolute_relative_error": 0.2475234745455524,
+        "within_20_percent": 2
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.3545036001057893,
+        "median_absolute_relative_error": 0.17701475487030022,
+        "within_20_percent": 4
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 1.4430777181694001,
+        "median_absolute_relative_error": 0.12067613354567219,
+        "within_20_percent": 4
+      }
+    },
+    "medium": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9179124336960699,
+        "median_absolute_relative_error": 0.5505218912227473,
+        "within_20_percent": 1
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.3070490995343522,
+        "median_absolute_relative_error": 0.1464025239329101,
+        "within_20_percent": 4
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.18124109836846125,
+        "median_absolute_relative_error": 0.09032399624186149,
+        "within_20_percent": 6
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.6895076885864133,
+        "median_absolute_relative_error": 0.2478784770024166,
+        "within_20_percent": 1
+      }
+    },
+    "small": {
+      "connectivity": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9827636290236054,
+        "median_absolute_relative_error": 0.8884383614569236,
+        "within_20_percent": 0
+      },
+      "other_problems": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.21438385411626637,
+        "median_absolute_relative_error": 0.06253572284329184,
+        "within_20_percent": 4
+      },
+      "pooled_affine": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.1367190021539555,
+        "median_absolute_relative_error": 0.1171134441671815,
+        "within_20_percent": 6
+      },
+      "same_binary": {
+        "cases": 6,
+        "maximum_absolute_relative_error": 0.9497124779196876,
+        "median_absolute_relative_error": 0.8139907867707232,
+        "within_20_percent": 0
+      }
+    }
+  },
+  "cells": [
+    {
+      "case": "paths-small",
+      "error": {
+        "connectivity": -0.8863895596463479,
+        "other_problems": 0.039515040554036096,
+        "pooled_affine": 0.05706182500930801,
+        "same_binary": -0.7876923029433914
+      },
+      "features": {
+        "bytes": [
+          2699113,
+          2699113,
+          2699113
+        ],
+        "cycles": [
+          278743.25,
+          278743.25,
+          278743.25
+        ],
+        "instructions": [
+          1114923,
+          1114923,
+          1114923
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          2792,
+          2792,
+          2792
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 168029.8412830514,
+        "other_problems": 1537442.7449794193,
+        "pooled_affine": 1563394.4391887665,
+        "same_binary": 314003.0839467241
+      },
+      "median_meter_cpu_ns": 72448000,
+      "median_native_ns": 1479000,
+      "native_ns": [
+        1493000,
+        1357000,
+        1479000,
+        1418000,
+        1501000
+      ],
+      "problem": "20011",
+      "size": "small",
+      "solver": "radix"
+    },
+    {
+      "case": "paths-small",
+      "error": {
+        "connectivity": -0.8825432758110062,
+        "other_problems": 0.013353338979886553,
+        "pooled_affine": 0.03141227825332904,
+        "same_binary": -0.7893940841786795
+      },
+      "features": {
+        "bytes": [
+          2627584,
+          2627584,
+          2627584
+        ],
+        "cycles": [
+          395413.0,
+          395413.0,
+          395413.0
+        ],
+        "instructions": [
+          1581602,
+          1581602,
+          1581602
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 179356.4178365935,
+        "other_problems": 1547390.5486222866,
+        "pooled_affine": 1574966.5488928333,
+        "same_binary": 321595.2334591563
+      },
+      "median_meter_cpu_ns": 77078000,
+      "median_native_ns": 1527000,
+      "native_ns": [
+        1453000,
+        1527000,
+        1544000,
+        1565000,
+        1492000
+      ],
+      "problem": "20011",
+      "size": "small",
+      "solver": "block8"
+    },
+    {
+      "case": "paths-medium",
+      "error": {
+        "connectivity": -0.5844583053251775,
+        "other_problems": -0.051799227645713875,
+        "pooled_affine": 0.008570675911556025,
+        "same_binary": -0.2234630906033983
+      },
+      "features": {
+        "bytes": [
+          15962127,
+          15962127,
+          15962127
+        ],
+        "cycles": [
+          1621194.0,
+          1621194.0,
+          1621194.0
+        ],
+        "instructions": [
+          6484688,
+          6484688,
+          6484688
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          2792,
+          2792,
+          2792
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 990235.858410102,
+        "other_problems": 2259562.4405202637,
+        "pooled_affine": 2403423.920697238,
+        "same_binary": 1850487.4550921018
+      },
+      "median_meter_cpu_ns": 104792000,
+      "median_native_ns": 2383000,
+      "native_ns": [
+        2414000,
+        2383000,
+        2289000,
+        2294000,
+        2453000
+      ],
+      "problem": "20011",
+      "size": "medium",
+      "solver": "radix"
+    },
+    {
+      "case": "paths-medium",
+      "error": {
+        "connectivity": -0.5165854771203171,
+        "other_problems": -0.2509989717000576,
+        "pooled_affine": -0.18124109836846125,
+        "same_binary": -0.13321302790136602
+      },
+      "features": {
+        "bytes": [
+          26099762,
+          26099762,
+          26099762
+        ],
+        "cycles": [
+          6202880.75,
+          6202880.75,
+          6202880.75
+        ],
+        "instructions": [
+          24811463,
+          24811463,
+          24811463
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 2070947.8160165616,
+        "other_problems": 3208720.4052369534,
+        "pooled_affine": 3507563.134589512,
+        "same_binary": 3713315.3884705477
+      },
+      "median_meter_cpu_ns": 274390000,
+      "median_native_ns": 4284000,
+      "native_ns": [
+        4196000,
+        4232000,
+        4345000,
+        4361000,
+        4284000
+      ],
+      "problem": "20011",
+      "size": "medium",
+      "solver": "block8"
+    },
+    {
+      "case": "paths-large",
+      "error": {
+        "connectivity": -0.3820009419536813,
+        "other_problems": -0.2714182557901935,
+        "pooled_affine": -0.18254509126396223,
+        "same_binary": 0.15487587574296002
+      },
+      "features": {
+        "bytes": [
+          74343923,
+          74343923,
+          74343923
+        ],
+        "cycles": [
+          7633999.0,
+          7633999.0,
+          7633999.0
+        ],
+        "instructions": [
+          30535926,
+          30535926,
+          30535926
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          2792,
+          2792,
+          2792
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 4622632.954186464,
+        "other_problems": 5449791.446689352,
+        "pooled_affine": 6114562.717345563,
+        "same_binary": 8638471.550557341
+      },
+      "median_meter_cpu_ns": 243603000,
+      "median_native_ns": 7480000,
+      "native_ns": [
+        7966000,
+        7480000,
+        7902000,
+        7420000,
+        7357000
+      ],
+      "problem": "20011",
+      "size": "large",
+      "solver": "radix"
+    },
+    {
+      "case": "paths-large",
+      "error": {
+        "connectivity": -0.39406280522182,
+        "other_problems": -0.4414342271270659,
+        "pooled_affine": -0.3545036001057893,
+        "same_binary": 0.08647639134838436
+      },
+      "features": {
+        "bytes": [
+          351322860,
+          351322860,
+          351322860
+        ],
+        "cycles": [
+          115238324.5,
+          115238324.5,
+          115238324.5
+        ],
+        "instructions": [
+          460953228,
+          460953228,
+          460953228
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 31914106.111771964,
+        "other_problems": 29419100.691444565,
+        "pooled_affine": 33997649.886028185,
+        "same_binary": 57223625.05592805
+      },
+      "median_meter_cpu_ns": 4111420000,
+      "median_native_ns": 52669000,
+      "native_ns": [
+        52661000,
+        52669000,
+        53747000,
+        53454000,
+        52489000
+      ],
+      "problem": "20011",
+      "size": "large",
+      "solver": "block8"
+    },
+    {
+      "case": "edit-small",
+      "error": {
+        "connectivity": -0.9827636290236054,
+        "other_problems": 0.21438385411626637,
+        "pooled_affine": 0.135459100250245,
+        "same_binary": -0.9497124779196876
+      },
+      "features": {
+        "bytes": [
+          328759,
+          328759,
+          328759
+        ],
+        "cycles": [
+          41757.0,
+          41757.0,
+          41757.0
+        ],
+        "instructions": [
+          166998,
+          166998,
+          166998
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          8128,
+          8128,
+          8128
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 21459.28186561129,
+        "other_problems": 1511907.8983747517,
+        "pooled_affine": 1413646.579811555,
+        "same_binary": 62607.964989988934
+      },
+      "median_meter_cpu_ns": 61008000,
+      "median_native_ns": 1245000,
+      "native_ns": [
+        1391000,
+        1291000,
+        1245000,
+        1187000,
+        1180000
+      ],
+      "problem": "2879",
+      "size": "small",
+      "solver": "block-myers"
+    },
+    {
+      "case": "edit-small",
+      "error": {
+        "connectivity": -0.8904871632674992,
+        "other_problems": 0.21126214776824637,
+        "pooled_affine": 0.1367190021539555,
+        "same_binary": -0.882844192508845
+      },
+      "features": {
+        "bytes": [
+          1790665,
+          1790665,
+          1790665
+        ],
+        "cycles": [
+          477724.75,
+          477724.75,
+          477724.75
+        ],
+        "instructions": [
+          1910869,
+          1910869,
+          1910869
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 148718.4322827361,
+        "other_problems": 1644893.9966692785,
+        "pooled_affine": 1543664.4049250716,
+        "same_binary": 159097.58657298837
+      },
+      "median_meter_cpu_ns": 62868000,
+      "median_native_ns": 1358000,
+      "native_ns": [
+        1341000,
+        1358000,
+        1373000,
+        1411000,
+        1345000
+      ],
+      "problem": "2879",
+      "size": "small",
+      "solver": "one-row"
+    },
+    {
+      "case": "edit-medium",
+      "error": {
+        "connectivity": -0.8935767672883997,
+        "other_problems": 0.1608833423809959,
+        "pooled_affine": 0.08950691655116971,
+        "same_binary": -0.6895076885864133
+      },
+      "features": {
+        "bytes": [
+          1952545,
+          1952545,
+          1952545
+        ],
+        "cycles": [
+          433265.25,
+          433265.25,
+          433265.25
+        ],
+        "instructions": [
+          1733021,
+          1733021,
+          1733021
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          8128,
+          8128,
+          8128
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 151014.5672177608,
+        "other_problems": 1647293.4628386332,
+        "pooled_affine": 1546010.31458611,
+        "same_binary": 440588.5898958796
+      },
+      "median_meter_cpu_ns": 63716000,
+      "median_native_ns": 1419000,
+      "native_ns": [
+        1493000,
+        1426000,
+        1419000,
+        1412000,
+        1296000
+      ],
+      "problem": "2879",
+      "size": "medium",
+      "solver": "block-myers"
+    },
+    {
+      "case": "edit-medium",
+      "error": {
+        "connectivity": -0.2596181386400921,
+        "other_problems": 0.1319217054848243,
+        "pooled_affine": 0.09114107593255327,
+        "same_binary": -0.20794641607816244
+      },
+      "features": {
+        "bytes": [
+          33998943,
+          33998943,
+          33998943
+        ],
+        "cycles": [
+          11073854.75,
+          11073854.75,
+          11073854.75
+        ],
+        "instructions": [
+          44295379,
+          44295379,
+          44295379
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 3078507.7795344973,
+        "other_problems": 4706530.4514059,
+        "pooled_affine": 4536964.593727556,
+        "same_binary": 3293358.8019470004
+      },
+      "median_meter_cpu_ns": 127003000,
+      "median_native_ns": 4158000,
+      "native_ns": [
+        4100000,
+        4118000,
+        4161000,
+        4158000,
+        4159000
+      ],
+      "problem": "2879",
+      "size": "medium",
+      "solver": "one-row"
+    },
+    {
+      "case": "edit-large",
+      "error": {
+        "connectivity": -0.37769546327998715,
+        "other_problems": 0.22362869330091129,
+        "pooled_affine": 0.1714844184766382,
+        "same_binary": 0.8155882797976379
+      },
+      "features": {
+        "bytes": [
+          19892401,
+          19892401,
+          19892401
+        ],
+        "cycles": [
+          5029039.25,
+          5029039.25,
+          5029039.25
+        ],
+        "instructions": [
+          20116117,
+          20116117,
+          20116117
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          8128,
+          8128,
+          8128
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 1616747.1863985932,
+        "other_problems": 3178987.3451957675,
+        "pooled_affine": 3043516.519202306,
+        "same_binary": 4716898.350914263
+      },
+      "median_meter_cpu_ns": 90308000,
+      "median_native_ns": 2598000,
+      "native_ns": [
+        2598000,
+        2514000,
+        2584000,
+        2618000,
+        2656000
+      ],
+      "problem": "2879",
+      "size": "large",
+      "solver": "block-myers"
+    },
+    {
+      "case": "edit-large",
+      "error": {
+        "connectivity": 0.00865142951792075,
+        "other_problems": 0.09281244594243332,
+        "pooled_affine": 0.06674142509890446,
+        "same_binary": 0.07904585643164053
+      },
+      "features": {
+        "bytes": [
+          422079023,
+          422079023,
+          422079023
+        ],
+        "cycles": [
+          141669003.25,
+          141669003.25,
+          141669003.25
+        ],
+        "instructions": [
+          566675973,
+          566675973,
+          566675973
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 38751379.270649,
+        "other_problems": 41984761.36066235,
+        "pooled_affine": 40983138.81087481,
+        "same_binary": 41455862.7582472
+      },
+      "median_meter_cpu_ns": 901746000,
+      "median_native_ns": 38419000,
+      "native_ns": [
+        39512000,
+        38466000,
+        38346000,
+        38367000,
+        38419000
+      ],
+      "problem": "2879",
+      "size": "large",
+      "solver": "one-row"
+    },
+    {
+      "case": "coins-small",
+      "error": {
+        "connectivity": -0.9758891308118831,
+        "other_problems": -0.08555640513254759,
+        "pooled_affine": 0.10432485563996119,
+        "same_binary": -0.7880554298672696
+      },
+      "features": {
+        "bytes": [
+          506247,
+          506247,
+          506247
+        ],
+        "cycles": [
+          48846.75,
+          48846.75,
+          48846.75
+        ],
+        "instructions": [
+          195367,
+          195367,
+          195367
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 31078.91038348264,
+        "other_problems": 1178717.7937841462,
+        "pooled_affine": 1423474.73891991,
+        "same_binary": 273196.5509010895
+      },
+      "median_meter_cpu_ns": 65336000,
+      "median_native_ns": 1289000,
+      "native_ns": [
+        1289000,
+        1302000,
+        1301000,
+        1246000,
+        1204000
+      ],
+      "problem": "3610093",
+      "size": "small",
+      "solver": "residue"
+    },
+    {
+      "case": "coins-small",
+      "error": {
+        "connectivity": -0.8052377487602568,
+        "other_problems": 0.006877761125155146,
+        "pooled_affine": 0.12990203269440181,
+        "same_binary": -0.8385874893627671
+      },
+      "features": {
+        "bytes": [
+          3678986,
+          3678986,
+          3678986
+        ],
+        "cycles": [
+          868466.0,
+          868466.0,
+          868466.0
+        ],
+        "instructions": [
+          3473844,
+          3473844,
+          3473844
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 291169.5656034161,
+        "other_problems": 1505282.252882107,
+        "pooled_affine": 1689203.5388781307,
+        "same_binary": 241311.70340266323
+      },
+      "median_meter_cpu_ns": 81922000,
+      "median_native_ns": 1495000,
+      "native_ns": [
+        1506000,
+        1411000,
+        1457000,
+        1495000,
+        1533000
+      ],
+      "problem": "3610093",
+      "size": "small",
+      "solver": "bundles"
+    },
+    {
+      "case": "coins-medium",
+      "error": {
+        "connectivity": -0.9179124336960699,
+        "other_problems": -0.12582581017042604,
+        "pooled_affine": 0.02549227372631524,
+        "same_binary": -0.27841614427972783
+      },
+      "features": {
+        "bytes": [
+          1948919,
+          1948919,
+          1948919
+        ],
+        "cycles": [
+          201253.0,
+          201253.0,
+          201253.0
+        ],
+        "instructions": [
+          804992,
+          804992,
+          804992
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 121325.42299720872,
+        "other_problems": 1292029.4525681103,
+        "pooled_affine": 1515677.5805674938,
+        "same_binary": 1066500.9387545623
+      },
+      "median_meter_cpu_ns": 69390000,
+      "median_native_ns": 1478000,
+      "native_ns": [
+        1374000,
+        1494000,
+        1478000,
+        1506000,
+        1341000
+      ],
+      "problem": "3610093",
+      "size": "medium",
+      "solver": "residue"
+    },
+    {
+      "case": "coins-medium",
+      "error": {
+        "connectivity": -0.12194113798624029,
+        "other_problems": 0.3070490995343522,
+        "pooled_affine": 0.14690857586363015,
+        "same_binary": -0.2722938634014349
+      },
+      "features": {
+        "bytes": [
+          60796587,
+          60796587,
+          60796587
+        ],
+        "cycles": [
+          14980530.75,
+          14980530.75,
+          14980530.75
+        ],
+        "instructions": [
+          59922103,
+          59922103,
+          59922103
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 4891665.920278655,
+        "other_problems": 7281570.533505876,
+        "pooled_affine": 6389427.676136284,
+        "same_binary": 4054050.8869906063
+      },
+      "median_meter_cpu_ns": 412423000,
+      "median_native_ns": 5571000,
+      "native_ns": [
+        5608000,
+        5516000,
+        5571000,
+        5574000,
+        5467000
+      ],
+      "problem": "3610093",
+      "size": "medium",
+      "solver": "bundles"
+    },
+    {
+      "case": "coins-large",
+      "error": {
+        "connectivity": -0.7220748460680246,
+        "other_problems": -0.061138277131265295,
+        "pooled_affine": 0.004302968045300837,
+        "same_binary": 1.4430777181694001
+      },
+      "features": {
+        "bytes": [
+          8605653,
+          8605653,
+          8605653
+        ],
+        "cycles": [
+          898295.75,
+          898295.75,
+          898295.75
+        ],
+        "instructions": [
+          3593153,
+          3593153,
+          3593153
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 536951.3973965764,
+        "other_problems": 1813880.8485823954,
+        "pooled_affine": 1940313.3342635212,
+        "same_binary": 4720026.151503281
+      },
+      "median_meter_cpu_ns": 85412000,
+      "median_native_ns": 1932000,
+      "native_ns": [
+        1765000,
+        1936000,
+        1981000,
+        1932000,
+        1900000
+      ],
+      "problem": "3610093",
+      "size": "large",
+      "solver": "residue"
+    },
+    {
+      "case": "coins-large",
+      "error": {
+        "connectivity": 0.18406774958030958,
+        "other_problems": 0.49748339932670627,
+        "pooled_affine": 0.22291444985807352,
+        "same_binary": -0.01868382087516396
+      },
+      "features": {
+        "bytes": [
+          1551937619,
+          1551937619,
+          1551937619
+        ],
+        "cycles": [
+          383753919.25,
+          383753919.25,
+          383753919.25
+        ],
+        "instructions": [
+          1535015647,
+          1535015647,
+          1535015647
+        ],
+        "movs": [
+          0,
+          0,
+          0
+        ],
+        "stos": [
+          1984,
+          1984,
+          1984
+        ]
+      },
+      "forecast_ns": {
+        "connectivity": 125039922.49117985,
+        "other_problems": 158137241.93569884,
+        "pooled_affine": 129142211.73391227,
+        "same_binary": 103628951.14794093
+      },
+      "median_meter_cpu_ns": 8982497000,
+      "median_native_ns": 105602000,
+      "native_ns": [
+        105602000,
+        105137000,
+        107147000,
+        107682000,
+        104982000
+      ],
+      "problem": "3610093",
+      "size": "large",
+      "solver": "bundles"
+    }
+  ],
+  "medium_from_endpoints": {
+    "block-myers": {
+      "bracketed": true,
+      "defined": true,
+      "error": -0.04518760552361134,
+      "estimate_ns": 1354878.7877619956,
+      "position": 0.0812112252490729
+    },
+    "block8": {
+      "bracketed": true,
+      "defined": true,
+      "error": 0.06801727802784874,
+      "estimate_ns": 4575386.019071304,
+      "position": 0.05960631221053741
+    },
+    "bundles": {
+      "bracketed": true,
+      "defined": true,
+      "error": -0.04249365814897921,
+      "estimate_ns": 5334267.830452037,
+      "position": 0.036878094945124125
+    },
+    "one-row": {
+      "bracketed": true,
+      "defined": true,
+      "error": 0.0030744070145845015,
+      "estimate_ns": 4170783.3843666427,
+      "position": 0.07589604663572604
+    },
+    "radix": {
+      "bracketed": true,
+      "defined": true,
+      "error": 0.0854517020244141,
+      "estimate_ns": 2586631.4059241787,
+      "position": 0.18457447190871168
+    },
+    "residue": {
+      "bracketed": true,
+      "defined": true,
+      "error": -0.05026403777972677,
+      "estimate_ns": 1403709.7521615638,
+      "position": 0.17839774830725316
+    }
+  },
+  "models": {
+    "held_out": {
+      "20011": {
+        "offset_ns": 1389867.0093346338,
+        "scale": 0.8782709935206663
+      },
+      "2879": {
+        "offset_ns": 1489482.9005796532,
+        "scale": 1.045002248236221
+      },
+      "3610093": {
+        "offset_ns": 1139695.755294706,
+        "scale": 1.2555793625950025
+      }
+    },
+    "pooled": {
+      "offset_ns": 1391722.111924417,
+      "scale": 1.0216776136517456
+    },
+    "prices": {
+      "bytes": 0.04911791385601062,
+      "cycles": 0.1271960539364201,
+      "instructions": 0.0
+    },
+    "same_binary": {
+      "block-myers": 2.917523772793106,
+      "block8": 1.7930511622514258,
+      "bundles": 0.8287669176638428,
+      "one-row": 1.0697906381269535,
+      "radix": 1.8687340388412095,
+      "residue": 8.790415993679238
+    }
+  },
+  "overall": {
+    "connectivity": {
+      "cases": 18,
+      "maximum_absolute_relative_error": 0.9827636290236054,
+      "median_absolute_relative_error": 0.6532665756966011,
+      "within_20_percent": 3
+    },
+    "other_problems": {
+      "cases": 18,
+      "maximum_absolute_relative_error": 0.49748339932670627,
+      "median_absolute_relative_error": 0.1464025239329101,
+      "within_20_percent": 10
+    },
+    "pooled_affine": {
+      "cases": 18,
+      "maximum_absolute_relative_error": 0.3545036001057893,
+      "median_absolute_relative_error": 0.1171134441671815,
+      "within_20_percent": 16
+    },
+    "same_binary": {
+      "cases": 18,
+      "maximum_absolute_relative_error": 1.4430777181694001,
+      "median_absolute_relative_error": 0.48396191643307057,
+      "within_20_percent": 5
+    }
+  }
+}
