@@ -1,0 +1,56 @@
+{
+  "primary": {
+    "raw_sha256": "bb751599052fdc65765c88bf99d775e1e9787782711b7730c0e35cbea7acd3e2",
+    "exit": 0,
+    "boot_sha256": "81a46b22830816c7e3af9faab90c64f9867dda17c88a7e58a917689a3afee010",
+    "archive_sha256": "fb0992e50924f2c9ce86018ffebcce7d0a9010f154603cc2d866047f0da77630",
+    "platform": {
+      "zone": "asia-northeast3-a",
+      "machine_type": "n2d-standard-4",
+      "threads_per_core": 1,
+      "cpu_platform": "AMD Milan",
+      "image": "debian-12-bookworm-v20261117",
+      "disk_auto_delete": true,
+      "external_ip": false,
+      "service_account": false,
+      "created_at": "2026-11-28T17:02:40.736-08:00"
+    },
+    "cleanup": {
+      "instance_http": 404,
+      "boot_disk_http": 404,
+      "key_removed": true,
+      "verified_at": "2026-11-29T01:05:12.538636+00:00"
+    },
+    "started_at": "2026-11-29T01:02:35.388065+00:00",
+    "registration_commit": "e42a4a35b1154737df01da76ebb36543cf2dc264",
+    "instance_id": "1647171479196321631",
+    "boot_disk_id": "7358646992603891551"
+  },
+  "repeat": {
+    "raw_sha256": "97e507685348ebf905b4169b9cc5e1b877eb9488a2ac2498d9a796e7aaf7a88b",
+    "exit": 0,
+    "boot_sha256": "08650e16a4ac2c64b65d498a77432cb2e6915400e3e74988c17c4309f746c6ac",
+    "archive_sha256": "fb0992e50924f2c9ce86018ffebcce7d0a9010f154603cc2d866047f0da77630",
+    "platform": {
+      "zone": "asia-northeast3-a",
+      "machine_type": "n2d-standard-4",
+      "threads_per_core": 1,
+      "cpu_platform": "AMD Milan",
+      "image": "debian-12-bookworm-v20261117",
+      "disk_auto_delete": true,
+      "external_ip": false,
+      "service_account": false,
+      "created_at": "2026-11-28T17:02:40.744-08:00"
+    },
+    "cleanup": {
+      "instance_http": 404,
+      "boot_disk_http": 404,
+      "key_removed": true,
+      "verified_at": "2026-11-29T01:05:12.944421+00:00"
+    },
+    "started_at": "2026-11-29T01:02:35.447476+00:00",
+    "registration_commit": "e42a4a35b1154737df01da76ebb36543cf2dc264",
+    "instance_id": "6635577789349545823",
+    "boot_disk_id": "2242170066263525215"
+  }
+}

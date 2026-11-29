@@ -1,0 +1,343 @@
+{
+  "protocol": {
+    "base": "bc14a29479d651817b4a290a298c9800e318d04f",
+    "edit_archive": "bc18f036054bad5aa47774234f7732ee5ac896b40e92add7e52830859c004361",
+    "coin_archive": "8b62463c3b18a961efafc50fc522179c4bd45de588758510d8160b6d20a17958",
+    "solvers": {
+      "small-two-row": "edit",
+      "small-full16": "edit",
+      "train-amount-first": "coin",
+      "train-coin-first": "coin"
+    },
+    "tiny": {
+      "edit": [
+        "kitten\nsitting\n",
+        "3\n"
+      ],
+      "coin": [
+        "7 3\n1 2 4\n",
+        "3\n"
+      ]
+    },
+    "pairs": 8,
+    "short_budget": 2000000,
+    "cpu": 1,
+    "design": "Two independent Milan boots. Both clients use the same build configuration, canonical compact runtime, x86-64-v2 and full CLI work budget. The long inputs and executable bytes come from the two registered archives. Each solver gets eight interleaved baseline/candidate pairs for ample budget on the tiny input and the registered full input, and tight budget on the full input. Alternate the first arm of each pair across rounds and boots. Sum the user and system CPU of the full CLI process tree. Compare the median paired candidate/baseline CPU ratio per cell. Require exact work totals and expected stdout on every completion and an actual live stop on each tight deadline; asynchronous stop progress may exceed the limit differently. A material cold improvement requires candidate/baseline at most 0.95 on at least three of four tiny workloads in each boot; every ample full input must stay at or below 1.05. Report remaining costs even if these thresholds fail.",
+    "rounds": [
+      [
+        0,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        0,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        0,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        0,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        0,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        0,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        1,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        1,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        1,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        1,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        1,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        1,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        2,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        2,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        2,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        2,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        2,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        2,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        3,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        3,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        3,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        3,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        3,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        3,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        4,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        4,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        4,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        4,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        4,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        4,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        5,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        5,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        5,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        5,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        5,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        5,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        6,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        6,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        6,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        6,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        6,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        6,
+        "full",
+        "tight",
+        1
+      ],
+      [
+        7,
+        "tiny",
+        "ample",
+        0
+      ],
+      [
+        7,
+        "tiny",
+        "ample",
+        1
+      ],
+      [
+        7,
+        "full",
+        "ample",
+        0
+      ],
+      [
+        7,
+        "full",
+        "ample",
+        1
+      ],
+      [
+        7,
+        "full",
+        "tight",
+        0
+      ],
+      [
+        7,
+        "full",
+        "tight",
+        1
+      ]
+    ]
+  },
+  "cases": {
+    "small-two-row": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "467237558357e5b38b72f32e2673e6674b846768be5b48ac7eca4868a379ae8c"
+    },
+    "small-full16": {
+      "stdin": "inputs/small",
+      "stdin_sha256": "5705265efe817faadeceafe1c60bc9aac689c939b7cc1fb45efebe4f9ee481a3",
+      "expected_sha256": "ff8f420d81f38302c4536d622e8656fe052d7452e46137045a789bcc0eb73bae",
+      "elf_sha256": "cdc944c390fbf8d96cbc83308fc6d22c89b2acd1dde5ad1cf3627daf9d631de8"
+    },
+    "train-amount-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "066a8e9ddbf033919dd676cfd983d8b249d82aa39fe8881f92ce10cf1e13fb8d"
+    },
+    "train-coin-first": {
+      "stdin": "inputs/train",
+      "stdin_sha256": "839dba557683c0ff7a8dae2accef9f6bfb9ea08865c7ae5478b72d712eace668",
+      "expected_sha256": "25dcaba783c59ef804b9227af6464042e96feafd3dc7daec0ffcb58874bb0e5f",
+      "elf_sha256": "975978ea3b5530fd01b5daf3de232274aac5a50e1c7a620a7cde0a934926dcf0"
+    }
+  }
+}

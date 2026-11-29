@@ -333,6 +333,14 @@ int main(int argc, char **argv) {
             assert(next_write_suffix((instr_t *)&nodes[i], &remaining, &in_emulation) == expected[i]);
         }
         assert(remaining == 0 && !in_emulation);
+        /* DR_EMULATE_REST_OF_BLOCK can leave the physical tail without an end marker. */
+        nodes[3].kind = 0;
+        analyze_block(CTX, START, (instrlist_t *)nodes, false, false, &count);
+        assert((ptr_uint_t)count == 1);
+        remaining = (uint)(ptr_uint_t)count;
+        for (unsigned i = 0; i < 6; ++i)
+            assert(next_write_suffix((instr_t *)&nodes[i], &remaining, &in_emulation) == (i == 0));
+        assert(remaining == 0 && in_emulation);
     } else if (!strcmp(test, "rep-breakdown-mixed")) {
         state.instructions = 1;
         supplied_rcx = 7;
