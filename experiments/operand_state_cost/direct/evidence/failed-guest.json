@@ -1,0 +1,56 @@
+{
+  "attempt": {
+    "commit": "8e7b82aac27f5a46e9e0b9dbe0b871bfc2033274",
+    "name": "durante-opdirect-88d72adb0349",
+    "payload_sha256": "031378b7e5883deccba6a7c209fcd18fd0504f7089b234b4c388677a92b17d61",
+    "phase": "primary",
+    "project": "hancomac",
+    "started_at": "2026-11-29T11:02:03.185019+00:00",
+    "zone": "asia-northeast3-a"
+  },
+  "cleanup": {
+    "boot_disk_http": 404,
+    "instance_http": 404,
+    "key_removed": true,
+    "verified_at": "2026-11-29T11:11:44.030379+00:00"
+  },
+  "guest_exit_receipt_bytes": 0,
+  "identity": {
+    "disk": "503512337850939584",
+    "instance": "8327843776406075584"
+  },
+  "independent_cleanup": {
+    "disks": 404,
+    "instances": 404,
+    "key_absent": true,
+    "name": "durante-opdirect-88d72adb0349"
+  },
+  "input": {
+    "boot_sha256": "2595413860147ae8781b3f3dc3c02c2cd98634eb85ab4085aeb8f7adb48ae196",
+    "placed_cpu": 1,
+    "remote_archive_sha256": "031378b7e5883deccba6a7c209fcd18fd0504f7089b234b4c388677a92b17d61"
+  },
+  "lifecycle_exit": 1,
+  "observations_used": 0,
+  "platform": {
+    "cpu_platform": "AMD Milan",
+    "created_at": "2026-11-29T03:02:07.450-08:00",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "image": "debian-12-bookworm-v20261117",
+    "image_id": "2250282185721494505",
+    "machine_type": "n2d-standard-4",
+    "service_account": false,
+    "threads_per_core": 1,
+    "zone": "asia-northeast3-a"
+  },
+  "raw_archive_downloaded": false,
+  "reason": "The local receipt filesystem filled before archive retrieval. Cleanup ran after the receipt write error. No results were available for scoring.",
+  "registration": {
+    "commit": "8e7b82aac27f5a46e9e0b9dbe0b871bfc2033274",
+    "payload_sha256": "031378b7e5883deccba6a7c209fcd18fd0504f7089b234b4c388677a92b17d61",
+    "registration_sha256": "dd930061ed875b4696af97fa5c128e71e48205eb3748ab4eeef484dbc3a9c063",
+    "remote_head": "8e7b82aac27f5a46e9e0b9dbe0b871bfc2033274",
+    "rows": 144
+  }
+}
