@@ -90,9 +90,14 @@ class Locality(unittest.TestCase):
         self.assertEqual(on["replace"]["baseline_direct_disagreements_deferred"], 1)
 
     def test_unstable_sample_reports_no_route(self):
-        result = comparison([trial(TLE, "completed_cpu")], None)
+        direct = comparison([trial(AC, "direct")], None)
+        completed = comparison([trial(TLE, "completed_cpu")], None)
+        crossing = comparison([trial(TLE, "clock_crossing", "clock_crossing")], None)
         for rule in ("or", "replace"):
-            self.assertEqual(result[rule], {"trials": 1, "unresolved": 1})
+            self.assertEqual(direct[rule], {"trials": 1, "unresolved": 1})
+            self.assertEqual(crossing[rule]["would_confirm"], 1)
+        self.assertEqual(completed["or"]["would_confirm"], 1)
+        self.assertEqual(completed["replace"], {"trials": 1, "unresolved": 1})
 
 
 if __name__ == "__main__":

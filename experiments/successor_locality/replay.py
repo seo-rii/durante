@@ -105,12 +105,13 @@ def comparison(rows, triggered):
         for name in ("or", "replace"):
             c = counts[name]
             c["trials"] += 1
-            if triggered is None:
-                c["unresolved"] += 1
-                continue
             was_deferred = corrected["route"] != "direct"
             crossed = "clock_crossing" in (baseline["route"], corrected["route"])
-            defer = triggered or crossed or (name == "or" and was_deferred)
+            already_confirm = crossed or (name == "or" and was_deferred)
+            if triggered is None and not already_confirm:
+                c["unresolved"] += 1
+                continue
+            defer = already_confirm or triggered
             if defer:
                 c["would_confirm"] += 1
                 c["additional_over_corrected"] += not was_deferred
