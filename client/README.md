@@ -27,7 +27,9 @@ A restore-state handler recovers them if the runtime translates a thread inside
 the entry. Each memory write records its replay checkpoint as one packed word in
 another slot: the low 17 bits of the write's address, its length and its block
 suffix, stored by one move of a sign-extended 32-bit immediate with no scratch
-register. A block entry stores zero there. Callbacks settle the word into the
+register. With `-memory_operand_bytes` two moves first store the write's suffix
+and operand widths in a further slot, and settling reads them with the word. A
+block entry stores zero there, or its callback clears it. Callbacks settle the word into the
 checkpoint state before they read or replace it. Each knows the write it
 expects (the REP instruction it observes, or the write or continuation the
 runtime replays) and takes the full address from it; a word whose low bits do

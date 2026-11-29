@@ -1,0 +1,55 @@
+{
+  "payload_sha256": "61557e9320fed55b4b6ad5f548bf342ad83beaf0cd0c7359be80dd2996b81da1",
+  "members": {
+    "protocol.json": "48fb75cad16ac1ae1e57b4f50d45dc48beef098a224c4665bf9aed83acde9c63",
+    "guest.py": "5ace8c27db98ddb6c7409e15f4db9e31d9f007393abc3e95e82e8d5c9d9b16f1",
+    "base.tar.gz": "6a2b1015ca9224ee1557c664a31f7c077bf10170d70e1daddd1acb83aa0840eb",
+    "candidate.tar.gz": "634672d6752c3b9481c5ac2d922e1021687f4af300fe7b52ba71c19cb0d4adfb",
+    "targets/bfs-static": "5d61143c731116ff79a328f568162e0f7a2ff4899fe7aec01cc7b10bb76eb2e4",
+    "inputs/bfs_grid-full": "24c87270746fa92698cc25c415efc1c6c339b8d801c74eabeaf8e5d33661710d",
+    "inputs/bfs_grid-minimal": "391af992d51912c858f913c5218e94ddfefcc578b49800aef356afd711aa46c7",
+    "targets/bfs-rust": "ec3cbf9c879f54189de778acf250a3a4ad80ab5f54fed480b76efd1ea6488548",
+    "targets/dfs-dynamic": "1d3deac57165aff2be74a160f04ef4eda93256e8d5206507ada668b359c05750",
+    "inputs/deep_dfs-full": "d5f4f32543e85a3a74f6741100a6e9033ad6370e0c3874a426b7a2bb964f60b5",
+    "inputs/deep_dfs-minimal": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "cases.json": "6862a8f36c8086ce9900c6eb3087bb5b277bb1201042533181faed0633e0ab57"
+  },
+  "cases": {
+    "bfs-static": {
+      "full": {
+        "input": "inputs/bfs_grid-full",
+        "stdin_sha256": "24c87270746fa92698cc25c415efc1c6c339b8d801c74eabeaf8e5d33661710d",
+        "stdout_sha256": "3ea24540da9d7ed9e8861b044f644cdd90c032a930a0d3200c5f8b1f4ff62ab3"
+      },
+      "minimal": {
+        "input": "inputs/bfs_grid-minimal",
+        "stdin_sha256": "391af992d51912c858f913c5218e94ddfefcc578b49800aef356afd711aa46c7",
+        "stdout_sha256": "a79122992d53d358e6bbbbb98883d64fa0c15df3bcb08ff7b65a0580870af424"
+      }
+    },
+    "bfs-rust": {
+      "full": {
+        "input": "inputs/bfs_grid-full",
+        "stdin_sha256": "24c87270746fa92698cc25c415efc1c6c339b8d801c74eabeaf8e5d33661710d",
+        "stdout_sha256": "3ea24540da9d7ed9e8861b044f644cdd90c032a930a0d3200c5f8b1f4ff62ab3"
+      },
+      "minimal": {
+        "input": "inputs/bfs_grid-minimal",
+        "stdin_sha256": "391af992d51912c858f913c5218e94ddfefcc578b49800aef356afd711aa46c7",
+        "stdout_sha256": "a79122992d53d358e6bbbbb98883d64fa0c15df3bcb08ff7b65a0580870af424"
+      }
+    },
+    "dfs-dynamic": {
+      "full": {
+        "input": "inputs/deep_dfs-full",
+        "stdin_sha256": "d5f4f32543e85a3a74f6741100a6e9033ad6370e0c3874a426b7a2bb964f60b5",
+        "stdout_sha256": "f7bc7303cc953f442f2b291a0dc26436b2d0facfa388d0b9b394dccba2f7e919"
+      },
+      "minimal": {
+        "input": "inputs/deep_dfs-minimal",
+        "stdin_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "stdout_sha256": "a79122992d53d358e6bbbbb98883d64fa0c15df3bcb08ff7b65a0580870af424"
+      }
+    }
+  }
+}

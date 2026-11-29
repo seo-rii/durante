@@ -1,0 +1,71 @@
+{
+  "archive_sha256": "12853e1f2a41ff9df337c4532f2d637a689efe98c057b9bf40e6cc6c056dfc9d",
+  "files": [
+    {
+      "file": "bin/walk1",
+      "sha256": "abf364c1159e04acde85b71ca9c08f2c7fc26a1f543452187643064bd655bf77"
+    },
+    {
+      "file": "bin/walk4",
+      "sha256": "d7be5ed08ef47b618220890de0827c3069f34094cac20240856f61dce80f7f62"
+    },
+    {
+      "file": "fixtures.json",
+      "sha256": "53fddbaa212e9f818f995d5f03324e8970986fcd99ed6004d1eb4643983eda7a"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "e82949595ed09148498d5b57fbe4753ae7c9af5ba3732025c73813267eecb369"
+    },
+    {
+      "file": "inputs/holdout",
+      "sha256": "c20157fc031d578f471b9d75b68c084667b13790984558af72a3cb4fb8920139"
+    },
+    {
+      "file": "inputs/linear",
+      "sha256": "849e9ddf939a65d1c4a552e9f6788fb370fbbc3fa564ae0595ceed3b05a5e167"
+    },
+    {
+      "file": "inputs/permuted",
+      "sha256": "9d1242a7c2ac08d62c74acf32ee0ef72d3c8406d179caaf0eabf18ab98f734c3"
+    },
+    {
+      "file": "libaccess_sample.so",
+      "sha256": "b9fa92fc3b7b1336e9467c360ae0c985fe37d4316532b5728d36b8b9bae21dbc"
+    },
+    {
+      "file": "protocol.json",
+      "sha256": "d39ffcbd1de7c80862f86fbf38fe9a1868b85d87ec065129fd14f72dca55bd4e"
+    },
+    {
+      "file": "sdk/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "sdk/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "sdk/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "sdk/lib64/release/libdynamorio.so",
+      "sha256": "6c70ed675a35d9ebd87c13724f3c35a5061f2b33b88e093942a938fad1fc7355"
+    }
+  ],
+  "sources": [
+    {
+      "file": "queries.cpp",
+      "sha256": "29e1050cb0e23f78fba883a66411abf5a8c4a68d7ab69295618f42300926412a"
+    },
+    {
+      "file": "chain.py",
+      "sha256": "377337c09f597eb3e1c8c168c873d824bd483280b11576abd5624e283ff64bff"
+    },
+    {
+      "file": "prepare.py",
+      "sha256": "45d94f9b1037fa902c085e3637b6d95c2c7e3ddf582adb21766d8fce553f42e2"
+    }
+  ]
+}

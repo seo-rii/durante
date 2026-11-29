@@ -149,9 +149,11 @@ static int tls_index;
  * store. Mirror the drmgr-owned pointer for a single segment-relative load. */
 static bool raw_tls_enabled;
 static reg_id_t raw_tls_register;
-static uint raw_tls_offset;
+static uint raw_tls_offset, raw_tls_slots;
+static bool packed_memory_writes;
 /* Client-owned raw TLS slots: the accounting pointer, two scratch spills and
- * the flat write checkpoint. Private spill slots let restore_state() recognize
+ * the packed write checkpoint. Operand-byte mode also uses a word for the
+ * suffix and operand widths. Private spill slots let restore_state() recognize
  * exactly this client's sequences; the runtime's shared spill slots are also
  * used by its mangling. */
 enum {
@@ -159,13 +161,16 @@ enum {
   RAW_TLS_SPILL_RCX,
   RAW_TLS_SPILL_R11,
   RAW_TLS_WRITE,
-#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-  RAW_TLS_WRITE_PC, /* The full address of the write that stored the word. */
-#endif
+  RAW_TLS_WRITE_BYTES, /* Operand-byte mode only: the write's suffix and operand widths. */
   RAW_TLS_SLOTS
 };
-/* -protect_meter adds one slot: set by a failed inline store check. */
+/* -protect_meter (flat mode only) adds a slot set by a failed inline store
+ * check, and the checkpoint identity test build one for each write's full
+ * address. */
 enum { RAW_TLS_VIOLATION = RAW_TLS_SLOTS, RAW_TLS_PROTECT_SLOTS };
+#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+enum { RAW_TLS_WRITE_PC = RAW_TLS_PROTECT_SLOTS, RAW_TLS_IDENTITY_SLOTS };
+#endif
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
  * generated code. Restart validation moves from block entry to the callbacks
@@ -748,11 +753,13 @@ static void set_raw_accounting_state(thread_data_t *d) {
   }
 }
 
-/* Flat inline code keeps the write checkpoint as one word in RAW_TLS_WRITE,
+/* Inline writes keep the checkpoint identity as one word in RAW_TLS_WRITE,
  * stored with one move of a sign-extended 32-bit immediate and no scratch
  * register: the low bits of the write's address, its length and its block
- * suffix, with bit 31 clear so that the upper half is zero. A block entry
- * stores zero. Callbacks settle the word into the checkpoint fields before
+ * suffix, with bit 31 clear so that the upper half is zero. Operand-byte mode
+ * first stores the write's suffix and operand widths in RAW_TLS_WRITE_BYTES.
+ * A flat block entry stores zero; the entry callback of operand-byte mode
+ * clears the word. Callbacks settle the word into the checkpoint fields before
  * they read or replace them, and leave WRITE_WORD_SETTLED while the fields are
  * current. A callback knows which write it expects (the REP instruction it
  * observes, or the write the runtime replays): settling takes the address from
@@ -760,7 +767,7 @@ static void set_raw_accounting_state(thread_data_t *d) {
  * nonzero length, so it equals neither marker.
  *
  * The low bits identify the write because the word and the expected write
- * belong to the block being executed. Every flat block entry clears the word,
+ * belong to the block being executed. Every block entry clears the word,
  * inline or in the callback that charges it, and so do before_write(),
  * kernel transfers and fork. Each settling callback names a write of the
  * current block: observe_rep() runs at its own REP instruction (one that does
@@ -771,7 +778,7 @@ static void set_raw_accounting_state(thread_data_t *d) {
  * block entered at its top. For a client the runtime elides no direct jumps
  * or calls by default, so a block is contiguous code of about -max_bb_instrs
  * instructions; with -max_elide_jmp or -max_elide_call it can join distant
- * code. Flat code therefore stores packed words only in blocks whose
+ * code. Inline code therefore stores packed words only in blocks whose
  * application code spans less than WRITE_WORD_PACKED_SPAN bytes
  * (packed_checkpoints_fit()). Two addresses of
  * such a block, or one of them and an expected address up to 15 bytes before
@@ -849,7 +856,7 @@ static bool pack_write_checkpoint(app_pc pc, app_pc next_pc, int suffix, uint64_
 }
 
 SCALAR static inline uint64_t *write_word(thread_data_t *d) {
-  return flat_inline && d->raw_tls_base
+  return (flat_inline || packed_memory_writes) && d->raw_tls_base
              ? (uint64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_WRITE
              : NULL;
 }
@@ -881,7 +888,12 @@ static void settle_write_checkpoint(thread_data_t *d, app_pc expect_pc, app_pc e
   d->write_next_pc = pc + length;
   d->write_suffix = packed >> (WRITE_WORD_PC_BITS + WRITE_WORD_LENGTH_BITS);
   d->write_rep = false;
-  /* An entry zeroes the word before it replaces the block fields, so a packed
+  if (packed_memory_writes) {
+    uint64_t widths = word[RAW_TLS_WRITE_BYTES - RAW_TLS_WRITE];
+    d->write_suffix_bytes = (uint32_t)widths;
+    d->write_operand_bytes = (uint32_t)(widths >> 32);
+  }
+  /* An entry discards the word before it replaces the block fields, so a packed
    * word belongs to the block they describe, as at before_write(). */
   d->write_block_instructions = d->block_instructions;
   d->write_block_bound_x16 = d->block_bound_x16;
@@ -1995,10 +2007,12 @@ static const patched_template_t *write_checkpoint_template(void *ctx) {
                           "cannot lay out the write checkpoint");
 }
 
-/* Flat write checkpoint: the packed word, stored straight to the raw TLS slot
- * by one move that sign-extends its 32-bit immediate. It needs no scratch
- * register, so restore_state() has nothing to recover inside it. */
-enum { PACKED_WORD, PACKED_IMMEDIATES };
+/* The packed checkpoint, stored straight to raw TLS by flag-neutral moves: in
+ * operand-byte mode the two widths, then the identity word, one move that
+ * sign-extends its 32-bit immediate. Every store completes before the
+ * application write, and none needs a scratch register, so restore_state()
+ * has nothing to recover inside it. */
+enum { PACKED_BYTE_WIDTHS = 2, PACKED_BYTE_IMMEDIATES = 3 };
 static patched_template_t *packed_checkpoint_template;
 
 static const patched_template_t *packed_write_template(void *ctx) {
@@ -2006,10 +2020,21 @@ static const patched_template_t *packed_write_template(void *ctx) {
   if (t)
     return t;
   instrlist_t *ilist = instrlist_create(ctx);
-  instr_t *imm[PACKED_IMMEDIATES];
-  imm[PACKED_WORD] = INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0x7fffffff));
-  instrlist_meta_append(ilist, imm[PACKED_WORD]);
-  return publish_template(ctx, &packed_checkpoint_template, ilist, imm, PACKED_IMMEDIATES,
+  instr_t *imm[PACKED_BYTE_IMMEDIATES];
+  uint count = packed_memory_writes ? PACKED_BYTE_IMMEDIATES : 1;
+  for (uint i = 0; i < count; ++i) {
+    opnd_t slot;
+    if (i + 1 < count) {
+      slot = raw_slot(RAW_TLS_WRITE_BYTES);
+      opnd_set_disp(&slot, opnd_get_disp(slot) + 4 * (int)i);
+      opnd_set_size(&slot, OPSZ_4);
+    } else {
+      slot = raw_slot(RAW_TLS_WRITE);
+    }
+    imm[i] = INSTR_CREATE_mov_st(ctx, slot, OPND_CREATE_INT32(0x7fffffff));
+    instrlist_meta_append(ilist, imm[i]);
+  }
+  return publish_template(ctx, &packed_checkpoint_template, ilist, imm, count,
                           "cannot lay out the packed write checkpoint");
 }
 
@@ -2031,30 +2056,38 @@ static bool packed_checkpoints_fit(void *ctx, instrlist_t *bb) {
   return low == NULL || (uint64_t)(high - low) < WRITE_WORD_PACKED_SPAN;
 }
 
-/* Returns false when this write needs the callback instead: flat code only
+/* Returns false when this write needs the callback instead: inline code only
  * stores checkpoints that fit the packed word, in blocks where it fits. */
+static bool insert_packed_write(void *ctx, instrlist_t *bb, instr_t *where,
+                                app_pc pc, app_pc next_pc, int suffix, bool packed_fit,
+                                uint32_t suffix_bytes, uint32_t operand_bytes) {
+  uint64_t word;
+  if (!packed_fit || !pack_write_checkpoint(pc, next_pc, suffix, &word))
+    return false;
+  const uint32_t values[PACKED_BYTE_IMMEDIATES] = {suffix_bytes, operand_bytes, (uint32_t)word};
+  uint start = packed_memory_writes ? 0 : PACKED_BYTE_WIDTHS;
+  insert_patched(ctx, bb, where, packed_write_template(ctx), values + start,
+                 PACKED_BYTE_IMMEDIATES - start);
+#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+  for (int half = 0; half < 2; ++half)
+    instrlist_meta_preinsert(
+        bb, where,
+        INSTR_CREATE_mov_st(
+            ctx,
+            opnd_create_far_base_disp(raw_tls_register, DR_REG_NULL, DR_REG_NULL, 0,
+                                      (int)(raw_tls_offset + RAW_TLS_WRITE_PC * sizeof(void *) +
+                                            4 * half),
+                                      OPSZ_4),
+            OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)pc >> (32 * half)))));
+#endif
+  return true;
+}
+
+/* Writes that do not fit a packed checkpoint retain the callback. */
 static bool insert_write_checkpoint(void *ctx, instrlist_t *bb, instr_t *where,
                                     app_pc pc, app_pc next_pc, int suffix, bool packed_fit) {
-  if (flat_inline) {
-    uint64_t word;
-    if (!packed_fit || !pack_write_checkpoint(pc, next_pc, suffix, &word))
-      return false;
-    const uint32_t value[PACKED_IMMEDIATES] = {(uint32_t)word};
-    insert_patched(ctx, bb, where, packed_write_template(ctx), value, PACKED_IMMEDIATES);
-#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-    for (int half = 0; half < 2; ++half)
-      instrlist_meta_preinsert(
-          bb, where,
-          INSTR_CREATE_mov_st(
-              ctx,
-              opnd_create_far_base_disp(raw_tls_register, DR_REG_NULL, DR_REG_NULL, 0,
-                                        (int)(raw_tls_offset + RAW_TLS_WRITE_PC * sizeof(void *) +
-                                              4 * half),
-                                        OPSZ_4),
-              OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)pc >> (32 * half)))));
-#endif
-    return true;
-  }
+  if (flat_inline)
+    return insert_packed_write(ctx, bb, where, pc, next_pc, suffix, packed_fit, 0, 0);
   if (raw_tls_enabled) {
     const uint32_t value[CHECKPOINT_IMMEDIATES] = {
         (uint32_t)(ptr_uint_t)pc, (uint32_t)((ptr_uint_t)pc >> 32),
@@ -2351,11 +2384,14 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
       inline_write = select_inline_block(drcontext, bb, translating, &flags);
 #endif
     if (memory_operand_bytes_enabled) {
-      dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
-                           OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
-                           OPND_CREATE_INT32(suffix),
-                           OPND_CREATE_INT32((int)suffix_memory_bytes(where)),
-                           OPND_CREATE_INT32((int)instruction_memory_bytes(where)));
+      uint32_t suffix_bytes = suffix_memory_bytes(where);
+      uint32_t operand_bytes = instruction_memory_bytes(where);
+      if (!packed_memory_writes || !insert_packed_write(drcontext, bb, where, pc, next_pc, suffix,
+                                                        packed_fit, suffix_bytes, operand_bytes))
+        dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
+                             OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
+                             OPND_CREATE_INT32(suffix), OPND_CREATE_INT32((int)suffix_bytes),
+                             OPND_CREATE_INT32((int)operand_bytes));
     } else if ((!latency_bound_enabled || flat_inline) && inline_write &&
                insert_write_checkpoint(drcontext, bb, where, pc, next_pc, suffix, packed_fit)) {
       /* A flat checkpoint takes its block's bound when it is settled. */
@@ -2436,9 +2472,10 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
   flags |= analyze_block(drcontext, tag, bb, for_trace, translating, &user_data);
   protect_block_t protect;
   protect_forget_all(&protect);
-  bool packed_fit = flat_inline && packed_checkpoints_fit(drcontext, bb);
+  bool packed = flat_inline || packed_memory_writes;
+  bool packed_fit = packed && packed_checkpoints_fit(drcontext, bb);
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-  if (flat_inline && !translating)
+  if (packed && !translating)
     __atomic_fetch_add(packed_fit ? &identity_packed_blocks : &identity_unfit_blocks, 1,
                        __ATOMIC_RELAXED);
 #endif
@@ -2732,7 +2769,7 @@ static void process_exit(void) {
   dr_unregister_durante_code_replay_event(code_replay);
   if (raw_tls_enabled) {
     drmgr_unregister_restore_state_ex_event(restore_state);
-    dr_raw_tls_cfree(raw_tls_offset, protect_meter ? RAW_TLS_PROTECT_SLOTS : RAW_TLS_SLOTS);
+    dr_raw_tls_cfree(raw_tls_offset, raw_tls_slots);
   }
   drmgr_unregister_tls_field(tls_index);
 #ifdef DURANTE_L1D_PROBE
@@ -2900,13 +2937,20 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
   /* Isolate the existing non-flat accounting path in the graph cost experiment. */
   const bool flat_candidate = false;
 #else
-  /* Operand bytes keep their entry and write callbacks. */
+  /* Operand bytes still charge each block in the full entry callback. */
   const bool flat_candidate = !memory_operand_bytes_enabled && !cache_probe_enabled();
 #endif
-  raw_tls_enabled = (static_text_end != 0 || flat_candidate) &&
-                    dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset,
-                                      protect_meter ? RAW_TLS_PROTECT_SLOTS : RAW_TLS_SLOTS, 0);
+  bool memory_candidate = memory_operand_bytes_enabled && !cache_probe_enabled();
+  raw_tls_slots = memory_candidate ? RAW_TLS_SLOTS : RAW_TLS_WRITE_BYTES;
+  if (protect_meter)
+    raw_tls_slots = RAW_TLS_PROTECT_SLOTS;
+#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+  raw_tls_slots = RAW_TLS_IDENTITY_SLOTS;
+#endif
+  raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
+                    dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;
+  packed_memory_writes = memory_candidate && raw_tls_enabled;
   if (protect_meter && !flat_inline)
     fail("-protect_meter requires the flat inline client");
 #ifdef DURANTE_TEST_FLAT_CACHE

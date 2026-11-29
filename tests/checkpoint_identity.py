@@ -15,14 +15,16 @@ without packed words.
 Cases:
   fixture    tests/checkpoint_identity.c (a block that writes its own code, REP
              STOS and REPE CMPSB, a far jump) under the supervisor: plain, with
-             a work budget (the live clock) and with --latency-bound; and under
+             a work budget (the live clock), with --latency-bound and with
+             --memory-operand-bytes (whose packed checkpoints also carry the
+             operand widths); and under
              the engine with jump and call elision, whose far block must be
              built without packed words
   jit-stress tests/jit_stress.py, every mode, with the test client
   jit-replay tests/jit_replay.py, whose fixed oracle gives each fixture's exact
              count; the identity line is the only diagnostic it may report
   runtimes   the contest problems in each --lang, plain and with a large work
-             budget
+             budget; natively compiled ones also with --memory-operand-bytes
 
 Every run must succeed with its reference output and a valid measurement, and
 every supervised process must report. The summary sums the counts.
@@ -46,7 +48,10 @@ import problems  # noqa: E402
 LINE = re.compile(r"durante-checkpoint-identity: pid=\d+((?: \w+=\d+)+)")
 FIELDS = ("settled", "rep", "retry", "after_write", "other", "unnamed", "foreign",
           "packed_blocks", "unfit_blocks")
-DEFAULT_LANGS = ("java", "java-cds", "node", "pypy", "php-jit")
+DEFAULT_LANGS = ("java", "java-cds", "node", "pypy", "php-jit", "cpp-static", "rust")
+# --memory-operand-bytes is qualified on native code (docs/LATENCY_BOUND.md);
+# under it JIT runtimes do not complete a valid measurement on main either.
+OPERAND_BYTE_LANGS = ("cpp-static", "cpp-dyn", "rust")
 
 
 def identity_lines(text):
@@ -58,9 +63,13 @@ def total(lines):
     return {field: sum(line.get(field, 0) for line in lines) for field in FIELDS}
 
 
-def supervised(args, work, name, command, stdin, budget=None, latency=False, env=None):
+def supervised(args, work, name, command, stdin, budget=None, latency=False, env=None,
+               operand_bytes=False):
     report = work / f"{name}.json"
-    argv = cc.durante_command(args, report, args.timeout_ms, budget=budget, latency=latency)
+    argv = cc.durante_command(args, report, args.timeout_ms, budget=budget,
+                              latency=latency or operand_bytes)
+    if operand_bytes:  # Packs the operand widths with each checkpoint.
+        argv.append("--memory-operand-bytes")
     row = cc.execute(argv + ["--", *command], stdin, args.timeout_ms / 1000 + 30, cc.clean_env(env),
                      cc.stack_limit("unlimited"), args.cpus, work)
     measurement = json.loads(report.read_text()).get("measurement", {}) if report.is_file() else {}
@@ -86,10 +95,12 @@ def fixture_cases(args, work):
     stdin = work / "empty.in"
     stdin.write_bytes(b"")
     rows = []
-    for name, budget, latency in (("fixture-plain", None, False),
-                                  ("fixture-live", 10 ** 12, False),
-                                  ("fixture-latency", None, True)):
-        row = supervised(args, work, name, command, stdin, budget=budget, latency=latency)
+    for name, budget, latency, operand_bytes in (("fixture-plain", None, False, False),
+                                                 ("fixture-live", 10 ** 12, False, False),
+                                                 ("fixture-latency", None, True, False),
+                                                 ("fixture-operand-bytes", None, True, True)):
+        row = supervised(args, work, name, command, stdin, budget=budget, latency=latency,
+                         operand_bytes=operand_bytes)
         counts = row["counts"]
         if row["stdout"].decode() != expected:
             row["errors"].append("fixture failed: " + row["stdout"].decode()[:200])
@@ -185,9 +196,13 @@ def runtime_cases(args, work):
             log = []
             command = spec.build(problem, ROOT / "tests/contest" / problem / spec.source, out, log)
             env = cc.EXTRA_ENV.get((lang, problem))
-            for mode, budget in (("plain", None), ("live", 10 ** 13)):
+            modes = [("plain", None, False), ("live", 10 ** 13, False)]
+            if lang in OPERAND_BYTE_LANGS:
+                modes.append(("operand-bytes", None, True))
+            for mode, budget, operand_bytes in modes:
                 name = f"{problem}-{lang}-{mode}"
-                row = supervised(args, work, name, command, stdin, budget=budget, env=env)
+                row = supervised(args, work, name, command, stdin, budget=budget, env=env,
+                                 operand_bytes=operand_bytes)
                 if row["stdout"] != expected:
                     row["errors"].append("wrong output")
                 rows.append(row)

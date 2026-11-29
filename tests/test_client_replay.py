@@ -1078,6 +1078,16 @@ int main(int argc, char **argv) {
         state.write_suffix = 9;
         settle_write_checkpoint(&state, WRITE, NULL);
         assert(state.write_pc == WRITE && state.write_suffix == 9);
+        /* Byte-mode entries remain callbacks. Only their writes publish these words. */
+        flat_inline = false;
+        packed_memory_writes = true;
+        flat_write(WRITE, NEXT, 3);
+        flat_slots[RAW_TLS_WRITE_BYTES] = (UINT64_C(17) << 32) | 113;
+        settle_write_checkpoint(&state, WRITE, NULL);
+        assert(state.write_pc == WRITE && state.write_suffix == 3);
+        assert(state.write_suffix_bytes == 113 && state.write_operand_bytes == 17);
+        packed_memory_writes = false;
+        flat_inline = true;
         /* One move stores the word: its immediate is a non-negative int32. */
         app_pc high = PC((UINT64_C(1) << 47) - 16);
         assert(pack_write_checkpoint(high, high + 15, 1023, &packed));
@@ -1840,6 +1850,48 @@ int main(void) {
         pc = next;
     }
     assert(stores == 1);
+    /* In operand-byte mode the two widths are stored first, then the same word.
+     * Run the sequence against slots to see what it stores. */
+    flat_inline = false;
+    packed_memory_writes = true;
+    packed_checkpoint_template = NULL; /* Each process uses one mode. */
+    bb = instrlist_create(ctx);
+    ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    assert(insert_packed_write(ctx, bb, ret, ENTRY_PC, ENTRY_PC + 7, 9, true, 113, 17));
+    byte *byte_code = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    assert(byte_code != MAP_FAILED);
+    write_end = instrlist_encode(ctx, bb, byte_code, true);
+    assert(write_end && write_end <= byte_code + page && write_end[-1] == 0xc3);
+    instrlist_clear_and_destroy(ctx, bb);
+    assert(mprotect(byte_code, page, PROT_READ | PROT_EXEC) == 0);
+    stores = 0;
+    for (byte *pc = byte_code; pc < write_end - 1;) {
+        instr_t in;
+        instr_init(ctx, &in);
+        byte *next = decode(ctx, pc, &in);
+        assert(next && instr_get_opcode(&in) == OP_mov_st && opnd_is_immed_int(instr_get_src(&in, 0)));
+        assert(!(instr_get_arith_flags(&in, DR_QUERY_DEFAULT) & (EFLAGS_READ_6 | EFLAGS_WRITE_6)));
+        ++stores;
+        instr_free(ctx, &in);
+        pc = next;
+    }
+    assert(stores == 3);
+    reg_t byte_slots[RAW_TLS_SLOTS];
+    memset(byte_slots, 0xa5, sizeof(byte_slots));
+    run_with_slots(byte_code, byte_slots);
+    munmap(byte_code, page);
+    uint64_t expected_word;
+    assert(pack_write_checkpoint(ENTRY_PC, ENTRY_PC + 7, 9, &expected_word));
+    assert(byte_slots[RAW_TLS_WRITE] == expected_word);
+    assert(byte_slots[RAW_TLS_WRITE_BYTES] == ((UINT64_C(17) << 32) | 113));
+    assert(byte_slots[RAW_TLS_STATE] == UINT64_C(0xa5a5a5a5a5a5a5a5));
+    assert(!insert_packed_write(ctx, bb = instrlist_create(ctx), NULL, ENTRY_PC, ENTRY_PC + 7, 9,
+                                false, 113, 17));
+    instrlist_clear_and_destroy(ctx, bb);
+    packed_memory_writes = false;
+    flat_inline = true;
+    packed_checkpoint_template = NULL;
     /* A checkpoint that does not pack inserts nothing; the caller uses the callback. */
     bb = instrlist_create(ctx);
     ret = INSTR_CREATE_ret(ctx);

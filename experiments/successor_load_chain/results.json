@@ -1,0 +1,1307 @@
+{
+  "archived": {
+    "witnesses": {
+      "binary_lifting": {
+        "0x3d94": null
+      },
+      "cycles": {},
+      "block_jumps": {},
+      "pointer": {
+        "0x3d28": {
+          "load": 15656,
+          "dest": "rsi",
+          "loop": [
+            15656,
+            15664
+          ]
+        }
+      },
+      "rolling": {
+        "0x4229": null
+      }
+    },
+    "cells": [
+      {
+        "input": "linear",
+        "solver": "binary_lifting",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "cycles",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "block_jumps",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "pointer",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "rolling",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "binary_lifting",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [
+            15764
+          ],
+          [
+            15764
+          ],
+          [
+            15764
+          ]
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "cycles",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "block_jumps",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "pointer",
+        "native_over_limit": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "candidate_offsets": [
+          [
+            15656
+          ],
+          [
+            15656
+          ],
+          [
+            15656
+          ]
+        ],
+        "flag": true
+      },
+      {
+        "input": "permuted",
+        "solver": "rolling",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [
+            16937
+          ],
+          [
+            16937
+          ],
+          [
+            16937
+          ]
+        ],
+        "flag": false
+      },
+      {
+        "input": "holdout",
+        "solver": "binary_lifting",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [
+            15764
+          ],
+          [
+            15764
+          ],
+          [
+            15764
+          ]
+        ],
+        "flag": false
+      },
+      {
+        "input": "holdout",
+        "solver": "cycles",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "holdout",
+        "solver": "block_jumps",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [],
+          [],
+          []
+        ],
+        "flag": false
+      },
+      {
+        "input": "holdout",
+        "solver": "pointer",
+        "native_over_limit": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "candidate_offsets": [
+          [
+            15656
+          ],
+          [
+            15656
+          ],
+          [
+            15656
+          ]
+        ],
+        "flag": true
+      },
+      {
+        "input": "holdout",
+        "solver": "rolling",
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "candidate_offsets": [
+          [
+            16937
+          ],
+          [
+            16937
+          ],
+          [
+            16937
+          ]
+        ],
+        "flag": false
+      }
+    ],
+    "outcomes": {
+      "flagged_slow": 12,
+      "flagged_fast": 0,
+      "clear_slow": 0,
+      "clear_fast": 78,
+      "unstable": 0
+    },
+    "earlier": {
+      "original": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 12,
+        "clear_fast": 78,
+        "unstable": 0
+      },
+      "image-base": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 12,
+        "clear_fast": 78,
+        "unstable": 0
+      }
+    }
+  },
+  "first": {
+    "witnesses": {
+      "walk1": {
+        "0x3ed0": {
+          "load": 16080,
+          "dest": "rax",
+          "loop": [
+            16080,
+            16088
+          ]
+        }
+      },
+      "walk4": {
+        "0x3ef8": {
+          "load": 16120,
+          "dest": "rax",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3efc": {
+          "load": 16124,
+          "dest": "rdi",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3f00": {
+          "load": 16128,
+          "dest": "rcx",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3f04": {
+          "load": 16132,
+          "dest": "rdx",
+          "loop": [
+            16120,
+            16140
+          ]
+        }
+      }
+    },
+    "cells": [
+      {
+        "input": "linear",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "cpu_us": {
+          "native": [
+            30120,
+            29985,
+            29966,
+            29934,
+            30161,
+            29978
+          ],
+          "dynamorio": [
+            59134,
+            60813,
+            59543,
+            57101,
+            59386,
+            59358
+          ],
+          "sampled": [
+            118927,
+            122187,
+            121985,
+            118967,
+            121700,
+            121593
+          ]
+        },
+        "median_cpu_us": {
+          "native": 29981.5,
+          "dynamorio": 59372.0,
+          "sampled": 121646.5
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "cpu_us": {
+          "native": [
+            12568,
+            12628,
+            12679,
+            12472,
+            12567,
+            12685
+          ],
+          "dynamorio": [
+            42547,
+            41958,
+            41911,
+            41605,
+            42026,
+            41845
+          ],
+          "sampled": [
+            105778,
+            104988,
+            105044,
+            105193,
+            105159,
+            105133
+          ]
+        },
+        "median_cpu_us": {
+          "native": 12598.0,
+          "dynamorio": 41934.5,
+          "sampled": 105146.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            88078,
+            92193,
+            93645,
+            99485,
+            97473,
+            95558
+          ],
+          "dynamorio": [
+            124383,
+            119800,
+            128089,
+            116820,
+            106945,
+            125616
+          ],
+          "sampled": [
+            183807,
+            188388,
+            187635,
+            187130,
+            184730,
+            185366
+          ]
+        },
+        "median_cpu_us": {
+          "native": 94601.5,
+          "dynamorio": 122091.5,
+          "sampled": 186248.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          true,
+          true,
+          false
+        ],
+        "flag": true
+      },
+      {
+        "input": "permuted",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            29634,
+            29209,
+            31576,
+            29411,
+            30011,
+            28502
+          ],
+          "dynamorio": [
+            55575,
+            56883,
+            57858,
+            57950,
+            59629,
+            58579
+          ],
+          "sampled": [
+            117945,
+            126730,
+            120796,
+            124833,
+            121336,
+            124534
+          ]
+        },
+        "median_cpu_us": {
+          "native": 29522.5,
+          "dynamorio": 57904.0,
+          "sampled": 122935.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      },
+      {
+        "input": "holdout",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            98123,
+            94899,
+            88963,
+            95644,
+            93915,
+            94303
+          ],
+          "dynamorio": [
+            120688,
+            125118,
+            124121,
+            116348,
+            130082,
+            121192
+          ],
+          "sampled": [
+            191326,
+            179106,
+            182658,
+            168880,
+            187702,
+            177355
+          ]
+        },
+        "median_cpu_us": {
+          "native": 94601.0,
+          "dynamorio": 122656.5,
+          "sampled": 180882.0
+        },
+        "native_over_limit": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      },
+      {
+        "input": "holdout",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            30161,
+            28220,
+            28856,
+            28346,
+            29088,
+            29012
+          ],
+          "dynamorio": [
+            59650,
+            55846,
+            60155,
+            60370,
+            58824,
+            61297
+          ],
+          "sampled": [
+            123304,
+            124729,
+            124192,
+            125257,
+            125169,
+            125923
+          ]
+        },
+        "median_cpu_us": {
+          "native": 28934.0,
+          "dynamorio": 59902.5,
+          "sampled": 124949.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      }
+    ],
+    "outcomes": {
+      "flagged_slow": 3,
+      "flagged_fast": 21,
+      "clear_slow": 0,
+      "clear_fast": 12,
+      "unstable": 0
+    },
+    "earlier": {
+      "original": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 3,
+        "clear_fast": 33,
+        "unstable": 0
+      },
+      "image-base": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 3,
+        "clear_fast": 33,
+        "unstable": 0
+      }
+    },
+    "cpu_us_sums": {
+      "native": 1740048,
+      "dynamorio": 2769045,
+      "sampled": 5045485
+    },
+    "sampled_over_native": 2.8996240333599994,
+    "sampled_over_dynamorio": 1.8221029271824762
+  },
+  "repeat": {
+    "witnesses": {
+      "walk1": {
+        "0x3ed0": {
+          "load": 16080,
+          "dest": "rax",
+          "loop": [
+            16080,
+            16088
+          ]
+        }
+      },
+      "walk4": {
+        "0x3ef8": {
+          "load": 16120,
+          "dest": "rax",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3efc": {
+          "load": 16124,
+          "dest": "rdi",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3f00": {
+          "load": 16128,
+          "dest": "rcx",
+          "loop": [
+            16120,
+            16140
+          ]
+        },
+        "0x3f04": {
+          "load": 16132,
+          "dest": "rdx",
+          "loop": [
+            16120,
+            16140
+          ]
+        }
+      }
+    },
+    "cells": [
+      {
+        "input": "linear",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "cpu_us": {
+          "native": [
+            30083,
+            30006,
+            29927,
+            30214,
+            29903,
+            29955
+          ],
+          "dynamorio": [
+            59155,
+            59280,
+            59608,
+            59175,
+            59123,
+            56430
+          ],
+          "sampled": [
+            121265,
+            121442,
+            121866,
+            121384,
+            121311,
+            121184
+          ]
+        },
+        "median_cpu_us": {
+          "native": 29980.5,
+          "dynamorio": 59165.0,
+          "sampled": 121347.5
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": false
+      },
+      {
+        "input": "linear",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "cpu_us": {
+          "native": [
+            12510,
+            12643,
+            12982,
+            12550,
+            12540,
+            12557
+          ],
+          "dynamorio": [
+            41600,
+            41552,
+            42483,
+            41931,
+            41420,
+            41908
+          ],
+          "sampled": [
+            105736,
+            105588,
+            105719,
+            104407,
+            104604,
+            102353
+          ]
+        },
+        "median_cpu_us": {
+          "native": 12553.5,
+          "dynamorio": 41754.0,
+          "sampled": 105096.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": false
+      },
+      {
+        "input": "permuted",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            87550,
+            91846,
+            91704,
+            90389,
+            95898,
+            97310
+          ],
+          "dynamorio": [
+            108751,
+            115287,
+            123668,
+            123141,
+            121912,
+            122515
+          ],
+          "sampled": [
+            175440,
+            185677,
+            159369,
+            185895,
+            187995,
+            187312
+          ]
+        },
+        "median_cpu_us": {
+          "native": 91775.0,
+          "dynamorio": 122213.5,
+          "sampled": 185786.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          true
+        ],
+        "flag": true
+      },
+      {
+        "input": "permuted",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            28190,
+            28067,
+            31363,
+            32129,
+            31657,
+            30315
+          ],
+          "dynamorio": [
+            58270,
+            60061,
+            59862,
+            59660,
+            61885,
+            59434
+          ],
+          "sampled": [
+            124601,
+            121614,
+            123178,
+            123099,
+            125108,
+            124188
+          ]
+        },
+        "median_cpu_us": {
+          "native": 30839.0,
+          "dynamorio": 59761.0,
+          "sampled": 123683.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      },
+      {
+        "input": "holdout",
+        "solver": "walk1",
+        "candidate_offsets": [
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ],
+          [
+            16080
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            92756,
+            90403,
+            86541,
+            91143,
+            87149,
+            91490
+          ],
+          "dynamorio": [
+            126052,
+            121409,
+            121505,
+            120766,
+            122629,
+            123112
+          ],
+          "sampled": [
+            185611,
+            186416,
+            180379,
+            185467,
+            184737,
+            192017
+          ]
+        },
+        "median_cpu_us": {
+          "native": 90773.0,
+          "dynamorio": 122067.0,
+          "sampled": 185539.0
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      },
+      {
+        "input": "holdout",
+        "solver": "walk4",
+        "candidate_offsets": [
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ],
+          [
+            16120,
+            16124,
+            16128,
+            16132
+          ]
+        ],
+        "cpu_us": {
+          "native": [
+            29779,
+            30346,
+            29181,
+            27929,
+            31235,
+            29601
+          ],
+          "dynamorio": [
+            61002,
+            58664,
+            59544,
+            58414,
+            53306,
+            59981
+          ],
+          "sampled": [
+            124941,
+            120041,
+            126960,
+            119950,
+            125526,
+            120114
+          ]
+        },
+        "median_cpu_us": {
+          "native": 29690.0,
+          "dynamorio": 59104.0,
+          "sampled": 122527.5
+        },
+        "native_over_limit": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "flag": true
+      }
+    ],
+    "outcomes": {
+      "flagged_slow": 1,
+      "flagged_fast": 23,
+      "clear_slow": 0,
+      "clear_fast": 12,
+      "unstable": 0
+    },
+    "earlier": {
+      "original": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 1,
+        "clear_fast": 35,
+        "unstable": 0
+      },
+      "image-base": {
+        "flagged_slow": 0,
+        "flagged_fast": 0,
+        "clear_slow": 1,
+        "clear_fast": 35,
+        "unstable": 0
+      }
+    },
+    "cpu_us_sums": {
+      "native": 1709841,
+      "dynamorio": 2764495,
+      "sampled": 5032494
+    },
+    "sampled_over_native": 2.9432526182259053,
+    "sampled_over_dynamorio": 1.8204026413504093
+  }
+}

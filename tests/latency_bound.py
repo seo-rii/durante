@@ -15,13 +15,15 @@ the measurement stays valid, instructions do not change with the flag, and
 the bound keeps at least the 4/16-cycle issue cost per instruction.
 
 Flat and live (--work-budget) entries charge the bound inline; adding
---memory-operand-bytes keeps the block-entry and write callbacks. Every
+--memory-operand-bytes also counts the nominal widths of decoded memory operands. Every
 fixture below (kernels, code replay, REP lifecycle, operand bytes) must
 count exactly the same through both, on the release core through
 `durante run` and, with --engine-debug, on the debug core. With
 --reference-client (a client built from another revision, for example one
 whose -latency_bound always used callbacks) every fixture, including the
 signal-context fixtures, must also count the same as that client.
+Use --reference-operand-bytes when the reference library supports this counter
+to compare its exact aggregate, per-process and per-image bytes on signal-free fixtures.
 """
 import argparse
 import json
@@ -230,7 +232,7 @@ def measure(sdk, runner, client, argv, directory, live, callbacks, debug):
     return measurement, process.returncode, stdout
 
 
-def equality(sdk, runner, client, reference, fixtures, output, debug):
+def equality(sdk, runner, client, reference, fixtures, output, debug, reference_operand_bytes=False):
     """Inline entries must count exactly what the entry callbacks count."""
     rows, failures = [], []
     engine = "debug" if debug else "release"
@@ -242,6 +244,8 @@ def equality(sdk, runner, client, reference, fixtures, output, debug):
                 variants["callbacks"] = (client, True)
             if reference:
                 variants["reference"] = (reference, False)
+                if reference_operand_bytes and not signals:
+                    variants["reference-bytes"] = (reference, True)
             results = {variant: measure(sdk, runner, path, argv, output / f"{label}-{variant}", live,
                                         callbacks, debug)
                        for variant, (path, callbacks) in variants.items()}
@@ -254,6 +258,16 @@ def equality(sdk, runner, client, reference, fixtures, output, debug):
                 failures.append(f"{label}: invalid inline measurement or fixture failure (exit {code})")
             if signals and not inline.get("signals_observed"):
                 failures.append(f"{label}: the fixture observed no signal")
+            if "reference-bytes" in results:
+                byte_values = []
+                for variant in ("callbacks", "reference-bytes"):
+                    measurement = results[variant][0]
+                    scopes = [measurement, *measurement.get("processes", []), *measurement.get("segments", [])]
+                    byte_values.append([scope.get("memory_operand_bytes") for scope in scopes])
+                candidate_bytes, reference_bytes = byte_values
+                if None in candidate_bytes or candidate_bytes != reference_bytes:
+                    failures.append(f"{label}: operand bytes differ or are missing: "
+                                    f"{candidate_bytes} vs {reference_bytes}")
             for variant, (measurement, other_code, other_out) in results.items():
                 if variant == "inline":
                     continue
@@ -271,11 +285,15 @@ def main():
     parser.add_argument("--runner-bin", type=Path, help="durante CLI")
     parser.add_argument("--reference-client", type=Path,
                         help="another libdurante.so whose counts every fixture must also match")
+    parser.add_argument("--reference-operand-bytes", action="store_true",
+                        help="also compare operand-byte totals with an operand-capable reference client")
     args = parser.parse_args()
     if (args.client is None) != (args.runner_bin is None):
         parser.error("--client and --runner-bin must be supplied together")
     if args.reference_client and not args.client:
         parser.error("--reference-client requires --client and --runner-bin")
+    if args.reference_operand_bytes and not args.reference_client:
+        parser.error("--reference-operand-bytes requires --reference-client")
     args.output_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     output = args.output_dir.resolve()
     sdk = args.sdk.resolve()
@@ -333,7 +351,7 @@ def main():
         summary["equality"] = []
         for debug in (False, True) if args.engine_debug else (False,):
             equal_rows, equal_failures = equality(sdk, args.runner_bin.resolve(), args.client.resolve(),
-                                                  reference, fixtures, output, debug)
+                                                  reference, fixtures, output, debug, args.reference_operand_bytes)
             summary["equality"] += equal_rows
             failures += equal_failures
     summary["passed"] = not failures
