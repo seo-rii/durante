@@ -11,7 +11,7 @@ from experiments.residue_fallback_clock import prepare as package
 from experiments.residue_fallback_clock.corpus import export
 from experiments.residue_fallback_clock.score import score
 
-FREEZE = ''
+FREEZE = '57a1282e244d3416294612e826b42aa93b811855'
 
 
 def replay(payload=None, registered_files=None):
