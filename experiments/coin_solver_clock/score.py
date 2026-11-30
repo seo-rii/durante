@@ -1,5 +1,6 @@
 """Score preregistered forecasts and compare algorithms on identical input bytes."""
 from collections import defaultdict
+from hashlib import sha256
 from itertools import combinations
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ from statistics import median
 from experiments.coin_solver_clock.model import load_model, predict
 
 HERE = Path(__file__).resolve().parent
+FORECAST_SHA = "0dcc25899e31d25815ae017b519e53ebc6803f5db5865f428f75b7a56f506928"
 METHODS = ("selected", "hot_only", "residue_transfer")
 SOLVERS = ("bundles", "frontier", "residue")
 
@@ -76,7 +78,12 @@ def comparisons(cells):
 
 def score(rows, cases):
     model = load_model()
-    blind = json.loads((HERE / "forecasts.json").read_bytes())
+    raw = (HERE / "forecasts.json").read_bytes()
+    if sha256(raw).hexdigest() != FORECAST_SHA:
+        raise ValueError("different preregistered forecasts")
+    blind = json.loads(raw)
+    registration = json.loads((HERE / "registration.json").read_bytes())
+    binaries = {f["file"]: f["sha256"] for f in registration["files"]}
     expected = {(c["case"], c["solver"]): c for c in cases}
     if len(expected) != len(cases) or len(expected) != 36 or len(blind) != 12:
         raise ValueError("incomplete registered solver matrix")
@@ -93,6 +100,8 @@ def score(rows, cases):
         if set(trials) != {"native", "histogram"} or trials["native"].keys() != set(range(7)) or trials["histogram"].keys() != {0,1}:
             raise ValueError("incomplete native or histogram repeats")
         frozen = blind[name][solver]
+        if frozen["executable_sha256"] != binaries["bin/" + solver]:
+            raise ValueError("forecast executable differs from the registered guest binary")
         for r in trials["histogram"].values():
             if predict(model, frozen["executable_sha256"], r["sites"]) != frozen or frozen["solver"] != solver:
                 raise ValueError("measured counters or forecast differ from the frozen executable/input")
