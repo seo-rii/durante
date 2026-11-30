@@ -10,15 +10,19 @@ from experiments.frontier_short_clock.prepare import encoded
 from experiments.native_reference_clock.prepare import orders
 from experiments.native_reference_clock.replay_guest import read_boots
 from experiments.native_reference_clock.score import score
+from experiments.native_reference_clock.scalar_bound import bound
 
-FREEZE = "pending"
+FREEZE = "a2d03821214755cd08ae720c5c3d91f7af5861a9"
 
 
 def replay(payload=None):
     reg=json.loads((HERE/"registration.json").read_bytes())
     if orders(reg["cases"]) != reg["orders"]:
         raise ValueError("registered schedule differs")
-    return score(read_boots(HERE,FREEZE,payload),reg["cases"])
+    boots = read_boots(HERE, FREEZE, payload)
+    result = score(boots, reg["cases"])
+    result["post_hoc_intel_scalar_bound"] = bound(boots["primary"], boots["cross"])
+    return result
 
 
 if __name__ == "__main__":
