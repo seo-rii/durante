@@ -36,3 +36,25 @@ python3 -B experiments/frontier_fill_clock/replay.py
 python3 -B experiments/frontier_fill_clock/replay.py --payload /path/to/fill.tar.gz \
   --registered-files /path/to/registered-files
 ```
+
+## Estimate a new input for the registered frontier program
+
+On Linux x86-64, supply the registered runtime and any ordinary minimum-coin input for the calibrated executable. The tool runs the same static solver once under the loop profiler and prices its two observed branch counts. Neither the input hash nor the expected answer needs to appear in a study. The reference time is the CPU time of an uninstrumented run on the calibrated AMD Milan host.
+
+From the repository root, unpack the registered fill-study payload in a fresh directory. Its SHA-256 is `303cb81e8f25c4698c977fc20bceaea32bce951dcc5bbfbdc9e39fa9a06f7fd6`. The tool also accepts the six files laid out as in [the registration](registration.json). Run with Python 3.11 or later.
+
+```sh
+mkdir frontier-runtime
+tar -xzf /path/to/fill.tar.gz -C frontier-runtime
+python3 -B experiments/frontier_fill_clock/estimate_input.py \
+  --registered-files frontier-runtime --stdin contest-input.txt
+```
+
+Use `--stdin -` to read a pipe. The JSON includes the executable, input, output and calibration hashes, the measured visits to each site, and `forecast_ns`. For example, an unregistered input with target 350001 and denominations `350001 1 7 31 127 511` reaches the answer in one BFS step. For a fill count outside the bracketed controls, the tool reports `state: "outside_fill_range"` and `forecast_ns: null`. A failed program, incomplete report or mismatched binary exits with an error. A successful estimate is diagnostic. In-range fills can still miss the 20% timing target, as the scattered cases above demonstrate.
+
+The operator smoke tests include all twelve archived input forecasts, an unregistered input, and error and out-of-range cases. Set `DURANTE_FRONTIER_REGISTERED_FILES` to the directory above to exercise the real executable during the tests.
+
+```sh
+DURANTE_FRONTIER_REGISTERED_FILES="$PWD/frontier-runtime" PYTHONPATH=. \
+  python3 -B -m unittest discover -s experiments/frontier_fill_clock
+```
