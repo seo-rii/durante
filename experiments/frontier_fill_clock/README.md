@@ -55,7 +55,7 @@ Use `--stdin -` to read a pipe. The JSON includes the executable, input, output 
 
 The operator smoke tests include all twelve archived input forecasts, an unregistered input, and error and out-of-range cases. Set `DURANTE_FRONTIER_REGISTERED_FILES` to the directory above to exercise the real executable during the tests.
 
-The optional `--bounds-comparison` flag estimates rejected-neighbor cost from the same histogram. The additional estimate appears under `comparison_forecasts_ns.bounds_rejections`. A separate targeted client can also measure visited-array misses in the same launch. [Commands and counter definitions](../frontier_locality_clock/single_pass/README.md)
+The separate locality operator accepts `--bounds-comparison` with these same six registered files to estimate rejected-neighbor cost. A targeted client can also measure visited-array misses in the same launch. [Commands and counter definitions](../frontier_locality_clock/single_pass/README.md)
 
 ```sh
 DURANTE_FRONTIER_REGISTERED_FILES="$PWD/frontier-runtime" PYTHONPATH=. \

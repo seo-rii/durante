@@ -15,8 +15,8 @@ HERE = Path(__file__).resolve().parent
 REGISTERED = os.environ.get("DURANTE_FRONTIER_REGISTERED_FILES")
 
 
-def cli(folder, input_bytes, *options):
-    return subprocess.run([sys.executable, "-B", HERE / "estimate_input.py", "--registered-files", folder, "--stdin", "-", *options],
+def cli(folder, input_bytes):
+    return subprocess.run([sys.executable, "-B", HERE / "estimate_input.py", "--registered-files", folder, "--stdin", "-"],
                           input=input_bytes, capture_output=True, timeout=25)
 
 
@@ -28,23 +28,6 @@ class EstimateInput(unittest.TestCase):
             (folder / "bin/frontier").write_bytes(b"wrong program")
             with self.assertRaisesRegex(ValueError, "does not match: bin/frontier"):
                 install_registered_files(folder, folder / "private")
-
-    @unittest.skipUnless(REGISTERED, "requires the six registered runtime files")
-    def test_bounds_option_matches_all_frozen_locality_inputs(self):
-        from experiments.frontier_locality_clock import corpus
-        expected = json.loads((HERE.parent / "frontier_locality_clock/predictions.json").read_bytes())
-        for case in corpus.cases():
-            with self.subTest(case=case["case"]):
-                frozen = expected[case["case"]]
-                run = cli(REGISTERED, case["stdin"].encode(), "--bounds-comparison")
-                self.assertEqual(run.returncode, 0, run.stderr)
-                result = json.loads(run.stdout)
-                self.assertEqual(result["stdin_sha256"], frozen["input_sha256"])
-                self.assertEqual((result["eligible_visits"], result["bounds_rejections"]),
-                                 (frozen["reads"], frozen["queue_visits"] - frozen["reads"]))
-                self.assertEqual(result["forecast_ns"], frozen["forecast_ns"]["fill_interpolation"])
-                self.assertEqual(result["comparison_forecasts_ns"],
-                                 {"bounds_rejections": frozen["forecast_ns"]["bounds_rejections"]})
 
     @unittest.skipUnless(REGISTERED, "requires the six registered runtime files")
     def test_cli_prices_unregistered_input_and_reports_hashes(self):

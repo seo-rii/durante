@@ -4,7 +4,7 @@ The single-pass client counts two branches and one byte load in the registered m
 
 ## Build and use
 
-Use Linux x86-64, Python 3.11 or later, an executable temporary directory, the DynamoRIO 11.3.0-1 SDK and GCC 12.2 on Debian Bookworm. The operator verifies private copies of the solver, runtime files and client before executing the input. Existing study payloads supply the solver and runtime. [Registered binary reproduction](../../frontier_fill_clock/README.md#recover-the-six-registered-binaries)
+Use Linux x86-64, Python 3.11 or later, an executable temporary directory, the DynamoRIO 11.3.0-1 SDK and GCC 12.2 on Debian Bookworm. The operator verifies private copies of the six original files and the supplied single-pass client. Existing study payloads supply the solver, original histogram client and runtime. [Registered binary reproduction](../../frontier_fill_clock/README.md#recover-the-six-registered-binaries)
 
 ```sh
 sdk="$PWD/toolkit/sdk/DynamoRIO-Linux-11.3.0-1"
@@ -21,10 +21,10 @@ Use `--stdin -` for a pipe. For target `350001` and denominations `350001 1 7 31
 
 Pass `--locality-comparisons` to add the four frozen estimates under `comparison_forecasts_ns`. The names are `fill_interpolation`, `refit_queue`, `bounds_rejections` and `visited_misses`. The last two use the number of rejected neighbor candidates and the simulated miss count, respectively. A fill outside the interval produces null for all four. [Model definitions and calibration](../score.py)
 
-If only the bounds-rejection estimate is wanted, the existing histogram tool can price it using its original registered client. It subtracts the branch visits at offset 16027 from the queue visits at offset 16013. The JSON records both counts and the optional estimate.
+The bounds-only command uses the six original registered files and runs the original histogram client. It subtracts the branch visits at offset 16027 from the queue visits at offset 16013. The JSON records both counts and the optional estimate. This mode is also available before building the single-pass client.
 
 ```sh
-python3 -B experiments/frontier_fill_clock/estimate_input.py \
+python3 -B experiments/frontier_locality_clock/estimate_input.py \
   --registered-files frontier-runtime --stdin contest-input.txt --bounds-comparison
 ```
 

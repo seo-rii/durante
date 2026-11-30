@@ -12,7 +12,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 from experiments.frontier_fill_clock import estimate_input as original
-from experiments.frontier_locality_clock import corpus, estimate_input as single, score
+from experiments.frontier_locality_clock import corpus, estimate_input as single, input_profile, score
 from experiments.frontier_locality_clock.collect_historical import REGISTRATIONS
 from experiments.frontier_locality_clock.observation import parse_report
 
@@ -21,6 +21,11 @@ CLIENT = os.getenv("DURANTE_FRONTIER_SINGLE_PASS")
 
 
 class ReportTest(unittest.TestCase):
+    def test_archived_operator_identity(self):
+        # Aonohako's published transfer receipts identify this script by content.
+        self.assertEqual(sha256(Path(original.__file__).read_bytes()).hexdigest(),
+                         "7b57cd9a3156aef586228918715076c5aaa85fdc149cd6f6b32d8dfaecbbce0a")
+
     def test_invalid_combined_reports(self):
         locality = dict(schema=1, complete=True, cpuid_profile="x86-64-v2", pid=99, threads=1,
                         read_site=16024, line_bytes=64, sets=512, reads=5, misses=2)
@@ -33,6 +38,26 @@ class ReportTest(unittest.TestCase):
                 single.parse_combined(json.dumps(valid | change), 99)
         with self.assertRaises(ValueError):
             single.parse_combined(json.dumps(valid).replace('"misses":', '"misses":2,"misses":'), 99)
+
+
+@unittest.skipUnless(REGISTERED, "requires the original six frontier runtime files")
+class BoundsOperator(unittest.TestCase):
+    def test_bounds_only_prices_all_18_frozen_inputs_without_new_client(self):
+        expected = json.loads((HERE / "predictions.json").read_bytes())
+        with tempfile.TemporaryDirectory() as temp:
+            original_six = Path(temp).resolve()
+            original.install_registered_files(Path(REGISTERED), original_six)
+            self.assertEqual(len([p for p in original_six.rglob("*") if p.is_file()]), 6)
+            for case in corpus.cases():
+                with self.subTest(case=case["case"]):
+                    frozen = expected[case["case"]]
+                    result = single.estimate(original_six, None, io.BytesIO(case["stdin"].encode()), bounds_only=True)
+                    self.assertEqual(result["stdin_sha256"], frozen["input_sha256"])
+                    self.assertEqual((result["eligible_visits"], result["bounds_rejections"]),
+                                     (frozen["reads"], frozen["queue_visits"] - frozen["reads"]))
+                    self.assertEqual(result["forecast_ns"], frozen["forecast_ns"][score.BASELINE])
+                    self.assertEqual(result["comparison_forecasts_ns"],
+                                     {"bounds_rejections": frozen["forecast_ns"]["bounds_rejections"]})
 
 
 @unittest.skipUnless(REGISTERED and CLIENT, "configure CTest with the registered ELF, runtime and reference probes")
@@ -48,15 +73,15 @@ class SinglePassOperator(unittest.TestCase):
             root = Path(temp).resolve()
             original.install_registered_files(Path(REGISTERED), root)
             standalone = "profile/libfrontier_locality.so"
-            original.copy_checked(Path(REGISTERED) / standalone, root / standalone, score.CLIENT_SHA, standalone)
-            original.copy_checked(CLIENT, root / single.CLIENT_NAME, single.CLIENT_SHA256, single.CLIENT_NAME)
+            input_profile.copy_checked(Path(REGISTERED) / standalone, root / standalone, score.CLIENT_SHA, standalone)
+            input_profile.copy_checked(CLIENT, root / single.CLIENT_NAME, single.CLIENT_SHA256, single.CLIENT_NAME)
             for case in inputs:
                 with self.subTest(case=case["case"]):
                     records = {}
                     for name, client, parser in (("single", single.CLIENT_NAME, single.parse_combined),
                                                  ("histogram", "profile/libloop_profile.so", original.parse_histogram),
                                                  ("locality", standalone, parse_report)):
-                        ins, outs, records[name] = original.profile_input(
+                        ins, outs, records[name] = input_profile.profile_input(
                             root, io.BytesIO(case["stdin"].encode()), root / client, parser)
                         self.assertEqual((ins, outs), (case["input_sha256"], case["stdout_sha256"]))
                         (root / "histogram.json").unlink()
@@ -95,9 +120,9 @@ class SinglePassOperator(unittest.TestCase):
         self.assertEqual(compared["comparison_forecasts_ns"][score.BASELINE], obj["forecast_ns"])
         self.assertEqual(set(compared["comparison_forecasts_ns"]), set(score.MODELS))
         self.assertEqual(compared["stdin_sha256"], sha256(data).hexdigest())
-        old_cli = [sys.executable, "-B", original.__file__, "--registered-files", REGISTERED,
+        bounds_cli = [sys.executable, "-B", single.__file__, "--registered-files", REGISTERED,
                    "--stdin", "-", "--bounds-comparison"]
-        bounds_only = subprocess.run(old_cli, input=data, capture_output=True, timeout=30)
+        bounds_only = subprocess.run(bounds_cli, input=data, capture_output=True, timeout=30)
         self.assertEqual(bounds_only.returncode, 0, bounds_only.stderr)
         bounds = json.loads(bounds_only.stdout)
         self.assertEqual({k: bounds[k] for k in reference}, reference)
@@ -110,7 +135,7 @@ class SinglePassOperator(unittest.TestCase):
         self.assertEqual(obj["state"], "outside_fill_range")
         self.assertIsNone(obj["forecast_ns"])
         self.assertEqual(obj["comparison_forecasts_ns"], dict.fromkeys(score.MODELS))
-        bounds_outside = subprocess.run(old_cli, input=b"12000000 2\n12000000 1\n", capture_output=True, timeout=30)
+        bounds_outside = subprocess.run(bounds_cli, input=b"12000000 2\n12000000 1\n", capture_output=True, timeout=30)
         self.assertEqual(bounds_outside.returncode, 0, bounds_outside.stderr)
         self.assertEqual(json.loads(bounds_outside.stdout)["comparison_forecasts_ns"], {"bounds_rejections": None})
         bad = cli(b"-1 1\n1\n")
@@ -123,13 +148,13 @@ class SinglePassOperator(unittest.TestCase):
         for changed in (0x3e8d, 0xe0656, 0x3e98):
             with self.subTest(offset=changed), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp).resolve()
-                original.install_registered_files(Path(REGISTERED), root, include_histogram=False)
-                original.copy_checked(CLIENT, root / single.CLIENT_NAME, single.CLIENT_SHA256, single.CLIENT_NAME)
+                original.install_registered_files(Path(REGISTERED), root)
+                input_profile.copy_checked(CLIENT, root / single.CLIENT_NAME, single.CLIENT_SHA256, single.CLIENT_NAME)
                 with (root / "bin/frontier").open("r+b") as stream:
                     stream.seek(changed)
                     stream.write(b"\x90")
                 with self.assertRaisesRegex(ValueError, "registered machine code"):
-                    original.profile_input(root, io.BytesIO(b"0 1\n1\n"), root / single.CLIENT_NAME, single.parse_combined)
+                    input_profile.profile_input(root, io.BytesIO(b"0 1\n1\n"), root / single.CLIENT_NAME, single.parse_combined)
 
 
 if __name__ == "__main__":
