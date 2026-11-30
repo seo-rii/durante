@@ -7,10 +7,11 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from experiments.frontier_locality_clock.collect_historical import REGISTRATIONS, install_registered_files, observe
+from experiments.frontier_locality_clock.collect_historical import REGISTRATIONS, collect, install_registered_files, observe
 from experiments.frontier_locality_clock.observation import parse_report
 
 
@@ -55,6 +56,18 @@ class LocalityTest(unittest.TestCase):
                 parse_report(json.dumps(valid | update).encode(), 31)
         with self.assertRaises(ValueError):
             parse_report(json.dumps(valid).replace('"schema":', '"schema": 1, "schema":').encode(), 31)
+
+    def test_history_rejects_another_client_before_first_observation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            unrelated = Path(temp) / "other.so"
+            unrelated.write_bytes(b"unregistered")
+            def layout(_source, root):
+                (root / "profile").mkdir()
+            with patch("experiments.frontier_locality_clock.collect_historical.install_registered_files", layout), \
+                 patch("experiments.frontier_locality_clock.collect_historical.observe") as run:
+                with self.assertRaisesRegex(ValueError, "different registered locality client"):
+                    collect(None, unrelated)
+                run.assert_not_called()
 
     def test_historical_profile_matches_independent_queue_and_shadow(self):
         manifest = json.loads((HERE / "historical.json").read_bytes())
