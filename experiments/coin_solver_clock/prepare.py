@@ -12,9 +12,13 @@ from experiments.frontier_short_clock import prepare as previous
 
 
 def schedule(cases):
+    return schedule_cells(cases, solvers=corpus.SOLVERS, size=36)
+
+
+def schedule_cells(cases, *, solvers, size):
     cells = sorted((r['case'],r['solver']) for r in cases)
-    assert len(cells) == len(set(cells)) == 36
-    assert {solver for _,solver in cells} == set(corpus.SOLVERS)
+    assert len(cells) == len(set(cells)) == size
+    assert {solver for _,solver in cells} == set(solvers)
     counts = Counter()
     order = []
     for turn in range(9):

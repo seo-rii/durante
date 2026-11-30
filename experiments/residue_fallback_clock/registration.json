@@ -1,0 +1,1027 @@
+{
+  "archive_sha256": "18bb5bffc812cc070ac2638d4acefd6cd8d02ecce5b59ad86677e429887189ea",
+  "cases": [
+    {
+      "case": "dp-three-1",
+      "expected_iterations": 273911,
+      "family": "three",
+      "input_sha256": "1048f90c93ded3b3c34d0e9fb9cb11442881e528ec3d4abe54e0fd2af4d00c5d",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "16cb428d0dde7e0f12ceb5918de12cbf091013de1aa7fcb333137688b5ff0232",
+      "target": 93042
+    },
+    {
+      "case": "dp-sparse-1",
+      "expected_iterations": 459309,
+      "family": "sparse",
+      "input_sha256": "c50c1755056a146dfc21ade1a065ff7d8dd02e01605ea4d9331eef95135c3896",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "040316eca5e77dbb2212c1efe8b81cb23bc67ce0ac8cb5c9d902d98bd45ddfa1",
+      "target": 93042
+    },
+    {
+      "case": "dp-many-small-1",
+      "expected_iterations": 1017868,
+      "family": "many-small",
+      "input_sha256": "e5b31c8d9e2335fd107d4aeea8395fa95cb77465808b93a2cd66aaa90168aa48",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "b1ce0aa6fdf3cf349d773243dab9fbbe09d30619f38b0c1e8977e28c4f0bc495",
+      "target": 93042
+    },
+    {
+      "case": "dp-near-largest-1",
+      "expected_iterations": 547597,
+      "family": "near-largest",
+      "input_sha256": "461557797138a53998bdefa6f10720c6f45ce3edb353deb30d20371a2ff7bc5b",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "a5331f18877e9e1543361e44b4cb0a1f5f0ed5f8297d850bf1fcc68bd7a3ab5f",
+      "target": 93042
+    },
+    {
+      "case": "dp-three-2",
+      "expected_iterations": 1115057,
+      "family": "three",
+      "input_sha256": "159d04fd02ab79a865a88a589f0d23ae394d10d6872377240848a54ef1e1cef9",
+      "problem": "3610093",
+      "scale": 2,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "b758eb6cfb8642b1674dc3f99afaea6d0d2ada225e641c738fc3dbad3ec029b1",
+      "target": 376032
+    },
+    {
+      "case": "dp-sparse-2",
+      "expected_iterations": 1866435,
+      "family": "sparse",
+      "input_sha256": "a7aee048e244cb172a3cafd986cc01bf3138bf673400cf0a7289950667f2e141",
+      "problem": "3610093",
+      "scale": 2,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "89e56b272669de11431602f3c77e560ecf6c61512fa8db5ac0006606e88d5282",
+      "target": 376032
+    },
+    {
+      "case": "dp-many-small-2",
+      "expected_iterations": 4122934,
+      "family": "many-small",
+      "input_sha256": "8d6561e4ae726aae9964cd7cb2b3d1b85a62feb356180aa4714aa6fa539256f4",
+      "problem": "3610093",
+      "scale": 2,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "95aebc97bc646c67fdcd923a5965b001f3c8a5c4d3a77075112e12a3a311d760",
+      "target": 376032
+    },
+    {
+      "case": "dp-near-largest-2",
+      "expected_iterations": 2229889,
+      "family": "near-largest",
+      "input_sha256": "341381ab72569ebc556584938e280f1dcbfe945488f5766cdee394ddafeafa79",
+      "problem": "3610093",
+      "scale": 2,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "ff393127b5a059b172af9b9eed820368071cf24d46df1b8326623c8e79178379",
+      "target": 376032
+    },
+    {
+      "case": "dp-three-3",
+      "expected_iterations": 4127795,
+      "family": "three",
+      "input_sha256": "be556539c3fe1271926142f011c56637107b5bb50f584340eb667c4e82e60e87",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "6961e9cb784395f5367225efdcedba88280c202e78c5586cb571f98364fe2790",
+      "target": 1387542
+    },
+    {
+      "case": "dp-sparse-3",
+      "expected_iterations": 6902193,
+      "family": "sparse",
+      "input_sha256": "f06ff0646a47a51417dd165cef654b69cef1fa3d4d1f457f8dfc09598fa5f0ce",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7",
+      "target": 1387542
+    },
+    {
+      "case": "dp-many-small-3",
+      "expected_iterations": 15227752,
+      "family": "many-small",
+      "input_sha256": "e5d009606610a44c11e9914748f1a4f0c2612372c3a40aa2a7b5744ec34dd911",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "251afbc1fe2e0118f21efcd99a65edefb597b294c5b10ed79b7c46017614e8db",
+      "target": 1387542
+    },
+    {
+      "case": "dp-near-largest-3",
+      "expected_iterations": 8255365,
+      "family": "near-largest",
+      "input_sha256": "1b5746aaf71b81abf4f2bf718c18b5c37bcd37e59bd637c7e39458839e6740d8",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "af489f7170eaf213b960628333c4752e3907304303ed0b052b43d864d2653c2e",
+      "target": 1387542
+    }
+  ],
+  "corpus_sha256": "9e51f07254fbbeaa4edc2567fe4627fcbb972ff44e7a519ed67af5fe3bf8a089",
+  "expected": {
+    "dp-many-small-1": "b1ce0aa6fdf3cf349d773243dab9fbbe09d30619f38b0c1e8977e28c4f0bc495",
+    "dp-many-small-2": "95aebc97bc646c67fdcd923a5965b001f3c8a5c4d3a77075112e12a3a311d760",
+    "dp-many-small-3": "251afbc1fe2e0118f21efcd99a65edefb597b294c5b10ed79b7c46017614e8db",
+    "dp-near-largest-1": "a5331f18877e9e1543361e44b4cb0a1f5f0ed5f8297d850bf1fcc68bd7a3ab5f",
+    "dp-near-largest-2": "ff393127b5a059b172af9b9eed820368071cf24d46df1b8326623c8e79178379",
+    "dp-near-largest-3": "af489f7170eaf213b960628333c4752e3907304303ed0b052b43d864d2653c2e",
+    "dp-sparse-1": "040316eca5e77dbb2212c1efe8b81cb23bc67ce0ac8cb5c9d902d98bd45ddfa1",
+    "dp-sparse-2": "89e56b272669de11431602f3c77e560ecf6c61512fa8db5ac0006606e88d5282",
+    "dp-sparse-3": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7",
+    "dp-three-1": "16cb428d0dde7e0f12ceb5918de12cbf091013de1aa7fcb333137688b5ff0232",
+    "dp-three-2": "b758eb6cfb8642b1674dc3f99afaea6d0d2ada225e641c738fc3dbad3ec029b1",
+    "dp-three-3": "6961e9cb784395f5367225efdcedba88280c202e78c5586cb571f98364fe2790"
+  },
+  "files": [
+    {
+      "file": "bin/residue",
+      "sha256": "cce5b02b3bc7c1eb0364b5423e8331d76ae9a460704f55bb2b62bd91a65ebb9b"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "b558d2d2ccf4a519ab06c0288d97a613b420c6328639c085f04e156d94e71be2"
+    },
+    {
+      "file": "inputs/dp-many-small-1",
+      "sha256": "e5b31c8d9e2335fd107d4aeea8395fa95cb77465808b93a2cd66aaa90168aa48"
+    },
+    {
+      "file": "inputs/dp-many-small-2",
+      "sha256": "8d6561e4ae726aae9964cd7cb2b3d1b85a62feb356180aa4714aa6fa539256f4"
+    },
+    {
+      "file": "inputs/dp-many-small-3",
+      "sha256": "e5d009606610a44c11e9914748f1a4f0c2612372c3a40aa2a7b5744ec34dd911"
+    },
+    {
+      "file": "inputs/dp-near-largest-1",
+      "sha256": "461557797138a53998bdefa6f10720c6f45ce3edb353deb30d20371a2ff7bc5b"
+    },
+    {
+      "file": "inputs/dp-near-largest-2",
+      "sha256": "341381ab72569ebc556584938e280f1dcbfe945488f5766cdee394ddafeafa79"
+    },
+    {
+      "file": "inputs/dp-near-largest-3",
+      "sha256": "1b5746aaf71b81abf4f2bf718c18b5c37bcd37e59bd637c7e39458839e6740d8"
+    },
+    {
+      "file": "inputs/dp-sparse-1",
+      "sha256": "c50c1755056a146dfc21ade1a065ff7d8dd02e01605ea4d9331eef95135c3896"
+    },
+    {
+      "file": "inputs/dp-sparse-2",
+      "sha256": "a7aee048e244cb172a3cafd986cc01bf3138bf673400cf0a7289950667f2e141"
+    },
+    {
+      "file": "inputs/dp-sparse-3",
+      "sha256": "f06ff0646a47a51417dd165cef654b69cef1fa3d4d1f457f8dfc09598fa5f0ce"
+    },
+    {
+      "file": "inputs/dp-three-1",
+      "sha256": "1048f90c93ded3b3c34d0e9fb9cb11442881e528ec3d4abe54e0fd2af4d00c5d"
+    },
+    {
+      "file": "inputs/dp-three-2",
+      "sha256": "159d04fd02ab79a865a88a589f0d23ae394d10d6872377240848a54ef1e1cef9"
+    },
+    {
+      "file": "inputs/dp-three-3",
+      "sha256": "be556539c3fe1271926142f011c56637107b5bb50f584340eb667c4e82e60e87"
+    },
+    {
+      "file": "loop_guest.py",
+      "sha256": "8e514fdc0710132e203db327117082c8bd3bd3734d5b45f15e354c711b2d1efe"
+    },
+    {
+      "file": "model.py",
+      "sha256": "119a4390e870fd1112496dc4e183d16ec02f8b3367b3b65cdc49c3de50f364c5"
+    },
+    {
+      "file": "panel.json",
+      "sha256": "ecfbbf746e4386ca746e228da86fd20a164cea6d425688e250ba0d69001f9d72"
+    },
+    {
+      "file": "prior_guest.py",
+      "sha256": "d6dbc1a511c7ed277b96d4a3b4be9bf24e2956cf4f69e7e8ec096eb6f8e6fec2"
+    },
+    {
+      "file": "profile/libloop_profile.so",
+      "sha256": "eeda947593ad9bc219199b4b6f35449fe7372479d950313664976da766b853f3"
+    },
+    {
+      "file": "reader.py",
+      "sha256": "c6819e11e3c2e7fb73f0c90564d36fec96b9d23b2a0b5e147e6bb8815682fe0a"
+    },
+    {
+      "file": "runtime/dynamorio/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "runtime/dynamorio/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdynamorio.so",
+      "sha256": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f"
+    },
+    {
+      "file": "study.py",
+      "sha256": "8da4a3d40ba09c9d71b7a7f0012d1be289d2c52fd650e017d1af22e7691c7de9"
+    }
+  ],
+  "order": [
+    [
+      "dp-many-small-1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-2",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-sparse-2",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "dp-sparse-3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-2",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-three-3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-2",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-many-small-3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "dp-near-largest-1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ]
+  ],
+  "parent_registration_sha256": "1321ef94261089a84d48466fae4024ce5e23829ef68d30fa22288bbfea47873b",
+  "reference_commit": "f49b1939c00951547c719c45b1fe3439214f8e57",
+  "schedule_sha256": "268e4ccacba8def5d791974bb8ac7c7971bde8ebdaf1637d296854ba075f6f2d"
+}
