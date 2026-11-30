@@ -21,7 +21,8 @@ def replay(payload=None, registered_files=None):
     return replay_panel(HERE, FREEZE, export, package, score, 176, payload, registered_files)
 
 
-def replay_panel(folder, freeze, export_inputs, package, score_rows, trials, payload=None, registered_files=None):
+def replay_panel(folder, freeze, export_inputs, package, score_rows, trials, payload=None, registered_files=None,
+                 *, extra_readers=None):
     reg = json.loads((folder / "registration.json").read_bytes())
     with tempfile.TemporaryDirectory() as tmp:
         corpus = Path(tmp)
@@ -31,7 +32,7 @@ def replay_panel(folder, freeze, export_inputs, package, score_rows, trials, pay
         if registered_files is not None:
             assert package.prepare(registered_files, corpus, corpus / "rebuilt.tar.gz") == reg
     return verify_boots(folder, freeze, reg, package.schedule(reg["cases"]), payload, score_rows,
-                        expected_trials=trials, extra_readers={"histogram": histogram_row})
+                        expected_trials=trials, extra_readers={"histogram": histogram_row, **(extra_readers or {})})
 
 
 if __name__ == "__main__":
