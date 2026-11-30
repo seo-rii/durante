@@ -9,9 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from experiments.frontier_fill_clock import estimate_input as original
 from experiments.frontier_locality_clock import input_profile, score
 from experiments.frontier_locality_clock.combined_report import parse_combined
+from experiments.frontier_locality_clock.single_pass.model import MODEL_SHA256, load_model
 
 CLIENT_SHA256 = "c9beaa0f733599f929f7d1c6c53913a62d2d26eca90981861a793b5a8a32ffb8"
 CLIENT_NAME = "profile/libfrontier_single_pass.so"
+HISTOGRAM_CLIENT_SHA256 = "eeda947593ad9bc219199b4b6f35449fe7372479d950313664976da766b853f3"
 
 
 def estimate(source, client, input_stream, comparisons=False, bounds_only=False):
@@ -21,7 +23,7 @@ def estimate(source, client, input_stream, comparisons=False, bounds_only=False)
         raise ValueError("the bounds-only mode uses the registered histogram client")
     if not bounds_only and client is None:
         raise ValueError("supply --client or select --bounds-comparison")
-    model = score.calibration() if comparisons or bounds_only else original.calibration()
+    model = load_model()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         original.install_registered_files(source, root)
@@ -36,7 +38,9 @@ def estimate(source, client, input_stream, comparisons=False, bounds_only=False)
             startup = original.interpolate(model["knots"], "fill_visits", f)
             bound = None if startup is None else startup + sum((rates["queue"] * q, rates["rejections"] * rejected))
             result = input_profile.baseline(model, ins, outs, q, f)
-            result.update(eligible_site=int(score.ELIGIBLE), eligible_visits=reads, bounds_rejections=rejected,
+            result.update(forecast_method=score.BASELINE, forecast_model_sha256=MODEL_SHA256,
+                          observer_sha256=HISTOGRAM_CLIENT_SHA256, eligible_site=int(score.ELIGIBLE),
+                          eligible_visits=reads, bounds_rejections=rejected,
                           comparison_forecasts_ns={"bounds_rejections": bound},
                           comparison_historical_features_sha256=score.FEATURE_SHA)
             return result
@@ -48,7 +52,7 @@ def estimate(source, client, input_stream, comparisons=False, bounds_only=False)
         raise ValueError("observed sites differ from calibration")
     result = input_profile.baseline(model, ins, outs, q, f)
     result.update({k: local[k] for k in ("read_site", "reads", "misses", "line_bytes", "sets")})
-    result.update(observer_sha256=CLIENT_SHA256, forecast_method=score.BASELINE)
+    result.update(observer_sha256=CLIENT_SHA256, forecast_method=score.BASELINE, forecast_model_sha256=MODEL_SHA256)
     if comparisons:
         forecasts = score.forecast(model, q, f, local["reads"], local["misses"])
         if forecasts[score.BASELINE] != result["forecast_ns"]:

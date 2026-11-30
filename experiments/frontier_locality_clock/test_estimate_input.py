@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
@@ -15,12 +16,32 @@ from experiments.frontier_fill_clock import estimate_input as original
 from experiments.frontier_locality_clock import corpus, estimate_input as single, input_profile, score
 from experiments.frontier_locality_clock.collect_historical import REGISTRATIONS
 from experiments.frontier_locality_clock.observation import parse_report
+from experiments.frontier_locality_clock.single_pass.model import MODEL_FILE, MODEL_SHA256, load_model
 
 REGISTERED = os.getenv("DURANTE_FRONTIER_REGISTERED")
 CLIENT = os.getenv("DURANTE_FRONTIER_SINGLE_PASS")
 
 
 class ReportTest(unittest.TestCase):
+    def test_frozen_prices_match_independent_archive_calibration(self):
+        model = load_model()
+        measured = score.calibration()
+        self.assertEqual(model["knots"], [{k: knot[k] for k in ("fill_visits", "startup_ns")} for knot in measured["knots"]])
+        for field in ("queue_site", "fill_site", "read_site", "eligible_site", "sets", "line_bytes",
+                      "ns_per_queue_visit", "prices"):
+            self.assertEqual(model[field], measured[field], field)
+
+    def test_missing_and_changed_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model-v1.json"
+            with self.assertRaisesRegex(ValueError, "missing frozen frontier model"):
+                load_model(path)
+            data = json.loads(MODEL_FILE.read_bytes())
+            data["model"]["ns_per_queue_visit"] += 0.001
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "digest does not match"):
+                load_model(path)
+
     def test_archived_operator_identity(self):
         # Aonohako's published transfer receipts identify this script by content.
         self.assertEqual(sha256(Path(original.__file__).read_bytes()).hexdigest(),
@@ -62,8 +83,16 @@ class BoundsOperator(unittest.TestCase):
 
 @unittest.skipUnless(REGISTERED and CLIENT, "configure CTest with the registered ELF, runtime and reference probes")
 class SinglePassOperator(unittest.TestCase):
+    def test_every_mode_runs_without_opening_trial_archives(self):
+        data = b"350001 6\n350001 1 7 31 127 511\n"
+        with patch("tarfile.open", side_effect=AssertionError("operator opened a trial archive")):
+            for client, comparisons, bounds in ((CLIENT, False, False), (CLIENT, True, False), (None, False, True)):
+                result = single.estimate(Path(REGISTERED), client, io.BytesIO(data), comparisons, bounds)
+                self.assertEqual(result["forecast_model_sha256"], MODEL_SHA256)
+
     def test_three_collectors_agree_on_all_46_inputs(self):
         original_model = score.calibration()
+        compact_model = load_model()
         predictions = json.loads((HERE / "predictions.json").read_bytes())
         prior = json.loads((HERE / "historical.json").read_bytes())
         old = {r["case"]: r for rows in prior["panels"].values() for r in rows}
@@ -91,12 +120,14 @@ class SinglePassOperator(unittest.TestCase):
                     self.assertEqual((q, f), (sites.get("16013", 0), sites.get("919126", 0)))
                     self.assertEqual((r, m), (locality["reads"], locality["misses"]))
                     self.assertEqual(r, sites.get(score.ELIGIBLE, 0))
+                    rederived = score.forecast(original_model, q, f, r, m)
+                    self.assertEqual(score.forecast(compact_model, q, f, r, m), rederived)
                     name = case["case"]
                     if name in predictions:
                         frozen = predictions[name]
                         self.assertEqual([q, f, r, m],
                                          [frozen[k] for k in ("queue_visits", "fill_visits", "reads", "misses")])
-                        self.assertEqual(score.forecast(original_model, q, f, r, m), frozen["forecast_ns"])
+                        self.assertEqual(rederived, frozen["forecast_ns"])
                     else:
                         self.assertEqual((r, m), (old[name]["reads"], old[name]["misses"]))
 
@@ -114,6 +145,7 @@ class SinglePassOperator(unittest.TestCase):
         self.assertEqual({k: obj[k] for k in reference}, reference)
         self.assertNotIn("comparison_forecasts_ns", obj)
         self.assertEqual((obj["reads"], obj["misses"], obj["observer_sha256"]), (6, 4, single.CLIENT_SHA256))
+        self.assertEqual(obj["forecast_model_sha256"], MODEL_SHA256)
         launch = cli(data, "--locality-comparisons")
         self.assertEqual(launch.returncode, 0, launch.stderr)
         compared = json.loads(launch.stdout)
@@ -125,6 +157,9 @@ class SinglePassOperator(unittest.TestCase):
         bounds_only = subprocess.run(bounds_cli, input=data, capture_output=True, timeout=30)
         self.assertEqual(bounds_only.returncode, 0, bounds_only.stderr)
         bounds = json.loads(bounds_only.stdout)
+        self.assertEqual(bounds["forecast_model_sha256"], MODEL_SHA256)
+        self.assertEqual(bounds["forecast_method"], score.BASELINE)
+        self.assertEqual(bounds["observer_sha256"], sha256((Path(REGISTERED) / "profile/libloop_profile.so").read_bytes()).hexdigest())
         self.assertEqual({k: bounds[k] for k in reference}, reference)
         self.assertEqual(bounds["comparison_forecasts_ns"],
                          {"bounds_rejections": compared["comparison_forecasts_ns"]["bounds_rejections"]})
