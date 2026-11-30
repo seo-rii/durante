@@ -55,6 +55,8 @@ Use `--stdin -` to read a pipe. The JSON includes the executable, input, output 
 
 The operator smoke tests include all twelve archived input forecasts, an unregistered input, and error and out-of-range cases. Set `DURANTE_FRONTIER_REGISTERED_FILES` to the directory above to exercise the real executable during the tests.
 
+The optional `--bounds-comparison` flag estimates rejected-neighbor cost from the same histogram. The additional estimate appears under `comparison_forecasts_ns.bounds_rejections`. A separate targeted client can also measure visited-array misses in the same launch. [Commands and counter definitions](../frontier_locality_clock/single_pass/README.md)
+
 ```sh
 DURANTE_FRONTIER_REGISTERED_FILES="$PWD/frontier-runtime" PYTHONPATH=. \
   python3 -B -m unittest discover -s experiments/frontier_fill_clock
@@ -102,7 +104,7 @@ unsquashfs -cat "$image" dynamorio/lib64/release/libdynamorio.so > "$core"
 printf '%s  %s\n' 621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f "$core" | sha256sum -c -
 ```
 
-Run the eight operator tests against all six assembled files, including equality with the archived forecasts.
+Run the operator tests against all six assembled files, including equality with the archived forecasts.
 
 ```sh
 DURANTE_FRONTIER_REGISTERED_FILES="$out" PYTHONPATH=. python3 -B -m unittest discover -s experiments/frontier_fill_clock

@@ -10,3 +10,12 @@ use_DynamoRIO_extension(frontier_single_pass drmgr)
 set_target_properties(frontier_single_pass PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
 target_compile_definitions(frontier_single_pass PRIVATE FRONTIER_COUNT_LOOPS)
 target_compile_options(frontier_single_pass PRIVATE -Wall -Wextra -Werror -mgeneral-regs-only)
+set(DURANTE_FRONTIER_REGISTERED "" CACHE PATH "Registered frontier ELF, runtime and both reference clients")
+if(DURANTE_FRONTIER_REGISTERED)
+  enable_testing()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME frontier_single_pass COMMAND ${CMAKE_COMMAND} -E env
+           DURANTE_FRONTIER_REGISTERED=${DURANTE_FRONTIER_REGISTERED}
+           DURANTE_FRONTIER_SINGLE_PASS=$<TARGET_FILE:frontier_single_pass>
+           ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/../test_estimate_input.py)
+endif()
