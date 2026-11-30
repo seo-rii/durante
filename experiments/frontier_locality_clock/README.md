@@ -34,3 +34,5 @@ ctest --test-dir /tmp/frontier-locality-build --output-on-failure
 python3 -B experiments/frontier_locality_clock/collect_historical.py \
   --registered-files /path/to/registered --client /tmp/frontier-locality-build/libfrontier_locality.so
 ```
+
+For a new input, the targeted operator measures queue, fill and locality counters in one run. Its bounds-only mode uses the original histogram client. [Build instructions and usage](single_pass/README.md)

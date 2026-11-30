@@ -1,0 +1,63 @@
+{
+  "model": {
+    "eligible_site": 16027,
+    "fill_site": "919126",
+    "knots": [
+      {
+        "fill_visits": 18.0,
+        "startup_ns": 1178988.4953483243
+      },
+      {
+        "fill_visits": 4112.0,
+        "startup_ns": 1352988.4953483243
+      },
+      {
+        "fill_visits": 32784.0,
+        "startup_ns": 2314988.495348324
+      },
+      {
+        "fill_visits": 131086.0,
+        "startup_ns": 3022988.495348324
+      },
+      {
+        "fill_visits": 148497.0,
+        "startup_ns": 3654930.972089946
+      }
+    ],
+    "line_bytes": 64,
+    "ns_per_queue_visit": 1.917441945955885,
+    "prices": {
+      "bounds_rejections": {
+        "queue": 1.9449502467544593,
+        "rejections": 57.610466644160795
+      },
+      "refit_queue": {
+        "queue": 2.1210176648271735
+      },
+      "visited_misses": {
+        "misses": 2.282684726857796,
+        "queue": 1.7602091027210052
+      }
+    },
+    "queue_site": "16013",
+    "read_site": 16024,
+    "sets": 512
+  },
+  "sources": {
+    "calibration_commit": "c0db21b178829e7a5a81f4a9b706555b37117718",
+    "executable_sha256": "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede",
+    "fill_calibration_sha256": "0a8a8a723898b4709e583db88deb160beb1043dd5fb3a7bd4067919124e6c091",
+    "historical_locality_sha256": "e3cbac362f96be06e2ec71b4ad53f2de50ad75d118768a0c0e6d880701598284",
+    "panels": {
+      "frontier_fill_clock": {
+        "primary_archive_sha256": "3ece6ff805b4e03fb29c2c21ba0791bc444687c4825a25aa4eedfa798ab41176",
+        "registration_sha256": "f79a86b57b904d695d24048e90b4e1771546bd6d0b1ac7a1cbc3780c140bef0f"
+      },
+      "frontier_short_clock": {
+        "primary_archive_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c",
+        "registration_sha256": "36a206d7610d3d89abffead1476ff3066a469f33da3539d322369146632c379f"
+      }
+    }
+  },
+  "version": 1
+}
