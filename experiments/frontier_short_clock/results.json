@@ -1,0 +1,1552 @@
+{
+  "primary": {
+    "calibration_cells": [
+      {
+        "allocation_bytes": 24,
+        "case": "anchor-tiny-direct",
+        "family": "tiny-direct",
+        "histogram_cpu_ns": [
+          27589000,
+          27119000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+        "median_native_ns": 1179000,
+        "native_ns": [
+          1322000,
+          1139000,
+          1137000,
+          1319000,
+          1257000,
+          1179000,
+          1151000,
+          1169000,
+          1274000
+        ],
+        "scale": 1,
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 9502721,
+        "case": "anchor-large-direct",
+        "family": "large-direct",
+        "histogram_cpu_ns": [
+          28689000,
+          29100000
+        ],
+        "hottest_site_visits": 36.0,
+        "identical_histograms": true,
+        "input_sha256": "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+        "median_native_ns": 3655000,
+        "native_ns": [
+          4117000,
+          3692000,
+          3667000,
+          3805000,
+          3655000,
+          3338000,
+          3419000,
+          3540000,
+          3400000
+        ],
+        "scale": 327680,
+        "site_samples": [
+          36,
+          36
+        ]
+      },
+      {
+        "allocation_bytes": 131072,
+        "case": "anchor-small-dense",
+        "family": "small-dense",
+        "histogram_cpu_ns": [
+          31004000,
+          30760000
+        ],
+        "hottest_site_visits": 781488.0,
+        "identical_histograms": true,
+        "input_sha256": "d41bb004b9c9a25dcd2a5920bda9497d4e411111bf66f4e8191c5f44b9472e2d",
+        "median_native_ns": 2581000,
+        "native_ns": [
+          2528000,
+          2577000,
+          2645000,
+          2638000,
+          2726000,
+          2581000,
+          2551000,
+          2558000,
+          2584000
+        ],
+        "scale": 1,
+        "site_samples": [
+          781488,
+          781488
+        ]
+      },
+      {
+        "allocation_bytes": 1136950,
+        "case": "anchor-medium-sparse",
+        "family": "medium-sparse",
+        "histogram_cpu_ns": [
+          28865000,
+          28868000
+        ],
+        "hottest_site_visits": 71730.0,
+        "identical_histograms": true,
+        "input_sha256": "30c9f31517d8b27f21abffe27cc306821fe6e77ccccaa0c791f9948c8181d87e",
+        "median_native_ns": 2031000,
+        "native_ns": [
+          2122000,
+          2094000,
+          2022000,
+          2167000,
+          2115000,
+          1992000,
+          2031000,
+          1971000,
+          1961000
+        ],
+        "scale": 11,
+        "site_samples": [
+          71730,
+          71730
+        ]
+      }
+    ],
+    "cells": [
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-direct-x1",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1511121.502737782,
+          "calibrated_hot_allocation": 1347126.0944624466,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 1550979.7050533418
+        },
+        "histogram_cpu_ns": [
+          27661000,
+          27386000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+        "median_native_ns": 1353000,
+        "native_ns": [
+          1353000,
+          1372000,
+          1343000,
+          1423000,
+          1588000,
+          1321000,
+          1352000,
+          1387000,
+          1329000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.1168673338786268,
+          "calibrated_hot_allocation": -0.00434139359760044,
+          "historical_hot": 0.7742963979854214,
+          "shared_offset_hot": -0.02987104592827272,
+          "shared_offset_hot_allocation": 0.14632646345405909
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-direct-x8",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1511121.502737782,
+          "calibrated_hot_allocation": 1834106.507997463,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 3219749.5992153957
+        },
+        "histogram_cpu_ns": [
+          29467000,
+          28493000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+        "median_native_ns": 2315000,
+        "native_ns": [
+          2279000,
+          2332000,
+          2307000,
+          2497000,
+          2259000,
+          2315000,
+          2376000,
+          2269000,
+          2619000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.34724773099879824,
+          "calibrated_hot_allocation": -0.20772937019548032,
+          "historical_hot": 0.036986188541803466,
+          "shared_offset_hot": -0.4330088661515996,
+          "shared_offset_hot_allocation": 0.3908205612161537
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-direct-x32",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1511121.502737782,
+          "calibrated_hot_allocation": 3503753.6401175186,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 8941246.37919958
+        },
+        "histogram_cpu_ns": [
+          30202000,
+          31360000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+        "median_native_ns": 3023000,
+        "native_ns": [
+          3056000,
+          2998000,
+          2987000,
+          3023000,
+          3124000,
+          3046000,
+          2972000,
+          2807000,
+          3136000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.5001252058426127,
+          "calibrated_hot_allocation": 0.15903196828234156,
+          "historical_hot": -0.20588057344549282,
+          "shared_offset_hot": -0.5658007029907222,
+          "shared_offset_hot_allocation": 1.9577394572277802
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-sparse-x1",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1531707.138364726,
+          "calibrated_hot_allocation": 1368231.6447607954,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 1570320.8524759642
+        },
+        "histogram_cpu_ns": [
+          28438000,
+          28002000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "805c199d60230a16bf26eb71ea3f2616ca15d236e1a8d4ccc599a68235e9059d",
+        "median_native_ns": 1367000,
+        "native_ns": [
+          1366000,
+          1389000,
+          1327000,
+          1434000,
+          1472000,
+          1320000,
+          1349000,
+          1367000,
+          1380000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.12048803099102123,
+          "calibrated_hot_allocation": 0.0009009837313791458,
+          "historical_hot": 0.7688541098681569,
+          "shared_offset_hot": -0.023731997395975424,
+          "shared_offset_hot_allocation": 0.14873507862177338
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-sparse-x8",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1531707.138364726,
+          "calibrated_hot_allocation": 1855212.0582958115,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 3239090.746638018
+        },
+        "histogram_cpu_ns": [
+          29700000,
+          28981000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "d2e0b9b0e272d734898fff2d41974dc73e8997862b492b0a89b935faabe340da",
+        "median_native_ns": 2366000,
+        "native_ns": [
+          2358000,
+          2366000,
+          2270000,
+          2608000,
+          2373000,
+          2316000,
+          2483000,
+          2320000,
+          2510000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.35261743940628654,
+          "calibrated_hot_allocation": -0.21588670401698584,
+          "historical_hot": 0.021987983174036607,
+          "shared_offset_hot": -0.43594321235853695,
+          "shared_offset_hot_allocation": 0.36901553112342267
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-sparse-x32",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1531707.138364726,
+          "calibrated_hot_allocation": 3524859.1904158676,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 8960587.526622202
+        },
+        "histogram_cpu_ns": [
+          30545000,
+          30019000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "ccd5b3039784ff33842fde494d6325fb48e6df3c18cc153acb1225b49321c5f3",
+        "median_native_ns": 2887000,
+        "native_ns": [
+          3084000,
+          2887000,
+          2945000,
+          2746000,
+          2782000,
+          2948000,
+          2798000,
+          2869000,
+          3090000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.46944678269320195,
+          "calibrated_hot_allocation": 0.2209418740616098,
+          "historical_hot": -0.16244420914798396,
+          "shared_offset_hot": -0.537735240886837,
+          "shared_offset_hot_allocation": 2.10377122501635
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-mixed-x1",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2746496.752387834,
+          "calibrated_hot_allocation": 2613702.2129427195,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 2711671.3280249815
+        },
+        "histogram_cpu_ns": [
+          30982000,
+          30897000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "bd4bbb597de1490209c740683d24d5d6751bf2444e1cdc718fbbc539ba8b988d",
+        "median_native_ns": 3180000,
+        "native_ns": [
+          3042000,
+          3211000,
+          3134000,
+          3373000,
+          3065000,
+          3093000,
+          3297000,
+          3180000,
+          3243000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": -0.13632177597866857,
+          "calibrated_hot_allocation": -0.17808106511235233,
+          "historical_hot": 0.08328803600371115,
+          "shared_offset_hot": -0.17255639646692467,
+          "shared_offset_hot_allocation": -0.14727316728774165
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-mixed-x8",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2746496.752387834,
+          "calibrated_hot_allocation": 3100682.6264777356,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 4380441.222187036
+        },
+        "histogram_cpu_ns": [
+          32725000,
+          32514000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "3b54582733ebb464dccf3c48e9fbf2ec875b6ae28a5d9834d0f1d8ffd19bad6a",
+        "median_native_ns": 4552000,
+        "native_ns": [
+          4409000,
+          4561000,
+          4364000,
+          4930000,
+          4580000,
+          4420000,
+          4552000,
+          4439000,
+          4708000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.39663955351761115,
+          "calibrated_hot_allocation": -0.3188307059583182,
+          "historical_hot": -0.24322145112218774,
+          "shared_offset_hot": -0.4219528428745212,
+          "shared_offset_hot_allocation": -0.037688659449245265
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-mixed-x32",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2746496.752387834,
+          "calibrated_hot_allocation": 4770329.758597791,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 10101938.00217122
+        },
+        "histogram_cpu_ns": [
+          35168000,
+          33881000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "4945a5c9f65ac01511eea9e14e3f99ffb965804da99200f611a4b1e53964f996",
+        "median_native_ns": 5180000,
+        "native_ns": [
+          5110000,
+          5418000,
+          4987000,
+          6038000,
+          5059000,
+          5106000,
+          5252000,
+          5180000,
+          5714000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.4697882717398004,
+          "calibrated_hot_allocation": -0.07908691918961563,
+          "historical_hot": -0.3349698929552507,
+          "shared_offset_hot": -0.49203269126733984,
+          "shared_offset_hot_allocation": 0.9501810815002356
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-dense-x1",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4335406.043836327,
+          "calibrated_hot_allocation": 4242741.295237878,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 4204524.3739059735
+        },
+        "histogram_cpu_ns": [
+          33368000,
+          33293000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "36f7fcdc2aa799ccbd31bddb8e5f3f8890ddd4272964cadaae2ff836eee223c6",
+        "median_native_ns": 3899000,
+        "native_ns": [
+          3877000,
+          3873000,
+          3894000,
+          4173000,
+          4052000,
+          3899000,
+          3907000,
+          3887000,
+          4103000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.11192768500547001,
+          "calibrated_hot_allocation": 0.08816139913769638,
+          "historical_hot": 0.22798735277061044,
+          "shared_offset_hot": 0.10985699612177013,
+          "shared_offset_hot_allocation": 0.07835967527724375
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-dense-x8",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4335406.043836327,
+          "calibrated_hot_allocation": 4729721.708772895,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 5873294.268068028
+        },
+        "histogram_cpu_ns": [
+          33998000,
+          34284000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "97bd507ca55d49c996ce1990452c48ae920808c69da6c18dcaddb757dc0e69cf",
+        "median_native_ns": 5082000,
+        "native_ns": [
+          4886000,
+          5204000,
+          5082000,
+          5203000,
+          5408000,
+          5008000,
+          5182000,
+          5001000,
+          5054000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.14690947582913672,
+          "calibrated_hot_allocation": -0.06931882944256296,
+          "historical_hot": -0.057866452488663955,
+          "shared_offset_hot": -0.14849814484872448,
+          "shared_offset_hot_allocation": 0.15570528690830931
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-dense-x32",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4335406.043836327,
+          "calibrated_hot_allocation": 6399368.840892951,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 11594791.048052212
+        },
+        "histogram_cpu_ns": [
+          34881000,
+          35052000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "dffd07a1da08fa49bea6e5291dc2f0afb0c908abe24587011930100ac69e2805",
+        "median_native_ns": 5837000,
+        "native_ns": [
+          5673000,
+          5886000,
+          5834000,
+          6364000,
+          6379000,
+          5835000,
+          5870000,
+          5721000,
+          5837000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.25725440400268507,
+          "calibrated_hot_allocation": 0.09634552696469956,
+          "historical_hot": -0.17972885241517733,
+          "shared_offset_hot": -0.2586375830257355,
+          "shared_offset_hot_allocation": 0.986429852330343
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      }
+    ],
+    "executable_sha256": "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede",
+    "historical_cells": [
+      {
+        "allocation_bytes": 1150790,
+        "case": "coins-mixed",
+        "hottest_site_visits": 6874740,
+        "input_sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef",
+        "median_native_ns": 12888000
+      },
+      {
+        "allocation_bytes": 1150790,
+        "case": "coins-modular",
+        "hottest_site_visits": 1738242,
+        "input_sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf",
+        "median_native_ns": 5276000
+      },
+      {
+        "allocation_bytes": 350514,
+        "case": "coins-stepped",
+        "hottest_site_visits": 2021742,
+        "input_sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488",
+        "median_native_ns": 5421000
+      },
+      {
+        "allocation_bytes": 350514,
+        "case": "coins-upper-band",
+        "hottest_site_visits": 1884546,
+        "input_sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e",
+        "median_native_ns": 5079000
+      }
+    ],
+    "overall": {
+      "calibrated_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.5001252058426127,
+        "median_absolute_relative_error": 0.30225106750074165,
+        "within_20_percent": 5
+      },
+      "calibrated_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.3188307059583182,
+        "median_absolute_relative_error": 0.12768874762352056,
+        "within_20_percent": 8
+      },
+      "historical_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.7742963979854214,
+        "median_absolute_relative_error": 0.19280471293033508,
+        "within_20_percent": 6
+      },
+      "shared_offset_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.5658007029907222,
+        "median_absolute_relative_error": 0.3402952129501283,
+        "within_20_percent": 5
+      },
+      "shared_offset_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 2.10377122501635,
+        "median_absolute_relative_error": 0.262360409015866,
+        "within_20_percent": 6
+      }
+    },
+    "prices": {
+      "calibrated_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.796303283328465,
+        "offset_ns": 1511110.724918082
+      },
+      "calibrated_hot_allocation": {
+        "ns_per_allocated_byte": 0.2653883264413244,
+        "ns_per_visit": 1.841671055702327,
+        "offset_ns": 1277546.1485427837
+      },
+      "historical_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.51837187744285,
+        "offset_ns": 2400613.9162430107
+      },
+      "shared_offset_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.917441945955885,
+        "offset_ns": 1312572.9702073713
+      },
+      "shared_offset_hot_allocation": {
+        "ns_per_allocated_byte": 0.9094247676462018,
+        "ns_per_visit": 1.6877091991817161,
+        "offset_ns": 1312572.9702073713
+      }
+    },
+    "scale_1_to_32": {
+      "dense": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2156627.5456550727,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146239
+        },
+        "native_change_ns": 1938000,
+        "site_visits_equal": true
+      },
+      "direct": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2156627.5456550717,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146238
+        },
+        "native_change_ns": 1670000,
+        "site_visits_equal": true
+      },
+      "mixed": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2156627.5456550717,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146239
+        },
+        "native_change_ns": 2000000,
+        "site_visits_equal": true
+      },
+      "sparse": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2156627.545655072,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146238
+        },
+        "native_change_ns": 1520000,
+        "site_visits_equal": true
+      }
+    },
+    "site": 16013
+  },
+  "repeat": {
+    "calibration_cells": [
+      {
+        "allocation_bytes": 24,
+        "case": "anchor-tiny-direct",
+        "family": "tiny-direct",
+        "histogram_cpu_ns": [
+          27338000,
+          26982000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+        "median_native_ns": 1182000,
+        "native_ns": [
+          1310000,
+          1137000,
+          1158000,
+          1302000,
+          1161000,
+          1184000,
+          1182000,
+          1147000,
+          1331000
+        ],
+        "scale": 1,
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 9502721,
+        "case": "anchor-large-direct",
+        "family": "large-direct",
+        "histogram_cpu_ns": [
+          28845000,
+          29330000
+        ],
+        "hottest_site_visits": 36.0,
+        "identical_histograms": true,
+        "input_sha256": "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+        "median_native_ns": 3559000,
+        "native_ns": [
+          4269000,
+          3686000,
+          3559000,
+          3656000,
+          3509000,
+          3503000,
+          3385000,
+          3626000,
+          3463000
+        ],
+        "scale": 327680,
+        "site_samples": [
+          36,
+          36
+        ]
+      },
+      {
+        "allocation_bytes": 131072,
+        "case": "anchor-small-dense",
+        "family": "small-dense",
+        "histogram_cpu_ns": [
+          31116000,
+          30452000
+        ],
+        "hottest_site_visits": 781488.0,
+        "identical_histograms": true,
+        "input_sha256": "d41bb004b9c9a25dcd2a5920bda9497d4e411111bf66f4e8191c5f44b9472e2d",
+        "median_native_ns": 2573000,
+        "native_ns": [
+          2560000,
+          2573000,
+          2582000,
+          2577000,
+          2791000,
+          2584000,
+          2546000,
+          2551000,
+          2539000
+        ],
+        "scale": 1,
+        "site_samples": [
+          781488,
+          781488
+        ]
+      },
+      {
+        "allocation_bytes": 1136950,
+        "case": "anchor-medium-sparse",
+        "family": "medium-sparse",
+        "histogram_cpu_ns": [
+          29248000,
+          29289000
+        ],
+        "hottest_site_visits": 71730.0,
+        "identical_histograms": true,
+        "input_sha256": "30c9f31517d8b27f21abffe27cc306821fe6e77ccccaa0c791f9948c8181d87e",
+        "median_native_ns": 1965000,
+        "native_ns": [
+          2083000,
+          2165000,
+          1942000,
+          2091000,
+          2110000,
+          1965000,
+          1934000,
+          1962000,
+          1964000
+        ],
+        "scale": 11,
+        "site_samples": [
+          71730,
+          71730
+        ]
+      }
+    ],
+    "cells": [
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-direct-x1",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1505263.1433791479,
+          "calibrated_hot_allocation": 1338748.0037693535,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 1550979.7050533418
+        },
+        "histogram_cpu_ns": [
+          27681000,
+          27473000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+        "median_native_ns": 1350000,
+        "native_ns": [
+          1281000,
+          1350000,
+          1316000,
+          1362000,
+          1464000,
+          1328000,
+          1355000,
+          1350000,
+          1391000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.11500973583640572,
+          "calibrated_hot_allocation": -0.008334812022701144,
+          "historical_hot": 0.7782392788698334,
+          "shared_offset_hot": -0.02771520380811332,
+          "shared_offset_hot_allocation": 0.14887385559506794
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-direct-x8",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1505263.1433791479,
+          "calibrated_hot_allocation": 1804829.8030190472,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 3219749.5992153957
+        },
+        "histogram_cpu_ns": [
+          28562000,
+          28487000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+        "median_native_ns": 2310000,
+        "native_ns": [
+          2414000,
+          2260000,
+          2254000,
+          2504000,
+          2325000,
+          2310000,
+          2295000,
+          2267000,
+          2503000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.3483709336021005,
+          "calibrated_hot_allocation": -0.21868839696145137,
+          "historical_hot": 0.03923074739146104,
+          "shared_offset_hot": -0.43178161261513115,
+          "shared_offset_hot_allocation": 0.39383099533134014
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-direct-x32",
+        "family": "direct",
+        "forecast_ns": {
+          "calibrated_hot": 1505263.1433791479,
+          "calibrated_hot_allocation": 3402824.5433037113,
+          "historical_hot": 2400623.026474275,
+          "shared_offset_hot": 1312584.474859047,
+          "shared_offset_hot_allocation": 8941246.37919958
+        },
+        "histogram_cpu_ns": [
+          29460000,
+          29328000
+        ],
+        "hottest_site_visits": 6.0,
+        "identical_histograms": true,
+        "input_sha256": "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+        "median_native_ns": 2924000,
+        "native_ns": [
+          3260000,
+          2776000,
+          2811000,
+          2890000,
+          3019000,
+          3073000,
+          2924000,
+          2783000,
+          3140000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.48520412333134477,
+          "calibrated_hot_allocation": 0.1637566837563993,
+          "historical_hot": -0.17899349299785394,
+          "shared_offset_hot": -0.5510997008005996,
+          "shared_offset_hot_allocation": 2.057881798631867
+        },
+        "site_samples": [
+          6,
+          6
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-sparse-x1",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1525853.1302019095,
+          "calibrated_hot_allocation": 1359890.9347663748,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 1570320.8524759642
+        },
+        "histogram_cpu_ns": [
+          28114000,
+          28089000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "805c199d60230a16bf26eb71ea3f2616ca15d236e1a8d4ccc599a68235e9059d",
+        "median_native_ns": 1359000,
+        "native_ns": [
+          1334000,
+          1377000,
+          1320000,
+          1354000,
+          1490000,
+          1322000,
+          1379000,
+          1359000,
+          1390000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.1227764019145765,
+          "calibrated_hot_allocation": 0.0006555811378770038,
+          "historical_hot": 0.7792667904266155,
+          "shared_offset_hot": -0.017985018719866463,
+          "shared_offset_hot_allocation": 0.15549731602352046
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-sparse-x8",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1525853.1302019095,
+          "calibrated_hot_allocation": 1825972.7340160683,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 3239090.746638018
+        },
+        "histogram_cpu_ns": [
+          29393000,
+          29285000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "d2e0b9b0e272d734898fff2d41974dc73e8997862b492b0a89b935faabe340da",
+        "median_native_ns": 2320000,
+        "native_ns": [
+          2320000,
+          2321000,
+          2258000,
+          2578000,
+          2297000,
+          2300000,
+          2538000,
+          2317000,
+          2482000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.34230468525779767,
+          "calibrated_hot_allocation": -0.2129427870620395,
+          "historical_hot": 0.0422515380128321,
+          "shared_offset_hot": -0.4247593277759907,
+          "shared_offset_hot_allocation": 0.3961598045853527
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-sparse-x32",
+        "family": "sparse",
+        "forecast_ns": {
+          "calibrated_hot": 1525853.1302019095,
+          "calibrated_hot_allocation": 3423967.4743007324,
+          "historical_hot": 2418023.5681897704,
+          "shared_offset_hot": 1334558.3595597015,
+          "shared_offset_hot_allocation": 8960587.526622202
+        },
+        "histogram_cpu_ns": [
+          29697000,
+          29566000
+        ],
+        "hottest_site_visits": 11466.0,
+        "identical_histograms": true,
+        "input_sha256": "ccd5b3039784ff33842fde494d6325fb48e6df3c18cc153acb1225b49321c5f3",
+        "median_native_ns": 2900000,
+        "native_ns": [
+          3040000,
+          2736000,
+          2900000,
+          2802000,
+          2794000,
+          2872000,
+          2912000,
+          2945000,
+          3118000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.4738437482062381,
+          "calibrated_hot_allocation": 0.1806784394140457,
+          "historical_hot": -0.16619876958973434,
+          "shared_offset_hot": -0.5398074622207926,
+          "shared_offset_hot_allocation": 2.0898577678007593
+        },
+        "site_samples": [
+          11466,
+          11466
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-mixed-x1",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2740899.5148967253,
+          "calibrated_hot_allocation": 2607567.3947330127,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 2711671.3280249815
+        },
+        "histogram_cpu_ns": [
+          31121000,
+          30728000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "bd4bbb597de1490209c740683d24d5d6751bf2444e1cdc718fbbc539ba8b988d",
+        "median_native_ns": 3097000,
+        "native_ns": [
+          3095000,
+          3053000,
+          3129000,
+          3225000,
+          3064000,
+          3097000,
+          3315000,
+          3019000,
+          3116000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": -0.11498239751478034,
+          "calibrated_hot_allocation": -0.15803442210751928,
+          "historical_hot": 0.11232029528311327,
+          "shared_offset_hot": -0.15038080102189877,
+          "shared_offset_hot_allocation": -0.12441997803520133
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-mixed-x8",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2740899.5148967253,
+          "calibrated_hot_allocation": 3073649.1939827064,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 4380441.222187036
+        },
+        "histogram_cpu_ns": [
+          32309000,
+          32293000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "3b54582733ebb464dccf3c48e9fbf2ec875b6ae28a5d9834d0f1d8ffd19bad6a",
+        "median_native_ns": 4425000,
+        "native_ns": [
+          4469000,
+          4585000,
+          4409000,
+          4318000,
+          4603000,
+          4358000,
+          4530000,
+          4425000,
+          4404000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.38058768024932765,
+          "calibrated_hot_allocation": -0.30539001265927535,
+          "historical_hot": -0.22150147921089225,
+          "shared_offset_hot": -0.4053625628847052,
+          "shared_offset_hot_allocation": -0.010069780296715125
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-mixed-x32",
+        "family": "mixed",
+        "forecast_ns": {
+          "calibrated_hot": 2740899.5148967253,
+          "calibrated_hot_allocation": 4671643.93426737,
+          "historical_hot": 3444855.9544918016,
+          "shared_offset_hot": 2631270.6592351794,
+          "shared_offset_hot_allocation": 10101938.00217122
+        },
+        "histogram_cpu_ns": [
+          33683000,
+          33725000
+        ],
+        "hottest_site_visits": 687738.0,
+        "identical_histograms": true,
+        "input_sha256": "4945a5c9f65ac01511eea9e14e3f99ffb965804da99200f611a4b1e53964f996",
+        "median_native_ns": 5141000,
+        "native_ns": [
+          5205000,
+          5208000,
+          5195000,
+          5070000,
+          5085000,
+          5067000,
+          5300000,
+          5015000,
+          5141000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.4668547918893746,
+          "calibrated_hot_allocation": -0.09129664768189649,
+          "historical_hot": -0.3299249261832714,
+          "shared_offset_hot": -0.488179214309438,
+          "shared_offset_hot_allocation": 0.9649752970572301
+        },
+        "site_samples": [
+          687738,
+          687738
+        ]
+      },
+      {
+        "allocation_bytes": 262140,
+        "case": "frontier-dense-x1",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4330144.654875152,
+          "calibrated_hot_allocation": 4239491.718976408,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 4204524.3739059735
+        },
+        "histogram_cpu_ns": [
+          32870000,
+          33428000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "36f7fcdc2aa799ccbd31bddb8e5f3f8890ddd4272964cadaae2ff836eee223c6",
+        "median_native_ns": 3923000,
+        "native_ns": [
+          4002000,
+          3884000,
+          3851000,
+          4085000,
+          3900000,
+          3924000,
+          3923000,
+          3851000,
+          3985000
+        ],
+        "scale": 1,
+        "signed_relative_error": {
+          "calibrated_hot": 0.10378400583103531,
+          "calibrated_hot_allocation": 0.08067594162029268,
+          "historical_hot": 0.2204748122489446,
+          "shared_offset_hot": 0.10306714959948571,
+          "shared_offset_hot_allocation": 0.07176252202548383
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      },
+      {
+        "allocation_bytes": 2097113,
+        "case": "frontier-dense-x8",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4330144.654875152,
+          "calibrated_hot_allocation": 4705573.518226102,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 5873294.268068028
+        },
+        "histogram_cpu_ns": [
+          33780000,
+          33893000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "97bd507ca55d49c996ce1990452c48ae920808c69da6c18dcaddb757dc0e69cf",
+        "median_native_ns": 4996000,
+        "native_ns": [
+          4974000,
+          5071000,
+          4883000,
+          5026000,
+          4963000,
+          4996000,
+          5149000,
+          4917000,
+          5068000
+        ],
+        "scale": 8,
+        "signed_relative_error": {
+          "calibrated_hot": -0.133277691177912,
+          "calibrated_hot_allocation": -0.058131801796216576,
+          "historical_hot": -0.04164878133454564,
+          "shared_offset_hot": -0.13384058689375855,
+          "shared_offset_hot_allocation": 0.1755993330800696
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      },
+      {
+        "allocation_bytes": 8388449,
+        "case": "frontier-dense-x32",
+        "family": "dense",
+        "forecast_ns": {
+          "calibrated_hot": 4330144.654875152,
+          "calibrated_hot_allocation": 6303568.258510767,
+          "historical_hot": 4787922.68845261,
+          "shared_offset_hot": 4327332.427878782,
+          "shared_offset_hot_allocation": 11594791.048052212
+        },
+        "histogram_cpu_ns": [
+          34909000,
+          34865000
+        ],
+        "hottest_site_visits": 1572282.0,
+        "identical_histograms": true,
+        "input_sha256": "dffd07a1da08fa49bea6e5291dc2f0afb0c908abe24587011930100ac69e2805",
+        "median_native_ns": 5802000,
+        "native_ns": [
+          5886000,
+          5952000,
+          5752000,
+          5856000,
+          5674000,
+          5802000,
+          5872000,
+          5795000,
+          5700000
+        ],
+        "scale": 32,
+        "signed_relative_error": {
+          "calibrated_hot": -0.253680686853645,
+          "calibrated_hot_allocation": 0.08644747647548545,
+          "historical_hot": -0.1747806465955516,
+          "shared_offset_hot": -0.2541653864393688,
+          "shared_offset_hot_allocation": 0.9984127969755623
+        },
+        "site_samples": [
+          1572282,
+          1572282
+        ]
+      }
+    ],
+    "executable_sha256": "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede",
+    "historical_cells": [
+      {
+        "allocation_bytes": 1150790,
+        "case": "coins-mixed",
+        "hottest_site_visits": 6874740,
+        "input_sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef",
+        "median_native_ns": 12888000
+      },
+      {
+        "allocation_bytes": 1150790,
+        "case": "coins-modular",
+        "hottest_site_visits": 1738242,
+        "input_sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf",
+        "median_native_ns": 5276000
+      },
+      {
+        "allocation_bytes": 350514,
+        "case": "coins-stepped",
+        "hottest_site_visits": 2021742,
+        "input_sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488",
+        "median_native_ns": 5421000
+      },
+      {
+        "allocation_bytes": 350514,
+        "case": "coins-upper-band",
+        "hottest_site_visits": 1884546,
+        "input_sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e",
+        "median_native_ns": 5079000
+      }
+    ],
+    "overall": {
+      "calibrated_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.48520412333134477,
+        "median_absolute_relative_error": 0.2979926860557213,
+        "within_20_percent": 5
+      },
+      "calibrated_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.30539001265927535,
+        "median_absolute_relative_error": 0.12466553489470789,
+        "within_20_percent": 9
+      },
+      "historical_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.7792667904266155,
+        "median_absolute_relative_error": 0.17688706979670277,
+        "within_20_percent": 7
+      },
+      "shared_offset_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.5510997008005996,
+        "median_absolute_relative_error": 0.329763974662037,
+        "within_20_percent": 5
+      },
+      "shared_offset_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 2.0898577678007593,
+        "median_absolute_relative_error": 0.28471516420570486,
+        "within_20_percent": 6
+      }
+    },
+    "prices": {
+      "calibrated_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.7966829688273587,
+        "offset_ns": 1505252.363281335
+      },
+      "calibrated_hot_allocation": {
+        "ns_per_allocated_byte": 0.2539992682451969,
+        "ns_per_visit": 1.8449328967732481,
+        "offset_ns": 1272153.5659941768
+      },
+      "historical_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.51837187744285,
+        "offset_ns": 2400613.9162430107
+      },
+      "shared_offset_hot": {
+        "ns_per_allocated_byte": 0.0,
+        "ns_per_visit": 1.917441945955885,
+        "offset_ns": 1312572.9702073713
+      },
+      "shared_offset_hot_allocation": {
+        "ns_per_allocated_byte": 0.9094247676462018,
+        "ns_per_visit": 1.6877091991817161,
+        "offset_ns": 1312572.9702073713
+      }
+    },
+    "scale_1_to_32": {
+      "dense": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2064076.5395343583,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146239
+        },
+        "native_change_ns": 1879000,
+        "site_visits_equal": true
+      },
+      "direct": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2064076.5395343578,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146238
+        },
+        "native_change_ns": 1574000,
+        "site_visits_equal": true
+      },
+      "mixed": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2064076.5395343574,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146239
+        },
+        "native_change_ns": 2044000,
+        "site_visits_equal": true
+      },
+      "sparse": {
+        "forecast_change_ns": {
+          "calibrated_hot": 0.0,
+          "calibrated_hot_allocation": 2064076.5395343576,
+          "historical_hot": 0.0,
+          "shared_offset_hot": 0.0,
+          "shared_offset_hot_allocation": 7390266.674146238
+        },
+        "native_change_ns": 1541000,
+        "site_visits_equal": true
+      }
+    },
+    "site": 16013
+  }
+}

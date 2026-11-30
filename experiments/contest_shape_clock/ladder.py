@@ -29,14 +29,23 @@ def fit_cycles_bytes(cells):
     return dict(zip(('offset_ns', 'cycles', 'bytes'), fit_affine_features(observations)))
 
 
-def fit_affine_features(observations):
-    """Fit an offset and one or two feature prices to minimize squared relative error."""
+def fit_affine_features(observations, *, fixed_offset=None):
+    """Minimize squared relative errors with one or two prices and a free or given offset."""
+    if fixed_offset is not None and fixed_offset < 0:
+        raise ValueError('fixed offset must be nonnegative')
+    targets = []
     rows = []
     for actual, *values in observations:
         time = Fraction(actual)
         if time <= 0 or len(values) not in (1, 2) or min(values) < 0:
             raise ValueError('positive native time and one or two nonnegative features required')
-        rows.append((1 / time, *(Fraction(x) / time for x in values)))
+        scaled = tuple(Fraction(x) / time for x in values)
+        if fixed_offset is None:
+            rows.append((1 / time, *scaled))
+            targets.append(Fraction(1))
+        else:
+            rows.append(scaled)
+            targets.append(1 - Fraction(fixed_offset) / time)
     if not rows:
         raise ValueError('at least one observation required')
     n = len(rows[0])
@@ -44,8 +53,8 @@ def fit_affine_features(observations):
         raise ValueError('inconsistent feature dimensions')
 
     gram = [[sum(r[i] * r[j] for r in rows) for j in range(n)] for i in range(n)]
-    rhs = [sum(r[i] for r in rows) for i in range(n)]
-    best, best_loss = [Fraction(0)] * n, Fraction(len(rows))
+    rhs = [sum(row[i] * target for row, target in zip(rows, targets)) for i in range(n)]
+    best, best_loss = [Fraction(0)] * n, sum(target**2 for target in targets)
     for size in range(1, n + 1):
         for active in combinations(range(n), size):
             prices = stationary_point(gram, rhs, active)
@@ -54,9 +63,12 @@ def fit_affine_features(observations):
             candidate = [Fraction(0)] * n
             for i, value in zip(active, prices):
                 candidate[i] = value
-            loss = sum((sum(x * p for x, p in zip(r, candidate)) - 1) ** 2 for r in rows)
+            loss = sum((sum(x * p for x, p in zip(row, candidate)) - target) ** 2
+                       for row, target in zip(rows, targets))
             if loss < best_loss:
                 best, best_loss = candidate, loss
+    if fixed_offset is not None:
+        best.insert(0, fixed_offset)
     return list(map(float, best))
 
 
