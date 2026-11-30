@@ -11,7 +11,7 @@ from experiments.frontier_fill_clock.score import score
 from experiments.frontier_short_clock.prepare import encoded
 from experiments.frontier_short_clock.replay import replay_panel
 
-FREEZE = ""
+FREEZE = "71ae46bd8ca82fc6c89ab686c8d051d49de73b1f"
 
 
 def replay(payload=None, registered_files=None):
