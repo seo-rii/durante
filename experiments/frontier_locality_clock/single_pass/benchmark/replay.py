@@ -15,7 +15,7 @@ from experiments.frontier_locality_clock.single_pass.benchmark import prepare as
 from experiments.frontier_short_clock.replay import replay_panel
 from experiments.frontier_short_clock.prepare import encoded
 
-FREEZE = ''
+FREEZE = 'd9947caf38dd87af620388dd99b31c5ce2b16460'
 PREDICTIONS_SHA = '8e6a48934e9a9448529a5b227e18d88a948edc98bf8772e7f6899550da2982d6'
 
 
