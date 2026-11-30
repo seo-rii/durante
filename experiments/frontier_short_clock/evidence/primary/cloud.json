@@ -1,0 +1,62 @@
+{
+  "attempt": {
+    "commit": "ffe7117907041037b69126ded2d9f5e2d4c2a7b8",
+    "name": "durante-short-bb5b86714374",
+    "payload_sha256": "6b130fb10297b79cd6dc6e0cbaaffe1e85d117ba5b50b2333012442ed9411943",
+    "phase": "primary",
+    "project": "hancomac",
+    "started_at": "2026-11-30T13:48:50.219286+00:00",
+    "zone": "asia-northeast3-a"
+  },
+  "cleanup": {
+    "boot_disk_http": 404,
+    "instance_http": 404,
+    "key_removed": true,
+    "verified_at": "2026-11-30T13:51:17.255591+00:00"
+  },
+  "guest_exit": {
+    "finished_at": "2026-11-30T13:49:20.493987+00:00",
+    "returncode": 0
+  },
+  "identity": {
+    "disk": "3457856547896475689",
+    "instance": "8394914230513483817"
+  },
+  "independent_cleanup": {
+    "disks": 404,
+    "instances": 404,
+    "key_absent": true,
+    "name": "durante-short-bb5b86714374"
+  },
+  "independent_downloads": {
+    "first_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c",
+    "remote_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c",
+    "second_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c"
+  },
+  "platform": {
+    "cpu_platform": "AMD Milan",
+    "created_at": "2026-11-30T05:48:54.272-08:00",
+    "disk_auto_delete": true,
+    "external_ip": false,
+    "image": "debian-12-bookworm-v20261117",
+    "image_id": "2250282185721494505",
+    "machine_type": "n2d-standard-4",
+    "service_account": false,
+    "threads_per_core": 1,
+    "zone": "asia-northeast3-a"
+  },
+  "raw": {
+    "boot_sha256": "c4e072d68408d72c2b0f0f6121802e28ea100c0719b7a683409ce4d51d90f50a",
+    "bytes": 20702,
+    "local_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c",
+    "remote_sha256": "e035d38c153d05c9a9f753e15fd178dbb6f4e7288488b809127a67e21ace2c4c",
+    "rows": 176
+  },
+  "registration": {
+    "commit": "ffe7117907041037b69126ded2d9f5e2d4c2a7b8",
+    "payload_sha256": "6b130fb10297b79cd6dc6e0cbaaffe1e85d117ba5b50b2333012442ed9411943",
+    "registration_sha256": "36a206d7610d3d89abffead1476ff3066a469f33da3539d322369146632c379f",
+    "remote_head": "ffe7117907041037b69126ded2d9f5e2d4c2a7b8",
+    "rows": 176
+  }
+}
