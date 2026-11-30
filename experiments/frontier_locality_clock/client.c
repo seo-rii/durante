@@ -19,6 +19,10 @@ static void fail(const char *reason) {
     dr_abort_with_code(1);
 }
 
+#ifdef FRONTIER_COUNT_LOOPS
+#include "single_pass/loops.h"
+#endif
+
 static void invalid_cpuid(void *ctx) {
     (void)ctx;
     fail("unsupported processor-state request");
@@ -40,6 +44,10 @@ static dr_emit_flags_t insert(void *ctx, void *tag, instrlist_t *bb, instr_t *at
     (void)tag; (void)translating; (void)data;
     if (trace)
         fail("requires -disable_traces");
+#ifdef FRONTIER_COUNT_LOOPS
+    if (instr_is_app(at))
+        count_frontier_loop(ctx, bb, at);
+#endif
     if (!instr_is_app(at) || instr_get_app_pc(at) != read_pc)
         return DR_EMIT_DEFAULT;
 
@@ -76,11 +84,20 @@ static void finish(void) {
      * at most INT_MAX+1 different amounts. Thus 64-bit counts cannot wrap. */
     if (threads != 1 || owner != dr_get_process_id() || reads >= (UINT64_C(1) << 62) || misses > reads)
         fail("invalid single-process counts");
+#ifdef FRONTIER_COUNT_LOOPS
+    if (reads > queue_visits || queue_visits >= (UINT64_C(1) << 62) || fill_visits == UINT64_MAX)
+        fail("invalid queue or fill counts");
+    dr_fprintf(output, "{\"queue_site\":%u,\"queue_visits\":%llu,\"fill_site\":%u,\"fill_visits\":%llu,\"locality\":",
+               QUEUE_SITE, (unsigned long long)queue_visits, FILL_SITE, (unsigned long long)fill_visits);
+#endif
     dr_fprintf(output, "{\"schema\":1,\"complete\":true,\"cpuid_profile\":\"%s\","
                        "\"pid\":%u,\"threads\":1,\"read_site\":%u,\"line_bytes\":%u,\"sets\":%u,"
                        "\"reads\":%llu,\"misses\":%llu}\n",
                durante_cpuid_profile_name(durante_cpuid_active), (unsigned)owner, READ_SITE,
                1U << LINE_SHIFT, SETS, (unsigned long long)reads, (unsigned long long)misses);
+#ifdef FRONTIER_COUNT_LOOPS
+    dr_fprintf(output, "}\n");
+#endif
     dr_close_file(output);
     drmgr_unregister_bb_insertion_event(insert);
     drmgr_unregister_bb_app2app_event(durante_cpuid_app2app);
@@ -104,6 +121,9 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
     read_pc = main->start + READ_SITE;
     if (!dr_safe_read(read_pc - 9, sizeof(found), found, NULL) || memcmp(found, expected, sizeof(found)))
         fail("visited read does not match registered machine code");
+#ifdef FRONTIER_COUNT_LOOPS
+    bind_frontier_loops(main);
+#endif
     dr_free_module_data(main);
     /* No 64-byte line of an unsigned pointer-sized offset can equal UINT64_MAX. */
     memset(tags, 0xff, sizeof(tags));
