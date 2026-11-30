@@ -46,6 +46,16 @@ def fit_affine_features(observations, *, fixed_offset=None):
         else:
             rows.append(scaled)
             targets.append(1 - Fraction(fixed_offset) / time)
+    prices = nonnegative_prices(rows, targets)
+    if fixed_offset is not None:
+        prices.insert(0, float(fixed_offset))
+    return prices
+
+
+def nonnegative_prices(rows, targets):
+    """Solve a nonnegative least-squares fit on the small exact design matrix."""
+    if len(rows) != len(targets):
+        raise ValueError('one target required per observation')
     if not rows:
         raise ValueError('at least one observation required')
     n = len(rows[0])
@@ -67,8 +77,6 @@ def fit_affine_features(observations, *, fixed_offset=None):
                        for row, target in zip(rows, targets))
             if loss < best_loss:
                 best, best_loss = candidate, loss
-    if fixed_offset is not None:
-        best.insert(0, fixed_offset)
     return list(map(float, best))
 
 
