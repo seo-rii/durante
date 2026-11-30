@@ -20,13 +20,13 @@ def encoded(value):
     return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
 
 
-def manifest(corpus):
+def manifest(corpus, *, guest_path=HERE / "guest.py", clock_schedule=schedule, include_order=False):
     source = (PRIOR / "registration.json").read_bytes()
     assert digest(source) == SOURCE_HASH
     prior = json.loads(source)
     old = {r["file"]: r["sha256"] for r in prior["files"]}
     scripts = {
-        "guest.py": HERE / "guest.py", "loop_guest.py": PRIOR / "guest.py",
+        "guest.py": guest_path, "loop_guest.py": PRIOR / "guest.py",
         "prior_guest.py": HERE.parent / "connectivity_latency/guest.py",
         "reader.py": ROOT / "collect.py", "model.py": HERE.parent / "connectivity_latency/model.py",
         "study.py": HERE.parent / "connectivity_latency/study.py",
@@ -50,16 +50,19 @@ def manifest(corpus):
         values[path] = (corpus/path).read_bytes()
         assert digest(values[path]) == row["input_sha256"]
     plan = dict(cases=cases, expected=expected)
+    order = clock_schedule(cases)
+    if include_order:
+        plan["order"] = [list(cell) for cell in order]
     values["panel.json"] = encoded(plan)
     hashes = {**external, **{k:digest(v) for k,v in values.items()}}
     reg = dict(**plan, parent_registration_sha256=SOURCE_HASH, reference_commit=prior["reference_commit"],
-               corpus_sha256=digest(data), schedule_sha256=digest(encoded(schedule(cases))),
+               corpus_sha256=digest(data), schedule_sha256=digest(encoded(order)),
                files=[dict(file=k, sha256=v) for k,v in sorted(hashes.items())])
     return reg, external, values
 
 
-def prepare(registered_files, corpus, output):
-    reg, external, contents = manifest(corpus)
+def prepare(registered_files, corpus, output, *, build_manifest=manifest):
+    reg, external, contents = build_manifest(corpus)
     for name, expected in external.items():
         blob = (registered_files / name).read_bytes()
         assert digest(blob) == expected, name

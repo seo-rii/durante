@@ -1,0 +1,1390 @@
+{
+  "primary": {
+    "by_family": {
+      "compact": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1800503452065979,
+          "median_absolute_relative_error": 0.08999919354455443,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1757456728302672,
+          "median_absolute_relative_error": 0.1356801630939949,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.18005087614883963,
+          "median_absolute_relative_error": 0.08999980594781831,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.3395011047162866,
+          "median_absolute_relative_error": 0.1835821647185133,
+          "priced": 3,
+          "within_20_percent": 2
+        }
+      },
+      "lattice": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.18197982525970136,
+          "median_absolute_relative_error": 0.15262700088712444,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.2751962945384191,
+          "median_absolute_relative_error": 0.08165810889422631,
+          "priced": 3,
+          "within_20_percent": 2
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1819807555456242,
+          "median_absolute_relative_error": 0.15262809667671062,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.5277094998563585,
+          "median_absolute_relative_error": 0.3326032828756832,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      },
+      "scattered": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.3078420143858742,
+          "median_absolute_relative_error": 0.27674158396765036,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.3457535031393413,
+          "median_absolute_relative_error": 0.26912289520778643,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.3078424713219158,
+          "median_absolute_relative_error": 0.27674208129688005,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.44225742056887396,
+          "median_absolute_relative_error": 0.34946219324860905,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      },
+      "two-coin": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1399716076656683,
+          "median_absolute_relative_error": 0.13671303034471094,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.2622714530018063,
+          "median_absolute_relative_error": 0.05571946145764939,
+          "priced": 3,
+          "within_20_percent": 2
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.13997259179450616,
+          "median_absolute_relative_error": 0.13671415516703234,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.5805469270940695,
+          "median_absolute_relative_error": 0.29820205137214506,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      }
+    },
+    "cells": [
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-two-coin-x3",
+        "family": "two-coin",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 1525071.364608626,
+          "calibrated_hot_allocation": 1434362.1380458307,
+          "fill_interpolation": 1525073.3305776077,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          28021000,
+          27587000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "3699fc9383a21b017c8ff90a8a234451121283af47550cd8f9975d6f4f214926",
+        "median_native_ns": 1519000,
+        "native_ns": [
+          1485000,
+          1469000,
+          1519000,
+          1564000,
+          1573000,
+          1564000,
+          1523000,
+          1496000,
+          1480000
+        ],
+        "queue_visits": 156.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": 0.0039969483927755345,
+          "calibrated_hot_allocation": -0.05571946145764939,
+          "fill_interpolation": 0.003998242644903005,
+          "historical_hot": 0.5805469270940695
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-two-coin-x15",
+        "family": "two-coin",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2411160.5062472224,
+          "calibrated_hot_allocation": 2060475.831765955,
+          "fill_interpolation": 2411157.364618479,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          28024000,
+          28201000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "81c83d7b4df4d838561ca9a1ce7fcf7fac6b2c8a150d3c32509aca93c75b3255",
+        "median_native_ns": 2793000,
+        "native_ns": [
+          2866000,
+          2721000,
+          2793000,
+          2941000,
+          2774000,
+          2937000,
+          2758000,
+          2753000,
+          2909000
+        ],
+        "queue_visits": 156.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.13671303034471094,
+          "calibrated_hot_allocation": -0.2622714530018063,
+          "fill_interpolation": -0.13671415516703234,
+          "historical_hot": -0.14040430280848848
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-two-coin-x39",
+        "family": "two-coin",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2942157.130175749,
+          "calibrated_hot_allocation": 3312703.2192062037,
+          "fill_interpolation": 2942153.7634709943,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          29381000,
+          29309000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "19fda55e37a5749caf34677ed1b148ca43c09bf38d6fe0acaddf2ce68490bf1e",
+        "median_native_ns": 3421000,
+        "native_ns": [
+          3350000,
+          3415000,
+          3421000,
+          3403000,
+          3642000,
+          3577000,
+          3609000,
+          3498000,
+          3354000
+        ],
+        "queue_visits": 156.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.1399716076656683,
+          "calibrated_hot_allocation": -0.03165646910078812,
+          "fill_interpolation": -0.13997259179450616,
+          "historical_hot": -0.29820205137214506
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-lattice-x3",
+        "family": "lattice",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 1543329.2468180181,
+          "calibrated_hot_allocation": 1451898.5298382281,
+          "fill_interpolation": 1543331.2127869998,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          28336000,
+          28460000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "7c2a7203a9c6a9e9e91453f82ebbb49fcae5d0f4988891feb8927b3a9e6e8565",
+        "median_native_ns": 1581000,
+        "native_ns": [
+          1581000,
+          1527000,
+          1466000,
+          1728000,
+          1637000,
+          1540000,
+          1579000,
+          1672000,
+          1635000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.023827168363049878,
+          "calibrated_hot_allocation": -0.08165810889422631,
+          "fill_interpolation": -0.023825924865907844,
+          "historical_hot": 0.5277094998563585
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-lattice-x15",
+        "family": "lattice",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2429418.388456614,
+          "calibrated_hot_allocation": 2078012.2235583526,
+          "fill_interpolation": 2429415.2468278706,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          28623000,
+          28574000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "5a6628052607cae624aaa4cfe6db8c15fc744816a21d8eb47a6a4223ce2f621e",
+        "median_native_ns": 2867000,
+        "native_ns": [
+          3010000,
+          2761000,
+          2754000,
+          2893000,
+          2867000,
+          2952000,
+          2796000,
+          2791000,
+          2928000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.15262700088712444,
+          "calibrated_hot_allocation": -0.2751962945384191,
+          "fill_interpolation": -0.15262809667671062,
+          "historical_hot": -0.15754840625291155
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-lattice-x39",
+        "family": "lattice",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2960415.0123851406,
+          "calibrated_hot_allocation": 3330239.610998601,
+          "fill_interpolation": 2960411.645680386,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          28724000,
+          29400000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "9b3d9385bf01053b42d76f554eadcaea1f26ee1ccf586d1baddd0a959d42f957",
+        "median_native_ns": 3619000,
+        "native_ns": [
+          3596000,
+          3619000,
+          3485000,
+          3705000,
+          3718000,
+          3536000,
+          3701000,
+          3654000,
+          3476000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.18197982525970136,
+          "calibrated_hot_allocation": -0.07979010472544867,
+          "fill_interpolation": -0.1819807555456242,
+          "historical_hot": -0.3326032828756832
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-scattered-x3",
+        "family": "scattered",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 3682734.272437756,
+          "calibrated_hot_allocation": 3506761.426948657,
+          "fill_interpolation": 3682736.238406738,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          33150000,
+          33615000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "86ca95b026d12b9fd357b2019e010c2ce8447d3761e15ee6a78fb02b62f5278e",
+        "median_native_ns": 4280000,
+        "native_ns": [
+          4199000,
+          4215000,
+          4288000,
+          4318000,
+          4629000,
+          4405000,
+          4222000,
+          4280000,
+          4208000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.13954806718744017,
+          "calibrated_hot_allocation": -0.18066321800265028,
+          "fill_interpolation": -0.13954760784889308,
+          "historical_hot": -0.03984875578305214
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-scattered-x15",
+        "family": "scattered",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 4568823.4140763525,
+          "calibrated_hot_allocation": 4132875.120668781,
+          "fill_interpolation": 4568820.272447608,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          33441000,
+          34947000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "9336f8eee140fe37b1a1e456a24b1f3e2e9e556d139b44e66f902c618154787a",
+        "median_native_ns": 6317000,
+        "native_ns": [
+          6978000,
+          6074000,
+          6153000,
+          7168000,
+          7075000,
+          7094000,
+          6317000,
+          6053000,
+          5974000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.27674158396765036,
+          "calibrated_hot_allocation": -0.3457535031393413,
+          "fill_interpolation": -0.27674208129688005,
+          "historical_hot": -0.34946219324860905
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-scattered-x39",
+        "family": "scattered",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 5099820.038004879,
+          "calibrated_hot_allocation": 5385102.508109029,
+          "fill_interpolation": 5099816.671300124,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          36892000,
+          34750000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "a4102b4b31ce3966138497a90b1b2413a0e3f5ee7d49aedd0c8e7539e45ee8d5",
+        "median_native_ns": 7368000,
+        "native_ns": [
+          8116000,
+          6691000,
+          6836000,
+          8336000,
+          7368000,
+          9076000,
+          9091000,
+          6848000,
+          7292000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.3078420143858742,
+          "calibrated_hot_allocation": -0.26912289520778643,
+          "fill_interpolation": -0.3078424713219158,
+          "historical_hot": -0.44225742056887396
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-compact-x3",
+        "family": "compact",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 3782214.9954778394,
+          "calibrated_hot_allocation": 3602311.004660605,
+          "fill_interpolation": 3782216.961446821,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          32084000,
+          32585000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "d1101ec95727c59754f7a5db2edbecf1950caead065ab9e0ba88ec8ac84e949b",
+        "median_native_ns": 3634000,
+        "native_ns": [
+          3634000,
+          3693000,
+          3614000,
+          3617000,
+          3839000,
+          3879000,
+          3644000,
+          3587000,
+          3517000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": 0.04078563441877803,
+          "calibrated_hot_allocation": -0.008720141810510507,
+          "fill_interpolation": 0.040786175411893666,
+          "historical_hot": 0.1525105930088131
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-compact-x15",
+        "family": "compact",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 4668304.137116436,
+          "calibrated_hot_allocation": 4228424.698380729,
+          "fill_interpolation": 4668300.995487692,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          32701000,
+          33102000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "f2af9c9761621092c2a3323d71c9fec2ddbea2ee8a2ec32b1c11d8d50539e8ba",
+        "median_native_ns": 5130000,
+        "native_ns": [
+          5681000,
+          5085000,
+          4936000,
+          5130000,
+          5175000,
+          5512000,
+          5262000,
+          4950000,
+          4928000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.08999919354455443,
+          "calibrated_hot_allocation": -0.1757456728302672,
+          "fill_interpolation": -0.08999980594781831,
+          "historical_hot": -0.1835821647185133
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-compact-x39",
+        "family": "compact",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 5199300.761044962,
+          "calibrated_hot_allocation": 5480652.0858209785,
+          "fill_interpolation": 5199297.394340208,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          35418000,
+          36802000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "adef9819bd5fea8b438609b4886bbadb9893cccf9deaeb6d59da2d9ec66e95d3",
+        "median_native_ns": 6341000,
+        "native_ns": [
+          6341000,
+          6034000,
+          6378000,
+          6183000,
+          7570000,
+          6920000,
+          6202000,
+          6166000,
+          6832000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.1800503452065979,
+          "calibrated_hot_allocation": -0.1356801630939949,
+          "fill_interpolation": -0.18005087614883963,
+          "historical_hot": -0.3395011047162866
+        }
+      }
+    ],
+    "model": {
+      "comparators": {
+        "calibrated_hot_allocation": {
+          "ns_per_allocated_byte": 0.2653883264413244,
+          "ns_per_visit": 1.841671055702327,
+          "offset_ns": 1277546.1485427837
+        },
+        "historical_hot": {
+          "ns_per_allocated_byte": 0.0,
+          "ns_per_visit": 1.51837187744285,
+          "offset_ns": 2400613.9162430107
+        }
+      },
+      "fill_site": "919126",
+      "knots": [
+        {
+          "allocation_bytes": 24,
+          "case": "anchor-tiny-direct",
+          "fill_visits": 18.0,
+          "input_sha256": "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+          "median_native_ns": 1179000,
+          "queue_visits": 6.0,
+          "startup_ns": 1178988.4953483243
+        },
+        {
+          "allocation_bytes": 262140,
+          "case": "frontier-direct-x1",
+          "fill_visits": 4112.0,
+          "input_sha256": "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+          "median_native_ns": 1353000,
+          "queue_visits": 6.0,
+          "startup_ns": 1352988.4953483243
+        },
+        {
+          "allocation_bytes": 2097113,
+          "case": "frontier-direct-x8",
+          "fill_visits": 32784.0,
+          "input_sha256": "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+          "median_native_ns": 2315000,
+          "queue_visits": 6.0,
+          "startup_ns": 2314988.495348324
+        },
+        {
+          "allocation_bytes": 8388449,
+          "case": "frontier-direct-x32",
+          "fill_visits": 131086.0,
+          "input_sha256": "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+          "median_native_ns": 3023000,
+          "queue_visits": 6.0,
+          "startup_ns": 3022988.495348324
+        },
+        {
+          "allocation_bytes": 9502721,
+          "case": "anchor-large-direct",
+          "fill_visits": 148497.0,
+          "input_sha256": "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+          "median_native_ns": 3655000,
+          "queue_visits": 36.0,
+          "startup_ns": 3654930.972089946
+        }
+      ],
+      "ns_per_queue_visit": 1.917441945955885,
+      "prior_input_hashes": [
+        "30c9f31517d8b27f21abffe27cc306821fe6e77ccccaa0c791f9948c8181d87e",
+        "36f7fcdc2aa799ccbd31bddb8e5f3f8890ddd4272964cadaae2ff836eee223c6",
+        "3b54582733ebb464dccf3c48e9fbf2ec875b6ae28a5d9834d0f1d8ffd19bad6a",
+        "4945a5c9f65ac01511eea9e14e3f99ffb965804da99200f611a4b1e53964f996",
+        "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+        "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+        "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+        "805c199d60230a16bf26eb71ea3f2616ca15d236e1a8d4ccc599a68235e9059d",
+        "97bd507ca55d49c996ce1990452c48ae920808c69da6c18dcaddb757dc0e69cf",
+        "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+        "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+        "bd4bbb597de1490209c740683d24d5d6751bf2444e1cdc718fbbc539ba8b988d",
+        "ccd5b3039784ff33842fde494d6325fb48e6df3c18cc153acb1225b49321c5f3",
+        "d2e0b9b0e272d734898fff2d41974dc73e8997862b492b0a89b935faabe340da",
+        "d41bb004b9c9a25dcd2a5920bda9497d4e411111bf66f4e8191c5f44b9472e2d",
+        "dffd07a1da08fa49bea6e5291dc2f0afb0c908abe24587011930100ac69e2805"
+      ],
+      "queue_site": "16013"
+    },
+    "overall": {
+      "allocation_interpolation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.3078420143858742,
+        "median_absolute_relative_error": 0.13975983742655423,
+        "priced": 12,
+        "within_20_percent": 10
+      },
+      "calibrated_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.3457535031393413,
+        "median_absolute_relative_error": 0.15571291796213105,
+        "priced": 12,
+        "within_20_percent": 8
+      },
+      "fill_interpolation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.3078424713219158,
+        "median_absolute_relative_error": 0.13976009982169962,
+        "priced": 12,
+        "within_20_percent": 10
+      },
+      "historical_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.5805469270940695,
+        "median_absolute_relative_error": 0.3154026671239141,
+        "priced": 12,
+        "within_20_percent": 5
+      }
+    }
+  },
+  "repeat": {
+    "by_family": {
+      "compact": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.14471117600839578,
+          "median_absolute_relative_error": 0.07024414715864646,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1578520815812131,
+          "median_absolute_relative_error": 0.09842867481148565,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.14471172983382008,
+          "median_absolute_relative_error": 0.07024477285646447,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.31103413472708885,
+          "median_absolute_relative_error": 0.1658586944843604,
+          "priced": 3,
+          "within_20_percent": 2
+        }
+      },
+      "lattice": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.14141095928505198,
+          "median_absolute_relative_error": 0.12453391406968861,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.25116676628527834,
+          "median_absolute_relative_error": 0.041651135420311514,
+          "priced": 3,
+          "within_20_percent": 2
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.14141193570754462,
+          "median_absolute_relative_error": 0.1245350461881547,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.5942631810382195,
+          "median_absolute_relative_error": 0.2995044317653994,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      },
+      "scattered": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.25939296572685466,
+          "median_absolute_relative_error": 0.24131128959210357,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.3137038989258085,
+          "median_absolute_relative_error": 0.21796362066380637,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.25939345464709207,
+          "median_absolute_relative_error": 0.2413118112840238,
+          "priced": 3,
+          "within_20_percent": 1
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.40321705994067136,
+          "median_absolute_relative_error": 0.31759426681359404,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      },
+      "two-coin": {
+        "allocation_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.141477347483003,
+          "median_absolute_relative_error": 0.12765538847785007,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "calibrated_hot_allocation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.25453117519321455,
+          "median_absolute_relative_error": 0.05071996158449332,
+          "priced": 3,
+          "within_20_percent": 2
+        },
+        "fill_interpolation": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.1414783298888257,
+          "median_absolute_relative_error": 0.12765652510185277,
+          "priced": 3,
+          "within_20_percent": 3
+        },
+        "historical_hot": {
+          "cases": 3,
+          "maximum_absolute_relative_error": 0.5889151437828535,
+          "median_absolute_relative_error": 0.2994307609407961,
+          "priced": 3,
+          "within_20_percent": 1
+        }
+      }
+    },
+    "cells": [
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-two-coin-x3",
+        "family": "two-coin",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 1525071.364608626,
+          "calibrated_hot_allocation": 1434362.1380458307,
+          "fill_interpolation": 1525073.3305776077,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          27531000,
+          27427000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "3699fc9383a21b017c8ff90a8a234451121283af47550cd8f9975d6f4f214926",
+        "median_native_ns": 1511000,
+        "native_ns": [
+          1511000,
+          1541000,
+          1482000,
+          1590000,
+          1494000,
+          1494000,
+          1462000,
+          1515000,
+          1518000
+        ],
+        "queue_visits": 156.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": 0.009312617212856367,
+          "calibrated_hot_allocation": -0.05071996158449332,
+          "fill_interpolation": 0.009313918317410907,
+          "historical_hot": 0.5889151437828535
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-two-coin-x15",
+        "family": "two-coin",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2411160.5062472224,
+          "calibrated_hot_allocation": 2060475.831765955,
+          "fill_interpolation": 2411157.364618479,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          27945000,
+          28282000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "81c83d7b4df4d838561ca9a1ce7fcf7fac6b2c8a150d3c32509aca93c75b3255",
+        "median_native_ns": 2764000,
+        "native_ns": [
+          2813000,
+          2754000,
+          2715000,
+          2840000,
+          2709000,
+          2815000,
+          2722000,
+          2764000,
+          2966000
+        ],
+        "queue_visits": 156.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.12765538847785007,
+          "calibrated_hot_allocation": -0.25453117519321455,
+          "fill_interpolation": -0.12765652510185277,
+          "historical_hot": -0.13138538992189153
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-two-coin-x39",
+        "family": "two-coin",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2942157.130175749,
+          "calibrated_hot_allocation": 3312703.2192062037,
+          "fill_interpolation": 2942153.7634709943,
+          "historical_hot": 2400850.7822558917
+        },
+        "histogram_cpu_ns": [
+          28648000,
+          28908000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "19fda55e37a5749caf34677ed1b148ca43c09bf38d6fe0acaddf2ce68490bf1e",
+        "median_native_ns": 3427000,
+        "native_ns": [
+          3422000,
+          3553000,
+          3339000,
+          3399000,
+          3427000,
+          3412000,
+          3556000,
+          3447000,
+          3444000
+        ],
+        "queue_visits": 156.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.141477347483003,
+          "calibrated_hot_allocation": -0.033351847328216055,
+          "fill_interpolation": -0.1414783298888257,
+          "historical_hot": -0.2994307609407961
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-lattice-x3",
+        "family": "lattice",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 1543329.2468180181,
+          "calibrated_hot_allocation": 1451898.5298382281,
+          "fill_interpolation": 1543331.2127869998,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          28198000,
+          28420000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "7c2a7203a9c6a9e9e91453f82ebbb49fcae5d0f4988891feb8927b3a9e6e8565",
+        "median_native_ns": 1515000,
+        "native_ns": [
+          1505000,
+          1515000,
+          1483000,
+          1692000,
+          1483000,
+          1527000,
+          1500000,
+          1678000,
+          1631000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": 0.018699172817173704,
+          "calibrated_hot_allocation": -0.041651135420311514,
+          "fill_interpolation": 0.01870047048646839,
+          "historical_hot": 0.5942631810382195
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-lattice-x15",
+        "family": "lattice",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2429418.388456614,
+          "calibrated_hot_allocation": 2078012.2235583526,
+          "fill_interpolation": 2429415.2468278706,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          28567000,
+          28605000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "5a6628052607cae624aaa4cfe6db8c15fc744816a21d8eb47a6a4223ce2f621e",
+        "median_native_ns": 2775000,
+        "native_ns": [
+          2909000,
+          2743000,
+          2784000,
+          2892000,
+          2753000,
+          2775000,
+          2722000,
+          2732000,
+          2878000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.12453391406968861,
+          "calibrated_hot_allocation": -0.25116676628527834,
+          "fill_interpolation": -0.1245350461881547,
+          "historical_hot": -0.12961847954129635
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-lattice-x39",
+        "family": "lattice",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 2960415.0123851406,
+          "calibrated_hot_allocation": 3330239.610998601,
+          "fill_interpolation": 2960411.645680386,
+          "historical_hot": 2415308.7192729027
+        },
+        "histogram_cpu_ns": [
+          29179000,
+          29120000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "9b3d9385bf01053b42d76f554eadcaea1f26ee1ccf586d1baddd0a959d42f957",
+        "median_native_ns": 3448000,
+        "native_ns": [
+          3321000,
+          3448000,
+          3386000,
+          3473000,
+          3426000,
+          3353000,
+          3541000,
+          3478000,
+          3471000
+        ],
+        "queue_visits": 9678.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.14141095928505198,
+          "calibrated_hot_allocation": -0.03415324507001127,
+          "fill_interpolation": -0.14141193570754462,
+          "historical_hot": -0.2995044317653994
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-scattered-x3",
+        "family": "scattered",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 3682734.272437756,
+          "calibrated_hot_allocation": 3506761.426948657,
+          "fill_interpolation": 3682736.238406738,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          32966000,
+          32613000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "86ca95b026d12b9fd357b2019e010c2ce8447d3761e15ee6a78fb02b62f5278e",
+        "median_native_ns": 4202000,
+        "native_ns": [
+          4186000,
+          4177000,
+          4302000,
+          4153000,
+          4351000,
+          4223000,
+          4196000,
+          4307000,
+          4202000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.12357585139510807,
+          "calibrated_hot_allocation": -0.16545420586657378,
+          "fill_interpolation": -0.12357538353004816,
+          "historical_hot": -0.022025862625288717
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-scattered-x15",
+        "family": "scattered",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 4568823.4140763525,
+          "calibrated_hot_allocation": 4132875.120668781,
+          "fill_interpolation": 4568820.272447608,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          33245000,
+          33232000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "9336f8eee140fe37b1a1e456a24b1f3e2e9e556d139b44e66f902c618154787a",
+        "median_native_ns": 6022000,
+        "native_ns": [
+          5846000,
+          6066000,
+          5932000,
+          5866000,
+          5948000,
+          6087000,
+          6166000,
+          6022000,
+          6038000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.24131128959210357,
+          "calibrated_hot_allocation": -0.3137038989258085,
+          "fill_interpolation": -0.2413118112840238,
+          "historical_hot": -0.31759426681359404
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-scattered-x39",
+        "family": "scattered",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 5099820.038004879,
+          "calibrated_hot_allocation": 5385102.508109029,
+          "fill_interpolation": 5099816.671300124,
+          "historical_hot": 4109447.3252485367
+        },
+        "histogram_cpu_ns": [
+          34511000,
+          35510000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "a4102b4b31ce3966138497a90b1b2413a0e3f5ee7d49aedd0c8e7539e45ee8d5",
+        "median_native_ns": 6886000,
+        "native_ns": [
+          8224000,
+          6958000,
+          6627000,
+          6886000,
+          7090000,
+          7332000,
+          6752000,
+          6674000,
+          6702000
+        ],
+        "queue_visits": 1125438.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.25939296572685466,
+          "calibrated_hot_allocation": -0.21796362066380637,
+          "fill_interpolation": -0.25939345464709207,
+          "historical_hot": -0.40321705994067136
+        }
+      },
+      {
+        "allocation_bytes": 589810,
+        "case": "fill-compact-x3",
+        "family": "compact",
+        "fill_visits": 9232.0,
+        "forecast_ns": {
+          "allocation_interpolation": 3782214.9954778394,
+          "calibrated_hot_allocation": 3602311.004660605,
+          "fill_interpolation": 3782216.961446821,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          32360000,
+          32085000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "d1101ec95727c59754f7a5db2edbecf1950caead065ab9e0ba88ec8ac84e949b",
+        "median_native_ns": 3598000,
+        "native_ns": [
+          3796000,
+          3708000,
+          3552000,
+          3572000,
+          3737000,
+          3545000,
+          3562000,
+          3733000,
+          3598000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 3,
+        "signed_relative_error": {
+          "allocation_interpolation": 0.051199276119466175,
+          "calibrated_hot_allocation": 0.0011981669429141917,
+          "fill_interpolation": 0.05119982252552013,
+          "historical_hot": 0.1640421053346377
+        }
+      },
+      {
+        "allocation_bytes": 2949046,
+        "case": "fill-compact-x15",
+        "family": "compact",
+        "fill_visits": 46095.0,
+        "forecast_ns": {
+          "allocation_interpolation": 4668304.137116436,
+          "calibrated_hot_allocation": 4228424.698380729,
+          "fill_interpolation": 4668300.995487692,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          32365000,
+          32238000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "f2af9c9761621092c2a3323d71c9fec2ddbea2ee8a2ec32b1c11d8d50539e8ba",
+        "median_native_ns": 5021000,
+        "native_ns": [
+          5814000,
+          5348000,
+          4918000,
+          5021000,
+          4892000,
+          4986000,
+          5020000,
+          5119000,
+          5188000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 15,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.07024414715864646,
+          "calibrated_hot_allocation": -0.1578520815812131,
+          "fill_interpolation": -0.07024477285646447,
+          "historical_hot": -0.1658586944843604
+        }
+      },
+      {
+        "allocation_bytes": 7667518,
+        "case": "fill-compact-x39",
+        "family": "compact",
+        "fill_visits": 119821.0,
+        "forecast_ns": {
+          "allocation_interpolation": 5199300.761044962,
+          "calibrated_hot_allocation": 5480652.0858209785,
+          "fill_interpolation": 5199297.394340208,
+          "historical_hot": 4188223.4949940266
+        },
+        "histogram_cpu_ns": [
+          34268000,
+          33663000
+        ],
+        "identical_histograms": true,
+        "input_sha256": "adef9819bd5fea8b438609b4886bbadb9893cccf9deaeb6d59da2d9ec66e95d3",
+        "median_native_ns": 6079000,
+        "native_ns": [
+          6079000,
+          6460000,
+          5751000,
+          6036000,
+          6501000,
+          5914000,
+          5980000,
+          6806000,
+          6725000
+        ],
+        "queue_visits": 1177320.0,
+        "scale": 39,
+        "signed_relative_error": {
+          "allocation_interpolation": -0.14471117600839578,
+          "calibrated_hot_allocation": -0.09842867481148565,
+          "fill_interpolation": -0.14471172983382008,
+          "historical_hot": -0.31103413472708885
+        }
+      }
+    ],
+    "model": {
+      "comparators": {
+        "calibrated_hot_allocation": {
+          "ns_per_allocated_byte": 0.2653883264413244,
+          "ns_per_visit": 1.841671055702327,
+          "offset_ns": 1277546.1485427837
+        },
+        "historical_hot": {
+          "ns_per_allocated_byte": 0.0,
+          "ns_per_visit": 1.51837187744285,
+          "offset_ns": 2400613.9162430107
+        }
+      },
+      "fill_site": "919126",
+      "knots": [
+        {
+          "allocation_bytes": 24,
+          "case": "anchor-tiny-direct",
+          "fill_visits": 18.0,
+          "input_sha256": "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+          "median_native_ns": 1179000,
+          "queue_visits": 6.0,
+          "startup_ns": 1178988.4953483243
+        },
+        {
+          "allocation_bytes": 262140,
+          "case": "frontier-direct-x1",
+          "fill_visits": 4112.0,
+          "input_sha256": "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+          "median_native_ns": 1353000,
+          "queue_visits": 6.0,
+          "startup_ns": 1352988.4953483243
+        },
+        {
+          "allocation_bytes": 2097113,
+          "case": "frontier-direct-x8",
+          "fill_visits": 32784.0,
+          "input_sha256": "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+          "median_native_ns": 2315000,
+          "queue_visits": 6.0,
+          "startup_ns": 2314988.495348324
+        },
+        {
+          "allocation_bytes": 8388449,
+          "case": "frontier-direct-x32",
+          "fill_visits": 131086.0,
+          "input_sha256": "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+          "median_native_ns": 3023000,
+          "queue_visits": 6.0,
+          "startup_ns": 3022988.495348324
+        },
+        {
+          "allocation_bytes": 9502721,
+          "case": "anchor-large-direct",
+          "fill_visits": 148497.0,
+          "input_sha256": "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+          "median_native_ns": 3655000,
+          "queue_visits": 36.0,
+          "startup_ns": 3654930.972089946
+        }
+      ],
+      "ns_per_queue_visit": 1.917441945955885,
+      "prior_input_hashes": [
+        "30c9f31517d8b27f21abffe27cc306821fe6e77ccccaa0c791f9948c8181d87e",
+        "36f7fcdc2aa799ccbd31bddb8e5f3f8890ddd4272964cadaae2ff836eee223c6",
+        "3b54582733ebb464dccf3c48e9fbf2ec875b6ae28a5d9834d0f1d8ffd19bad6a",
+        "4945a5c9f65ac01511eea9e14e3f99ffb965804da99200f611a4b1e53964f996",
+        "5db972c5ea3b1a0b7653fc6e135390085c57d4219b8b8446dc3a03dfb79c4d2b",
+        "6ba9fcb79c6544ef01c4165196006d053a1fbf1b58db284373785a3d62422f48",
+        "7de40649fd051e5613a287f6bf81046596941bb84ff7665b404011f2acf46178",
+        "805c199d60230a16bf26eb71ea3f2616ca15d236e1a8d4ccc599a68235e9059d",
+        "97bd507ca55d49c996ce1990452c48ae920808c69da6c18dcaddb757dc0e69cf",
+        "a9e4b7ed66be6714b4786a47262219f9c8e9ee1bebbd94f5c75c94ded8a62ec8",
+        "b4b5843c8717a4a571f7745070521e18d22052578e66a8321ded6a7dfd863f16",
+        "bd4bbb597de1490209c740683d24d5d6751bf2444e1cdc718fbbc539ba8b988d",
+        "ccd5b3039784ff33842fde494d6325fb48e6df3c18cc153acb1225b49321c5f3",
+        "d2e0b9b0e272d734898fff2d41974dc73e8997862b492b0a89b935faabe340da",
+        "d41bb004b9c9a25dcd2a5920bda9497d4e411111bf66f4e8191c5f44b9472e2d",
+        "dffd07a1da08fa49bea6e5291dc2f0afb0c908abe24587011930100ac69e2805"
+      ],
+      "queue_site": "16013"
+    },
+    "overall": {
+      "allocation_interpolation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.25939296572685466,
+        "median_absolute_relative_error": 0.12609465127376934,
+        "priced": 12,
+        "within_20_percent": 10
+      },
+      "calibrated_hot_allocation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.3137038989258085,
+        "median_absolute_relative_error": 0.12814037819634938,
+        "priced": 12,
+        "within_20_percent": 8
+      },
+      "fill_interpolation": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.25939345464709207,
+        "median_absolute_relative_error": 0.12609578564500373,
+        "priced": 12,
+        "within_20_percent": 10
+      },
+      "historical_hot": {
+        "cases": 12,
+        "maximum_absolute_relative_error": 0.5942631810382195,
+        "median_absolute_relative_error": 0.2994675963530978,
+        "priced": 12,
+        "within_20_percent": 5
+      }
+    }
+  }
+}
