@@ -1,0 +1,2799 @@
+{
+  "archive_sha256": "ed6a35f45fd3838ce6f11e820a7120efac41ef918fc1b9cbba7e1a09a325584d",
+  "cases": [
+    {
+      "case": "coin-gcd-rejected-x1",
+      "family": "gcd-rejected",
+      "input_sha256": "911e6c41ed541e03f421c19e16b3b0cef6d5f836f5b81de9c44c170c94a11368",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 180123
+    },
+    {
+      "case": "coin-gcd-rejected-x1",
+      "family": "gcd-rejected",
+      "input_sha256": "911e6c41ed541e03f421c19e16b3b0cef6d5f836f5b81de9c44c170c94a11368",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 180123
+    },
+    {
+      "case": "coin-gcd-rejected-x1",
+      "family": "gcd-rejected",
+      "input_sha256": "911e6c41ed541e03f421c19e16b3b0cef6d5f836f5b81de9c44c170c94a11368",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 180123
+    },
+    {
+      "case": "coin-target-coin-x1",
+      "family": "target-coin",
+      "input_sha256": "504932d9e8afbfe2cac5c9bb7c10170e2ae55a787723e4cb733aa96afa484e68",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 180123
+    },
+    {
+      "case": "coin-target-coin-x1",
+      "family": "target-coin",
+      "input_sha256": "504932d9e8afbfe2cac5c9bb7c10170e2ae55a787723e4cb733aa96afa484e68",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 180123
+    },
+    {
+      "case": "coin-target-coin-x1",
+      "family": "target-coin",
+      "input_sha256": "504932d9e8afbfe2cac5c9bb7c10170e2ae55a787723e4cb733aa96afa484e68",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 180123
+    },
+    {
+      "case": "coin-normalized-x1",
+      "family": "normalized",
+      "input_sha256": "fefa03591578b3afb867fd757197389ae466d761238042759be44751bcbc28e1",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "28e9df17875451b106e9c052725fdca7fa706cc28f1d99e93e40fc5f456d45cb",
+      "target": 180123
+    },
+    {
+      "case": "coin-normalized-x1",
+      "family": "normalized",
+      "input_sha256": "fefa03591578b3afb867fd757197389ae466d761238042759be44751bcbc28e1",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "28e9df17875451b106e9c052725fdca7fa706cc28f1d99e93e40fc5f456d45cb",
+      "target": 180123
+    },
+    {
+      "case": "coin-normalized-x1",
+      "family": "normalized",
+      "input_sha256": "fefa03591578b3afb867fd757197389ae466d761238042759be44751bcbc28e1",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "28e9df17875451b106e9c052725fdca7fa706cc28f1d99e93e40fc5f456d45cb",
+      "target": 180123
+    },
+    {
+      "case": "coin-fallback-x1",
+      "family": "fallback",
+      "input_sha256": "c9b268d578dc0789fd63ba95e6be6d6e699f08330a4132c3608dbbbece6f840c",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab",
+      "target": 180123
+    },
+    {
+      "case": "coin-fallback-x1",
+      "family": "fallback",
+      "input_sha256": "c9b268d578dc0789fd63ba95e6be6d6e699f08330a4132c3608dbbbece6f840c",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab",
+      "target": 180123
+    },
+    {
+      "case": "coin-fallback-x1",
+      "family": "fallback",
+      "input_sha256": "c9b268d578dc0789fd63ba95e6be6d6e699f08330a4132c3608dbbbece6f840c",
+      "problem": "3610093",
+      "scale": 1,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab",
+      "target": 180123
+    },
+    {
+      "case": "coin-gcd-rejected-x3",
+      "family": "gcd-rejected",
+      "input_sha256": "e0984b4f5f4eddf09b6787c5be4620c2c90419f9c50ad00ba15ca2c0978395be",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 540369
+    },
+    {
+      "case": "coin-gcd-rejected-x3",
+      "family": "gcd-rejected",
+      "input_sha256": "e0984b4f5f4eddf09b6787c5be4620c2c90419f9c50ad00ba15ca2c0978395be",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 540369
+    },
+    {
+      "case": "coin-gcd-rejected-x3",
+      "family": "gcd-rejected",
+      "input_sha256": "e0984b4f5f4eddf09b6787c5be4620c2c90419f9c50ad00ba15ca2c0978395be",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 540369
+    },
+    {
+      "case": "coin-target-coin-x3",
+      "family": "target-coin",
+      "input_sha256": "d5aa543306740134fb2b70f6633b559beb443f19e0faee38869cd7394d31e81d",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 540369
+    },
+    {
+      "case": "coin-target-coin-x3",
+      "family": "target-coin",
+      "input_sha256": "d5aa543306740134fb2b70f6633b559beb443f19e0faee38869cd7394d31e81d",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 540369
+    },
+    {
+      "case": "coin-target-coin-x3",
+      "family": "target-coin",
+      "input_sha256": "d5aa543306740134fb2b70f6633b559beb443f19e0faee38869cd7394d31e81d",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 540369
+    },
+    {
+      "case": "coin-normalized-x3",
+      "family": "normalized",
+      "input_sha256": "d8354a9a62c686f5d2bf349ffb618cfb61a3f331aae315b2ae9c2ddb89782a20",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "2c504aceb3141a39b701558fde2249674aba7a57c93ed9aede7399be114d6c99",
+      "target": 540369
+    },
+    {
+      "case": "coin-normalized-x3",
+      "family": "normalized",
+      "input_sha256": "d8354a9a62c686f5d2bf349ffb618cfb61a3f331aae315b2ae9c2ddb89782a20",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "2c504aceb3141a39b701558fde2249674aba7a57c93ed9aede7399be114d6c99",
+      "target": 540369
+    },
+    {
+      "case": "coin-normalized-x3",
+      "family": "normalized",
+      "input_sha256": "d8354a9a62c686f5d2bf349ffb618cfb61a3f331aae315b2ae9c2ddb89782a20",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "2c504aceb3141a39b701558fde2249674aba7a57c93ed9aede7399be114d6c99",
+      "target": 540369
+    },
+    {
+      "case": "coin-fallback-x3",
+      "family": "fallback",
+      "input_sha256": "bd3f19ab8bdb19e96628a4f742960d1f1cfb2c67c379943155c812df0d6fabeb",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "6950980e3aca96f4dc400eb2e47cc5c343e0d3f483a4e70adcae1d7e6bb22d9c",
+      "target": 540369
+    },
+    {
+      "case": "coin-fallback-x3",
+      "family": "fallback",
+      "input_sha256": "bd3f19ab8bdb19e96628a4f742960d1f1cfb2c67c379943155c812df0d6fabeb",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "6950980e3aca96f4dc400eb2e47cc5c343e0d3f483a4e70adcae1d7e6bb22d9c",
+      "target": 540369
+    },
+    {
+      "case": "coin-fallback-x3",
+      "family": "fallback",
+      "input_sha256": "bd3f19ab8bdb19e96628a4f742960d1f1cfb2c67c379943155c812df0d6fabeb",
+      "problem": "3610093",
+      "scale": 3,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "6950980e3aca96f4dc400eb2e47cc5c343e0d3f483a4e70adcae1d7e6bb22d9c",
+      "target": 540369
+    },
+    {
+      "case": "coin-gcd-rejected-x7",
+      "family": "gcd-rejected",
+      "input_sha256": "6d99212b5d3fef196cb6cdfa874aa8a021a7c4467f4ae93bb1addb643be7e4b3",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 1260861
+    },
+    {
+      "case": "coin-gcd-rejected-x7",
+      "family": "gcd-rejected",
+      "input_sha256": "6d99212b5d3fef196cb6cdfa874aa8a021a7c4467f4ae93bb1addb643be7e4b3",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 1260861
+    },
+    {
+      "case": "coin-gcd-rejected-x7",
+      "family": "gcd-rejected",
+      "input_sha256": "6d99212b5d3fef196cb6cdfa874aa8a021a7c4467f4ae93bb1addb643be7e4b3",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+      "target": 1260861
+    },
+    {
+      "case": "coin-target-coin-x7",
+      "family": "target-coin",
+      "input_sha256": "067ec5da7f2046324a76115f0c38892fd67778d4f9093074d5f48948eb7af8ed",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 1260861
+    },
+    {
+      "case": "coin-target-coin-x7",
+      "family": "target-coin",
+      "input_sha256": "067ec5da7f2046324a76115f0c38892fd67778d4f9093074d5f48948eb7af8ed",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 1260861
+    },
+    {
+      "case": "coin-target-coin-x7",
+      "family": "target-coin",
+      "input_sha256": "067ec5da7f2046324a76115f0c38892fd67778d4f9093074d5f48948eb7af8ed",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "target": 1260861
+    },
+    {
+      "case": "coin-normalized-x7",
+      "family": "normalized",
+      "input_sha256": "7d8d6838727f07e21ea3c84b84066c954e36d141c4318eb1559d99c334fb590b",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "69253609b6e151455b4f4e746cc0eabe67d8611a459e101a037db311577ae07d",
+      "target": 1260861
+    },
+    {
+      "case": "coin-normalized-x7",
+      "family": "normalized",
+      "input_sha256": "7d8d6838727f07e21ea3c84b84066c954e36d141c4318eb1559d99c334fb590b",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "69253609b6e151455b4f4e746cc0eabe67d8611a459e101a037db311577ae07d",
+      "target": 1260861
+    },
+    {
+      "case": "coin-normalized-x7",
+      "family": "normalized",
+      "input_sha256": "7d8d6838727f07e21ea3c84b84066c954e36d141c4318eb1559d99c334fb590b",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "69253609b6e151455b4f4e746cc0eabe67d8611a459e101a037db311577ae07d",
+      "target": 1260861
+    },
+    {
+      "case": "coin-fallback-x7",
+      "family": "fallback",
+      "input_sha256": "469ee0885bb4a069cabb80c3888d162572528e983d3eae3f7698a062ca5a6fee",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "frontier",
+      "split": "holdout",
+      "stdout_sha256": "d93844f8f37e55564be3f194656bf33b5d0fb5e589a0fe17eb7c2d4e8593ec9c",
+      "target": 1260861
+    },
+    {
+      "case": "coin-fallback-x7",
+      "family": "fallback",
+      "input_sha256": "469ee0885bb4a069cabb80c3888d162572528e983d3eae3f7698a062ca5a6fee",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "bundles",
+      "split": "holdout",
+      "stdout_sha256": "d93844f8f37e55564be3f194656bf33b5d0fb5e589a0fe17eb7c2d4e8593ec9c",
+      "target": 1260861
+    },
+    {
+      "case": "coin-fallback-x7",
+      "family": "fallback",
+      "input_sha256": "469ee0885bb4a069cabb80c3888d162572528e983d3eae3f7698a062ca5a6fee",
+      "problem": "3610093",
+      "scale": 7,
+      "solver": "residue",
+      "split": "holdout",
+      "stdout_sha256": "d93844f8f37e55564be3f194656bf33b5d0fb5e589a0fe17eb7c2d4e8593ec9c",
+      "target": 1260861
+    }
+  ],
+  "corpus_sha256": "a2551150525fd1284fb0676dd74da9f57751f5d1e46d2577ced8f8c8b7b132cb",
+  "expected": {
+    "coin-fallback-x1": "461144ccfd56ee3cf0f9a9d80e520c5b872166b23092d5fd838ecbdb46d64dab",
+    "coin-fallback-x3": "6950980e3aca96f4dc400eb2e47cc5c343e0d3f483a4e70adcae1d7e6bb22d9c",
+    "coin-fallback-x7": "d93844f8f37e55564be3f194656bf33b5d0fb5e589a0fe17eb7c2d4e8593ec9c",
+    "coin-gcd-rejected-x1": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+    "coin-gcd-rejected-x3": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+    "coin-gcd-rejected-x7": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28",
+    "coin-normalized-x1": "28e9df17875451b106e9c052725fdca7fa706cc28f1d99e93e40fc5f456d45cb",
+    "coin-normalized-x3": "2c504aceb3141a39b701558fde2249674aba7a57c93ed9aede7399be114d6c99",
+    "coin-normalized-x7": "69253609b6e151455b4f4e746cc0eabe67d8611a459e101a037db311577ae07d",
+    "coin-target-coin-x1": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "coin-target-coin-x3": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "coin-target-coin-x7": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+  },
+  "files": [
+    {
+      "file": "bin/bundles",
+      "sha256": "2cf1597ad21c7855d1c990f821b5e12e138e4edb5e2fed2544094b41b6555c20"
+    },
+    {
+      "file": "bin/frontier",
+      "sha256": "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede"
+    },
+    {
+      "file": "bin/residue",
+      "sha256": "cce5b02b3bc7c1eb0364b5423e8331d76ae9a460704f55bb2b62bd91a65ebb9b"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "b558d2d2ccf4a519ab06c0288d97a613b420c6328639c085f04e156d94e71be2"
+    },
+    {
+      "file": "inputs/coin-fallback-x1",
+      "sha256": "c9b268d578dc0789fd63ba95e6be6d6e699f08330a4132c3608dbbbece6f840c"
+    },
+    {
+      "file": "inputs/coin-fallback-x3",
+      "sha256": "bd3f19ab8bdb19e96628a4f742960d1f1cfb2c67c379943155c812df0d6fabeb"
+    },
+    {
+      "file": "inputs/coin-fallback-x7",
+      "sha256": "469ee0885bb4a069cabb80c3888d162572528e983d3eae3f7698a062ca5a6fee"
+    },
+    {
+      "file": "inputs/coin-gcd-rejected-x1",
+      "sha256": "911e6c41ed541e03f421c19e16b3b0cef6d5f836f5b81de9c44c170c94a11368"
+    },
+    {
+      "file": "inputs/coin-gcd-rejected-x3",
+      "sha256": "e0984b4f5f4eddf09b6787c5be4620c2c90419f9c50ad00ba15ca2c0978395be"
+    },
+    {
+      "file": "inputs/coin-gcd-rejected-x7",
+      "sha256": "6d99212b5d3fef196cb6cdfa874aa8a021a7c4467f4ae93bb1addb643be7e4b3"
+    },
+    {
+      "file": "inputs/coin-normalized-x1",
+      "sha256": "fefa03591578b3afb867fd757197389ae466d761238042759be44751bcbc28e1"
+    },
+    {
+      "file": "inputs/coin-normalized-x3",
+      "sha256": "d8354a9a62c686f5d2bf349ffb618cfb61a3f331aae315b2ae9c2ddb89782a20"
+    },
+    {
+      "file": "inputs/coin-normalized-x7",
+      "sha256": "7d8d6838727f07e21ea3c84b84066c954e36d141c4318eb1559d99c334fb590b"
+    },
+    {
+      "file": "inputs/coin-target-coin-x1",
+      "sha256": "504932d9e8afbfe2cac5c9bb7c10170e2ae55a787723e4cb733aa96afa484e68"
+    },
+    {
+      "file": "inputs/coin-target-coin-x3",
+      "sha256": "d5aa543306740134fb2b70f6633b559beb443f19e0faee38869cd7394d31e81d"
+    },
+    {
+      "file": "inputs/coin-target-coin-x7",
+      "sha256": "067ec5da7f2046324a76115f0c38892fd67778d4f9093074d5f48948eb7af8ed"
+    },
+    {
+      "file": "loop_guest.py",
+      "sha256": "8e514fdc0710132e203db327117082c8bd3bd3734d5b45f15e354c711b2d1efe"
+    },
+    {
+      "file": "model.py",
+      "sha256": "119a4390e870fd1112496dc4e183d16ec02f8b3367b3b65cdc49c3de50f364c5"
+    },
+    {
+      "file": "panel.json",
+      "sha256": "095ea0161d6e6808c3bc29cdb7f9c3d742d6086fc16cc45466aa7e20188f0b96"
+    },
+    {
+      "file": "prior_guest.py",
+      "sha256": "d6dbc1a511c7ed277b96d4a3b4be9bf24e2956cf4f69e7e8ec096eb6f8e6fec2"
+    },
+    {
+      "file": "profile/libloop_profile.so",
+      "sha256": "eeda947593ad9bc219199b4b6f35449fe7372479d950313664976da766b853f3"
+    },
+    {
+      "file": "reader.py",
+      "sha256": "c6819e11e3c2e7fb73f0c90564d36fec96b9d23b2a0b5e147e6bb8815682fe0a"
+    },
+    {
+      "file": "runtime/dynamorio/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "runtime/dynamorio/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdynamorio.so",
+      "sha256": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f"
+    },
+    {
+      "file": "study.py",
+      "sha256": "8da4a3d40ba09c9d71b7a7f0012d1be289d2c52fd650e017d1af22e7691c7de9"
+    }
+  ],
+  "order": [
+    [
+      "coin-fallback-x1",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      0,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      1,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      2,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      0,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      3,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      4,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      5,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x3",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x7",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-fallback-x7",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-gcd-rejected-x7",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x3",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-normalized-x7",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-normalized-x7",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x3",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x3",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-target-coin-x7",
+      "frontier",
+      1,
+      "histogram",
+      "profile"
+    ],
+    [
+      "coin-target-coin-x7",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "bundles",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "frontier",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x1",
+      "residue",
+      6,
+      "native",
+      "native"
+    ],
+    [
+      "coin-fallback-x3",
+      "bundles",
+      1,
+      "histogram",
+      "profile"
+    ]
+  ],
+  "parent_registration_sha256": "1321ef94261089a84d48466fae4024ce5e23829ef68d30fa22288bbfea47873b",
+  "reference_commit": "f49b1939c00951547c719c45b1fe3439214f8e57",
+  "schedule_sha256": "2deeff4772074e56ce2fe9624fe9068afb1801c8ef6d7fcc18422ed893475ca3"
+}

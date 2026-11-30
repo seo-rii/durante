@@ -20,7 +20,8 @@ def encoded(value):
     return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
 
 
-def manifest(corpus, *, guest_path=HERE / "guest.py", clock_schedule=schedule, include_order=False):
+def manifest(corpus, *, guest_path=HERE / "guest.py", clock_schedule=schedule, include_order=False,
+             registered_solvers=("frontier",)):
     source = (PRIOR / "registration.json").read_bytes()
     assert digest(source) == SOURCE_HASH
     prior = json.loads(source)
@@ -35,16 +36,22 @@ def manifest(corpus, *, guest_path=HERE / "guest.py", clock_schedule=schedule, i
     for name in ("study.py", "model.py", "reader.py", "prior_guest.py"):
         assert digest(values[name]) == old[name]
     assert digest(values["loop_guest.py"]) == old["guest.py"]
+    programs = {"bin/" + solver for solver in registered_solvers}
+    assert programs and programs <= old.keys()
     external = {n: h for n,h in old.items() if n.startswith("runtime/dynamorio/")
-                or n in ("bin/frontier", "profile/libloop_profile.so")}
-    assert len(external) == 6
+                or n in programs or n == "profile/libloop_profile.so"}
+    assert len(external) == 5 + len(programs)
     data = (corpus / "corpus.json").read_bytes()
     cases = json.loads(data)["cases"]
     expected = {}
+    cells = set()
     for row in cases:
         n = row["case"]
-        assert re.fullmatch(r"[a-z0-9-]+", n) and n not in expected
-        assert row["solver"] == "frontier" and str(row["problem"]) == "3610093"
+        solver = row["solver"]
+        assert re.fullmatch(r"[a-z0-9-]+", n) and solver in registered_solvers
+        assert (n, solver) not in cells and str(row["problem"]) == "3610093"
+        cells.add((n, solver))
+        assert n not in expected or expected[n] == row["stdout_sha256"]
         expected[n] = row["stdout_sha256"]
         path = "inputs/" + n
         values[path] = (corpus/path).read_bytes()
