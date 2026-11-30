@@ -45,7 +45,8 @@ def previous():
     return stdout, features
 
 
-def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None, extra_readers=None):
+def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None, extra_readers=None,
+                   expected_host=(1, "n2d-standard-4", "AMD Milan")):
     reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
@@ -62,7 +63,7 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evid
     assert cloud["registration"]["registration_sha256"] == digest(reg_raw)
     assert reg["archive_sha256"] == cloud["registration"]["payload_sha256"] == cloud["attempt"]["payload_sha256"]
     assert cloud["registration"]["rows"] == raw["rows"] == len(order)
-    assert (identity["threads_per_core"], identity["machine_type"], identity["cpu_platform"]) == (1, "n2d-standard-4", "AMD Milan")
+    assert (identity["threads_per_core"], identity["machine_type"], identity["cpu_platform"]) == expected_host
     assert identity["disk_auto_delete"] and not (identity["external_ip"] or identity["service_account"])
     assert cloud["guest_exit"]["returncode"] == 0 and cloud["cleanup"]["key_removed"]
     clean = cloud["independent_cleanup"]
