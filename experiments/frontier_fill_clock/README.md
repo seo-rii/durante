@@ -41,9 +41,10 @@ python3 -B experiments/frontier_fill_clock/replay.py --payload /path/to/fill.tar
 
 On Linux x86-64, supply the registered runtime and any ordinary minimum-coin input for the calibrated executable. The tool runs the same static solver once under the loop profiler and prices its two observed branch counts. Neither the input hash nor the expected answer needs to appear in a study. The reference time is the CPU time of an uninstrumented run on the calibrated AMD Milan host.
 
-From the repository root, unpack the registered fill-study payload in a fresh directory. Its SHA-256 is `303cb81e8f25c4698c977fc20bceaea32bce951dcc5bbfbdc9e39fa9a06f7fd6`. The tool also accepts the six files laid out as in [the registration](registration.json). Run with Python 3.11 or later.
+From the repository root, use Python 3.11 or later and an executable temporary directory. Operators with a retained fill-study payload can verify and unpack it in a fresh directory. Operators with the registered v13 worker can assemble the same six files using the instructions below. The linked Git repositories publish the sources, registrations and measurement evidence. The sealed binary archives are supplied separately by the operator.
 
 ```sh
+printf '%s  %s\n' 303cb81e8f25c4698c977fc20bceaea32bce951dcc5bbfbdc9e39fa9a06f7fd6 /path/to/fill.tar.gz | sha256sum -c -
 mkdir frontier-runtime
 tar -xzf /path/to/fill.tar.gz -C frontier-runtime
 python3 -B experiments/frontier_fill_clock/estimate_input.py \
@@ -57,4 +58,39 @@ The operator smoke tests include all twelve archived input forecasts, an unregis
 ```sh
 DURANTE_FRONTIER_REGISTERED_FILES="$PWD/frontier-runtime" PYTHONPATH=. \
   python3 -B -m unittest discover -s experiments/frontier_fill_clock
+```
+
+### Recover the six registered binaries
+
+Use a fresh Durante checkout on Debian Bookworm x86-64 with GCC and G++ 12.2.0 (`12.2.0-14+deb12u1`), the static C++ and libc development libraries, CMake, `curl` and `squashfs-tools`. The stock SDK supplies `drrun`, `libdrmgr.so`, `libdrpreload.so` and the headers required to build the profiler. The fetcher verifies the SHA-256 of the official 11.3.0-1 release before extracting the SDK. The solver comes from the historical Aonohako submission. [SDK release](https://github.com/DynamoRIO/dynamorio/releases/download/release_11.3.0-1/DynamoRIO-Linux-11.3.0.tar.gz) · [Pinned SDK hash](../../toolkit/sdk.lock.json) · [Solver source and build flags](https://github.com/seo-rii/aonohako/blob/3d9c9a4d41841df58b2557fc902bc61f79480817/docs/durante/gce-v13-coin-live/prepare.py)
+
+```sh
+set -eu
+out="$PWD/frontier-runtime"
+work=$(mktemp -d)
+mkdir "$out"
+mkdir -p "$out/bin" "$out/profile"
+python3 -B toolkit/fetch_sdk.py --upstream-only
+sdk="$PWD/toolkit/sdk/DynamoRIO-Linux-11.3.0-1"
+for f in bin64/drrun ext/lib64/release/libdrmgr.so lib64/release/libdrpreload.so; do
+  install -D "$sdk/$f" "$out/runtime/dynamorio/$f"
+done
+cmake -S experiments/contest_loop_clock -B "$work/probe" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=gcc-12 -DDynamoRIO_DIR="$sdk/cmake"
+cmake --build "$work/probe" --target loop_profile -j2
+install "$work/probe/libloop_profile.so" "$out/profile/libloop_profile.so"
+curl -fsSL https://raw.githubusercontent.com/seo-rii/aonohako/3d9c9a4d41841df58b2557fc902bc61f79480817/docs/durante/gce-v13-coin-live/frontier.cpp -o "$work/frontier.cpp"
+printf '%s  %s\n' e74b1cb31c348e53c7cc7dfd617667b0c9e7a7c437edbb4f538e45cdbd1ec6bc "$work/frontier.cpp" | sha256sum -c -
+g++-12 -std=c++20 -O2 -pipe -static -s -Wl,--build-id=none "$work/frontier.cpp" -o "$out/bin/frontier"
+```
+
+The sixth file, `libdynamorio.so`, is the patched core from the Aonohako v13 worker. Recover it from the operator-supplied v13 SquashFS image. The paired-reference archive contains this image as `runtime.squashfs`. Both the image and the extracted core have published fingerprints. The historical Durante patches and original builder details are also public. [Worker image and core hashes](https://github.com/seo-rii/aonohako/blob/3d9c9a4d41841df58b2557fc902bc61f79480817/docs/durante/gce-v13-judge-transfer/evidence/builder.json) · [Paired-reference archive registration](https://github.com/seo-rii/aonohako/blob/3d9c9a4d41841df58b2557fc902bc61f79480817/docs/durante/gce-v13-paired-reference/registration.json) · [Patched runtime source and compiler recipe](https://github.com/seo-rii/durante/tree/6b4d74f248235f8f616aa5b8e151ca0db5a029de/toolkit)
+
+```sh
+image=/path/to/v13.squashfs
+printf '%s  %s\n' 5ebf65c242036f85ea8873926aa9e8721fa22cd8d0d3394dd32309e09354a3d2 "$image" | sha256sum -c -
+core="$out/runtime/dynamorio/lib64/release/libdynamorio.so"
+unsquashfs -cat "$image" dynamorio/lib64/release/libdynamorio.so > "$core"
+printf '%s  %s\n' 621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f "$core" | sha256sum -c -
+DURANTE_FRONTIER_REGISTERED_FILES="$out" PYTHONPATH=. python3 -B -m unittest discover -s experiments/frontier_fill_clock
 ```
