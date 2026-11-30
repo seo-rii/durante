@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from experiments.frontier_fill_clock import corpus as fill
 from experiments.frontier_fill_clock.estimate_input import install_registered_files
 from experiments.frontier_locality_clock.observation import parse_report
+from experiments.frontier_locality_clock.prepare import LOCALITY_CLIENT_SHA256
 from experiments.frontier_short_clock import corpus as short
 
 REGISTRATIONS = {
@@ -51,10 +52,13 @@ def collect(registered, client):
         install_registered_files(registered, root)
         private_client = root / "profile/libfrontier_locality.so"
         shutil.copyfile(client, private_client)
+        client_sha = sha256(private_client.read_bytes()).hexdigest()
+        if client_sha != LOCALITY_CLIENT_SHA256:
+            raise ValueError("different registered locality client")
         private_client.chmod(0o700)
         panels = {}
         result = dict(executable_sha256=sha256((root / "bin/frontier").read_bytes()).hexdigest(),
-                      client_sha256=sha256(private_client.read_bytes()).hexdigest(), panels=panels)
+                      client_sha256=client_sha, panels=panels)
         for panel, (cases, digest) in REGISTRATIONS.items():
             raw = (HERE.parent / panel / "registration.json").read_bytes()
             if sha256(raw).hexdigest() != digest:

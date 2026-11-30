@@ -13,7 +13,7 @@ from experiments.frontier_locality_clock.score import score
 from experiments.frontier_short_clock.prepare import encoded
 from experiments.frontier_short_clock.replay import replay_panel
 
-FREEZE = ""
+FREEZE = "c0db21b178829e7a5a81f4a9b706555b37117718"
 
 
 def locality_row(row, read):
