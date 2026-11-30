@@ -54,16 +54,20 @@ def cases():
     return anchors + held_out
 
 
-def export(directory):
+def write_cases(directory, panel):
     inputs = directory / "inputs"
     inputs.mkdir(parents=True, exist_ok=True)
     rows = []
-    for case in cases():
+    for case in panel:
         row = case.copy()
         (inputs / row["case"]).write_bytes(row.pop("stdin").encode())
         row.pop("expected_stdout")
         rows.append(dict(row, solver="frontier", problem="3610093"))
     (directory / "corpus.json").write_text(json.dumps({"cases": rows}, indent=2, sort_keys=True) + "\n", encoding="ascii")
+
+
+def export(directory):
+    write_cases(directory, cases())
 
 
 if __name__ == "__main__":
