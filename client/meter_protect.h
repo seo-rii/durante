@@ -35,6 +35,7 @@
 #include <sys/statfs.h>
 #include <sys/sysmacros.h>
 #include <sys/uio.h>
+#include <linux/futex.h>
 
 #define PROTECT_WINDOW_BYTES (UINT64_C(1) << 32)
 #define PROTECT_GUARD_BYTES (UINT64_C(16) << 20)
@@ -78,8 +79,10 @@ static uint64_t *protect_violation_slot(thread_data_t *d) {
                               : NULL;
 }
 
-/* Never returns. vector is one of the fixed names the collectors recognize. */
-static void integrity_violation(void *ctx, const char *vector) {
+/* Records an integrity violation, which fails the measurement in either
+ * collector, and revokes the live clock. vector is one of the fixed names the
+ * collectors recognize. */
+static void record_integrity_violation(void *ctx, const char *vector) {
   invalidate_live_work();
   __atomic_store_n(&static_text_revoked, true, __ATOMIC_RELEASE);
   thread_data_t *d = ctx ? drmgr_get_tls_field(ctx, tls_index) : NULL;
@@ -89,6 +92,11 @@ static void integrity_violation(void *ctx, const char *vector) {
   route_event(d, "integrity_violation", fields);
   dr_mutex_unlock(state_lock);
   dr_fprintf(STDERR, "durante: integrity violation: %s\n", vector);
+}
+
+/* Records the violation and terminates the process. Never returns. */
+static void integrity_violation(void *ctx, const char *vector) {
+  record_integrity_violation(ctx, vector);
   dr_abort_with_code(INTEGRITY_EXIT_CODE);
 }
 
@@ -673,6 +681,102 @@ static bool protect_select(void *ctx, bool pselect) {
   return true;
 }
 
+/* Robust futex lists. When a thread exits, the kernel walks the list the
+ * thread registered with set_robust_list() and marks each futex the thread
+ * still owns as owner-dead, writing words that the list, which the program can
+ * change at any time, names. Protection records the list instead of
+ * registering it, and walks it here as the kernel's exit_robust_list() and
+ * handle_futex_death() do (kernel/futex/core.c): the same reads, marks,
+ * wake-ups and limits, but never a write inside the window. */
+enum { PROTECT_ROBUST_HEAD_BYTES = 24, PROTECT_ROBUST_LIST_LIMIT = 2048,
+       PROTECT_FUTEX_RETRIES = 1024 };
+
+static bool protect_robust_entry(ptr_uint_t at, ptr_uint_t *entry, bool *pi) {
+  ptr_uint_t value;
+  if (!dr_safe_read((void *)at, sizeof(value), &value, NULL))
+    return false;
+  *entry = value & ~(ptr_uint_t)1;
+  *pi = (value & 1) != 0;
+  return true;
+}
+
+/* The kernel wakes one waiter on the shared futex key, which is why glibc's
+ * robust mutexes always wait shared. */
+static void protect_futex_wake(ptr_uint_t word) {
+  syscall(SYS_futex, (void *)word, FUTEX_WAKE, 1, NULL, NULL, 0);
+}
+
+/* handle_futex_death(): false where the kernel returns an error and stops. A
+ * word inside the window is never written: it is an integrity violation, which
+ * terminates the process at the thread's own exit call and is only recorded
+ * for a thread stopped by another thread's exit_group, which the runtime is
+ * already ending. */
+static bool protect_futex_death(void *ctx, ptr_uint_t word, uint32_t tid, bool pi,
+                                bool pending, bool terminate) {
+  if (word % sizeof(uint32_t))
+    return false;
+  if (protect_overlaps(word, sizeof(uint32_t))) {
+    if (terminate)
+      integrity_violation(ctx, "kernel_pointer");
+    record_integrity_violation(ctx, "kernel_pointer");
+    return false;
+  }
+  void *self = dr_get_current_drcontext();
+  for (int attempt = 0; attempt < PROTECT_FUTEX_RETRIES; ++attempt) {
+    uint32_t value;
+    if (!dr_safe_read((void *)word, sizeof(value), &value, NULL))
+      return false;
+    uint32_t owner = value & FUTEX_TID_MASK;
+    if (pending && !pi && !owner) {
+      protect_futex_wake(word);
+      return true;
+    }
+    if (owner != tid)
+      return true;
+    uint32_t mark = (value & FUTEX_WAITERS) | FUTEX_OWNER_DIED;
+    volatile bool swapped = false, faulted = false;
+    DR_TRY_EXCEPT(self, {
+      uint32_t expected = value;
+      swapped = __atomic_compare_exchange_n((uint32_t *)word, &expected, mark, false,
+                                            __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    }, { faulted = true; });
+    if (faulted)
+      return false;
+    if (!swapped)
+      continue; /* A waiter changed the word: read it again. */
+    if (!pi && (value & FUTEX_WAITERS))
+      protect_futex_wake(word); /* The kernel wakes PI waiters itself at exit. */
+    return true;
+  }
+  return false;
+}
+
+/* exit_robust_list() for the list d recorded; it runs once per thread. */
+static void protect_exit_robust_list(void *ctx, thread_data_t *d, bool terminate) {
+  ptr_uint_t head = d->protect_robust_head, entry, offset, pending, next;
+  d->protect_robust_head = 0;
+  uint32_t tid = (uint32_t)dr_get_thread_id(ctx);
+  bool pi, pending_pi, next_pi;
+  if (!head || !protect_robust_entry(head, &entry, &pi) ||
+      !dr_safe_read((void *)(head + sizeof(ptr_uint_t)), sizeof(offset), &offset, NULL) ||
+      !protect_robust_entry(head + 2 * sizeof(ptr_uint_t), &pending, &pending_pi))
+    return;
+  for (unsigned limit = PROTECT_ROBUST_LIST_LIMIT; entry != head;) {
+    bool fetched = protect_robust_entry(entry, &next, &next_pi);
+    /* A pending entry may already be on the list: it is handled once, below. */
+    if (entry != pending && !protect_futex_death(ctx, entry + offset, tid, pi, false, terminate))
+      return;
+    if (!fetched)
+      return;
+    entry = next;
+    pi = next_pi;
+    if (!--limit)
+      break; /* A long or circular list. */
+  }
+  if (pending)
+    protect_futex_death(ctx, pending + offset, tid, pending_pi, true, terminate);
+}
+
 /* Returns false when the syscall must not run: denied with an error number,
  * or emulated. A violation does not return. */
 static bool protect_pre_syscall(void *ctx, int number, thread_data_t *d) {
@@ -686,7 +790,7 @@ static bool protect_pre_syscall(void *ctx, int number, thread_data_t *d) {
     case SYS_sched_yield: case SYS_getpid: case SYS_gettid: case SYS_getuid: case SYS_getgid:
     case SYS_geteuid: case SYS_getegid: case SYS_getppid: case SYS_getpgrp: case SYS_getpgid:
     case SYS_getsid: case SYS_umask: case SYS_kill: case SYS_tkill: case SYS_tgkill:
-    case SYS_exit: case SYS_exit_group: case SYS_rt_sigreturn: case SYS_rt_sigsuspend:
+    case SYS_rt_sigreturn: case SYS_rt_sigsuspend:
     case SYS_pause: case SYS_alarm: case SYS_getpriority: case SYS_setpriority:
     case SYS_sched_getscheduler: case SYS_sched_setscheduler: case SYS_sched_setaffinity:
     case SYS_sched_get_priority_max: case SYS_sched_get_priority_min: case SYS_setrlimit:
@@ -807,12 +911,17 @@ static bool protect_pre_syscall(void *ctx, int number, thread_data_t *d) {
         integrity_violation(ctx, "kernel_pointer");
       return true;
 #endif
+    case SYS_exit: case SYS_exit_group:
+      /* The exiting thread's robust futexes, before it dies. */
+      protect_exit_robust_list(ctx, d, true);
+      return true;
     case SYS_set_robust_list:
-      /* The kernel would rewrite futex words that the list, which the
-       * application can change at any time, names at thread exit. Report
-       * success without registering it, so libc takes the same path. */
-      if (protect_overlaps(protect_param(ctx, 0), 24))
+      /* Recorded, not registered: protect_exit_robust_list() walks it. */
+      if (protect_param(ctx, 1) != PROTECT_ROBUST_HEAD_BYTES)
+        return protect_deny(ctx, EINVAL);
+      if (protect_overlaps(protect_param(ctx, 0), PROTECT_ROBUST_HEAD_BYTES))
         integrity_violation(ctx, "kernel_pointer");
+      d->protect_robust_head = protect_param(ctx, 0);
       dr_syscall_set_result(ctx, 0);
       return false;
     case SYS_arch_prctl:

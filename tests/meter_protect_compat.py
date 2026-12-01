@@ -13,11 +13,17 @@ dynamically linked honest control did; a static build has no loader to place.
            protected runs must count the same instructions. Skipped without
            AVX-512F.
   robust   A thread exits holding a robust mutex, and the main thread locks it
-           with a 2 s timeout. Natively and in the default mode the lock
-           returns EOWNERDEAD. With -protect_meter set_robust_list is reported
-           successful but not registered, so the kernel does not recover the
-           mutex and the lock times out (ETIMEDOUT). SECURITY.md documents
-           this limit; the case fails if either result changes.
+           with a 2 s timeout. The lock must return EOWNERDEAD natively, in the
+           default mode and with -protect_meter, which records the robust list
+           instead of registering it and marks the futex owner-dead itself
+           when the thread exits. The default and protected runs must count
+           the same instructions.
+  robust-process
+           A forked child holds two process-shared robust mutexes, one in its
+           main thread and one in a second thread, and leaves through
+           exit_group. The parent's locks of both must return EOWNERDEAD in all
+           three runs: the first is marked at the exit call, the second when
+           the runtime ends the other thread.
 """
 import argparse
 import json
@@ -30,7 +36,8 @@ from concurrent_spawn import ROOT, cleanup_orphans, own_subreaper
 from clone_clear_sighand import run_bounded
 
 ROUNDS = 20000
-ROBUST = {"native": "EOWNERDEAD", "default": "EOWNERDEAD", "protect": "ETIMEDOUT"}
+ROBUST = {"native": "EOWNERDEAD", "default": "EOWNERDEAD", "protect": "EOWNERDEAD"}
+ROBUST_PROCESS = {"main": "EOWNERDEAD", "thread": "EOWNERDEAD"}
 
 
 def supervised(args, work, name, argv, protect):
@@ -86,8 +93,21 @@ def main():
         observed = {"native": (native.get("guest") or {}).get("lock"),
                     **{mode: (r["guest"] or {}).get("lock") for mode, r in zip(("default", "protect"), runs)}}
         ok = (native["exit_code"] == 0 and observed == ROBUST and
-              all(r["exit"] == 0 and r["valid"] is True for r in runs))
+              all(r["exit"] == 0 and r["valid"] is True for r in runs) and
+              runs[0]["instructions"] == runs[1]["instructions"] and
+              runs[1]["meter_protection"] == {"version": 1})
         cases["robust"] = {"passed": ok, "observed": observed, "expected": ROBUST, "runs": runs}
+        # The child spins until its thread holds the lock, so the counts vary.
+        native = run_bounded([str(fixture), "robust-process"], work / "robust-process-native",
+                             args.timeout_ms)
+        runs = [supervised(args, work, f"robust-process-{mode}", [str(fixture), "robust-process"],
+                           mode == "protect") for mode in ("default", "protect")]
+        expected = {"mode": "robust-process", **ROBUST_PROCESS}
+        ok = (native["exit_code"] == 0 and native.get("guest") == expected and
+              all(r["exit"] == 0 and r["guest"] == expected and r["valid"] is True for r in runs) and
+              runs[1]["meter_protection"] == {"version": 1})
+        cases["robust-process"] = {"passed": ok, "native": native.get("guest"), "expected": expected,
+                                   "runs": runs}
     finally:
         cleaned = cleanup_orphans()
         libc.prctl(36, previous, 0, 0, 0)

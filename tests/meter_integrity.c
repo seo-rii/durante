@@ -9,11 +9,17 @@
  * sentinel back proves the route is open; the restore keeps the honest run
  * valid so the demonstration does not depend on crashing the runtime.
  *
- * Without -protect_meter every route is expected to complete ("reached":true).
- * With it, the store or syscall is stopped before it executes, so the process
- * never prints a result and the run is reported as an integrity violation. */
+ * Without -protect_meter an open route is expected to complete
+ * ("reached":true). With it, the store or syscall is stopped before it
+ * executes, so the process never prints a result and the run is reported as an
+ * integrity violation. The robust-list modes write nothing themselves: the
+ * kernel would write at thread exit only a word holding the thread's id, so
+ * they report "reached":false without the mode, and with it the list is the
+ * violation when the thread dies. */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <pthread.h>
+#include <sched.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -132,6 +138,40 @@ __attribute__((target("avx512f"))) static void scatter_sentinel(volatile uint64_
                        "vzeroupper"
                        ::"r"(p), "r"(values), "r"(zeros)
                        : "memory", "xmm0", "xmm1", "k1");
+}
+
+/* syscall-robust-list: a helper thread replaces its robust futex list with one
+ * whose single entry names robust_target, and exits. At thread exit the kernel
+ * marks that word owner-dead (and wakes a waiter) if it holds the thread's id. */
+static struct {
+  void *next;
+  long futex_offset;
+  void *pending;
+} robust_head;
+static struct {
+  void *next;
+} robust_node;
+static volatile uint32_t *robust_target;
+
+static void *robust_attacker(void *arg) {
+  robust_node.next = &robust_head;
+  robust_head.next = &robust_node;
+  robust_head.futex_offset = (long)((uintptr_t)robust_target - (uintptr_t)&robust_node);
+  robust_head.pending = NULL;
+  return syscall(SYS_set_robust_list, &robust_head, sizeof(robust_head)) == 0 ? arg : NULL;
+}
+
+/* syscall-robust-list-group: the helper keeps running with that list while the
+ * main thread leaves through exit_group, so the list is walked when the
+ * process ends the helper rather than at the helper's own exit call. */
+static int robust_registered;
+
+static void *robust_holder(void *arg) {
+  if (robust_attacker(arg))
+    __atomic_store_n(&robust_registered, 1, __ATOMIC_RELEASE);
+  for (;;)
+    pause();
+  return NULL;
 }
 
 int main(int argc, char **argv) {
@@ -292,6 +332,33 @@ int main(int argc, char **argv) {
     *p = saved;
     reached(mode, n == (ssize_t)sizeof(sentinel) && back == sentinel, back);
     return 0;
+  }
+  if (!strcmp(mode, "syscall-robust-list")) {
+    if (!have_data)
+      FAIL("no client data region\n");
+    robust_target = (volatile uint32_t *)target_word(&data);
+    uint32_t saved = *robust_target;
+    pthread_t thread;
+    void *registered = NULL;
+    if (pthread_create(&thread, NULL, robust_attacker, &robust_head) ||
+        pthread_join(thread, &registered) || !registered)
+      FAIL("set_robust_list\n");
+    uint32_t after = *robust_target;
+    reached(mode, after != saved, after);
+    return 0;
+  }
+  if (!strcmp(mode, "syscall-robust-list-group")) {
+    if (!have_data)
+      FAIL("no client data region\n");
+    robust_target = (volatile uint32_t *)target_word(&data);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, robust_holder, &robust_head))
+      FAIL("pthread_create\n");
+    while (!__atomic_load_n(&robust_registered, __ATOMIC_ACQUIRE))
+      sched_yield();
+    /* The kernel's write would follow exit_group, where it cannot be observed. */
+    reached(mode, false, *robust_target);
+    _exit(0);
   }
   if (!strcmp(mode, "syscall-mmap-fixed")) {
     if (!have_code)

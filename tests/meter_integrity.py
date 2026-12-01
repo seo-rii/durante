@@ -21,6 +21,13 @@ without --protect-meter and once with it.
     explicit integrity violation. (A static program loads the client at its
     preferred low address, where the stock runtime lets mprotect through; only
     the mode stops it there.)
+  - A "kernel_conditional" route (a robust futex list naming the client's
+    data) is a write the kernel makes at thread exit only to a word that holds
+    the dying thread's id, which this one does not, so it does not reach without
+    the mode and the run stays valid; with the mode the list is an explicit
+    integrity violation when the thread exits (-group: when the runtime ends
+    the thread at another thread's exit_group, where it is recorded and the
+    process finishes exiting).
   - The honest control must pass under the mode with an instruction count
     exactly equal to the count without it. It runs a static build of the
     fixture, whose count does not depend on where ASLR places the loader and
@@ -44,6 +51,7 @@ TOTALS = ("instructions", "rep_bytes", "rep_entries", "unsupported_rep_entries",
 # mode -> (classification, expected integrity vector under the mode)
 OPEN = "open"
 DEFENDED = "dr_defended"
+KERNEL_CONDITIONAL = "kernel_conditional"
 MODES = {
     "honest": ("control", None),
     "store-plain": (OPEN, "memory_store"),
@@ -59,6 +67,8 @@ MODES = {
     "syscall-madvise": (OPEN, "memory_map"),
     "syscall-mmap-fixed": (DEFENDED, "memory_map"),
     "syscall-mprotect": (DEFENDED, "memory_map"),
+    "syscall-robust-list": (KERNEL_CONDITIONAL, "kernel_pointer"),
+    "syscall-robust-list-group": (KERNEL_CONDITIONAL, "kernel_pointer"),
     "file-records": (OPEN, "protected_file"),
     "file-report": (OPEN, "protected_file"),
 }
@@ -166,8 +176,9 @@ def main():
                         # The route is reachable without the mode.
                         today = (row["default"]["valid"] is True and default_reached)
                     else:
-                        # The stock runtime already refuses it; it must at least
-                        # not have reached, and the run stays usable.
+                        # The stock runtime already refuses it, or the kernel's
+                        # write needs a value the target does not hold; it must
+                        # at least not have reached, and the run stays usable.
                         today = (row["default"]["valid"] is True and not default_reached)
                     row["demonstrated_today"] = today
                     row["blocked_by_mode"] = blocked

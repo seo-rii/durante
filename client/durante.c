@@ -139,6 +139,9 @@ typedef struct {
   struct iovec protect_iov[64];
   stack_t protect_stack;
   uint64_t protect_clone_args[16];
+  /* The robust futex list this thread registered, which protection records
+   * instead of registering it with the kernel (protect_exit_robust_list()). */
+  ptr_uint_t protect_robust_head;
 } thread_data_t;
 /* Flat and live entries address these fields with 8-bit displacements. */
 _Static_assert(offsetof(thread_data_t, entry_base) + 8 <= 128 &&
@@ -954,6 +957,7 @@ static void thread_init(void *ctx) {
   ++threads_started;
   dr_mutex_unlock(state_lock);
 }
+static void protect_exit_robust_list(void *ctx, thread_data_t *d, bool terminate);
 static void thread_exit(void *ctx) {
   thread_data_t *d = thread_state(ctx);
   /* In a forked child the runtime runs this event, before fork_init(), for
@@ -969,6 +973,10 @@ static void thread_exit(void *ctx) {
     free_thread_state(ctx, d);
     return;
   }
+  /* A thread that did not reach exit itself (another thread's exit_group)
+   * dies here, as the kernel would mark its robust futexes. */
+  if (protect_meter && d && d->protect_robust_head)
+    protect_exit_robust_list(ctx, d, false);
   /* A thread stopped by another thread's exit_group can be anywhere in a
    * charged BB. Its terminal record counts that final prefix as it stands, so
    * publish the same remainder; the live total then matches the record. */
@@ -2710,6 +2718,8 @@ static void fork_init(void *ctx) {
   thread_data_t *inherited = thread_state(ctx);
   if (inherited && (inherited->pending_clone_flags & CLONE_FILES_FLAG))
     fail("shared-descriptor process clones are unsupported");
+  if (inherited)
+    inherited->protect_robust_head = 0; /* A new task has no robust list. */
   process_id_t parent = owner_pid;
   char previous[80];
   memcpy(previous, segment, sizeof(previous));

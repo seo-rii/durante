@@ -58,15 +58,23 @@ not by itself qualify a workload or a language for time-limit verdicts.
 
 **Compatibility limits.** Protection changes what some ordinary programs can do:
 
-- `set_robust_list` is reported successful but not registered, because the
-  kernel would later write the futex words the list names, and the program
-  can point them anywhere. So when a thread or process dies holding a robust
-  mutex, the kernel does not mark it owner-dead: a waiter keeps waiting where
-  native execution returns `EOWNERDEAD`. `tests/meter_protect_compat.py`
-  checks exactly this: native and default runs get `EOWNERDEAD`, a protected
-  run times out. Workloads that rely on owner-death recovery are outside
-  protected-mode support and must not be used for verdict qualification until
-  owner-death semantics are verified.
+- Robust mutexes: the kernel would write the futex words a robust list names
+  when its thread dies, and the program can point them anywhere. So the
+  client records the list from `set_robust_list` instead of registering it,
+  and when the thread dies it walks the list as the kernel's
+  `exit_robust_list()` does: each futex the thread still owns is marked
+  owner-dead and one waiter is woken. A futex word inside the window is never
+  written: it is an integrity violation (`kernel_pointer`).
+  `tests/meter_protect_compat.py` checks that a waiter gets `EOWNERDEAD`
+  natively, by default and protected, for a thread that exits and for a
+  process that leaves through `exit_group` while it and one of its threads
+  each hold a process-shared mutex. The client marks a process's mutexes
+  when the process exits or dies from a signal the runtime handles
+  (`SIGTERM` and `SIGSEGV` were checked). A process killed by `SIGKILL` runs
+  no client code, so its process-shared robust mutexes are not marked, where
+  the kernel would mark them. Such a run is already an incomplete
+  measurement in either mode, because a process of the tree died from a
+  signal. `get_robust_list` fails with `EPERM`.
 - System calls outside the allow-list fail with `EPERM`, which includes
   `execve`, sockets and `epoll`.
 - `durante isolate` does not offer the mode, and the Python collector does not
@@ -94,9 +102,10 @@ callback (a scatter's callback gets the instruction as immediates of the call,
 so its data go with the code that calls it), and stores that cannot be decoded or that change FS/GS, plus exotic
 forms such as `movdir64b`/`enqcmd`, are denied. System calls are allow-listed:
 output buffers, kernel-written user pointers (`set_tid_address`, clone
-TID/pidfd, `rseq`, `set_robust_list`), mapping changes (`mmap MAP_FIXED`,
+TID/pidfd, `rseq`), mapping changes (`mmap MAP_FIXED`,
 `munmap`, `mremap`, `mprotect`, `madvise`, `brk`) and signal stacks are checked
-against the window; `ptrace`, `process_vm_writev`, `io_uring`, `userfaultfd`,
+against the window, and robust futex lists are walked by the client at thread
+exit (above) instead of by the kernel; `ptrace`, `process_vm_writev`, `io_uring`, `userfaultfd`,
 `perf_event_open`, `bpf`, `seccomp` and opens of the record files or
 `/proc/*/mem` are refused; syscalls that cannot be checked fail with `EPERM`.
 Default mode (without the flag) is unchanged and emits byte-identical

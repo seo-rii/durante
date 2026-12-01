@@ -12,6 +12,11 @@
  *                   it; the main thread then locks it with a 2 s timeout.
  *                   Natively the kernel marks the owner dead and the lock
  *                   returns EOWNERDEAD.
+ *   robust-process  A forked child locks two process-shared robust mutexes in
+ *                   a shared mapping, one in its main thread and one in a
+ *                   second thread, and leaves through exit_group (_exit) while
+ *                   the second thread waits. The parent then locks each with a
+ *                   2 s timeout: natively both return EOWNERDEAD.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -21,6 +26,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <time.h>
 
 /* mov eax, 0xffff; kmovw k1, eax; vmovdqu32 zmm0, [rsi]; vmovdqu32 zmm1, [rdx] */
@@ -81,24 +88,74 @@ static void *owner(void *arg) {
   return (void *)(intptr_t)pthread_mutex_lock(&mutex); /* Exits holding it. */
 }
 
-static int robust(void) {
+static void robust_init(pthread_mutex_t *m, int shared) {
   pthread_mutexattr_t attr;
   pthread_mutexattr_init(&attr);
   pthread_mutexattr_setrobust(&attr, PTHREAD_MUTEX_ROBUST);
-  pthread_mutex_init(&mutex, &attr);
+  pthread_mutexattr_setpshared(&attr, shared);
+  pthread_mutex_init(m, &attr);
+  pthread_mutexattr_destroy(&attr);
+}
+
+static const char *timed_lock(pthread_mutex_t *m) {
+  struct timespec deadline;
+  clock_gettime(CLOCK_REALTIME, &deadline);
+  deadline.tv_sec += 2;
+  int result = pthread_mutex_timedlock(m, &deadline);
+  return result == EOWNERDEAD ? "EOWNERDEAD"
+         : result == ETIMEDOUT ? "ETIMEDOUT"
+         : result == 0        ? "0"
+                              : "other";
+}
+
+static int robust(void) {
+  robust_init(&mutex, PTHREAD_PROCESS_PRIVATE);
   pthread_t thread;
   void *locked;
   if (pthread_create(&thread, NULL, owner, NULL) || pthread_join(thread, &locked) || locked)
     return 2;
-  struct timespec deadline;
-  clock_gettime(CLOCK_REALTIME, &deadline);
-  deadline.tv_sec += 2;
-  int result = pthread_mutex_timedlock(&mutex, &deadline);
-  const char *name = result == EOWNERDEAD ? "EOWNERDEAD"
-                     : result == ETIMEDOUT ? "ETIMEDOUT"
-                     : result == 0        ? "0"
-                                          : "other";
-  printf("{\"mode\": \"robust\", \"lock\": \"%s\"}\n", name);
+  printf("{\"mode\": \"robust\", \"lock\": \"%s\"}\n", timed_lock(&mutex));
+  return 0;
+}
+
+typedef struct {
+  pthread_mutex_t main, thread;
+  int locked;
+} shared_locks_t;
+
+static void *hold_and_wait(void *arg) {
+  shared_locks_t *s = arg;
+  if (pthread_mutex_lock(&s->thread) == 0)
+    __atomic_store_n(&s->locked, 1, __ATOMIC_RELEASE);
+  for (;;)
+    pause(); /* Still waiting when the main thread calls _exit. */
+  return NULL;
+}
+
+static int robust_process(void) {
+  shared_locks_t *s = mmap(NULL, sizeof(*s), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS,
+                           -1, 0);
+  if (s == MAP_FAILED)
+    return 2;
+  robust_init(&s->main, PTHREAD_PROCESS_SHARED);
+  robust_init(&s->thread, PTHREAD_PROCESS_SHARED);
+  pid_t child = fork();
+  if (child < 0)
+    return 2;
+  if (child == 0) {
+    pthread_t thread;
+    if (pthread_mutex_lock(&s->main) || pthread_create(&thread, NULL, hold_and_wait, s))
+      _exit(3);
+    while (!__atomic_load_n(&s->locked, __ATOMIC_ACQUIRE))
+      sched_yield();
+    _exit(0);
+  }
+  int status;
+  if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status))
+    return 2;
+  const char *main_lock = timed_lock(&s->main);
+  printf("{\"mode\": \"robust-process\", \"main\": \"%s\", \"thread\": \"%s\"}\n", main_lock,
+         timed_lock(&s->thread));
   return 0;
 }
 
@@ -107,5 +164,7 @@ int main(int argc, char **argv) {
     return scatter(argc > 2 ? atoi(argv[2]) : 2000);
   if (argc > 1 && !strcmp(argv[1], "robust"))
     return robust();
+  if (argc > 1 && !strcmp(argv[1], "robust-process"))
+    return robust_process();
   return 2;
 }
