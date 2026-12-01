@@ -137,7 +137,7 @@ def measure(args, root, cases):
     ids["beam"].update(flavor=flavor, launcher_sha256=digest(argv[0]))
     cpu_model = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                      if line.startswith("model name"))
-    evidence = dict(panel_sha256=PANEL_SHA, cpu=cpu, cpu_model=cpu_model, runtime_ids=ids,
+    evidence = dict(counter_quality_version=1, panel_sha256=PANEL_SHA, cpu=cpu, cpu_model=cpu_model, runtime_ids=ids,
                     sdk_inputs=sdk["inputs"], drrun_sha256=digest(drrun), core_sha256=digest(release),
                     client_sha256=digest(args.client), samples=[])
     for name in CASES:
@@ -148,8 +148,8 @@ def measure(args, root, cases):
     return evidence
 
 
-def counter_quality(counter):
-    if not any(key in counter for key in QUALITY_FIELDS):
+def counter_quality(counter, required):
+    if not required and not any(key in counter for key in QUALITY_FIELDS):
         return "not_recorded"
     if not all(key in counter for key in QUALITY_FIELDS):
         raise ValueError("incomplete signal/REP quality fields")
@@ -166,6 +166,9 @@ def counter_quality(counter):
 def summarize(evidence, cases, names=CASES):
     if evidence["panel_sha256"] != PANEL_SHA or set(cases) != set(names):
         raise ValueError("different panel enrollment")
+    version = evidence.get("counter_quality_version")
+    if version is not None and (type(version) is not int or version != 1):
+        raise ValueError("unsupported counter quality version")
     result = {}
     slots = [(name, mode, i) for name in names for i, mode in enumerate(ORDER)]
     for row, (name, mode, offset) in zip(evidence["samples"], slots, strict=True):
@@ -189,7 +192,7 @@ def summarize(evidence, cases, names=CASES):
         else:
             cell[mode].append(row["cpu_us"])
             if counter is not None:
-                key = counter_quality(counter)
+                key = counter_quality(counter, required=version == 1)
                 cell["counter_quality"][key] = cell["counter_quality"].get(key, 0) + 1
     for cell in result.values():
         if not cell["failures"]:

@@ -28,6 +28,11 @@ class TestSummary(unittest.TestCase):
         cells = assay.summarize(self.evidence, self.cases)
         self.assertEqual({"not_recorded": 3}, cells[assay.CASES[0]]["counter_quality"])
 
+    def test_new_receipt_requires_declared_quality(self):
+        self.evidence["counter_quality_version"] = 1
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            assay.summarize(self.evidence, self.cases)
+
     def test_signal_and_rep_flags_are_independent_of_completion(self):
         counter = self.evidence["samples"][1]["counter"]
         for signals in (0, 1):
