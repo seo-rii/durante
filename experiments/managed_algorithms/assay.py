@@ -33,7 +33,14 @@ def open_panel(archive, dest):
     if digest(archive) != PANEL_SHA:
         raise ValueError("panel archive does not match enrollment")
     with tarfile.open(archive) as stream:
-        stream.extractall(dest, filter="data")
+        for member in stream:
+            path = Path(member.name)
+            if not member.isfile() or path.is_absolute() or ".." in path.parts:
+                raise ValueError(f"unexpected panel member {member.name}")
+            target = dest / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as f:
+                f.write(stream.extractfile(member).read())
     panel = json.loads((dest / "panel.json").read_bytes())
     for name, expected in panel["files"].items():
         if digest(dest / name) != expected:
