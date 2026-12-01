@@ -126,7 +126,7 @@ def source_snapshot():
     # named by its reference recipe, not a claim of binary reproducibility.
     names = {"Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "SECURITY.md",
              "toolkit/bundle.py", "toolkit/build_runtime.py", "toolkit/build_isolation.py",
-             "toolkit/fetch_sdk.py", "toolkit/sdk.lock.json"}
+             "toolkit/fetch_sdk.py", "toolkit/sdk_archive.py", "toolkit/sdk.lock.json"}
     names.update("docs/" + name for name in BUNDLE_DOCS)
     for directory, patterns in (("src", ("*.rs",)), ("client", ("*.c", "*.h", "CMakeLists.txt")),
                                 ("toolkit/patches", ("*.patch", "LICENSE.*"))):

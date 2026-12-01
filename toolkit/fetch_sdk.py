@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Fetch the pinned SDK and build its corrected process-lifetime runtime."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import posixpath
 import re
-import shutil
 import tarfile
-import urllib.request
+
+from sdk_archive import ensure_archive
 
 ROOT = Path(__file__).resolve().parent
 TAG = "release_11.3.0-1"
@@ -24,24 +23,7 @@ def main():
                         help="extract the unpatched runtime for diagnostic comparisons only")
     args = parser.parse_args()
     archive = ROOT / NAME
-    if not archive.exists():
-        if shutil.disk_usage(ROOT).free < 3 * 1024**3:
-            raise SystemExit("Need at least 3 GiB free for the SDK download/extraction")
-        partial = archive.with_suffix(archive.suffix + ".part")
-        with urllib.request.urlopen(URL, timeout=120) as response, partial.open("wb") as out:
-            shutil.copyfileobj(response, out, length=1024 * 1024)
-        partial.rename(archive)
-    if archive.stat().st_size != EXPECTED_BYTES:
-        raise SystemExit("SDK asset size does not match the pinned GitHub release")
-    # Runtime-image builders include Ubuntu 22.04's Python 3.10. Keep archive
-    # verification bounded without relying on Python 3.11's file_digest API.
-    checksum = hashlib.sha256()
-    with archive.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            checksum.update(block)
-    digest = checksum.hexdigest()
-    if digest != EXPECTED_SHA256:
-        raise SystemExit("SDK SHA-256 mismatch")
+    digest = ensure_archive(archive, URL, EXPECTED_BYTES, EXPECTED_SHA256)
     selected = ("bin64/", "lib64/", "include/", "cmake/", "ext/lib64/",
                 "ext/include/", "samples/")
     # drrun validates both architectures even when only its 64-bit frontend is
