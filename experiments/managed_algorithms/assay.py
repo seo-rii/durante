@@ -48,18 +48,24 @@ def open_panel(archive, dest):
     return {r["case"]: r for r in panel["cases"] if r["case"] in CASES}
 
 
-def runtimes(args, root):
-    erts, = sorted(args.erlang_root.glob("erts-*/bin"))
+def beam_runtime(otp_root, root, flavor=None):
+    erts, = sorted(otp_root.glob("erts-*/bin"))
     erl = erts / "erlexec"
-    erl_env = dict(ROOTDIR=str(args.erlang_root), BINDIR=str(erts), EMU="beam", PROGNAME="erl")
+    env = dict(ROOTDIR=str(otp_root), BINDIR=str(erts), EMU="beam", PROGNAME="erl")
+    flags = ["+S", "1:1", "+SDcpu", "1", "+SDio", "1", "-noshell"]
+    if flavor:
+        flags = ["-emu_flavor", flavor, *flags]
+    argv = [erl, *flags, "-pa", root / "bin", "-s", "managed_panel", "main", "-s", "erlang", "halt"]
+    version = [erl, *flags, "-eval", 'io:format("~s~n",[erlang:system_info(system_version)]),halt().']
+    return argv, env, version, erts / ("beam.emu" if flavor == "emu" else "beam.smp")
+
+
+def runtimes(args, root):
     pypy_env = {"LD_LIBRARY_PATH": args.pypy_library_path} if args.pypy_library_path else {}
-    beam_flags = ["+S", "1:1", "+SDcpu", "1", "+SDio", "1", "-noshell"]
     return {
         "jvm": ([args.java, "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC", "-Xmx512m",
                  "-cp", root / "bin", "Main"], {}, [args.java, "-version"], args.java),
-        "beam": ([erl, *beam_flags, "-pa", root / "bin", "-s", "managed_panel", "main", "-s", "erlang", "halt"],
-                 erl_env, [erl, *beam_flags, "-eval",
-                           'io:format("~s~n",[erlang:system_info(system_version)]),halt().'], erts / "beam.smp"),
+        "beam": beam_runtime(args.erlang_root, root),
         "pypy": ([args.pypy, root / "src/solve.py"], pypy_env, [args.pypy, "--version"], args.pypy),
         "js": ([args.node, root / "src/solve.js"], {}, [args.node, "--version"], args.node),
     }
@@ -94,6 +100,20 @@ def trial(cmd, env, data, cwd, records):
     return row
 
 
+def measure_case(name, root, argv, env, data, drrun, client):
+    for offset, mode in enumerate(ORDER):
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            work = Path(tmp)
+            records = None
+            cmd = argv
+            if mode == "counted":
+                records = work / "records"
+                records.mkdir(mode=0o700)
+                cmd = [drrun, *DR_FLAGS, "-c", client, "-outdir", records, "-rep_bytes", "--", *argv]
+            row = trial(cmd, env, data, work, records)
+            yield dict(case=name, mode=mode, index=offset, **row)
+
+
 def measure(args, root, cases):
     cpu = args.cpu if args.cpu is not None else min(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {cpu})
@@ -117,25 +137,15 @@ def measure(args, root, cases):
         case = cases[name]
         argv, extra, _, _ = tools[case["language"]]
         data = (root / case["input"]).read_bytes()
-        for offset, mode in enumerate(ORDER):
-            with tempfile.TemporaryDirectory(dir=root) as tmp:
-                work = Path(tmp)
-                records = None
-                cmd = argv
-                if mode == "counted":
-                    records = work / "records"
-                    records.mkdir(mode=0o700)
-                    cmd = [drrun, *DR_FLAGS, "-c", args.client, "-outdir", records, "-rep_bytes", "--", *argv]
-                row = trial(cmd, env | extra, data, work, records)
-                evidence["samples"].append(dict(case=name, mode=mode, index=offset, **row))
+        evidence["samples"].extend(measure_case(name, root, argv, env | extra, data, drrun, args.client))
     return evidence
 
 
-def summarize(evidence, cases):
-    if evidence["panel_sha256"] != PANEL_SHA or set(cases) != set(CASES):
+def summarize(evidence, cases, names=CASES):
+    if evidence["panel_sha256"] != PANEL_SHA or set(cases) != set(names):
         raise ValueError("different panel enrollment")
     result = {}
-    slots = [(name, mode, i) for name in CASES for i, mode in enumerate(ORDER)]
+    slots = [(name, mode, i) for name in names for i, mode in enumerate(ORDER)]
     for row, (name, mode, offset) in zip(evidence["samples"], slots, strict=True):
         if (row["case"], row["mode"], row["index"]) != (name, mode, offset):
             raise ValueError("missing, reordered or duplicated trial")
