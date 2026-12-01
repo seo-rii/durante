@@ -17,6 +17,21 @@ One Linux AMD EPYC 7B12 host supplied all the data. The driver and children inhe
 
 The workload archive contains the compiled JVM and Erlang programs, interpreted programs, inputs and oracle output. It is shared with Aonohako's pinned-Milan study. This local machine had different JVM and PyPy versions. The SDK and client match Durante's page-tracking qualification. [Pinned Aonohako panel](https://github.com/seo-rii/aonohako/blob/395e86478589192632716761632d51fadb9c82d8/docs/durante/new-algorithm-milan/panel.tar.gz) · [Durante runtime change](https://github.com/seo-rii/durante/commit/36ebe9d7bcdee43f1d47997b587936e99aa410ca)
 
+## Signal and REP telemetry in completed runs
+
+A second pinned run used the packaged Erlang interpreter with the same two algorithm inputs and the same Durante core and client. The other three runtimes kept their normal execution modes. All 24 native processes and all 24 instrumented processes returned the registered output. Every instrumented process produced a complete aggregate. The aggregate also reported how many signals occurred and how often it encountered an unsupported REP operation. Older receipts omitted those fields and replay reports their quality as `not_recorded`. [All 48 fresh launches](quality.json)
+
+| Runtime | Complete instrumented processes | Signals per launch | Unsupported REP entries per launch | Uninterrupted with full supported MOVS/STOS telemetry |
+| --- | ---: | ---: | ---: | ---: |
+| OpenJDK 17 | 6 | 1 | 125 | 0 |
+| Erlang/OTP 25 interpreter | 6 | 0 | 0 | 6 |
+| PyPy 7.3.11 | 6 | 0 | 0 | 6 |
+| Node.js 22 | 6 | 0 | 526 | 0 |
+
+The last column counts two necessary telemetry properties. It establishes neither a CPU-time conversion nor authority to judge. On this CPU, the JVM observed a signal on both registered programs and Node recorded unsupported REP operations on both. PyPy and the official Erlang interpreter returned uninterrupted MOVS/STOS telemetry on all six launches each. The Erlang result applies to the measured interpreter flavor. Each runtime received three fresh processes per workload and mode.
+
+Replay this batch with `python3 -B assay.py --panel panel.tar.gz --evidence quality.json`. To collect the same four flavors, add `--beam-flavor emu` to the measurement command below and supply the packaged OTP root with `beam.emu`. The collector queries the emulator flavor at startup and records the executable and launcher hashes. This trial ran inside the private UTS namespace with the qualified hostname documented in the Erlang control.
+
 ## Reproduce
 
 Run in this directory with Python 3.11+ on Linux. Download the archive once. The driver checks its SHA-256 before opening it.

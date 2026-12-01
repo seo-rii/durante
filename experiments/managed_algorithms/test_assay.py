@@ -24,6 +24,33 @@ class TestSummary(unittest.TestCase):
             self.assertEqual([], cell["failures"])
             self.assertEqual(3, cell["overhead"])
 
+    def test_old_evidence_has_unknown_quality(self):
+        cells = assay.summarize(self.evidence, self.cases)
+        self.assertEqual({"not_recorded": 3}, cells[assay.CASES[0]]["counter_quality"])
+
+    def test_new_receipt_requires_declared_quality(self):
+        self.evidence["counter_quality_version"] = 1
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            assay.summarize(self.evidence, self.cases)
+
+    def test_signal_and_rep_flags_are_independent_of_completion(self):
+        counter = self.evidence["samples"][1]["counter"]
+        for signals in (0, 1):
+            for unsupported in (0, 9):
+                signal_quality = "signals_observed" if signals else "uninterrupted"
+                rep_status = "partial" if unsupported else "movs_stos_only"
+                counter.update(signals_observed=signals, unsupported_rep_entries=unsupported,
+                               quality=signal_quality, rep_telemetry_status=rep_status)
+                cell = assay.summarize(self.evidence, self.cases)[assay.CASES[0]]
+                self.assertEqual(cell["counter_quality"][f"{signal_quality}/{rep_status}"], 1)
+                self.assertEqual(cell["overhead"], 3)
+        counter["quality"] = "uninterrupted"
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            assay.summarize(self.evidence, self.cases)
+        del counter["quality"]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            assay.summarize(self.evidence, self.cases)
+
     def test_any_bad_sample_withholds_the_ratio(self):
         bad = [
             (0, {"exit_code": 1}), (1, {"timed_out": True}), (1, {"stdout_sha256": "different"}),

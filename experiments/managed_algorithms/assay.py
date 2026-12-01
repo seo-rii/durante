@@ -21,6 +21,7 @@ DR_FLAGS = ["-quiet", "-follow_children", "-disable_traces", "-vm_size", "32M", 
 ORDER = ("native", "counted", "counted", "native", "native", "counted")
 TIMEOUT = 90
 KINDS = ("jvm", "beam", "pypy", "js")
+QUALITY_FIELDS = ("quality", "signals_observed", "rep_telemetry_status", "unsupported_rep_entries")
 CASES = tuple(f"{k}-{p}-short" for p in ("subset-sum", "euler-trail") for k in KINDS)
 
 
@@ -65,7 +66,7 @@ def runtimes(args, root):
     return {
         "jvm": ([args.java, "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC", "-Xmx512m",
                  "-cp", root / "bin", "Main"], {}, [args.java, "-version"], args.java),
-        "beam": beam_runtime(args.erlang_root, root),
+        "beam": beam_runtime(args.erlang_root, root, args.beam_flavor),
         "pypy": ([args.pypy, root / "src/solve.py"], pypy_env, [args.pypy, "--version"], args.pypy),
         "js": ([args.node, root / "src/solve.js"], {}, [args.node, "--version"], args.node),
     }
@@ -95,7 +96,7 @@ def trial(cmd, env, data, cwd, records):
     if records is not None:
         result = collect(records, p.pid)
         row["counter"] = {k: result[k] for k in (
-            "complete", "valid", "instructions", "rep_bytes_enabled", "process_count", "image_count", "reason"
+            "complete", "valid", "instructions", "rep_bytes_enabled", "process_count", "image_count", "reason", *QUALITY_FIELDS
         ) if k in result}
     return row
 
@@ -128,9 +129,15 @@ def measure(args, root, cases):
         version_text = subprocess.check_output(version, env=env | extra, stderr=subprocess.STDOUT,
                                                text=True, timeout=TIMEOUT).strip()
         ids[name] = dict(version=version_text, executable_sha256=digest(exe))
+    argv, extra, version, _ = tools["beam"]
+    probe = [*version[:-1], 'io:format("~p~n",[erlang:system_info(emu_flavor)]),halt().']
+    flavor = subprocess.check_output(probe, env=env | extra, text=True, timeout=TIMEOUT).strip()
+    if args.beam_flavor and flavor != args.beam_flavor:
+        raise ValueError(f"requested {args.beam_flavor}, observed {flavor}")
+    ids["beam"].update(flavor=flavor, launcher_sha256=digest(argv[0]))
     cpu_model = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                      if line.startswith("model name"))
-    evidence = dict(panel_sha256=PANEL_SHA, cpu=cpu, cpu_model=cpu_model, runtime_ids=ids,
+    evidence = dict(counter_quality_version=1, panel_sha256=PANEL_SHA, cpu=cpu, cpu_model=cpu_model, runtime_ids=ids,
                     sdk_inputs=sdk["inputs"], drrun_sha256=digest(drrun), core_sha256=digest(release),
                     client_sha256=digest(args.client), samples=[])
     for name in CASES:
@@ -141,9 +148,27 @@ def measure(args, root, cases):
     return evidence
 
 
+def counter_quality(counter, required):
+    if not required and not any(key in counter for key in QUALITY_FIELDS):
+        return "not_recorded"
+    if not all(key in counter for key in QUALITY_FIELDS):
+        raise ValueError("incomplete signal/REP quality fields")
+    signals, unsupported = counter["signals_observed"], counter["unsupported_rep_entries"]
+    if any(type(n) is not int or n < 0 for n in (signals, unsupported)):
+        raise ValueError("invalid event counts")
+    signal_quality = "signals_observed" if signals else "uninterrupted"
+    rep_status = "partial" if unsupported else "movs_stos_only"
+    if counter["quality"] != signal_quality or counter["rep_telemetry_status"] != rep_status:
+        raise ValueError("inconsistent signal/REP telemetry")
+    return f"{signal_quality}/{rep_status}"
+
+
 def summarize(evidence, cases, names=CASES):
     if evidence["panel_sha256"] != PANEL_SHA or set(cases) != set(names):
         raise ValueError("different panel enrollment")
+    version = evidence.get("counter_quality_version")
+    if version is not None and (type(version) is not int or version != 1):
+        raise ValueError("unsupported counter quality version")
     result = {}
     slots = [(name, mode, i) for name in names for i, mode in enumerate(ORDER)]
     for row, (name, mode, offset) in zip(evidence["samples"], slots, strict=True):
@@ -151,7 +176,7 @@ def summarize(evidence, cases, names=CASES):
             raise ValueError("missing, reordered or duplicated trial")
         if type(row["cpu_us"]) != int or row["cpu_us"] <= 0:
             raise ValueError("missing or nonpositive child CPU time")
-        cell = result.setdefault(name, {"native": [], "counted": [], "failures": []})
+        cell = result.setdefault(name, {"native": [], "counted": [], "failures": [], "counter_quality": {}})
         counter = row.get("counter")
         if (mode == "counted") != (counter is not None):
             raise ValueError("trial is missing its counter status or has an unexpected counter")
@@ -166,6 +191,9 @@ def summarize(evidence, cases, names=CASES):
             cell["failures"].append(f"{offset}: {counter.get('reason', 'invalid counter')}")
         else:
             cell[mode].append(row["cpu_us"])
+            if counter is not None:
+                key = counter_quality(counter, required=version == 1)
+                cell["counter_quality"][key] = cell["counter_quality"].get(key, 0) + 1
     for cell in result.values():
         if not cell["failures"]:
             cell["overhead"] = median(cell["counted"]) / median(cell["native"])
@@ -179,6 +207,7 @@ def main():
     cli.add_argument("--measure", action="store_true")
     for name in ("sdk", "client", "java", "erlang-root", "node", "pypy"):
         cli.add_argument("--" + name, type=lambda p: Path(p).resolve())
+    cli.add_argument("--beam-flavor", choices=["emu"], help="use the packaged Erlang interpreter for the whole panel")
     cli.add_argument("--pypy-library-path")
     cli.add_argument("--cpu", type=int)
     args = cli.parse_args()
