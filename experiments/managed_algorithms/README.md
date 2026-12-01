@@ -34,3 +34,23 @@ python3 -B assay.py --measure --panel panel.tar.gz --evidence fresh.json \
   --sdk "$SDK" --client "$CLIENT" --cpu 1 --java "$JAVA_HOME/bin/java" \
   --erlang-root "$OTP_ROOT" --pypy "$PYPY" --node "$NODE"
 ```
+
+## OTP emulator control
+
+A separate paired control selected both emulator flavors from the same OTP installation. It repeated the two sealed programs under the private hostname `beam-study.invalid`, pinned to the same logical CPU with the same Durante SDK and client. The native processes returned the registered answers in all 12 runs. The packaged JIT still died with SIGSEGV in all six counted runs. The official interpreter returned exact output with complete, valid aggregates in all six counted runs. The launcher verified the active flavor through `erlang:system_info(emu_flavor)`. Both executable hashes match the earlier Aonohako comparison. [Control observations](beam-qualified.json) · [Interpreter build and earlier 15-case comparison](https://github.com/seo-rii/aonohako/pull/248)
+
+| Emulator | Short input | Native CPU median (ms) | Counted CPU median (ms) | Counted / native |
+|---|---|---:|---:|---:|
+| Packaged JIT | Subset sum | 277.204 | SIGSEGV, 3/3 | — |
+| Packaged JIT | Euler trail | 284.624 | SIGSEGV, 3/3 | — |
+| Official interpreter | Subset sum | 186.800 | 1080.212 | 5.78× |
+| Official interpreter | Euler trail | 195.341 | 1101.323 | 5.64× |
+
+Replay the control from its archive or collect it with both emulators installed. The private namespace changes the hostname only for this control. The replay exits 1 because the JIT cells failed.
+
+```sh
+python3 -B beam_control.py --panel panel.tar.gz --evidence beam-qualified.json
+unshare --user --map-root-user --uts sh -c 'hostname beam-study.invalid && exec "$@"' sh \
+  python3 -B beam_control.py --measure --panel panel.tar.gz --evidence fresh-beam.json \
+  --sdk "$SDK" --client "$CLIENT" --cpu 1 --erlang-root "$OTP_ROOT"
+```

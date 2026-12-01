@@ -1,6 +1,7 @@
 import unittest
 
 import assay
+import beam_control
 
 
 class TestSummary(unittest.TestCase):
@@ -37,6 +38,15 @@ class TestSummary(unittest.TestCase):
                 self.assertEqual(1, len(cell["failures"]))
                 self.assertNotIn("overhead", cell)
                 row.update(original)
+
+    def test_interpreter_control_rejects_unconfirmed_flavor_or_hostname(self):
+        raw = dict(hostname="other", flavors={k: {"reported": k} for k in beam_control.FLAVORS})
+        with self.assertRaisesRegex(ValueError, "hostname"):
+            beam_control.validate(raw, self.cases)
+        raw["hostname"] = beam_control.HOSTNAME
+        raw["flavors"]["emu"]["reported"] = "jit"
+        with self.assertRaisesRegex(ValueError, "flavor"):
+            beam_control.validate(raw, self.cases)
 
     def test_truncated_or_reordered_evidence(self):
         rows = self.evidence["samples"]
