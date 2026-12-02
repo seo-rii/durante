@@ -5,7 +5,7 @@ from random import Random
 CASES = ("mixed_frontiers", "dense_scrambled", "mostly_dominated", "narrow_windows")
 
 
-def market(name, size):
+def market(name, size, *, rng=None):
     """Return contest-format offers and the independent piecewise-quadratic oracle."""
     # Each market has the same number of offers per side. The ratios control
     # how much work remains after dominated offers are removed.
@@ -15,7 +15,8 @@ def market(name, size):
         "mostly_dominated": (64, (2, 3, 1), 201703),
         "narrow_windows": (1, (1, 3, 2), 201704),
     }[name]
-    rng = Random(seed)
+    if rng is None:
+        rng = Random(seed)
     core = max(3, size // stride)
     consumers = []
     segments = []

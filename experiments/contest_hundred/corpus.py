@@ -16,6 +16,10 @@ import additional
 import named
 import problems
 
+DEFAULT_NAMESPACE = "durante-global-clock-hundred-v1"
+VALIDATION_NAMESPACE = "durante-global-clock-hundred-validation-v2"
+REGISTRATIONS = {DEFAULT_NAMESPACE: HERE / "manifest.json", VALIDATION_NAMESPACE: HERE / "validation-v2.json"}
+
 EXTRA = "experiments/contest_hundred"
 ACCURACY = "experiments/contest_accuracy"
 WARM = "experiments/contest_warm"
@@ -58,23 +62,30 @@ def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def material(problem, level):
-    rng = Random(f"durante-global-clock-hundred-v1/{problem}/{level + 1}")
+def material(problem, level, seed_namespace=DEFAULT_NAMESPACE):
+    if not seed_namespace:
+        raise ValueError("seed namespace must be nonempty")
+    seed = f"{seed_namespace}/{problem}/{level + 1}"
+    rng = Random(seed)
     if problem in SIZES:
         data = getattr(problems, "gen_" + problem)(rng, *SIZES[problem][level])
         return data, problems.reference(problem, data).encode()
     generator = getattr(named, problem, None) or getattr(additional, problem)
-    given, expected = generator(rng, level)
+    if problem == "money" and seed_namespace != DEFAULT_NAMESPACE:
+        # The original registration uses the contest archive's fixed economic frontier.
+        given, expected = named.money(rng, level, market_rng=Random(seed + "/market"))
+    else:
+        given, expected = generator(rng, level)
     return given.encode(), expected.encode()
 
 
-def entries():
+def entries(seed_namespace=DEFAULT_NAMESPACE):
     for problem, source in SOURCES.items():
         src = (ROOT / source).read_bytes()
         suffix = Path(source).suffix
         for level in range(5):
             name = f"{problem.replace('_', '-')}-{level + 1}"
-            data, answer = material(problem, level)
+            data, answer = material(problem, level, seed_namespace)
             row = dict(case_id=name, problem=problem, variant=level + 1, language=LANGUAGES[suffix],
                        source=f"sources/{problem}/{Path(source).name}", source_repo_path=source,
                        stdin=f"cases/{name}.in", stdout=f"cases/{name}.out",
@@ -83,9 +94,9 @@ def entries():
             yield row, src, data, answer
 
 
-def generate(destination=None):
+def generate(destination=None, seed_namespace=DEFAULT_NAMESPACE):
     cases = []
-    for row, source, data, answer in entries():
+    for row, source, data, answer in entries(seed_namespace):
         if destination:
             for key, value in (("source", source), ("stdin", data), ("stdout", answer)):
                 path = destination / row[key]
@@ -94,19 +105,28 @@ def generate(destination=None):
         cases.append(row)
     if len(cases) != 100 or len({r["stdin_sha256"] for r in cases}) != 100:
         raise ValueError("expected exactly 100 distinct standard inputs")
-    return dict(schema=1, cases=cases)
+    manifest = dict(schema=1, cases=cases)
+    if seed_namespace != DEFAULT_NAMESPACE:
+        manifest["seed_namespace"] = seed_namespace
+    if seed_namespace == VALIDATION_NAMESPACE:
+        original = json.loads(REGISTRATIONS[DEFAULT_NAMESPACE].read_bytes())["cases"]
+        if {r["stdin_sha256"] for r in original} & {r["stdin_sha256"] for r in cases}:
+            raise ValueError("validation namespace repeats a registered standard input")
+    return manifest
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export", type=Path, help="write all verified submissions, inputs and outputs to a new directory")
+    parser.add_argument("--seed-namespace", default=DEFAULT_NAMESPACE, help="domain for deterministic per-case seeds")
     args = parser.parse_args()
     if args.export:
         args.export.mkdir(parents=True, exist_ok=False)
-    manifest = generate(args.export)
+    manifest = generate(args.export, args.seed_namespace)
     contents = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     if args.export:
-        if (HERE / "manifest.json").read_bytes() != contents.encode():
+        registered = REGISTRATIONS.get(args.seed_namespace)
+        if registered is not None and registered.read_bytes() != contents.encode():
             raise ValueError("registration differs from the generated cases")
         (args.export / "manifest.json").write_text(contents)
     else:
