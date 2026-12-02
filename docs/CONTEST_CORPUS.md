@@ -19,6 +19,13 @@ it with an independent reference solver.
 | `sort_bs` | Sort and 500,000 binary searches, with heavy I/O |
 | `deep_dfs` | Recursion to depth 1,000,000 on a path graph |
 
+Use `--problem dijkstra_heap` to run those Dijkstra submissions on a second graph shape.
+The lite input has 12 pivots and 2,048 sinks. Full uses 32 pivots and 8,192 sinks.
+Every pivot improves every sink's tentative distance before the first sink is finalized.
+A submission that inserts an entry for each improvement creates 22,528 stale sink
+entries in lite and 253,952 in full. The answer comes from a forward pass over the DAG.
+Select `--tier lite` to give every selected runtime the same input.
+
 Each problem has a submission in C++ (`g++` static and dynamic, `clang++`),
 Rust, Go, Java, JavaScript (Node), Python (CPython and PyPy), Ruby, Perl, PHP
 (with and without the tracing JIT) and Lua. Java and Node use the flags of a

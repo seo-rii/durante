@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import random
 from pathlib import Path
 import shutil
 import subprocess
@@ -33,6 +34,42 @@ def budget_row(mode, requested, reported, instructions):
 
 
 class ContestCorpusTest(unittest.TestCase):
+    def test_dijkstra_heap_strictly_decreases_every_sink(self):
+        for seed in range(5):
+            data = corpus.problems.gen_dijkstra_heap(random.Random(seed), pivots=4, sinks=9)
+            rows = data.splitlines()
+            n, edges = map(int, rows[0].split())
+            self.assertEqual((n, edges), (14, 40))
+            self.assertEqual(len(rows) - 1, edges)
+            choices = {v: [] for v in range(6, n + 1)}
+            links = set()
+            for row in rows[1:]:
+                u, v, w = map(int, row.split())
+                if v in choices:
+                    choices[v].append((u, u - 1 + w))
+                else:
+                    links.add((u, v, w))
+            self.assertEqual(links, {(i, i + 1, 1) for i in range(1, 5)})
+            for sink in choices.values():
+                ordered = sorted(sink)
+                self.assertEqual([u for u, _ in ordered], [2, 3, 4, 5])
+                costs = [d for _, d in ordered]
+                self.assertEqual(costs, list(range(costs[0], costs[0] - 4, -1)))
+                self.assertGreater(costs[-1], 4)
+            self.assertEqual(corpus.problems.reference("dijkstra_heap", data), corpus.problems.ref_dijkstra(data))
+
+    def test_dijkstra_heap_uses_existing_submission_in_the_native_driver(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "results"
+            with contextlib.redirect_stdout(io.StringIO()):
+                result = corpus.main(["--native-only", "--lang", "python", "--problem", "dijkstra_heap",
+                                      "--tier", "lite", "--cpus", str(min(os.sched_getaffinity(0))),
+                                      "--output-dir", str(output)])
+            self.assertEqual(result, 0)
+            row, = json.loads((output / "results.json").read_bytes())["rows"]
+            self.assertTrue(row["output_ok"])
+            self.assertEqual(row["problem"], "dijkstra_heap")
+
     @unittest.skipUnless(shutil.which("erl"), "requires Erlang/OTP")
     def test_runtime_locator_round_trips_non_ascii_paths(self):
         installed = corpus.erlang_environment()
