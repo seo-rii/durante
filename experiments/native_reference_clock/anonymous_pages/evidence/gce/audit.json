@@ -1,0 +1,302 @@
+{
+  "boot_id": "4636576a-c70e-4793-b8ff-2b484982402c",
+  "collector_instance_uuid": "c4cd5fc0-7c52-4beb-824f-5bed82861c7d",
+  "complete": true,
+  "controls_measured": 0,
+  "cpu1_thread_siblings": "1",
+  "freeze": "aa2d5f28af217f0d576bf9ec4250d5fb81f4fc7b",
+  "identity_sha256": "c167ac23757589801ed4db739882fe1688a5360f376447e113643f4d97ff98fa",
+  "inherited_nursery_env": null,
+  "inherited_thp_disable": 0,
+  "max_sample_gap_ns": 44999604,
+  "missing_anon_samples": 0,
+  "nursery_bytes": {
+    "default": 4194304,
+    "off": 4194304
+  },
+  "observed_samples": 58291,
+  "page_settings": {
+    "defrag": "always defer defer+madvise [madvise] never",
+    "enabled": "[always] madvise never",
+    "hpage_pmd_size": "2097152",
+    "proc_thp_enabled": "1"
+  },
+  "per_case": {
+    "beam-contest-kmp": {
+      "cpu_ns": 299230000,
+      "major_faults": 0,
+      "minor_faults": 6934,
+      "peak_rss_kib": 44612,
+      "sample_count": 305,
+      "sample_max_gap_ns": 4606735,
+      "sampled_anon_rss_peak_kib": 25172,
+      "system_ns": 45434000,
+      "user_ns": 255773000
+    },
+    "beam-contest-lcs": {
+      "cpu_ns": 272984000,
+      "major_faults": 0,
+      "minor_faults": 6154,
+      "peak_rss_kib": 44612,
+      "sample_count": 281,
+      "sample_max_gap_ns": 5003915,
+      "sampled_anon_rss_peak_kib": 19900,
+      "system_ns": 45210000,
+      "user_ns": 229817000
+    },
+    "beam-dreaming-long-path": {
+      "cpu_ns": 723756000,
+      "major_faults": 0,
+      "minor_faults": 23922,
+      "peak_rss_kib": 128752,
+      "sample_count": 726,
+      "sample_max_gap_ns": 7248320,
+      "sampled_anon_rss_peak_kib": 113940,
+      "system_ns": 101568000,
+      "user_ns": 619694000
+    },
+    "beam-dreaming-many-trees": {
+      "cpu_ns": 677122000,
+      "major_faults": 0,
+      "minor_faults": 22684,
+      "peak_rss_kib": 105916,
+      "sample_count": 689,
+      "sample_max_gap_ns": 6999502,
+      "sampled_anon_rss_peak_kib": 90428,
+      "system_ns": 78403000,
+      "user_ns": 593762000
+    },
+    "beam-euler-trail-extended": {
+      "cpu_ns": 1649149000,
+      "major_faults": 0,
+      "minor_faults": 16004,
+      "peak_rss_kib": 639184,
+      "sample_count": 1613,
+      "sample_max_gap_ns": 13336470,
+      "sampled_anon_rss_peak_kib": 624432,
+      "system_ns": 142973000,
+      "user_ns": 1495427000
+    },
+    "beam-subset-sum-extended": {
+      "cpu_ns": 323615000,
+      "major_faults": 0,
+      "minor_faults": 8037,
+      "peak_rss_kib": 1177272,
+      "sample_count": 333,
+      "sample_max_gap_ns": 6963039,
+      "sampled_anon_rss_peak_kib": 1160136,
+      "system_ns": 124138000,
+      "user_ns": 199373000
+    },
+    "js-contest-kmp": {
+      "cpu_ns": 58715000,
+      "major_faults": 0,
+      "minor_faults": 3902,
+      "peak_rss_kib": 51992,
+      "sample_count": 54,
+      "sample_max_gap_ns": 6340771,
+      "sampled_anon_rss_peak_kib": 11784,
+      "system_ns": 12518000,
+      "user_ns": 45902000
+    },
+    "js-contest-lcs": {
+      "cpu_ns": 59832000,
+      "major_faults": 0,
+      "minor_faults": 2732,
+      "peak_rss_kib": 51384,
+      "sample_count": 54,
+      "sample_max_gap_ns": 6610708,
+      "sampled_anon_rss_peak_kib": 9436,
+      "system_ns": 11756000,
+      "user_ns": 47691000
+    },
+    "js-dreaming-long-path": {
+      "cpu_ns": 311903000,
+      "major_faults": 0,
+      "minor_faults": 24535,
+      "peak_rss_kib": 133856,
+      "sample_count": 263,
+      "sample_max_gap_ns": 7939041,
+      "sampled_anon_rss_peak_kib": 90056,
+      "system_ns": 61739000,
+      "user_ns": 249119000
+    },
+    "js-dreaming-many-trees": {
+      "cpu_ns": 296648000,
+      "major_faults": 0,
+      "minor_faults": 24474,
+      "peak_rss_kib": 133080,
+      "sample_count": 242,
+      "sample_max_gap_ns": 7830215,
+      "sampled_anon_rss_peak_kib": 89352,
+      "system_ns": 56712000,
+      "user_ns": 239002000
+    },
+    "js-euler-trail-extended": {
+      "cpu_ns": 552332000,
+      "major_faults": 0,
+      "minor_faults": 33722,
+      "peak_rss_kib": 237592,
+      "sample_count": 528,
+      "sample_max_gap_ns": 7913028,
+      "sampled_anon_rss_peak_kib": 193804,
+      "system_ns": 84433000,
+      "user_ns": 465766000
+    },
+    "js-subset-sum-extended": {
+      "cpu_ns": 541666000,
+      "major_faults": 0,
+      "minor_faults": 180022,
+      "peak_rss_kib": 87432,
+      "sample_count": 564,
+      "sample_max_gap_ns": 4656836,
+      "sampled_anon_rss_peak_kib": 49768,
+      "system_ns": 387514000,
+      "user_ns": 157307000
+    },
+    "jvm-contest-kmp": {
+      "cpu_ns": 106737000,
+      "major_faults": 0,
+      "minor_faults": 5265,
+      "peak_rss_kib": 62304,
+      "sample_count": 99,
+      "sample_max_gap_ns": 5156766,
+      "sampled_anon_rss_peak_kib": 39060,
+      "system_ns": 19018000,
+      "user_ns": 89057000
+    },
+    "jvm-contest-lcs": {
+      "cpu_ns": 53051000,
+      "major_faults": 0,
+      "minor_faults": 4839,
+      "peak_rss_kib": 48176,
+      "sample_count": 46,
+      "sample_max_gap_ns": 5915234,
+      "sampled_anon_rss_peak_kib": 25120,
+      "system_ns": 15157000,
+      "user_ns": 37894000
+    },
+    "jvm-dreaming-long-path": {
+      "cpu_ns": 125080000,
+      "major_faults": 0,
+      "minor_faults": 5413,
+      "peak_rss_kib": 54016,
+      "sample_count": 127,
+      "sample_max_gap_ns": 5683716,
+      "sampled_anon_rss_peak_kib": 30716,
+      "system_ns": 16246000,
+      "user_ns": 109666000
+    },
+    "jvm-dreaming-many-trees": {
+      "cpu_ns": 115586000,
+      "major_faults": 0,
+      "minor_faults": 5533,
+      "peak_rss_kib": 54000,
+      "sample_count": 119,
+      "sample_max_gap_ns": 5014942,
+      "sampled_anon_rss_peak_kib": 30900,
+      "system_ns": 23383000,
+      "user_ns": 93532000
+    },
+    "jvm-euler-trail-extended": {
+      "cpu_ns": 446317000,
+      "major_faults": 0,
+      "minor_faults": 7161,
+      "peak_rss_kib": 119028,
+      "sample_count": 458,
+      "sample_max_gap_ns": 6004175,
+      "sampled_anon_rss_peak_kib": 96328,
+      "system_ns": 30520000,
+      "user_ns": 416286000
+    },
+    "jvm-subset-sum-extended": {
+      "cpu_ns": 527679000,
+      "major_faults": 0,
+      "minor_faults": 5456,
+      "peak_rss_kib": 122192,
+      "sample_count": 539,
+      "sample_max_gap_ns": 6063003,
+      "sampled_anon_rss_peak_kib": 98268,
+      "system_ns": 23354000,
+      "user_ns": 506013000
+    },
+    "pypy-contest-kmp": {
+      "cpu_ns": 64898000,
+      "major_faults": 0,
+      "minor_faults": 6823,
+      "peak_rss_kib": 66736,
+      "sample_count": 64,
+      "sample_max_gap_ns": 5006492,
+      "sampled_anon_rss_peak_kib": 28232,
+      "system_ns": 23070000,
+      "user_ns": 42295000
+    },
+    "pypy-contest-lcs": {
+      "cpu_ns": 75562000,
+      "major_faults": 0,
+      "minor_faults": 5199,
+      "peak_rss_kib": 58980,
+      "sample_count": 76,
+      "sample_max_gap_ns": 4012483,
+      "sampled_anon_rss_peak_kib": 19776,
+      "system_ns": 18890000,
+      "user_ns": 56672000
+    },
+    "pypy-dreaming-long-path": {
+      "cpu_ns": 184443000,
+      "major_faults": 0,
+      "minor_faults": 13980,
+      "peak_rss_kib": 94128,
+      "sample_count": 187,
+      "sample_max_gap_ns": 6994954,
+      "sampled_anon_rss_peak_kib": 54944,
+      "system_ns": 38237000,
+      "user_ns": 150566000
+    },
+    "pypy-dreaming-many-trees": {
+      "cpu_ns": 176571000,
+      "major_faults": 0,
+      "minor_faults": 14420,
+      "peak_rss_kib": 93796,
+      "sample_count": 179,
+      "sample_max_gap_ns": 6990423,
+      "sampled_anon_rss_peak_kib": 54672,
+      "system_ns": 34208000,
+      "user_ns": 145639000
+    },
+    "pypy-euler-trail-extended": {
+      "cpu_ns": 476542000,
+      "major_faults": 0,
+      "minor_faults": 38661,
+      "peak_rss_kib": 278384,
+      "sample_count": 485,
+      "sample_max_gap_ns": 13995485,
+      "sampled_anon_rss_peak_kib": 242428,
+      "system_ns": 103060000,
+      "user_ns": 373868000
+    },
+    "pypy-subset-sum-extended": {
+      "cpu_ns": 256905000,
+      "major_faults": 0,
+      "minor_faults": 13970,
+      "peak_rss_kib": 94172,
+      "sample_count": 262,
+      "sample_max_gap_ns": 7006915,
+      "sampled_anon_rss_peak_kib": 55024,
+      "system_ns": 37973000,
+      "user_ns": 222396000
+    }
+  },
+  "planned_rows": 168,
+  "policy": "default",
+  "policy_supported": true,
+  "private_key_removed": true,
+  "registration_sha256": "4ffe51fe09f38622e8ae7867e870842907b80a4b8d17e7233c633c31a561d350",
+  "rows": 168,
+  "second_deletion_check": {
+    "disks": 404,
+    "instances": 404
+  },
+  "target_count": 24,
+  "trials_sha256": "59a1f6c6a3087c68cfc7000f46f195957b0b3af41176350e305a5193403ce9a4"
+}
