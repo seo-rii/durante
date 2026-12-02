@@ -1,0 +1,18 @@
+{
+  "binary_sha256": "8b09ea11153acd76914f3f92db9b4b6d261d34a01dbe0113cc733137ced785bd",
+  "code_sha256": "3c4061d16ede0e32d7753b9eedee45fb1f2e6fb210847b116f35096f8341990a",
+  "cpu1": "AMD EPYC 7B12",
+  "cpu1_thread_siblings": "1,5",
+  "host_thp_defrag": "always defer defer+madvise [madvise] never",
+  "host_thp_enabled": "[always] madvise never",
+  "pmd_size": "2097152",
+  "registration_sha256": "477a9194cddf949d66c65719c5c82b0e62a82eae9d1c896aef9cdc9ecb9f4e2e",
+  "uname": {
+    "machine": "x86_64",
+    "node": "dev",
+    "processor": "",
+    "release": "6.1.0-57-cloud-amd64",
+    "system": "Linux",
+    "version": "#1 SMP PREEMPT_DYNAMIC Debian 6.1.192-3 (2026-11-26)"
+  }
+}

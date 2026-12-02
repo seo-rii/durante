@@ -1,0 +1,87 @@
+{
+  "expected_checksum": 4227072,
+  "identity_sha256": "44468fc8c21adcdd4cbc32d04bce19e33f0f710d6bc7726b565baea597eeb979",
+  "pairs": [
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 117498426,
+      "cpu_delta_per_written_4KiB_page_ns": 1792.8836975097656,
+      "qualified": true,
+      "ratio_ns": 1796.3922761741683,
+      "rep": 1
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 114273882,
+      "cpu_delta_per_written_4KiB_page_ns": 1743.6810607910156,
+      "qualified": true,
+      "ratio_ns": 1747.0933524951076,
+      "rep": 2
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 116119723,
+      "cpu_delta_per_written_4KiB_page_ns": 1771.8463592529297,
+      "qualified": true,
+      "ratio_ns": 1775.3137689579257,
+      "rep": 3
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 108846250,
+      "cpu_delta_per_written_4KiB_page_ns": 1660.8619689941406,
+      "qualified": true,
+      "ratio_ns": 1664.112188111546,
+      "rep": 4
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 115455902,
+      "cpu_delta_per_written_4KiB_page_ns": 1761.7172546386719,
+      "qualified": true,
+      "ratio_ns": 1765.1648422211351,
+      "rep": 5
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 116226171,
+      "cpu_delta_per_written_4KiB_page_ns": 1773.4706268310547,
+      "qualified": true,
+      "ratio_ns": 1776.9412151418787,
+      "rep": 6
+    },
+    {
+      "avoided_major_faults": 0,
+      "avoided_minor_faults": 65408,
+      "cpu_delta_ns": 115905512,
+      "cpu_delta_per_written_4KiB_page_ns": 1768.5777587890625,
+      "qualified": true,
+      "ratio_ns": 1772.0387720156555,
+      "rep": 7
+    }
+  ],
+  "qualified_pairs": 7,
+  "ratio_pairs": 7,
+  "raw_sha256": "6a01d624a995aa99dc0e361f5a3b465b8c84a56bd5ded1515171191be64bdbc9",
+  "stats": {
+    "exact_median_ns_per_avoided_fault": "14488189/8176",
+    "leave_one_pair_out_median_range": [
+      1768.6018071183953,
+      1773.6762704867906
+    ],
+    "median_avoided_minor_faults": 65408,
+    "median_cpu_delta_ns": 115905512,
+    "median_cpu_delta_per_written_4KiB_page_ns": 1768.5777587890625,
+    "median_ns_per_avoided_fault": 1772.0387720156555,
+    "range_ns_per_avoided_fault": [
+      1664.112188111546,
+      1796.3922761741683
+    ]
+  }
+}
