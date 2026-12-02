@@ -1,0 +1,56 @@
+{
+  "archive": {
+    "commit": "f64dbb899f90eab07fa1cd0922a95020b02d63be",
+    "directory": "docs/durante/cloud-run-standard-clock",
+    "repository": "seo-rii/aonohako",
+    "sha256": {
+      "evidence/gce/trials.jsonl.gz": "c86e1af64c71ed3408b5fa3c52ecddddd8dd088301301aab3e6bdeec00daae8f",
+      "evidence/h0/trials.jsonl.gz": "2cde5babf3dd3aa86f80b2dd3435fcf725e669dbdc195fbb031fa5acf9a311ec",
+      "evidence/h1/trials.jsonl.gz": "9191b9c1b18521a860f38d7448d2a3535bb41baee44c9e8e8634cdba5dabc8b8",
+      "evidence/h2/trials.jsonl.gz": "4b229e1fa48596c89a1913ec891657f7ae32f9644a54eba8d1d56c23c20db787",
+      "evidence/h3/trials.jsonl.gz": "a587b6d1fd797c2aa6e219760ae89d64be61cd1d562f6e217abcb0107fd77e4a",
+      "evidence/h4/trials.jsonl.gz": "a238a14a016689758fda273a5d992eb4490287d448a2d73d7f3391fd0d00682c",
+      "registration.json": "e46dc861e5acdb815acfba8a87696d2c5731ff12022730be7b2df5b89fe669de"
+    }
+  },
+  "calibration": {
+    "binary_sha256": "8b09ea11153acd76914f3f92db9b4b6d261d34a01dbe0113cc733137ced785bd",
+    "driver_sha256": "19f6c21e4ed15c89aabe0a7a2f88dba9f59da3e96edffa0269d14336a0c03a0e",
+    "kit_sha256": "dd2767bd942d06d1b7f7cc17e1ffc29614a96a3328c94edf72d80f637c7e6bfc",
+    "min_qualified_pairs": 4,
+    "price": "Median signed (nohuge_cpu_ns - huge_cpu_ns) / (nohuge_minor_faults - huge_minor_faults) of admitted pairs, as an exact fraction. Report unavailable if there are fewer than four admitted pairs or the median is nonpositive.",
+    "protocol_sha256": "477a9194cddf949d66c65719c5c82b0e62a82eae9d1c896aef9cdc9ecb9f4e2e",
+    "selection": "For each of seven consecutive pairs on CPU 1 run nohuge then huge; require successful complete touching of 65536 4 KiB pages, exact mapping/checksum, 0 and 262144 KiB observed AnonHugePages, zero major faults and positive avoided minor faults.",
+    "source_sha256": "3c4061d16ede0e32d7753b9eedee45fb1f2e6fb210847b116f35096f8341990a"
+  },
+  "gce": {
+    "affinity": [
+      1
+    ],
+    "boot_disk_gib": 30,
+    "boot_image": "debian-12-bookworm-v20261117",
+    "boot_image_id": "2250282185721494505",
+    "cpu_platform": "AMD Milan",
+    "external_ip": false,
+    "machine_type": "n2d-standard-4",
+    "maximum_lifetime_minutes": 20,
+    "model": "AMD EPYC 7B13",
+    "project": "hancomac",
+    "replace": false,
+    "service_account": false,
+    "threads_per_core": 1,
+    "vms": 1,
+    "zone": "asia-northeast3-a"
+  },
+  "prediction": {
+    "cloud_repeats": 3,
+    "cloud_workers": 5,
+    "controls": 24,
+    "disclosure": "The target archive, its previous prices, the hindsight capacity interval and the two local hardware outcomes were known before the one new GCE physical measurement.",
+    "evaluation": "Compare to each of the 16 ordinary GCE process medians under the archived default configuration. Every absolute relative error must be at most 3/10. No per-target price, repeat, adjustment, worker replacement or second VM.",
+    "formula": "For each standardized Cloud process subtract min(scale * system_ns, price * min(minor_faults, peak_rss_kib / 4)) from scale * cpu_ns. Scale is the median of the 24 ratios of same-standard pinned control medians to cloud control medians. Take each worker median followed by the second-smallest worker median.",
+    "page_kib": 4,
+    "reference_repeats": 7,
+    "worker_rank": 2
+  }
+}
