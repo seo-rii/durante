@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import shutil
 import signal
@@ -49,6 +50,11 @@ MODES = ("native", "durante", "budget-large", "budget-half", "latency")
 JAVA_FLAGS = ("-Xmx256m",
               "-Xss16384k", "-XX:MaxDirectMemorySize=16m", "-XX:MaxMetaspaceSize=64m",
               "-Dfile.encoding=UTF-8", "-XX:+UseSerialGC", "-DONLINE_JUDGE=1")
+HOTSPOT_SIZING = ("InitialHeapSize", "MaxHeapSize", "NewSize", "MaxNewSize", "ActiveProcessorCount")
+HOTSPOT_GC = ("UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC", "UseShenandoahGC",
+              "UseEpsilonGC", "UseConcMarkSweepGC")
+HOTSPOT_FEATURES = ("UseSSE", "UseAVX", "UseSVE", "UseRVV", "MaxVectorSize", "UseAES",
+                    "UseSHA", "UseFMA", "UsePopCountInstruction", "UseCompressedClassPointers", "UseSharedSpaces")
 NODE_FLAGS = ("--disable-wasm-trap-handler", "--max-old-space-size=256", "--max-semi-space-size=1")
 PHP_JIT_FLAGS = ("-d", "opcache.enable_cli=1", "-d", "opcache.jit=tracing", "-d", "opcache.jit_buffer_size=64M")
 CXX_FLAGS = ("-O2", "-std=c++20")
@@ -191,7 +197,7 @@ def contest_host_profile(cpus, no_aslr):
         return {"error": str(error)}
 
 
-def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=False):
+def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=False, combine_output=False):
     """Run one command pinned to `cpus`; return exit status, times and outputs."""
     def limits():
         hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
@@ -203,7 +209,7 @@ def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=F
     out_path, err_path = workdir / "stdout.tmp", workdir / "stderr.tmp"
     with open(stdin_path, "rb") as stdin, open(out_path, "wb") as out, open(err_path, "wb") as err:
         started = time.monotonic()
-        proc = subprocess.Popen(full, stdin=stdin, stdout=out, stderr=err, env=env,
+        proc = subprocess.Popen(full, stdin=stdin, stdout=out, stderr=out if combine_output else err, env=env,
                                 preexec_fn=limits, start_new_session=True)
         killed = []
 
@@ -234,6 +240,51 @@ def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=F
             "maxrss_kb": usage.ru_maxrss, "minor_faults": usage.ru_minflt, "major_faults": usage.ru_majflt,
             "harness_killed": bool(killed),
             "stdout": stdout, "stderr": stderr.decode("utf-8", "replace")}
+
+
+def hotspot_config(args, cell):
+    """Start this cell's Java launcher with its measured options and no submission."""
+    command, env = cell["command"], cell["env"]
+    selected = shutil.which(command[0], path=env.get("PATH", os.defpath))
+    if selected is None:
+        return {"status": "unavailable", "error": f"launcher not found: {command[0]}"}
+    # The Java cells end with the main class. Keep their class paths and all VM options.
+    probe = [selected, *command[1:-1], "-XX:+PrintFlagsFinal", "-XshowSettings:system", "-version"]
+    evidence = {"command": pinned_command(args.cpus, args.no_aslr, probe)}
+    folder = args.output_dir / "runs" / f"{cell['problem']}-{cell['lang']}"
+    try:
+        launcher = Path(selected).resolve(strict=True)
+        evidence.update(launcher=str(launcher), launcher_sha256=hashlib.sha256(launcher.read_bytes()).hexdigest())
+        folder.mkdir(parents=True, exist_ok=True)
+        run = execute(probe, os.devnull, 15, env, args.stack, args.cpus, folder, args.no_aslr, combine_output=True)
+        raw = run["stdout"]
+        path = folder / "hotspot-config.txt"
+        path.write_bytes(raw)
+        evidence.update(exit=run["exit"], output=str(path.relative_to(args.output_dir)),
+                        output_sha256=hashlib.sha256(raw).hexdigest())
+    except (OSError, subprocess.SubprocessError) as error:
+        return {**evidence, "status": "unavailable", "error": str(error)}
+    text = raw.decode("utf-8", "replace")
+    flags = dict.fromkeys(HOTSPOT_SIZING + HOTSPOT_GC + HOTSPOT_FEATURES)
+    for name, value in re.findall(r"^\s*\w+\s+(\w+)\s*:?=\s*(true|false|-?\d+)\s", text, re.MULTILINE):
+        if name in flags:
+            flags[name] = (value == "true") if value in ("true", "false") else int(value)
+    collectors = [name for name in HOTSPOT_GC if flags[name] is True]
+    processors = re.search(r"^\s*Effective CPU Count:\s*(\d+)\s*$", text, re.MULTILINE)
+    version = re.search(r'^(?:java|openjdk) version "([^"\n]+)"', text, re.MULTILINE)
+    if run["harness_killed"]:
+        status = "timeout"
+    elif run["exit"]:
+        status = "failed"
+    elif not any(value is not None for value in flags.values()):
+        status = "unsupported"
+    elif not collectors or any(flags[name] is None for name in HOTSPOT_SIZING):
+        status = "partial"
+    else:
+        status = "ok"
+    return {**evidence, "status": status, "flags": flags, "collectors": collectors,
+            "java_version": version[1] if version else None,
+            "effective_cpu_count": int(processors[1]) if processors else None}
 
 
 def durante_command(args, report, timeout_ms, budget=None, latency=False):
@@ -462,6 +513,8 @@ def main(argv=None):
                         help="RLIMIT_STACK in MiB or 'unlimited' (aonohako defaults to the hard limit)")
     parser.add_argument("--cpus", default="0,1", help="taskset CPU list for every run")
     parser.add_argument("--native-only", action="store_true", help="validate submissions without durante")
+    parser.add_argument("--hotspot-config", action="store_true",
+                        help="record effective native HotSpot settings after the Java submission runs")
     parser.add_argument("--no-aslr", action="store_true",
                         help="run every command under setarch -R; dynamically linked code otherwise varies by a few instructions")
     args = parser.parse_args(argv)
@@ -541,6 +594,11 @@ def main(argv=None):
               + "".join("\n    " + e for e in summary["errors"][:6]), flush=True)
         for row in cell_rows:
             row["command"] = [str(c) for c in row["command"]]
+        write_results()
+    if args.hotspot_config:
+        for cell, summary in zip(cells, summaries):
+            if LANGS[cell["lang"]].runtime == "java":
+                summary["hotspot_config"] = hotspot_config(args, cell)
         write_results()
     print(table(summaries, rows))
     for failure in build_failures:
