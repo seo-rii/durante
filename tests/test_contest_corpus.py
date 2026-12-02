@@ -32,6 +32,20 @@ def budget_row(mode, requested, reported, instructions):
 
 
 class ContestCorpusTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("erl"), "requires Erlang/OTP")
+    def test_runtime_locator_round_trips_non_ascii_paths(self):
+        installed = corpus.erlang_environment()
+        with tempfile.TemporaryDirectory() as temp:
+            area = Path(temp)
+            root = area / "테스트 OTP"
+            root.symlink_to(installed["ROOTDIR"], target_is_directory=True)
+            bindir = area / "테스트 bin"
+            bindir.symlink_to(installed["BINDIR"], target_is_directory=True)
+            (area / "erl").symlink_to(bindir / "erlexec")
+            settings = dict(installed, ROOTDIR=str(root), BINDIR=str(bindir))
+            with patch.dict(os.environ, settings | {"PATH": str(area) + os.pathsep + os.environ["PATH"]}):
+                self.assertEqual(corpus.erlang_environment(), settings)
+
     @unittest.skipUnless(shutil.which("erl") and shutil.which("erlc"), "requires Erlang/OTP")
     def test_erlang_cell_runs_the_installed_native_launcher(self):
         with tempfile.TemporaryDirectory() as temp:

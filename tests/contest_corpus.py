@@ -60,10 +60,12 @@ ERL_FLAGS = ("+S", "1:1", "+SDcpu", "1", "+SDio", "1", "-noshell")
 def erlang_environment():
     # erl is commonly a shell script. Ask the selected OTP installation for
     # its native launcher so drrun receives the same ELF as the native run.
-    query = "{ok, [[Bin]]} = init:get_argument(bindir), io:put_chars([code:root_dir(), 0, Bin]), halt()."
+    query = ("ok = io:setopts(standard_io, [{encoding, file:native_name_encoding()}]), "
+             "{ok, [[Bin]]} = init:get_argument(bindir), io:put_chars([code:root_dir(), 0, Bin]), halt().")
     raw = subprocess.check_output(["erl", *ERL_FLAGS, "-eval", query], timeout=30)
     root, bindir = map(os.fsdecode, raw.split(b"\0"))
-    if not Path(root).is_absolute() or not Path(bindir).is_absolute() or not os.access(Path(bindir) / "erlexec", os.X_OK):
+    if (not Path(root).is_absolute() or not Path(bindir).is_absolute()
+            or not os.access(Path(bindir) / "erlexec", os.X_OK)):
         raise ValueError("selected Erlang installation has no executable erlexec")
     return {"ROOTDIR": root, "BINDIR": bindir, "EMU": "beam", "PROGNAME": "erl"}
 
