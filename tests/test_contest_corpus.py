@@ -3,8 +3,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +32,90 @@ def budget_row(mode, requested, reported, instructions):
 
 
 class ContestCorpusTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("erl"), "requires Erlang/OTP")
+    def test_runtime_locator_round_trips_non_ascii_paths(self):
+        installed = corpus.erlang_environment()
+        with tempfile.TemporaryDirectory() as temp:
+            area = Path(temp)
+            root = area / "테스트 OTP"
+            root.symlink_to(installed["ROOTDIR"], target_is_directory=True)
+            bindir = area / "테스트 bin"
+            bindir.symlink_to(installed["BINDIR"], target_is_directory=True)
+            (area / "erl").symlink_to(bindir / "erlexec")
+            settings = dict(installed, ROOTDIR=str(root), BINDIR=str(bindir))
+            with patch.dict(os.environ, settings | {"PATH": str(area) + os.pathsep + os.environ["PATH"]}):
+                self.assertEqual(corpus.erlang_environment(), settings)
+
+    @unittest.skipUnless(shutil.which("erl") and shutil.which("erlc"), "requires Erlang/OTP")
+    def test_erlang_cell_runs_the_installed_native_launcher(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "input"
+            path.write_bytes(b"aaaaa\naaa\n")
+            inputs = {("kmp", "lite"): (path, b"3 6\n", "test-digest")}
+            out = root / "results"
+            with patch.object(corpus, "prepare_inputs", return_value=inputs), contextlib.redirect_stdout(io.StringIO()):
+                status = corpus.main(["--native-only", "--lang", "erlang", "--problem", "kmp",
+                                      "--cpus", str(min(os.sched_getaffinity(0))), "--output-dir", str(out)])
+            self.assertEqual(status, 0)
+            row, = json.loads((out / "results.json").read_bytes())["rows"]
+            launcher = Path(row["command"][0])
+            self.assertEqual(launcher.name, "erlexec")
+            with launcher.open("rb") as f:
+                self.assertEqual(f.read(4), b"\x7fELF")
+            self.assertTrue(row["output_ok"])
+
+    @unittest.skipUnless(shutil.which("erl") and shutil.which("erlc"), "requires Erlang/OTP")
+    def test_erlang_submissions_solve_independent_oracles_on_piped_input(self):
+        cases = {
+            "bfs_grid": b"3 4\n....\n###.\n..#.\n",
+            "dijkstra": b"5 5\n1 2 9\n1 3 1\n3 2 2\n2 4 5\n3 4 10\n",
+            "lcs": b"banana\nananas\n",
+            "fenwick": b"4 4\n1000000000 1000000000 1000000000 0\n2 1 4\n1 4 7\n2 4 4\n2 2 4\n",
+            "kmp": b"aaaaa\naaa\n",
+            "sort_bs": b"5 5\n3 -5 3 4 -5\n-6 -5 1 3 4\n",
+            "deep_dfs": b"5\n4 5\n3 1\n2 5\n3 4\n",
+        }
+        self.assertEqual(set(cases), set(corpus.problems.PROBLEMS))
+        with tempfile.TemporaryDirectory() as temp:
+            for problem, data in cases.items():
+                with self.subTest(problem=problem):
+                    out = Path(temp) / problem
+                    out.mkdir()
+                    cmd = corpus.LANGS["erlang"].build(problem, corpus.CONTEST / problem / "sol.erl", out, [])
+                    row = subprocess.run(cmd, input=data, capture_output=True, timeout=30)
+                    self.assertEqual(row.returncode, 0, row.stderr[-500:])
+                    self.assertEqual(row.stdout, corpus.problems.reference(problem, data).encode())
+
+    def test_erlang_profiles_compile_once_per_cell_and_only_force_the_interpreter_on_request(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            source = Path("sol.erl")
+            for lang in ("erlang", "erlang-emu"):
+                self.assertNotIn(lang, corpus.DEFAULT_LANGS)
+                with self.subTest(lang=lang), patch.object(corpus, "compile_step") as compile_step:
+                    command = corpus.LANGS[lang].build("kmp", source, out, [])
+                    compile_step.assert_called_once_with(["erlc", "-o", str(out), str(source)], [])
+                    self.assertEqual(command[0], "erl")
+                    self.assertEqual(command[-8:], ["-pa", str(out), "-s", "sol", "main", "-s", "erlang", "halt"])
+                    self.assertEqual("-emu_flavor" in command, lang == "erlang-emu")
+                    self.assertEqual("emu = erlang:system_info(emu_flavor)." in command, lang == "erlang-emu")
+
+    def test_shared_tier_generates_one_input_for_all_managed_languages(self):
+        self.assertEqual(corpus.LANGS["pypy"].tier_for("deep_dfs"), "lite")
+        self.assertEqual(corpus.LANGS["java"].tier_for("deep_dfs"), "full")
+        languages = ["java", "erlang", "erlang-emu", "pypy", "node"]
+        for tier in ("lite", "full"):
+            with self.subTest(tier=tier), tempfile.TemporaryDirectory() as temp:
+                with patch.object(corpus.problems, "generate", return_value=b"ababa\naba\n") as generate:
+                    paths = corpus.prepare_inputs(SimpleNamespace(input_cache=Path(temp), tier=tier),
+                                                  ["kmp"], languages)
+                generate.assert_called_once_with("kmp", tier)
+                self.assertEqual(set(paths), {("kmp", tier)})
+                self.assertEqual(paths["kmp", tier][1], b"2 4\n")
+                for lang in languages:
+                    self.assertEqual(corpus.LANGS[lang].tier_for("deep_dfs", tier), tier)
+
     def test_java_profiles_use_distinct_class_space_flags(self):
         self.assertIn("java", corpus.DEFAULT_LANGS)
         self.assertNotIn("java-cds", corpus.DEFAULT_LANGS)
@@ -106,8 +192,8 @@ class ContestCorpusTest(unittest.TestCase):
                     patch.object(corpus, "contest_host_profile", wraps=corpus.contest_host_profile) as probe, \
                     patch.object(corpus, "run_cell", side_effect=read_initial_then_run), \
                     contextlib.redirect_stdout(io.StringIO()):
-                status = corpus.main(["--native-only", "--sdk", temp, "--client", temp, "--runner-bin", temp,
-                                      "--output-dir", str(out), "--lang", "python", "--problem", "lcs",
+                status = corpus.main(["--native-only", "--output-dir", str(out), "--tier", "lite",
+                                      "--lang", "python", "--problem", "lcs",
                                       "--cpus", str(cpu)])
             final = json.loads(results.read_bytes())
             self.assertEqual(status, 0)
@@ -122,8 +208,11 @@ class ContestCorpusTest(unittest.TestCase):
             self.assertTrue(selected["flags"])
             self.assertEqual(final["schema"], 1)
             self.assertEqual(final["settings"]["cpus"], str(cpu))
+            self.assertEqual(final["settings"]["tier"], "lite")
             row, = final["rows"]
             self.assertEqual((row["mode"], row["output_ok"], row["exit"]), ("native", True, 0))
+            self.assertGreater(row["minor_faults"], 0)
+            self.assertGreaterEqual(row["major_faults"], 0)
 
 
 if __name__ == "__main__":
