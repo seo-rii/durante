@@ -1,0 +1,9 @@
+{
+  "absent_before": true,
+  "name": "aono-page-ref-ddd2d0aa58",
+  "project": "hancomac",
+  "registration": "experiments/native_reference_clock/resident_pages/registration.json",
+  "registration_sha256": "393bbc7c1833ad1ba3adcac9631de1c95531cf6ecb69b27b0065934e4f88a4d1",
+  "source": "52ceadc9b348a7b7cc25a6cc6c6432cc337f728e",
+  "zone": "asia-northeast3-a"
+}

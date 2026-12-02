@@ -1,0 +1,527 @@
+{
+  "baseline": {
+    "cases": 16,
+    "within_30": 14,
+    "worst_case": "beam-subset-sum-extended",
+    "worst_relative_error": [
+      148728993027133,
+      166323466859526
+    ]
+  },
+  "calibration": {
+    "cpu": "AMD EPYC 7B13",
+    "median_ns_per_avoided_fault": [
+      13852773,
+      9344
+    ],
+    "pairs": [
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 107201108,
+        "price_ns": [
+          3828611,
+          2336
+        ],
+        "reasons": [],
+        "rep": 1
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 96939040,
+        "price_ns": [
+          3029345,
+          2044
+        ],
+        "reasons": [],
+        "rep": 2
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 96087390,
+        "price_ns": [
+          6863385,
+          4672
+        ],
+        "reasons": [],
+        "rep": 3
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 96969411,
+        "price_ns": [
+          13852773,
+          9344
+        ],
+        "reasons": [],
+        "rep": 4
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 97019018,
+        "price_ns": [
+          48509509,
+          32704
+        ],
+        "reasons": [],
+        "rep": 5
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 97355549,
+        "price_ns": [
+          97355549,
+          65408
+        ],
+        "reasons": [],
+        "rep": 6
+      },
+      {
+        "avoided_minor_faults": 65408,
+        "cpu_delta_ns": 96476279,
+        "price_ns": [
+          96476279,
+          65408
+        ],
+        "reasons": [],
+        "rep": 7
+      }
+    ],
+    "qualified_pairs": 7,
+    "raw_sha256": "bd15238163ce57364fc6cc9b0caafcfa3bdd2edef4461b8051b27d846c4ec1f3",
+    "unavailable_reason": null
+  },
+  "candidate": {
+    "cases": 16,
+    "within_30": 15,
+    "worst_case": "js-subset-sum-extended",
+    "worst_relative_error": [
+      -40238669971386343349,
+      130821618512119820800
+    ]
+  },
+  "cases": {
+    "beam-dreaming-long-path": {
+      "baseline": {
+        "estimate_ns": [
+          487796331379370000,
+          572191677
+        ],
+        "relative_error": [
+          6241647931577,
+          31281146789913
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          4307818355825343919561,
+          5346559029888
+        ],
+        "relative_error": [
+          508034892961031983561,
+          3799783462864311936000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 710697000
+    },
+    "beam-dreaming-many-trees": {
+      "baseline": {
+        "estimate_ns": [
+          82860803609612500,
+          107183943
+        ],
+        "relative_error": [
+          22944877899329,
+          142776729319896
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          735805556352980547473,
+          1001526763392
+        ],
+        "relative_error": [
+          68752676970426435473,
+          667052879382554112000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 666036000
+    },
+    "beam-euler-trail-extended": {
+      "baseline": {
+        "estimate_ns": [
+          230785178998439500,
+          112633917
+        ],
+        "relative_error": [
+          100220928691487,
+          361349429305392
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          29758019205078622157,
+          16444551882
+        ],
+        "relative_error": [
+          3379510865785006157,
+          26378508339293616000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 1604088000
+    },
+    "beam-subset-sum-extended": {
+      "baseline": {
+        "estimate_ns": [
+          157526229943329500,
+          261192091
+        ],
+        "relative_error": [
+          148728993027133,
+          166323466859526
+        ],
+        "within_30": false
+      },
+      "candidate": {
+        "estimate_ns": [
+          621491579651573490937,
+          2440578898304
+        ],
+        "relative_error": [
+          -155571657516131981063,
+          777063237167705472000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 318393000
+    },
+    "js-dreaming-long-path": {
+      "baseline": {
+        "estimate_ns": [
+          209845012938800000,
+          572191677
+        ],
+        "relative_error": [
+          427148740817,
+          2333969850483
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          224070126041255138387,
+          668319878736
+        ],
+        "relative_error": [
+          16888290353580194387,
+          207181835687674944000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 310004000
+    },
+    "js-dreaming-many-trees": {
+      "baseline": {
+        "estimate_ns": [
+          4089583841842500,
+          11909327
+        ],
+        "relative_error": [
+          1086972905953,
+          7092194777732
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          17326926614785112223,
+          55640375744
+        ],
+        "relative_error": [
+          759559614003160223,
+          16567367000781952000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 297758000
+    },
+    "js-euler-trail-extended": {
+      "baseline": {
+        "estimate_ns": [
+          164212637136636500,
+          261192091
+        ],
+        "relative_error": [
+          47473479204941,
+          280951795068332
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          1346945757448267123513,
+          2440578898304
+        ],
+        "relative_error": [
+          34338970889020019513,
+          1312606786559247104000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 537826000
+    },
+    "js-subset-sum-extended": {
+      "baseline": {
+        "estimate_ns": [
+          105627835055707000,
+          261192091
+        ],
+        "relative_error": [
+          -34378177906750,
+          140006012962457
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          452914742703667387255,
+          1220289449152
+        ],
+        "relative_error": [
+          -40238669971386343349,
+          130821618512119820800
+        ],
+        "within_30": false
+      },
+      "reference_ns": 536027000
+    },
+    "jvm-dreaming-long-path": {
+      "baseline": {
+        "estimate_ns": [
+          270813388330822000,
+          1716575031
+        ],
+        "relative_error": [
+          57551256204475,
+          213262132126347
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          2366712094509159965819,
+          16039677089664
+        ],
+        "relative_error": [
+          373990731920573597819,
+          1992721362588586368000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 124237000
+    },
+    "jvm-dreaming-many-trees": {
+      "baseline": {
+        "estimate_ns": [
+          15322054507631000,
+          112633917
+        ],
+        "relative_error": [
+          1760367731246,
+          13561686776385
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          132582695527316072815,
+          1052451320448
+        ],
+        "relative_error": [
+          1172458857754926563,
+          25344080247708288000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 120405000
+    },
+    "jvm-euler-trail-extended": {
+      "baseline": {
+        "estimate_ns": [
+          57637488340066000,
+          112633917
+        ],
+        "relative_error": [
+          6685170672859,
+          50952317667207
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          523624894342386576425,
+          1052451320448
+        ],
+        "relative_error": [
+          1901057522400174737,
+          19043938251295288320
+        ],
+        "within_30": true
+      },
+      "reference_ns": 452371000
+    },
+    "jvm-subset-sum-extended": {
+      "baseline": {
+        "estimate_ns": [
+          1126809058867828000,
+          1716575031
+        ],
+        "relative_error": [
+          61318062786991,
+          220384201929966
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          323202310750137590065,
+          501239909052
+        ],
+        "relative_error": [
+          13158712579187460413,
+          51481749570840057600
+        ],
+        "within_30": true
+      },
+      "reference_ns": 513544000
+    },
+    "pypy-dreaming-long-path": {
+      "baseline": {
+        "estimate_ns": [
+          7750125486372500,
+          35727981
+        ],
+        "relative_error": [
+          2594518219963,
+          12905732752782
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          64814528075139531007,
+          333842254464
+        ],
+        "relative_error": [
+          4518944654142027007,
+          60295583420997504000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 180611000
+    },
+    "pypy-dreaming-many-trees": {
+      "baseline": {
+        "estimate_ns": [
+          18471078295757500,
+          107183943
+        ],
+        "relative_error": [
+          1428531413,
+          5276022410232
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          18828833805772096789,
+          125190845424
+        ],
+        "relative_error": [
+          -2739545807256319211,
+          21568379613028416000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 172284000
+    },
+    "pypy-euler-trail-extended": {
+      "baseline": {
+        "estimate_ns": [
+          1050608921894956000,
+          1716575031
+        ],
+        "relative_error": [
+          122614841000219,
+          402689619947259
+        ],
+        "within_30": false
+      },
+      "candidate": {
+        "estimate_ns": [
+          8166580884473606120837,
+          16039677089664
+        ],
+        "relative_error": [
+          641117266899229928837,
+          7525463617574376192000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 469178000
+    },
+    "pypy-subset-sum-extended": {
+      "baseline": {
+        "estimate_ns": [
+          22872306492872000,
+          74633697
+        ],
+        "relative_error": [
+          3998116224845,
+          18874190268027
+        ],
+        "within_30": true
+      },
+      "candidate": {
+        "estimate_ns": [
+          198658248554964794173,
+          697377264768
+        ],
+        "relative_error": [
+          22297814690520506173,
+          176360433864444288000
+        ],
+        "within_30": true
+      },
+      "reference_ns": 252891000
+    }
+  },
+  "measurement": "pinned GCE",
+  "worker_scales": {
+    "h0": [
+      122393290,
+      111821619
+    ],
+    "h1": [
+      927658805,
+      857471544
+    ],
+    "h2": [
+      524054173,
+      522384182
+    ],
+    "h3": [
+      1333195762,
+      1716575031
+    ],
+    "h4": [
+      173662339,
+      225267834
+    ]
+  }
+}

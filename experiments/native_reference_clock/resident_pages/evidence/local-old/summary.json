@@ -1,0 +1,38 @@
+{
+  "expected_checksum": 4227072,
+  "identity_sha256": "44468fc8c21adcdd4cbc32d04bce19e33f0f710d6bc7726b565baea597eeb979",
+  "pairs": [
+    {
+      "qualified": false,
+      "rep": 1
+    },
+    {
+      "qualified": false,
+      "rep": 2
+    },
+    {
+      "qualified": false,
+      "rep": 3
+    },
+    {
+      "qualified": false,
+      "rep": 4
+    },
+    {
+      "qualified": false,
+      "rep": 5
+    },
+    {
+      "qualified": false,
+      "rep": 6
+    },
+    {
+      "qualified": false,
+      "rep": 7
+    }
+  ],
+  "qualified_pairs": 0,
+  "ratio_pairs": 0,
+  "raw_sha256": "8f393ca6d28646791ea8fcd8d69f77c3a8a476be83205757aa155cc81d0f670e",
+  "stats": {}
+}
