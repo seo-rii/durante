@@ -19,10 +19,10 @@ def rice(rng, level):
     return f"{n} {x} {budget}\n" + "".join(f"{p}\n" for p in points), f"{best_window(points, budget)}\n"
 
 
-def money(rng, level):
+def money(rng, level, *, market_rng=None):
     n = (1307, 4373, 9001, 13013, 17903)[level]
     variant = ("mixed_frontiers", "mostly_dominated", "narrow_windows", "dense_scrambled", "mixed_frontiers")[level]
-    producers, consumers, result = market(variant, n)
+    producers, consumers, result = market(variant, n, rng=market_rng)
     # Translation preserves prices and durations relative to each other.
     price, date = rng.randrange(1, 500), rng.randrange(1, 500)
     rows = [f"{len(producers)} {len(consumers)}"]

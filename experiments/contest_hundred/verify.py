@@ -36,8 +36,8 @@ def build(language, source, work):
     raise ValueError(f"unknown language {language}")
 
 
-def verify(folder):
-    manifest = (Path(__file__).with_name("manifest.json")).read_bytes()
+def verify(folder, registration=Path(__file__).with_name("manifest.json")):
+    manifest = registration.read_bytes()
     if (folder / "manifest.json").read_bytes() != manifest:
         raise ValueError("export is not the registered suite")
     groups = defaultdict(list)
@@ -65,4 +65,7 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("export", type=Path)
-    verify(parser.parse_args().export.resolve())
+    parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("manifest.json"),
+                        help="expected independent registration for the exported suite")
+    args = parser.parse_args()
+    verify(args.export.resolve(), args.manifest)

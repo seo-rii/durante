@@ -20,3 +20,13 @@ Run these commands from this directory with Python 3.10 or newer. The exporter r
     python3 verify.py /tmp/durante-hundred
 
 The largest input is 3,730,132 bytes and the largest expected output is 700,227 bytes. Each record represents one algorithm/input pair irrespective of how many workers or reference repetitions consume it.
+
+## Independent input cohort
+
+The validation namespace `durante-global-clock-hundred-validation-v2` supplies another 100 inputs over the same twenty submissions, algorithms, size levels and languages. Each case derives its generator seed from the namespace, problem and level. The market generator also derives its underlying frontier from that case's seed. All 100 validation input hashes are distinct from all 100 original hashes. The default namespace retains the exact original registration. [Validation manifest](validation-v2.json)
+
+    python3 corpus.py --seed-namespace durante-global-clock-hundred-validation-v2 | cmp - validation-v2.json
+    python3 corpus.py --seed-namespace durante-global-clock-hundred-validation-v2 --export /tmp/durante-validation
+    python3 verify.py /tmp/durante-validation --manifest validation-v2.json
+
+An arbitrary new seed namespace can generate further inputs. To verify such an export independently, first save the manifest generated without `--export` and pass its path to `verify.py --manifest`.
