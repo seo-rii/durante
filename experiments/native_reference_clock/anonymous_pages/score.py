@@ -73,7 +73,7 @@ def clock_result(value, reference):
     return {"estimate_ns": round(value), "error_pct": float(error * 100), "within_30pct": abs(error) <= Fraction(3, 10)}
 
 
-def verify_row(row, identity, meta, expected, ordinal):
+def verify_row(row, identity, meta, expected, ordinal, *, sampled=True):
     name, rep, policy = expected
     require(all(row[k] == v for k, v in identity.items()), "identity changed within journal")
     require((row["case"], row["rep"], row["policy"], row["request_key"], row["ordinal"]) ==
@@ -90,6 +90,10 @@ def verify_row(row, identity, meta, expected, ordinal):
             "invalid wait4 CPU or resource counters")
     require(row["effective_thp_disable"] == (1 if policy == "off" else identity["inherited_thp_disable"]),
             "incorrect page policy")
+    if not sampled:
+        fields = ("sample_count", "sampled_anon_rss_peak_kib", "sample_interval_ns", "sample_max_gap_ns")
+        require(not any(k in row for k in fields), "unexpected process sampling in wait4-only journal")
+        return
     if "language" in meta:
         return
     n, peak, gap = row["sample_count"], row["sampled_anon_rss_peak_kib"], row["sample_max_gap_ns"]
@@ -99,13 +103,13 @@ def verify_row(row, identity, meta, expected, ordinal):
                      and natural(gap) and 0 < gap <= row["elapsed_ns"])), "invalid anonymous RSS sample")
 
 
-def host_journal(root, host, reg, cases):
+def host_journal(root, host, reg, cases, *, sampled=True, identity_keys=IDENTITY_KEYS):
     folder = root / host
     identity_bytes = (folder / "identity.json").read_bytes()
     identity = json.loads(identity_bytes)
     raw = gzip.decompress((folder / "trials.jsonl.gz").read_bytes())
     rows = [json.loads(line) for line in raw.splitlines()]
-    for key in IDENTITY_KEYS:
+    for key in identity_keys:
         require(identity[key] == reg[key], f"wrong {host} {key}")
     require(str(uuid.UUID(identity["instance_uuid"])) == identity["instance_uuid"]
             and identity["accounting"] == "linux_wait4_child_user_plus_system_us"
@@ -121,7 +125,7 @@ def host_journal(root, host, reg, cases):
     require(len(rows) == len(order), f"incomplete {host} journal")
     groups = defaultdict(list)
     for ordinal, (row, entry) in enumerate(zip(rows, order, strict=True), 1):
-        verify_row(row, identity, cases[entry[0]], entry, ordinal)
+        verify_row(row, identity, cases[entry[0]], entry, ordinal, sampled=sampled)
         groups[row["case"]].append(row)
     return identity, groups, {"rows": len(rows), "identity_sha256": digest(identity_bytes),
                               "journal_sha256": digest(raw)}

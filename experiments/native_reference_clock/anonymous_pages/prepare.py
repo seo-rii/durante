@@ -35,7 +35,7 @@ def git_file(repo, commit, path):
     return subprocess.check_output(["git", "-C", repo, "show", f"{commit}:{path}"])
 
 
-def contest_files(repo, build, javac, erl):
+def contest_files(repo, build, javac, erl, *, problem_names=PROBLEMS):
     fixtures = build / "problems.py"
     fixtures.write_bytes(git_file(repo, CONTEST_COMMIT, "tests/contest/problems.py"))
     spec = importlib.util.spec_from_file_location("contest_problems", fixtures)
@@ -43,7 +43,7 @@ def contest_files(repo, build, javac, erl):
     spec.loader.exec_module(problems)
     files = {}
     targets = []
-    for problem in PROBLEMS:
+    for problem in problem_names:
         work = build / problem
         binary_dir = work / "bin"
         binary_dir.mkdir(parents=True)
