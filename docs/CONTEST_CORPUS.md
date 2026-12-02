@@ -32,6 +32,25 @@ that every cell finishes in seconds. `deep_dfs` recurses on a thread with a
 `--stack-size`, and Lua uses an explicit stack. Every run has an unlimited
 `RLIMIT_STACK`, as aonohako sets the hard limit.
 
+To inspect HotSpot's native startup configuration for a selected Java submission, add
+`--hotspot-config`. This command measures LCS with both Java profiles on CPU 1.
+
+```sh
+python3 tests/contest_corpus.py --native-only --output-dir NEW_DIR \
+  --problem lcs --lang java --lang java-cds --tier lite --cpus 1 --hotspot-config
+```
+
+After the timed panel finishes, each built Java cell runs its launcher with the
+same options, class path, environment, CPU affinity, stack and ASLR settings.
+The diagnostic requests final VM flags, system settings and the Java version.
+The cell's `hotspot_config` summary records its command, resolved launcher
+digest, active GC flags, heap and young-generation sizes in bytes, and available
+ISA settings. When `ActiveProcessorCount` is `-1`, the VM chooses the count.
+`effective_cpu_count` records the count shown in the system settings. Unreported
+flags and counts are `null`. The summary links the full combined output and its
+SHA-256. A failed, unsupported or incomplete probe has its own status. The
+diagnostic starts a separate native JVM and preserves the submission results.
+
 Erlang/OTP has submissions for all seven problems. Select `--lang erlang` to
 use the installed default emulator, or `--lang erlang-emu` to exercise an OTP
 installation with the `emu` interpreter. Both compile the same source with

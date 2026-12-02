@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -133,6 +134,93 @@ class ContestCorpusTest(unittest.TestCase):
                     if lang == "java-cds":
                         flags[2] = "-XX:CompressedClassSpaceSize=64m"
                     self.assertEqual(command, [*flags, "-cp", str(out / "classes"), "Main"])
+
+    def test_hotspot_evidence_uses_cell_options_environment_and_launcher(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            launcher = root / "my-jvm"
+            launcher.write_text("""#!/bin/sh
+test "$CONTEST_TEST" = selected && test -z "${JAVA_TOOL_OPTIONS+x}" || exit 3
+echo 'int ActiveProcessorCount = -1 {product} {default}'
+echo 'size_t InitialHeapSize := 33554432 {product} {ergonomic}'
+echo 'size_t MaxHeapSize = 268435456 {product} {command line}'
+echo 'size_t NewSize = 1048576 {product}'
+echo 'size_t MaxNewSize = 2097152 {product}'
+echo 'bool UseSerialGC = true {product}'
+echo 'int UseAVX = 2 {product}'
+echo '    Effective CPU Count: 1' >&2
+echo 'openjdk version "17.0.21"' >&2
+""")
+            launcher.chmod(0o755)
+            (root / "java").symlink_to(launcher)
+            cpu = str(min(os.sched_getaffinity(0)))
+            args = SimpleNamespace(output_dir=root, cpus=cpu, no_aslr=False, stack=corpus.stack_limit("unlimited"))
+            with patch.dict(os.environ, {"JAVA_TOOL_OPTIONS": "-Xmx8m"}):
+                env = corpus.clean_env({"PATH": str(root) + os.pathsep + os.environ["PATH"], "CONTEST_TEST": "selected"})
+            cell = {"problem": "lcs", "lang": "java", "env": env,
+                    "command": ["java", "-Xmx256m", "-cp", "classes", "Main"]}
+            result = corpus.hotspot_config(args, cell)
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["launcher"], str(launcher))
+            self.assertEqual(result["launcher_sha256"], hashlib.sha256(launcher.read_bytes()).hexdigest())
+            self.assertEqual(result["command"], ["taskset", "-c", cpu, str(root / "java"), "-Xmx256m", "-cp",
+                                                 "classes", "-XX:+PrintFlagsFinal", "-XshowSettings:system", "-version"])
+            self.assertEqual(result["java_version"], "17.0.21")
+            self.assertEqual(result["flags"]["InitialHeapSize"], 33554432)
+            self.assertEqual(result["flags"]["ActiveProcessorCount"], -1)
+            self.assertEqual(result["effective_cpu_count"], 1)
+            self.assertEqual(result["collectors"], ["UseSerialGC"])
+            self.assertEqual(result["flags"]["UseAVX"], 2)
+            self.assertIsNone(result["flags"]["UseSVE"])
+            raw = (root / result["output"]).read_bytes()
+            self.assertIn(b"openjdk version", raw)
+            self.assertEqual(result["output_sha256"], hashlib.sha256(raw).hexdigest())
+            launcher.write_text("#!/bin/sh\necho other-vm; exit 0\n")
+            self.assertEqual(corpus.hotspot_config(args, cell)["status"], "unsupported")
+            launcher.write_text("#!/bin/sh\necho unsupported-option >&2; exit 2\n")
+            result = corpus.hotspot_config(args, cell)
+            self.assertEqual((result["exit"], result["status"]), (2, "failed"))
+            cell["command"][0] = "no-such-contest-java"
+            self.assertEqual(corpus.hotspot_config(args, cell)["status"], "unavailable")
+
+    def test_hotspot_probe_runs_only_for_selected_java_cells_after_timing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "lcs").mkdir()
+            for source in ("Main.java", "sol.py"):
+                (root / "lcs" / source).touch()
+            inputs = {("lcs", "lite"): (root / "unused", b"", "hash")}
+            events = []
+
+            def run(args, cell):
+                events.append(("run", cell["lang"]))
+                return {"problem": "lcs", "lang": cell["lang"], "errors": [], "warnings": []}, []
+
+            def probe(args, cell):
+                events.append(("probe", cell["lang"]))
+                return {"status": "partial"}
+
+            for enabled in (False, True):
+                with self.subTest(enabled=enabled):
+                    out = root / str(enabled)
+                    events.clear()
+                    with patch.object(corpus, "CONTEST", root), patch.object(corpus, "prepare_inputs", return_value=inputs), \
+                            patch.object(corpus.shutil, "which", return_value="/usr/bin/mock"), \
+                            patch.object(corpus.Lang, "build", return_value=["mock"]), \
+                            patch.object(corpus, "contest_host_profile", return_value={}), \
+                            patch.object(corpus, "run_cell", side_effect=run), \
+                            patch.object(corpus, "hotspot_config", side_effect=probe), contextlib.redirect_stdout(io.StringIO()):
+                        status = corpus.main(["--output-dir", str(out), "--native-only", "--tier", "lite", "--problem",
+                                              "lcs", "--lang", "java", "--lang", "python", "--lang", "java-cds",
+                                              *(["--hotspot-config"] if enabled else [])])
+                    self.assertEqual(status, 0)
+                    expected = [("run", name) for name in ("java", "python", "java-cds")]
+                    if enabled:
+                        expected += [("probe", "java"), ("probe", "java-cds")]
+                    self.assertEqual(events, expected)
+                    summaries = json.loads((out / "results.json").read_bytes())["summaries"]
+                    self.assertEqual([s["lang"] for s in summaries if "hotspot_config" in s],
+                                     ["java", "java-cds"] if enabled else [])
 
     def test_budget_receipt_matches_requested_limit_and_observed_work(self):
         for mode, work, reported, accepted in (
