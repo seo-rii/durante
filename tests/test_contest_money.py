@@ -20,17 +20,24 @@ class MoneyForNothing(unittest.TestCase):
     def setUpClass(cls):
         directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
-        cls.binary = Path(directory.name) / "money"
-        subprocess.run(["g++", "-std=c++20", "-O2", EXPERIMENTS / "contest_accuracy/money.cpp",
-                        "-o", cls.binary], check=True)
+        source = EXPERIMENTS / "contest_accuracy"
+        cpp, rust = (Path(directory.name) / name for name in ("money-cpp", "money-rust"))
+        subprocess.run(["g++", "-std=c++20", "-O2", source / "money.cpp", "-o", cpp], check=True)
+        subprocess.run(["rustc", "--edition=2024", "-O", "-C", "overflow-checks=yes",
+                        source / "money.rs", "-o", rust], check=True)
+        cls.binaries = (cpp, rust)
+
+    def assert_solutions(self, text, expected):
+        for binary in self.binaries:
+            with self.subTest(binary=binary.name):
+                process = subprocess.run([binary], input=text, text=True, capture_output=True, check=True)
+                self.assertEqual(process.stderr, "")
+                self.assertEqual(process.stdout, expected)
 
     def check(self, producers, consumers):
         lines = [f"{len(producers)} {len(consumers)}"]
         lines.extend(f"{p} {d}" for p, d in producers + consumers)
-        process = subprocess.run([self.binary], input="\n".join(lines) + "\n", text=True,
-                                 capture_output=True, check=True)
-        self.assertEqual(process.stderr, "")
-        self.assertEqual(process.stdout, f"{brute(producers, consumers)}\n")
+        self.assert_solutions("\n".join(lines) + "\n", f"{brute(producers, consumers)}\n")
 
     def test_empty_intervals_duplicates_ties_and_wide_products(self):
         self.check([(20, 20)], [(19, 19), (21, 20), (20, 21)])
@@ -44,6 +51,27 @@ class MoneyForNothing(unittest.TestCase):
             def offers():
                 return [(rng.randint(1, 40), rng.randint(1, 40)) for _ in range(rng.randint(1, 22))]
             self.check(offers(), offers())
+
+    def test_crossing_frontiers_against_cartesian_product(self):
+        rng = Random(20717)
+        for _ in range(32):
+            # All offers survive dominance pruning. Varying gaps give different
+            # feasible intervals and can create separated local profit maxima.
+            def frontier(price, day):
+                offers = []
+                for _ in range(20):
+                    price += rng.randrange(1, 8)
+                    day -= rng.randrange(1, 8)
+                    offers.append((price, day))
+                rng.shuffle(offers)
+                return offers
+
+            self.check(frontier(1, 200), frontier(15, 218))
+
+    def test_registered_market_outputs(self):
+        for name in money.CASES:
+            with self.subTest(name=name):
+                self.assert_solutions(*money.make(name))
 
     def test_generator_oracle_against_cartesian_product(self):
         for case in money.CASES:
