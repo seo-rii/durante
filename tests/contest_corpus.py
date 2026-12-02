@@ -501,7 +501,7 @@ def main(argv=None):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--input-cache", type=Path, help="reusable generated inputs (default: OUTPUT/inputs)")
-    parser.add_argument("--problem", action="append", choices=problems.PROBLEMS)
+    parser.add_argument("--problem", action="append", choices=(*problems.PROBLEMS, *problems.VARIANTS))
     parser.add_argument("--lang", action="append", choices=tuple(LANGS))
     parser.add_argument("--tier", choices=("lite", "full"),
                         help="use the same input tier for every selected language")
@@ -547,7 +547,7 @@ def main(argv=None):
     for problem in selected_problems:
         for lang in selected_langs:
             spec = LANGS[lang]
-            src = CONTEST / problem / spec.source
+            src = CONTEST / problems.VARIANTS.get(problem, problem) / spec.source
             if not src.is_file():
                 build_failures.append({"problem": problem, "lang": lang, "error": f"submission source missing: {src}"})
                 continue
