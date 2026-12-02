@@ -1,0 +1,304 @@
+{
+  "boot_id": "3ea06ead-207d-4b16-8456-9d839d5ae301",
+  "collector": "blocking_wait4",
+  "collector_instance_uuid": "cc0fe384-9e0b-4866-b71e-57448df5fb5e",
+  "complete": true,
+  "controls_measured": 0,
+  "cpu1_thread_siblings": "1",
+  "freeze": "cb1d0341996cafd44bc88532eb035d5345cb9acf",
+  "hotspot_heap_flags": {
+    "flags": {
+      "ActiveProcessorCount": 1,
+      "InitialHeapSize": 264241152,
+      "MaxHeapSize": 536870912,
+      "MaxNewSize": 178913280,
+      "NewSize": 88080384,
+      "UseSerialGC": true
+    },
+    "status": "complete"
+  },
+  "hotspot_matches_original_requested_flags": true,
+  "identity_sha256": "27ad24f605f84c150fe8a8756a1f8327c5d4e4a5219186192158070e6799ff22",
+  "inherited_nursery_env": null,
+  "inherited_thp_disable": 0,
+  "nursery_bytes": {
+    "default": 4194304,
+    "off": 4194304
+  },
+  "page_settings": {
+    "defrag": "always defer defer+madvise [madvise] never",
+    "enabled": "[always] madvise never",
+    "hpage_pmd_size": "2097152",
+    "proc_thp_enabled": "1"
+  },
+  "per_case": {
+    "beam-contest-bfs_grid": {
+      "cpu_ns": 475611000,
+      "major_faults": 0,
+      "minor_faults": 7570,
+      "peak_rss_kib": 50532,
+      "system_ns": 43597000,
+      "user_ns": 436414000
+    },
+    "beam-contest-fenwick": {
+      "cpu_ns": 345689000,
+      "major_faults": 0,
+      "minor_faults": 11052,
+      "peak_rss_kib": 156784,
+      "system_ns": 56595000,
+      "user_ns": 288960000
+    },
+    "beam-contest-kmp": {
+      "cpu_ns": 293473000,
+      "major_faults": 0,
+      "minor_faults": 7441,
+      "peak_rss_kib": 50532,
+      "system_ns": 40137000,
+      "user_ns": 251298000
+    },
+    "beam-contest-lcs": {
+      "cpu_ns": 266503000,
+      "major_faults": 0,
+      "minor_faults": 6162,
+      "peak_rss_kib": 50532,
+      "system_ns": 36341000,
+      "user_ns": 230162000
+    },
+    "beam-dreaming-long-path": {
+      "cpu_ns": 707596000,
+      "major_faults": 0,
+      "minor_faults": 23627,
+      "peak_rss_kib": 129464,
+      "system_ns": 107332000,
+      "user_ns": 600264000
+    },
+    "beam-dreaming-many-trees": {
+      "cpu_ns": 665513000,
+      "major_faults": 0,
+      "minor_faults": 22419,
+      "peak_rss_kib": 106196,
+      "system_ns": 103943000,
+      "user_ns": 565886000
+    },
+    "beam-euler-trail-extended": {
+      "cpu_ns": 1642339000,
+      "major_faults": 0,
+      "minor_faults": 15668,
+      "peak_rss_kib": 638812,
+      "system_ns": 143905000,
+      "user_ns": 1500818000
+    },
+    "beam-subset-sum-extended": {
+      "cpu_ns": 319021000,
+      "major_faults": 0,
+      "minor_faults": 8031,
+      "peak_rss_kib": 1177264,
+      "system_ns": 132837000,
+      "user_ns": 189193000
+    },
+    "js-contest-bfs_grid": {
+      "cpu_ns": 64962000,
+      "major_faults": 0,
+      "minor_faults": 4708,
+      "peak_rss_kib": 64776,
+      "system_ns": 24080000,
+      "user_ns": 40607000
+    },
+    "js-contest-fenwick": {
+      "cpu_ns": 91718000,
+      "major_faults": 0,
+      "minor_faults": 7273,
+      "peak_rss_kib": 67140,
+      "system_ns": 23983000,
+      "user_ns": 67559000
+    },
+    "js-contest-kmp": {
+      "cpu_ns": 58861000,
+      "major_faults": 0,
+      "minor_faults": 3901,
+      "peak_rss_kib": 53780,
+      "system_ns": 15613000,
+      "user_ns": 42937000
+    },
+    "js-contest-lcs": {
+      "cpu_ns": 60615000,
+      "major_faults": 0,
+      "minor_faults": 2732,
+      "peak_rss_kib": 51384,
+      "system_ns": 12028000,
+      "user_ns": 49203000
+    },
+    "js-dreaming-long-path": {
+      "cpu_ns": 314509000,
+      "major_faults": 0,
+      "minor_faults": 24514,
+      "peak_rss_kib": 133924,
+      "system_ns": 59666000,
+      "user_ns": 254890000
+    },
+    "js-dreaming-many-trees": {
+      "cpu_ns": 292525000,
+      "major_faults": 0,
+      "minor_faults": 24421,
+      "peak_rss_kib": 133628,
+      "system_ns": 60173000,
+      "user_ns": 229277000
+    },
+    "js-euler-trail-extended": {
+      "cpu_ns": 541250000,
+      "major_faults": 0,
+      "minor_faults": 33092,
+      "peak_rss_kib": 238548,
+      "system_ns": 80173000,
+      "user_ns": 457845000
+    },
+    "js-subset-sum-extended": {
+      "cpu_ns": 541692000,
+      "major_faults": 0,
+      "minor_faults": 180022,
+      "peak_rss_kib": 85456,
+      "system_ns": 398303000,
+      "user_ns": 143389000
+    },
+    "jvm-contest-bfs_grid": {
+      "cpu_ns": 138934000,
+      "major_faults": 0,
+      "minor_faults": 5354,
+      "peak_rss_kib": 101620,
+      "system_ns": 24007000,
+      "user_ns": 114986000
+    },
+    "jvm-contest-fenwick": {
+      "cpu_ns": 184920000,
+      "major_faults": 0,
+      "minor_faults": 7159,
+      "peak_rss_kib": 59656,
+      "system_ns": 31310000,
+      "user_ns": 158494000
+    },
+    "jvm-contest-kmp": {
+      "cpu_ns": 106145000,
+      "major_faults": 0,
+      "minor_faults": 5263,
+      "peak_rss_kib": 62288,
+      "system_ns": 16013000,
+      "user_ns": 88071000
+    },
+    "jvm-contest-lcs": {
+      "cpu_ns": 52128000,
+      "major_faults": 0,
+      "minor_faults": 4838,
+      "peak_rss_kib": 50532,
+      "system_ns": 16273000,
+      "user_ns": 35938000
+    },
+    "jvm-dreaming-long-path": {
+      "cpu_ns": 123454000,
+      "major_faults": 0,
+      "minor_faults": 5644,
+      "peak_rss_kib": 54056,
+      "system_ns": 16694000,
+      "user_ns": 103927000
+    },
+    "jvm-dreaming-many-trees": {
+      "cpu_ns": 116435000,
+      "major_faults": 0,
+      "minor_faults": 5619,
+      "peak_rss_kib": 54400,
+      "system_ns": 20218000,
+      "user_ns": 100175000
+    },
+    "jvm-euler-trail-extended": {
+      "cpu_ns": 447994000,
+      "major_faults": 0,
+      "minor_faults": 7380,
+      "peak_rss_kib": 119320,
+      "system_ns": 39881000,
+      "user_ns": 403995000
+    },
+    "jvm-subset-sum-extended": {
+      "cpu_ns": 518836000,
+      "major_faults": 0,
+      "minor_faults": 5461,
+      "peak_rss_kib": 122156,
+      "system_ns": 23988000,
+      "user_ns": 495107000
+    },
+    "pypy-contest-bfs_grid": {
+      "cpu_ns": 129430000,
+      "major_faults": 0,
+      "minor_faults": 9204,
+      "peak_rss_kib": 82448,
+      "system_ns": 24213000,
+      "user_ns": 105733000
+    },
+    "pypy-contest-fenwick": {
+      "cpu_ns": 127025000,
+      "major_faults": 0,
+      "minor_faults": 16455,
+      "peak_rss_kib": 116632,
+      "system_ns": 51604000,
+      "user_ns": 75421000
+    },
+    "pypy-contest-kmp": {
+      "cpu_ns": 63821000,
+      "major_faults": 0,
+      "minor_faults": 6823,
+      "peak_rss_kib": 66756,
+      "system_ns": 19998000,
+      "user_ns": 44110000
+    },
+    "pypy-contest-lcs": {
+      "cpu_ns": 74247000,
+      "major_faults": 0,
+      "minor_faults": 5200,
+      "peak_rss_kib": 59000,
+      "system_ns": 20094000,
+      "user_ns": 54592000
+    },
+    "pypy-dreaming-long-path": {
+      "cpu_ns": 180061000,
+      "major_faults": 0,
+      "minor_faults": 13968,
+      "peak_rss_kib": 94124,
+      "system_ns": 28168000,
+      "user_ns": 152052000
+    },
+    "pypy-dreaming-many-trees": {
+      "cpu_ns": 175784000,
+      "major_faults": 0,
+      "minor_faults": 14418,
+      "peak_rss_kib": 93796,
+      "system_ns": 32430000,
+      "user_ns": 139835000
+    },
+    "pypy-euler-trail-extended": {
+      "cpu_ns": 469095000,
+      "major_faults": 0,
+      "minor_faults": 38665,
+      "peak_rss_kib": 278380,
+      "system_ns": 91345000,
+      "user_ns": 377295000
+    },
+    "pypy-subset-sum-extended": {
+      "cpu_ns": 254352000,
+      "major_faults": 0,
+      "minor_faults": 13971,
+      "peak_rss_kib": 94140,
+      "system_ns": 28379000,
+      "user_ns": 222978000
+    }
+  },
+  "planned_rows": 224,
+  "policy": "default",
+  "policy_supported": true,
+  "private_key_removed": true,
+  "registration_sha256": "de002a11698ceecec269fb8714e2fdc92dd4c8d78faad027ce2a2c6c1b3475ab",
+  "rows": 224,
+  "second_deletion_check": {
+    "disks": 404,
+    "instances": 404
+  },
+  "target_count": 32,
+  "trials_sha256": "ebda8fcd72fb96d98948184d428bd8a3b48fe40b3daff1b5295087a56ab5090d"
+}

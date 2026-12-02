@@ -10,6 +10,8 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("anonymous_score", HERE.parent / "anonymous_pages/score.py")
 prior = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prior)
+FREEZE = "cb1d0341996cafd44bc88532eb035d5345cb9acf"
+REGISTRATION_SHA256 = "de002a11698ceecec269fb8714e2fdc92dd4c8d78faad027ce2a2c6c1b3475ab"
 SLOTS = prior.SLOTS
 MODELS = ("scaled_cpu", "shared_total_rss", "component_total_rss")
 COMPONENTS = ("cpu_ns", "user_ns", "system_ns")
@@ -77,7 +79,8 @@ def replay():
     root = HERE / "evidence"
     reg = read(HERE / "registration.json")
     freeze = read(root / "freeze.json")
-    require(freeze["registration_sha256"] == digest((HERE / "registration.json").read_bytes())
+    require(freeze["commit"] == FREEZE and freeze["registration_sha256"] == REGISTRATION_SHA256
+            and REGISTRATION_SHA256 == digest((HERE / "registration.json").read_bytes())
             and freeze["payload_sha256"] == reg["payload_sha256"] == digest((HERE / "workloads.tar.gz").read_bytes())
             and reg["guest_sha256"] == digest((HERE / "guest.py").read_bytes())
             and reg["parent_commit"] == "af38fcf797fee55e047638b0fdcfeb13f5e5a06d"

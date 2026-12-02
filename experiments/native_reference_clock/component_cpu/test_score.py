@@ -9,6 +9,14 @@ def metrics(user, system, minor=40, rss=60):
 
 
 class ComponentClockTest(unittest.TestCase):
+    def test_replays_registered_jobs_and_all_published_estimates(self):
+        out = score.replay()
+        self.assertEqual(out, score.read(score.HERE / "results.json"))
+        self.assertTrue(out["qualified"])
+        self.assertEqual(sum(j["rows"] for j in out["journals"].values()), 1064)
+        self.assertEqual(out["summary"]["transfer"]["component_total_rss"]["within_30pct"], 8)
+        self.assertEqual(out["summary"]["all"]["component_total_rss"]["within_30pct"], 32)
+
     def test_calibrates_each_measured_component_against_its_own_reference(self):
         groups = {"a": [metrics(2, 12), metrics(4, 8), metrics(8, 2)],
                   "b": [metrics(15, 4)] * 3}

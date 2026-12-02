@@ -1,0 +1,47 @@
+[
+  {
+    "revision": "projects/hancomac/locations/asia-northeast3/services/dur-comp-0b3137935973-0/revisions/dur-comp-0b3137935973-0-00001-h6w",
+    "revision_http": 404,
+    "revision_uid": "99a5d253-d33e-44ee-a3c3-619a6e9a9ea1",
+    "service": "dur-comp-0b3137935973-0",
+    "service_http": 404,
+    "service_uid": "fd73dea6-ee8d-4c77-abe9-928868182c23",
+    "slot": 0
+  },
+  {
+    "revision": "projects/hancomac/locations/asia-northeast3/services/dur-comp-0b3137935973-1/revisions/dur-comp-0b3137935973-1-00001-cvb",
+    "revision_http": 404,
+    "revision_uid": "e1181211-1198-4ce8-99e5-fdf38717be0c",
+    "service": "dur-comp-0b3137935973-1",
+    "service_http": 404,
+    "service_uid": "ffce7b0c-772f-4b9a-88a0-351f98b07960",
+    "slot": 1
+  },
+  {
+    "revision": "projects/hancomac/locations/asia-northeast3/services/dur-comp-0b3137935973-2/revisions/dur-comp-0b3137935973-2-00001-mrg",
+    "revision_http": 404,
+    "revision_uid": "92fff657-f743-45fb-b093-99601f773595",
+    "service": "dur-comp-0b3137935973-2",
+    "service_http": 404,
+    "service_uid": "937d42b3-94eb-4fdc-ab99-60c62981640f",
+    "slot": 2
+  },
+  {
+    "revision": "projects/hancomac/locations/asia-northeast3/services/dur-comp-0b3137935973-3/revisions/dur-comp-0b3137935973-3-00001-8h6",
+    "revision_http": 404,
+    "revision_uid": "3d98e9b8-4ea8-4f3a-817e-7c939f809030",
+    "service": "dur-comp-0b3137935973-3",
+    "service_http": 404,
+    "service_uid": "a6ce6e57-1b61-44ad-8827-4c76de191337",
+    "slot": 3
+  },
+  {
+    "revision": "projects/hancomac/locations/asia-northeast3/services/dur-comp-0b3137935973-4/revisions/dur-comp-0b3137935973-4-00001-dzs",
+    "revision_http": 404,
+    "revision_uid": "2f4ec51d-c2dc-4486-8aab-a92e9f4488e4",
+    "service": "dur-comp-0b3137935973-4",
+    "service_http": 404,
+    "service_uid": "81b8df71-ef5e-4008-93c1-95bf4f32fb30",
+    "slot": 4
+  }
+]
