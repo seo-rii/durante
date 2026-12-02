@@ -12,7 +12,7 @@ it with an independent reference solver.
 | Problem | Work |
 | --- | --- |
 | `bfs_grid` | BFS on a 2000x2000 grid |
-| `dijkstra` | Dijkstra with a binary heap, 200,000 nodes and 600,000 edges |
+| `dijkstra` | Dijkstra with a priority queue, 200,000 nodes and 600,000 edges |
 | `lcs` | Longest common subsequence DP, 8000x8000 |
 | `fenwick` | 700,000 point updates and range sums |
 | `kmp` | KMP over a 20 MB text |
@@ -31,6 +31,30 @@ that every cell finishes in seconds. `deep_dfs` recurses on a thread with a
 512 MiB stack where the runtime needs one (Java, PyPy, Rust, Ruby). Node uses
 `--stack-size`, and Lua uses an explicit stack. Every run has an unlimited
 `RLIMIT_STACK`, as aonohako sets the hard limit.
+
+Erlang/OTP has submissions for all seven problems. Select `--lang erlang` to
+use the installed default emulator, or `--lang erlang-emu` to exercise an OTP
+installation with the `emu` interpreter. Both compile the same source with
+`erlc` and run one normal scheduler. The harness queries the installed `erl`
+once, then starts that installation's native `erlexec` in every measured mode.
+The interpreter cell checks the selected flavor at startup. An installation that provides only the JIT can run the
+default Erlang cells. The two flavors are opt-in and get separate result rows.
+
+Pass `--tier lite` or `--tier full` to give every selected language the same
+generated input for each problem. For example, the following runs 28
+submissions on one available logical CPU. Each must return the independently
+generated answer byte for byte.
+
+```sh
+python3 tests/contest_corpus.py --native-only --output-dir NEW_DIR \
+  --cpus 1 --tier lite --lang java --lang erlang --lang pypy --lang node
+```
+
+The native pass requires the selected language tools on `PATH`. To check the
+instrumented modes, remove `--native-only` and supply the SDK, client and
+runner paths shown below. A native pass verifies output. Assessing Cloud Run
+clock accuracy requires comparing Cloud Run estimates with native CPU time for
+the same submissions and inputs on a CPU-pinned reference host.
 
 ## Modes and checks
 
@@ -67,6 +91,11 @@ and the model, stepping, microcode and kernel-reported ISA flags of each
 selected logical CPU. `settings.cpus` retains the requested CPU list. Older
 schema-1 archives lack `host_profile`. A new archive with `host_profile.error`
 records a failed probe. In both cases the CPU profile is unknown.
+
+Per-run `minor_faults` and `major_faults` come from the same Linux `wait4`
+observation as the CPU times. In a native row they cover the launched process
+and any descendants whose usage it reaped. In an instrumented row they also
+include the supervisor and instrumentation. Older archives omit both fields.
 
 When comparing exact instruction counts across archives, check the CPU models
 and flags across their effective affinity sets. Even static C++ can select a
