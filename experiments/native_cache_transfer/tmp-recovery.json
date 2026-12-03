@@ -1,0 +1,24 @@
+{
+  "changes": [
+    {
+      "path": "guest.sh",
+      "sha256": "995b06c61a2d9932ab08ed4de34bf5afbfcdd7fa7d54f447e62b0498075f4a8c"
+    },
+    {
+      "path": "preflight.py",
+      "sha256": "300e0f9d9a7b3783c2d7667ce4dba22ed817891742ca2e4498a73294372bc661"
+    },
+    {
+      "path": "smoke",
+      "sha256": "7c8ee4c5cdc067162bc77289829fe16db585e83fab617569fb9a1ef0dd07c91b"
+    }
+  ],
+  "local_preflight_sha256": "578a088ccf243885f5f5da80979a7c575175066b3d461ce6da62aff25dee6e82",
+  "original_protocol_sha256": "83b49df23ef94627c4e0d722b355a8f58eda42a24851750f3e23810f1f3ba834",
+  "previous_complete": 0,
+  "previous_unavailable": 92,
+  "prior_deletion_sha256": "c3d3f91391fde8f0b15ca06ac110bbb0f41b10d701d3c28c33241b1ab1dab301",
+  "raw_failure_sha256": "2ccf804d7c7bee4adfc2364b6cb235efd1b2fb910804e17026829a8baee8a602",
+  "registered_cases": 92,
+  "replacement_protocol_sha256": "c79669ca45ef6f1406cece2a5f349e6ab84e0c644f19119f94897a55528769f6"
+}
