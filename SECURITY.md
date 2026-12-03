@@ -22,10 +22,98 @@ descriptors prevent ordinary descriptor cleanup from breaking the client; they
 do not make its memory or files inaccessible to an adversarial application.
 
 This cannot be fixed by schema validation, a private temporary directory,
-checksums, or a signing key stored in the same address space. Trusted charging
-needs a measurement backend outside the submission's mutable trust domain.
-Until that exists, do not use these counts, a weighted conversion, or a normal
-CLI exit status to authorize AC/TLE, billing, or security decisions.
+checksums, or a signing key stored in the same address space. A fully trusted
+charge still needs a measurement backend outside the submission's mutable trust
+domain. Until that exists, do not use these counts, a weighted conversion, or a
+normal CLI exit status to authorize AC/TLE, billing, or security decisions
+unless the optional in-process isolation below is enabled and its receipt is
+validated.
+
+## Optional in-process meter isolation
+
+`durante run --protect-meter` (client `-protect_meter`) enables software fault
+isolation of the meter against the measured application, without a hardware PMU
+or an out-of-process backend. A detected attempt to change the counts is a
+sticky, fail-closed `integrity_violation`: the live page is invalidated, a
+record names the vector, the process exits before the attempt takes effect, and
+the measurement is invalid with no usable totals. This is still not a
+hardware-attested count, and it depends on the prepared runtime (below); treat
+it as the strongest available in-process guarantee, not a trusted enclave.
+
+**Receipt fields.** Each field has its own scope:
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `meter_protection_version: 1` | each image's start record in the raw lifecycle stream | the client of that image ran with `-protect_meter` |
+| `meter_protection: {"version": 1}` | the collected `measurement` | every image of the tree carried that start-record field; the runner rejects a tree where they disagree |
+| `meter_protection_requested: true` | top level of the run report | `--protect-meter` was requested, whatever the outcome |
+| `meter_protection: {"version": 1}` and `security.counter_integrity: protected_in_process_v1` | top level of the run report | published only after the terminal measurement is valid and complete and carries the collected receipt |
+| `measurement_contract.counter_integrity: application_mutable`, `trusted_verdict_eligible: false` | every report and collected measurement | unchanged by protection: the version-1 counter contract has no attested integrity |
+| `authority: diagnostic_only` | every report | unchanged by protection |
+
+A launch failure, an incomplete or invalid measurement, or an integrity
+violation keeps `security.counter_integrity: application_mutable` and has
+no top-level receipt. A protected, valid result is still a diagnostic: it does
+not by itself qualify a workload or a language for time-limit verdicts.
+
+**Compatibility limits.** Protection changes what some ordinary programs can do:
+
+- Robust mutexes: the kernel would write the futex words a robust list names
+  when its thread dies, and the program can point them anywhere. So the
+  client records the list from `set_robust_list` instead of registering it,
+  and when the thread dies it walks the list as the kernel's
+  `exit_robust_list()` does: each futex the thread still owns is marked
+  owner-dead and one waiter is woken. A futex word inside the window is never
+  written: it is an integrity violation (`kernel_pointer`).
+  `tests/meter_protect_compat.py` checks that a waiter gets `EOWNERDEAD`
+  natively, by default and protected, for a thread that exits and for a
+  process that leaves through `exit_group` while it and one of its threads
+  each hold a process-shared mutex. The client marks a process's mutexes
+  when the process exits or dies from a signal the runtime handles
+  (`SIGTERM` and `SIGSEGV` were checked). A process killed by `SIGKILL` runs
+  no client code, so its process-shared robust mutexes are not marked, where
+  the kernel would mark them. Such a run is already an incomplete
+  measurement in either mode, because a process of the tree died from a
+  signal. `get_robust_list` fails with `EPERM`.
+- System calls outside the allow-list fail with `EPERM`, which includes
+  `execve`, sockets and `epoll`.
+- `durante isolate` does not offer the mode, and the Python collector does not
+  read the receipt fields.
+
+**Protected ranges.** The prepared runtime (`-durante_window`, set by the runner
+to one 4 GiB-aligned window) reserves the whole window `PROT_NONE` before the
+application image is mapped and places every writable runtime and client
+allocation inside it: the relocated `libdynamorio.so` image and its writable
+segments, the code cache, all DR heap (so per-thread `thread_data_t`, the raw
+TLS slots, the client globals and the boundary stacks), and the `-live_work_v1`
+page. Nothing of the application is ever inside the window, and no runtime
+allocation falls back outside it; the client audits the whole address space
+against this invariant before the first application instruction. The first and
+last 16 MiB of the window stay `PROT_NONE` as guard regions. The per-process
+record files and the live page are additionally protected by inode, device and
+path checks, and the final report by the device and inode the runner passes with
+`-protect_file`.
+
+**What it stops.** Every application store is range-checked before it executes
+with a flag- and register-preserving inline sequence (`lea; bswap; mov ecx,ecx;
+lea; jrcxz`); stores whose address cannot be formed inline (segment-relative
+with a clashing register, register bit offsets, AVX-512 scatter) take a checked
+callback (a scatter's callback gets the instruction as immediates of the call,
+so its data go with the code that calls it), and stores that cannot be decoded or that change FS/GS, plus exotic
+forms such as `movdir64b`/`enqcmd`, are denied. System calls are allow-listed:
+output buffers, kernel-written user pointers (`set_tid_address`, clone
+TID/pidfd, `rseq`), mapping changes (`mmap MAP_FIXED`,
+`munmap`, `mremap`, `mprotect`, `madvise`, `brk`) and signal stacks are checked
+against the window, and robust futex lists are walked by the client at thread
+exit (above) instead of by the kernel; `ptrace`, `process_vm_writev`, `io_uring`, `userfaultfd`,
+`perf_event_open`, `bpf`, `seccomp` and opens of the record files or
+`/proc/*/mem` are refused; syscalls that cannot be checked fail with `EPERM`.
+Default mode (without the flag) is unchanged and emits byte-identical
+instrumentation. Without the flag, the stock runtime refuses `mmap MAP_FIXED`
+and `mprotect` over its own memory for a dynamically linked program, but it lets
+a static program `mprotect` the client's data: the client is then loaded at its
+preferred low address. Only `-protect_meter` stops that. See `tests/meter_integrity.py` for the attack suite and
+`client/meter_protect.h` for the full design.
 
 Native CPU-feature restrictions use the same in-process DynamoRIO client.
 They stop an observed forbidden instruction before it executes, including code

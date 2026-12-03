@@ -228,7 +228,12 @@ unchanged. They describe semantics, not an attestation. A target can forge a
 structurally complete stream. `valid` and `complete` only report structural and
 lifecycle consistency; they never imply tamper resistance, exact retired
 instructions or an eligible trusted verdict. Successful containment also leaves
-the contract unchanged. Unknown or absent contracts must not acquire trust by
+the contract unchanged, and so does `--protect-meter`: a protected run keeps
+this contract, `authority: diagnostic_only` and `trusted_verdict_eligible:
+false`. Its receipt fields (`meter_protection_version` in raw start records,
+`meter_protection` in the collected measurement and, after validation, at the
+top level with `security.counter_integrity`) and their scope are listed in
+[SECURITY.md](../SECURITY.md#optional-in-process-meter-isolation). Unknown or absent contracts must not acquire trust by
 default. A caller must not derive TLE, billing or a security decision from these
 counts even when all validation fields indicate success. Signal interruption can
 charge the unexecuted tail of an entered basic block. SIMD width and active lanes
