@@ -1,0 +1,24 @@
+{
+  "collector_sha256": "3b91335a0752125ed30a6826c6f1febc9137a4c4be5da830bd342ac73021feb6",
+  "commit": "08304852845c2cdd8f14175aee882bfcc32f7b67",
+  "inputs_sha256": "423dc917a0e566741a1bf2beae61b55006e6b14d09fcc4d403e479383d889b24",
+  "operator_retry": {
+    "previous_independent_deletion_sha256": "26031cff6c936c29005819f5dd83bdc79a7d837b71d6fe27d7156972aa0ae7aa",
+    "previous_name": "aono-callgrind-2f5cbec7e9",
+    "reason": "gcloud read-only access-token process timed out before platform validation or any guest launch",
+    "transport_script": {
+      "path": "credential_recovery.py",
+      "sha256": "322452fa61b08decf37f83dc97e6e791679012e1573d8ead2edd9bd23489d4dd"
+    }
+  },
+  "private_protocol_sha256": "c79669ca45ef6f1406cece2a5f349e6ab84e0c644f19119f94897a55528769f6",
+  "public": {
+    "acquisition.json": "9d9807c0c5da8095ba7fe228f63651e032b5f0e8734a6205b4f4f45e369a0b9c",
+    "collector-protocol.json": "83b49df23ef94627c4e0d722b355a8f58eda42a24851750f3e23810f1f3ba834",
+    "registration.json": "76c964f03ddbf469957aeb1ff5ed08befbf5eeff45a6105dc53cd06edb89cdec"
+  },
+  "writable_tmp_retry": {
+    "prior_deletion_sha256": "c3d3f91391fde8f0b15ca06ac110bbb0f41b10d701d3c28c33241b1ab1dab301",
+    "protocol_sha256": "dec13e34940676f2ee2b2a14c98cfa6db86d44dbf13d6c9ad953efdee16168a6"
+  }
+}

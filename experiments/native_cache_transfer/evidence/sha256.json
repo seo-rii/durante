@@ -1,0 +1,78 @@
+{
+  "exit_status": {
+    "host": 0,
+    "independent-deletion": 0,
+    "supervisor": 0
+  },
+  "files": [
+    {
+      "path": "evidence/audit.json",
+      "sha256": "e9165c0ac729f5694bbf3fe7452b4d5a588e01e5a924d39f6ac06b34360f833a"
+    },
+    {
+      "path": "evidence/cleanup.json",
+      "sha256": "251d15248fd2ee89ef4ec6e1971d034dae23e9d2bd1688c2aabbf0841f044be1"
+    },
+    {
+      "path": "evidence/creation.json",
+      "sha256": "e5f43f57ccc100a8848a94645d2fb622b2589a125f36732612af172fee242e2a"
+    },
+    {
+      "path": "evidence/events.json",
+      "sha256": "0059be38333252eb66e992269864364deda96ea06d5d75db8f03b871faeb66d2"
+    },
+    {
+      "path": "evidence/guest-status.json",
+      "sha256": "607be932380e15019128380a0484a8a9e36997fac5ebdab6b7c4a74ba1b28f3d"
+    },
+    {
+      "path": "evidence/guest.log",
+      "sha256": "19de0b086a5db08e934e6b45e316d4f4d43416ac21dae795ceb1a09073c47d92"
+    },
+    {
+      "path": "evidence/identity.json",
+      "sha256": "fc9a764e63394c7c7d6a3a9e855e3c076ef715f7b997e8807a4058694cc25981"
+    },
+    {
+      "path": "evidence/independent-deletion.json",
+      "sha256": "e049af8c512ac1271ccf2d4c05f322a002214829056a5a91aac59400912509d1"
+    },
+    {
+      "path": "evidence/platform.json",
+      "sha256": "055f78610e7645b3240f5bf550e304875b43cebed910fb0323453fcf71d2513e"
+    },
+    {
+      "path": "evidence/protocol.json",
+      "sha256": "c79669ca45ef6f1406cece2a5f349e6ab84e0c644f19119f94897a55528769f6"
+    },
+    {
+      "path": "evidence/public-audit.json",
+      "sha256": "d97be16e087d2a376ae2bc8c8a4c0f853f973519123adc976f939997a4556a60"
+    },
+    {
+      "path": "evidence/public-binding.json",
+      "sha256": "5ce55c75a292a342323b915b8548735ea3191eb08bb9c033b481545e3893d744"
+    },
+    {
+      "path": "evidence/raw.tar.gz",
+      "sha256": "3b1fc90540aa1488ebb1a543e06d6426dea12a30b0800c1b269275569132439f"
+    },
+    {
+      "path": "evidence/references.json",
+      "sha256": "a3dc9170ef3792e62f0bd18fdc57f81d78f0054e725edf63cc1351fdf77ea368"
+    },
+    {
+      "path": "evidence/smoke.json",
+      "sha256": "5f57c0e2a24d42726f86a705b26eaebad38a7d18707bbe2b00b2cdb1e143136e"
+    },
+    {
+      "path": "capacity.json",
+      "sha256": "ce1271a4c6100e15753b1214b7307f0b458caed8553340b592efddd66adf8074"
+    },
+    {
+      "path": "results.json",
+      "sha256": "da980b08b9267dd00802a31fc7c7075440828bbc74110feceb76a090a6205bf5"
+    }
+  ],
+  "raw_tar_sha256": "3dffa0b113c330dbfa5a1642d9ef7b22190968515a2af89f63aa00025a26f5f8"
+}
