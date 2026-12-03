@@ -38,3 +38,17 @@ def compare(coefficients, x, y, ordinary):
     error = estimate / median(ordinary) - 1
     return dict(estimate_ns=estimate.as_integer_ratio(), error_pct=float(100 * error),
                 within_30=abs(error) <= Fraction(3, 10))
+
+
+def overlapped(observations):
+    """Fit max(a*latency, b*bytes), allowing compute and operand traffic to overlap."""
+    data = list(observations)
+    if not data or any(x <= 0 or y < 0 or t <= 0 for x, y, t in data):
+        raise ValueError("invalid overlap-model training cohort")
+    # At a relative upper cap of 1, these are the simultaneous maximal rates.
+    # Raising either one further would violate at least one upper constraint.
+    a = min(Fraction(t, x) for x, _, t in data)
+    b = min((Fraction(t, y) for _, y, t in data if y), default=Fraction(0))
+    lowest = min(max(a*x, b*y) / t for x, y, t in data)
+    radius = (1 - lowest) / (1 + lowest)
+    return radius, (1 + radius) * a, (1 + radius) * b
