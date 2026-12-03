@@ -105,3 +105,5 @@ instructions also differ from Durante's basic-block-entry metric and still do
 not express CPU milliseconds or fair costs for SIMD, REP, JIT, cache misses and
 system calls. There is no fallback from an unavailable/failed hardware counter
 to an authoritative application-mutable count.
+
+On a private Cloud Run Gen2 instance, the calling thread received `ENOENT` for six generic hardware events. The software task clock counted both fixed workloads. [Cloud Run probe and receipts](../experiments/cloud_run_process_counters/README.md)
