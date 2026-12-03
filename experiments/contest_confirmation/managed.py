@@ -69,9 +69,13 @@ def cases():
             implementation = "dijkstra" if problem == "dijkstra_heap" else problem
             source = ("experiments/contest_confirmation/interval_cover.py" if problem == "interval_cover"
                       else f"tests/contest/{implementation}/{FILENAMES[language]}")
+            seed_source = source
+            if language == "JAVASCRIPT" and problem == "deep_dfs":
+                # Preserve the registered inputs while using an iterative submission for deep trees.
+                source = "experiments/contest_confirmation/deep_dfs.js"
             for variant, size in enumerate(SIZES[problem], 1):
                 name = f"managed-{language.lower()}-{problem.replace('_', '-')}-{variant}"
-                rng = Random(f"{NAMESPACE}/{source}/{problem}/{variant}")
+                rng = Random(f"{NAMESPACE}/{seed_source}/{problem}/{variant}")
                 if problem == "interval_cover":
                     data, expected = cover_input(rng, *size, variant)
                 else:
