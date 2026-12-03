@@ -1,0 +1,340 @@
+{
+  "panel_sha256": "d1585ef6c03497984a24456593a9b6dc7315a741ed69defe30b3044a4dde2012",
+  "hostname": "beam-study.invalid",
+  "cpu": 1,
+  "flavors": {
+    "jit": {
+      "reported": "jit",
+      "executable_sha256": "c00ced9c7eb5318e69a80fa9017bf2cc3cb949852888b86fad98b2d453eb910d",
+      "launcher_sha256": "e1a2c7f65e50a00f9abf21775115d406d7773c014e881fc5fff3ebfeebca34e5"
+    },
+    "emu": {
+      "reported": "emu",
+      "executable_sha256": "7008690466d98d31ddeece71dfaf8db9942852c53caa6af4e7fd02e33e2eee64",
+      "launcher_sha256": "e1a2c7f65e50a00f9abf21775115d406d7773c014e881fc5fff3ebfeebca34e5"
+    }
+  },
+  "drrun_sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+  "core_sha256": "e292722397a81529e6e8bde2ab9ed775ceb3a2adf9eaef810df745d0874e8a2a",
+  "client_sha256": "161f6d8695981446f3cb7a5f109bcd0a63afcbe6f13963be8b13c33ba427c637",
+  "samples": [
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 282250,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 664992,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 672467,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 274779,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 277204,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 744368,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 262054,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 660047,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 712253,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 293701,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 284624,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jit-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": -11,
+      "timed_out": false,
+      "cpu_us": 737281,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": false,
+        "valid": false,
+        "reason": "invalid terminal accounting"
+      }
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 189896,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1080212,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 339142856,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1058472,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 338871247,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 186673,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 186800,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1093594,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 339135327,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 203081,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1101323,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 344794622,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1102988,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 344584544,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 195341,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 191206,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "emu-beam-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1096870,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 344247087,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4
+      }
+    }
+  ]
+}

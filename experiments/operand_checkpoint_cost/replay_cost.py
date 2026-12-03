@@ -45,7 +45,8 @@ def previous():
     return stdout, features
 
 
-def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
+def qualified_rows(folder, expected_freeze, order, stdout, payload=None, *, evidence_dir=None, extra_readers=None,
+                   expected_host=(1, "n2d-standard-4", "AMD Milan")):
     reg_raw = (folder / "registration.json").read_bytes()
     reg = json.loads(reg_raw)
     files = {r["file"]: r["sha256"] for r in reg["files"]}
@@ -54,7 +55,7 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
         with tarfile.open(payload) as archive:
             assert {m.name: digest(archive.extractfile(m).read()) for m in archive if m.isfile()} == files
 
-    evidence = folder / "evidence"
+    evidence = folder / "evidence" if evidence_dir is None else evidence_dir
     cloud = json.loads((evidence / "cloud.json").read_bytes())
     identity, raw = cloud["platform"], cloud["raw"]
     freeze = cloud["registration"]["commit"]
@@ -62,7 +63,7 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
     assert cloud["registration"]["registration_sha256"] == digest(reg_raw)
     assert reg["archive_sha256"] == cloud["registration"]["payload_sha256"] == cloud["attempt"]["payload_sha256"]
     assert cloud["registration"]["rows"] == raw["rows"] == len(order)
-    assert (identity["threads_per_core"], identity["machine_type"], identity["cpu_platform"]) == (1, "n2d-standard-4", "AMD Milan")
+    assert (identity["threads_per_core"], identity["machine_type"], identity["cpu_platform"]) == expected_host
     assert identity["disk_auto_delete"] and not (identity["external_ip"] or identity["service_account"])
     assert cloud["guest_exit"]["returncode"] == 0 and cloud["cleanup"]["key_removed"]
     clean = cloud["independent_cleanup"]
@@ -94,6 +95,10 @@ def qualified_rows(folder, expected_freeze, order, stdout, payload=None):
             assert min(r["user_us"], r["system_us"]) >= 0 and r["stdout_sha256"] == stdout[graph]
             if mode == "native":
                 assert "features" not in r
+                continue
+            if extra_readers and mode in extra_readers:
+                added = extra_readers[mode](r, read)
+                expect.update("output/" + name for name in added)
                 continue
             pid = r["pid"]
             rec = f"t{i:03d}/records/process-{pid}.jsonl"

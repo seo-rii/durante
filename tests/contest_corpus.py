@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import shutil
 import signal
@@ -49,11 +50,30 @@ MODES = ("native", "durante", "budget-large", "budget-half", "latency")
 JAVA_FLAGS = ("-Xmx256m",
               "-Xss16384k", "-XX:MaxDirectMemorySize=16m", "-XX:MaxMetaspaceSize=64m",
               "-Dfile.encoding=UTF-8", "-XX:+UseSerialGC", "-DONLINE_JUDGE=1")
+HOTSPOT_SIZING = ("InitialHeapSize", "MaxHeapSize", "NewSize", "MaxNewSize", "ActiveProcessorCount")
+HOTSPOT_GC = ("UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC", "UseShenandoahGC",
+              "UseEpsilonGC", "UseConcMarkSweepGC")
+HOTSPOT_FEATURES = ("UseSSE", "UseAVX", "UseSVE", "UseRVV", "MaxVectorSize", "UseAES",
+                    "UseSHA", "UseFMA", "UsePopCountInstruction", "UseCompressedClassPointers", "UseSharedSpaces")
 NODE_FLAGS = ("--disable-wasm-trap-handler", "--max-old-space-size=256", "--max-semi-space-size=1")
 PHP_JIT_FLAGS = ("-d", "opcache.enable_cli=1", "-d", "opcache.jit=tracing", "-d", "opcache.jit_buffer_size=64M")
 CXX_FLAGS = ("-O2", "-std=c++20")
 # Environment that runtimes would otherwise echo to stderr or that changes them.
 DROP_ENV = ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")
+ERL_FLAGS = ("+S", "1:1", "+SDcpu", "1", "+SDio", "1", "-noshell")
+
+
+def erlang_environment():
+    # erl is commonly a shell script. Ask the selected OTP installation for
+    # its native launcher so drrun receives the same ELF as the native run.
+    query = ("ok = io:setopts(standard_io, [{encoding, file:native_name_encoding()}]), "
+             "{ok, [[Bin]]} = init:get_argument(bindir), io:put_chars([code:root_dir(), 0, Bin]), halt().")
+    raw = subprocess.check_output(["erl", *ERL_FLAGS, "-eval", query], timeout=30)
+    root, bindir = map(os.fsdecode, raw.split(b"\0"))
+    if (not Path(root).is_absolute() or not Path(bindir).is_absolute()
+            or not os.access(Path(bindir) / "erlexec", os.X_OK)):
+        raise ValueError("selected Erlang installation has no executable erlexec")
+    return {"ROOTDIR": root, "BINDIR": bindir, "EMU": "beam", "PROGNAME": "erl"}
 
 
 class Lang:
@@ -67,7 +87,9 @@ class Lang:
         """Whether repeated counts must be equal."""
         return self.deterministic and (no_aslr or self.name == "cpp-static")
 
-    def tier_for(self, problem):
+    def tier_for(self, problem, requested=None):
+        if requested is not None:
+            return requested
         if self.name == "pypy" and problem == "deep_dfs":
             return "lite"  # PyPy's deep recursion on a thread takes ~5 s natively at full size.
         return self.tier
@@ -94,6 +116,12 @@ class Lang:
             compile_step(["javac", "-J-Xmx256m", "--release", "17", "-encoding", "UTF-8", "-d", str(classes), str(src)], log)
             class_space = "-XX:CompressedClassSpaceSize=64m" if self.name == "java-cds" else "-XX:-UseCompressedClassPointers"
             return ["java", "-XX:ReservedCodeCacheSize=64m", class_space, *JAVA_FLAGS, "-cp", str(classes), "Main"]
+        if self.name in ("erlang", "erlang-emu"):
+            compile_step(["erlc", "-o", str(out), str(src)], log)
+            flavor = (["-emu_flavor", "emu", "-eval", "emu = erlang:system_info(emu_flavor)."]
+                      if self.name == "erlang-emu" else [])
+            return ["erl", *flavor, *ERL_FLAGS,
+                    "-pa", str(out), "-s", "sol", "main", "-s", "erlang", "halt"]
         if self.name == "node":
             flags = list(NODE_FLAGS)
             # Depth 1e6: V8 needs a raised --stack-size; the stack rlimit backs it.
@@ -122,6 +150,8 @@ LANGS = {lang.name: lang for lang in (
 )}
 DEFAULT_LANGS = tuple(LANGS)
 LANGS["java-cds"] = Lang("java-cds", "Main.java", "full", runtime="java")
+for name in ("erlang", "erlang-emu"):
+    LANGS[name] = Lang(name, "sol.erl", "lite", runtime="erl")
 
 # Ruby's deep_dfs recursion runs on a thread whose VM stack this sizes; Rust, Java and
 # PyPy size their own threads in the submission.
@@ -147,7 +177,27 @@ def stack_limit(value):
     return int(value) << 20
 
 
-def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=False):
+def pinned_command(cpus, no_aslr, command):
+    # The personality and affinity are inherited by the whole measured tree.
+    return (["setarch", "x86_64", "-R"] if no_aslr else []) + ["taskset", "-c", cpus, *command]
+
+
+def contest_host_profile(cpus, no_aslr):
+    """Observe one process with the same launch prefix as the submissions."""
+    probe = ("import json, os; from runtime_repeatability import host_profile; "
+             "print(json.dumps(host_profile(os.sched_getaffinity(0))))")
+    command = pinned_command(cpus, no_aslr, [sys.executable, "-E", "-s", "-B", "-c", probe])
+    try:
+        proc = subprocess.run(command, cwd=Path(__file__).resolve().parent, env=clean_env(),
+                              capture_output=True, text=True, timeout=10)
+        if proc.returncode:
+            return {"error": f"CPU profile probe exited {proc.returncode}: {proc.stderr.strip()[-500:]}"}
+        return json.loads(proc.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return {"error": str(error)}
+
+
+def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=False, combine_output=False):
     """Run one command pinned to `cpus`; return exit status, times and outputs."""
     def limits():
         hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
@@ -155,12 +205,11 @@ def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=F
         resource.setrlimit(resource.RLIMIT_STACK, (soft, hard))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
-    # The personality flag is inherited, so the whole measured tree runs without ASLR.
-    full = (["setarch", "x86_64", "-R"] if no_aslr else []) + ["taskset", "-c", cpus, *command]
+    full = pinned_command(cpus, no_aslr, command)
     out_path, err_path = workdir / "stdout.tmp", workdir / "stderr.tmp"
     with open(stdin_path, "rb") as stdin, open(out_path, "wb") as out, open(err_path, "wb") as err:
         started = time.monotonic()
-        proc = subprocess.Popen(full, stdin=stdin, stdout=out, stderr=err, env=env,
+        proc = subprocess.Popen(full, stdin=stdin, stdout=out, stderr=out if combine_output else err, env=env,
                                 preexec_fn=limits, start_new_session=True)
         killed = []
 
@@ -188,8 +237,54 @@ def execute(command, stdin_path, timeout_s, env, stack, cpus, workdir, no_aslr=F
     return {"exit": proc.returncode, "wall_s": round(wall, 4),
             "cpu_s": round(usage.ru_utime + usage.ru_stime, 4),
             "user_s": round(usage.ru_utime, 4), "sys_s": round(usage.ru_stime, 4),
-            "maxrss_kb": usage.ru_maxrss, "harness_killed": bool(killed),
+            "maxrss_kb": usage.ru_maxrss, "minor_faults": usage.ru_minflt, "major_faults": usage.ru_majflt,
+            "harness_killed": bool(killed),
             "stdout": stdout, "stderr": stderr.decode("utf-8", "replace")}
+
+
+def hotspot_config(args, cell):
+    """Start this cell's Java launcher with its measured options and no submission."""
+    command, env = cell["command"], cell["env"]
+    selected = shutil.which(command[0], path=env.get("PATH", os.defpath))
+    if selected is None:
+        return {"status": "unavailable", "error": f"launcher not found: {command[0]}"}
+    # The Java cells end with the main class. Keep their class paths and all VM options.
+    probe = [selected, *command[1:-1], "-XX:+PrintFlagsFinal", "-XshowSettings:system", "-version"]
+    evidence = {"command": pinned_command(args.cpus, args.no_aslr, probe)}
+    folder = args.output_dir / "runs" / f"{cell['problem']}-{cell['lang']}"
+    try:
+        launcher = Path(selected).resolve(strict=True)
+        evidence.update(launcher=str(launcher), launcher_sha256=hashlib.sha256(launcher.read_bytes()).hexdigest())
+        folder.mkdir(parents=True, exist_ok=True)
+        run = execute(probe, os.devnull, 15, env, args.stack, args.cpus, folder, args.no_aslr, combine_output=True)
+        raw = run["stdout"]
+        path = folder / "hotspot-config.txt"
+        path.write_bytes(raw)
+        evidence.update(exit=run["exit"], output=str(path.relative_to(args.output_dir)),
+                        output_sha256=hashlib.sha256(raw).hexdigest())
+    except (OSError, subprocess.SubprocessError) as error:
+        return {**evidence, "status": "unavailable", "error": str(error)}
+    text = raw.decode("utf-8", "replace")
+    flags = dict.fromkeys(HOTSPOT_SIZING + HOTSPOT_GC + HOTSPOT_FEATURES)
+    for name, value in re.findall(r"^\s*\w+\s+(\w+)\s*:?=\s*(true|false|-?\d+)\s", text, re.MULTILINE):
+        if name in flags:
+            flags[name] = (value == "true") if value in ("true", "false") else int(value)
+    collectors = [name for name in HOTSPOT_GC if flags[name] is True]
+    processors = re.search(r"^\s*Effective CPU Count:\s*(\d+)\s*$", text, re.MULTILINE)
+    version = re.search(r'^(?:java|openjdk) version "([^"\n]+)"', text, re.MULTILINE)
+    if run["harness_killed"]:
+        status = "timeout"
+    elif run["exit"]:
+        status = "failed"
+    elif not any(value is not None for value in flags.values()):
+        status = "unsupported"
+    elif not collectors or any(flags[name] is None for name in HOTSPOT_SIZING):
+        status = "partial"
+    else:
+        status = "ok"
+    return {**evidence, "status": status, "flags": flags, "collectors": collectors,
+            "java_version": version[1] if version else None,
+            "effective_cpu_count": int(processors[1]) if processors else None}
 
 
 def durante_command(args, report, timeout_ms, budget=None, latency=False):
@@ -369,7 +464,7 @@ def prepare_inputs(args, selected_problems, selected_langs):
     version = hashlib.sha256((CONTEST / "problems.py").read_bytes()).hexdigest()[:16]
     paths = {}
     for problem in selected_problems:
-        for tier in sorted({LANGS[lang].tier_for(problem) for lang in selected_langs}):
+        for tier in sorted({LANGS[lang].tier_for(problem, args.tier) for lang in selected_langs}):
             stem = cache / f"{problem}-{tier}-{version}"
             data_path, ans_path = stem.with_suffix(".in"), stem.with_suffix(".ans")
             if not (data_path.exists() and ans_path.exists()):
@@ -402,11 +497,14 @@ def table(summaries, rows):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("sdk", "client", "runner-bin", "output-dir"):
-        parser.add_argument("--" + name, type=Path, required=True)
+    for name in ("sdk", "client", "runner-bin"):
+        parser.add_argument("--" + name, type=Path)
+    parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--input-cache", type=Path, help="reusable generated inputs (default: OUTPUT/inputs)")
-    parser.add_argument("--problem", action="append", choices=problems.PROBLEMS)
+    parser.add_argument("--problem", action="append", choices=(*problems.PROBLEMS, *problems.VARIANTS))
     parser.add_argument("--lang", action="append", choices=tuple(LANGS))
+    parser.add_argument("--tier", choices=("lite", "full"),
+                        help="use the same input tier for every selected language")
     parser.add_argument("--timeout-ms", type=int, default=120_000)
     parser.add_argument("--latency-timeout-ms", type=int, default=240_000)
     parser.add_argument("--repeat", type=int, default=3, help="durante repeats for deterministic native code")
@@ -415,13 +513,20 @@ def main(argv=None):
                         help="RLIMIT_STACK in MiB or 'unlimited' (aonohako defaults to the hard limit)")
     parser.add_argument("--cpus", default="0,1", help="taskset CPU list for every run")
     parser.add_argument("--native-only", action="store_true", help="validate submissions without durante")
+    parser.add_argument("--hotspot-config", action="store_true",
+                        help="record effective native HotSpot settings after the Java submission runs")
     parser.add_argument("--no-aslr", action="store_true",
                         help="run every command under setarch -R; dynamically linked code otherwise varies by a few instructions")
     args = parser.parse_args(argv)
-    for name in ("sdk", "client", "runner_bin", "output_dir"):
-        setattr(args, name, getattr(args, name).absolute())
+    args.output_dir = args.output_dir.absolute()
+    if not args.native_only:
+        for name in ("sdk", "client", "runner_bin"):
+            path = getattr(args, name)
+            if path is None:
+                parser.error(f"--{name.replace('_', '-')} is required for instrumented runs")
+            setattr(args, name, path.absolute())
+        args.drrun = args.sdk / "bin64/drrun"
     args.input_cache = (args.input_cache or args.output_dir / "inputs").absolute()
-    args.drrun = args.sdk / "bin64/drrun"
     args.stack = stack_limit(args.stack_limit)
     args.output_dir.mkdir(parents=True, exist_ok=False)
     selected_problems = args.problem or list(problems.PROBLEMS)
@@ -431,12 +536,18 @@ def main(argv=None):
                                     "node": "node", "php-jit": "php"}.get(lang, LANGS[lang].runtime or "g++"))]
     if missing:
         parser.error("toolchain missing for: " + ", ".join(missing))
+    erl_env = {}
+    if any(LANGS[lang].runtime == "erl" for lang in selected_langs):
+        try:
+            erl_env = erlang_environment()
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            parser.error(f"cannot locate the Erlang runtime: {error}")
     inputs = prepare_inputs(args, selected_problems, selected_langs)
     builds, cells, build_failures = [], [], []
     for problem in selected_problems:
         for lang in selected_langs:
             spec = LANGS[lang]
-            src = CONTEST / problem / spec.source
+            src = CONTEST / problems.VARIANTS.get(problem, problem) / spec.source
             if not src.is_file():
                 build_failures.append({"problem": problem, "lang": lang, "error": f"submission source missing: {src}"})
                 continue
@@ -450,19 +561,26 @@ def main(argv=None):
                 continue
             finally:
                 builds.extend(log)
-            tier = spec.tier_for(problem)
+            tier = spec.tier_for(problem, args.tier)
             data_path, expected, digest = inputs[problem, tier]
+            env = clean_env(EXTRA_ENV.get((lang, problem)))
+            if spec.runtime == "erl":
+                command[0] = str(Path(erl_env["BINDIR"]) / "erlexec")
+                env.update(erl_env)
             cells.append({"problem": problem, "lang": lang, "tier": tier, "command": command,
                           "input": data_path, "expected": expected, "input_sha256": digest,
-                          "env": clean_env(EXTRA_ENV.get((lang, problem)))})
+                          "env": env})
     summaries, rows = [], []
     results = args.output_dir / "results.json"
+    host = contest_host_profile(args.cpus, args.no_aslr)
     def write_results():
-        results.write_text(json.dumps({"schema": 1, "build_failures": build_failures, "builds": builds,
+        results.write_text(json.dumps({"schema": 1, "host_profile": host,
+                                       "build_failures": build_failures, "builds": builds,
                                        "summaries": summaries, "rows": rows,
                                        "settings": {"timeout_ms": args.timeout_ms, "stack_limit": args.stack_limit,
                                                     "latency_timeout_ms": args.latency_timeout_ms,
-                                                    "cpus": args.cpus, "repeat": args.repeat, "no_aslr": args.no_aslr}},
+                                                    "cpus": args.cpus, "repeat": args.repeat, "no_aslr": args.no_aslr,
+                                                    "tier": args.tier}},
                                       indent=1, default=str) + "\n")
 
     write_results()
@@ -476,6 +594,11 @@ def main(argv=None):
               + "".join("\n    " + e for e in summary["errors"][:6]), flush=True)
         for row in cell_rows:
             row["command"] = [str(c) for c in row["command"]]
+        write_results()
+    if args.hotspot_config:
+        for cell, summary in zip(cells, summaries):
+            if LANGS[cell["lang"]].runtime == "java":
+                summary["hotspot_config"] = hotspot_config(args, cell)
         write_results()
     print(table(summaries, rows))
     for failure in build_failures:

@@ -16,12 +16,19 @@ class RiceHub(unittest.TestCase):
     def setUpClass(cls):
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
-        cls.binary = Path(temporary.name) / "rice"
-        subprocess.run(["g++", "-std=c++20", "-O2", ROOT / "experiments/contest_accuracy/rice.cpp",
-                        "-o", cls.binary], check=True)
+        source = ROOT / "experiments/contest_accuracy"
+        cpp, rust = (Path(temporary.name) / name for name in ("rice-cpp", "rice-rust"))
+        subprocess.run(["g++", "-std=c++20", "-O2", source / "rice.cpp", "-o", cpp], check=True)
+        subprocess.run(["rustc", "--edition=2024", "-O", "-C", "overflow-checks=yes",
+                        source / "rice.rs", "-o", rust], check=True)
+        cls.binaries = (cpp, rust)
 
-    def solve(self, text):
-        return subprocess.run([self.binary], input=text, capture_output=True, text=True, check=True).stdout
+    def assert_solutions(self, text, expected):
+        for binary in self.binaries:
+            with self.subTest(binary=binary.name):
+                result = subprocess.run([binary], input=text, capture_output=True, text=True, check=True)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.stdout, expected)
 
     def test_all_hubs_on_small_roads(self):
         rng = random.Random(1494)
@@ -39,14 +46,14 @@ class RiceHub(unittest.TestCase):
             with self.subTest(fields=fields, budget=budget):
                 self.assertEqual(rice.best_window(fields, budget), expected)
                 data = f"{len(fields)} {length} {budget}\n" + "".join(f"{x}\n" for x in fields)
-                self.assertEqual(self.solve(data), f"{expected}\n")
+                self.assert_solutions(data, f"{expected}\n")
 
     def test_uses_64bit_budget_and_duplicate_positions(self):
         fields = [1] * 4 + [1_000_000_000] * 4
         for budget, expected in ((0, 4), (2_999_999_996, 6), (2_999_999_997, 7), (2_000_000_000_000_000, 8)):
             text = f"8 1000000000 {budget}\n" + "".join(f"{field}\n" for field in fields)
             with self.subTest(budget=budget):
-                self.assertEqual(self.solve(text), f"{expected}\n")
+                self.assert_solutions(text, f"{expected}\n")
 
     def test_registered_coordinates_and_answers(self):
         for name in rice.CASES:
@@ -59,7 +66,7 @@ class RiceHub(unittest.TestCase):
                 self.assertTrue(1 <= count <= 100_000 and 1 <= fields[0] <= fields[-1] <= length <= 10**9)
                 self.assertTrue(0 <= budget <= 2 * 10**15)
                 self.assertEqual(fields, sorted(fields))
-                self.assertEqual(self.solve(text), expected)
+                self.assert_solutions(text, expected)
 
 
 if __name__ == "__main__":

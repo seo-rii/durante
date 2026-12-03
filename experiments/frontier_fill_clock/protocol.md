@@ -1,0 +1,17 @@
+# Interpolation between measured initialization costs for a known executable
+
+The short-frontier study held queue visits constant while increasing the allocation by 32×. A single linear price fitted to the four older training inputs overestimated the cost of large arrays. Here all pricing and site selection use observations from completed studies. Two new CPU-pinned AMD Milan boots supply only the independent evaluation. [Previous native timings and histograms](../frontier_short_clock)
+
+## Two site counts from one complete histogram
+
+Use the same sealed frontier ELF, x86-64-v2 profile and standalone loop client. H counts both outcomes of the queue's historically selected conditional branch at module offset 16013. Choose a second site F from the previous study's primary boot. For every other site, subtract its median visit count on `frontier-direct-x1` from that on `frontier-direct-x32`. Select the largest positive difference and break ties by smallest numeric offset. Missing sites in a complete histogram have zero visits. This rule selects offset 919126. Its loop in this executable issues four 16-byte stores per iteration. F includes other executions of the same library code.
+
+## Pricing
+
+Take the previous study's primary-boot `shared_offset_hot` slope p (about 1.91744 ns per queue-site visit). Use five inputs from that boot as initialization controls, in order of increasing array length: `anchor-tiny-direct`, `frontier-direct-x1`, `frontier-direct-x8`, `frontier-direct-x32`, `anchor-large-direct`. Let T be the native median and H and F the median counts of the two complete histograms. The control's estimated CPU time apart from queue work is Y = T − pH. Both F and Y increase strictly across these five historical controls. Freeze their actual values before measuring the new cases.
+
+For a new input, linearly interpolate Y between the two controls bracketing its F. An exact endpoint uses its control's Y. The primary forecast is that interpolated Y plus p times the new measured H. A companion forecast substitutes the known array length (target plus one byte) for F in the same interpolation. The primary forecast requires no input parser or source-specific length when pricing a new receipt. Each curve is priced only within its own inclusive historical range; an out-of-range prediction is recorded as unavailable and counts against overall coverage. Compare both with the prior study's *unchanged* primary `historical_hot` and `calibrated_hot_allocation` affine estimates. The latter was fitted using all eight historical and local calibration cells. No model uses new native CPU to select sites, knots, coefficients or inputs.
+
+## Evaluation
+
+Use twelve previously unmeasured solver inputs, four inventory families at three sizes each. Within a family every denomination is multiplied by the same factor as its target; an answer oracle runs on the reduced integers. Each independent SMT-off Milan guest runs nine native and two complete histogram executions per input, pinned to CPU 1. Score median native process CPU (user plus system) and median visit counts per cell. Publish every signed error, the number both priced and within ±20% out of all twelve, median and maximum absolute error on priced cells, startup interpolation support, per-family variation and the overhead of the histogram launch. Report both boots separately. All comparisons concern the registered frontier executable on this host type.

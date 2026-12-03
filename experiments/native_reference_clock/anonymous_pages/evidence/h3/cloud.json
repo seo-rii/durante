@@ -1,0 +1,32 @@
+{
+  "absent_before": true,
+  "freeze": "aa2d5f28af217f0d576bf9ec4250d5fb81f4fc7b",
+  "identity_sha256": "54898fe53153694f98f45385f357e0af5887316c13fcbdf6206e5542424637ac",
+  "image": "asia.gcr.io/hancomac/aonohako-jungol@sha256:4300ef9276d94a8fd549e8720c6e47f950829dd8c661bd5a6c51082de3a57f77",
+  "journal_sha256": "93cc2d4452fdff5b63f07119a27e39c873dfebe68d4919d689ab8bb798be1c8a",
+  "panel_sha256": "df7af08539d1f2dde9ef3a8c5e0eb06e4cf5ff0401c555e60493e3083ee3192a",
+  "policy_error": null,
+  "policy_supported": true,
+  "revisions": [
+    {
+      "name": "projects/hancomac/locations/asia-northeast3/services/dur-anon-d0215746502f-3/revisions/dur-anon-d0215746502f-3-00001-9bt",
+      "uid": "76545746-81d0-4cdf-b7d0-c03a424c3ff6"
+    }
+  ],
+  "rows": 144,
+  "runtime_bundle_sha256": "42fd43f4f2370c208ef4d664401b8ba763b1f166a091b7b38c7b0e2c2ac68873",
+  "service": "dur-anon-d0215746502f-3",
+  "settings": {
+    "concurrency": 1,
+    "cpu": "1",
+    "cpu_idle": true,
+    "gen2": true,
+    "max_instances": 1,
+    "memory": "2Gi",
+    "startup_cpu_boost": false
+  },
+  "slot": 3,
+  "trial": "d0215746502f",
+  "uid": "829eb7e7-b3fc-4103-92ca-2c895f878d8e",
+  "unauthenticated_status": 403
+}

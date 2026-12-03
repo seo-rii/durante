@@ -103,7 +103,7 @@ class BundleTests(unittest.TestCase):
         git("-c", "commit.gpgsign=false", "commit", "-qm", "test fixture")
         with patch.object(bundle, "ROOT", checkout):
             bundle.committed_source()
-            for name in ("toolkit/bundle.py", "docs/BUNDLE.md", "toolkit/fetch_sdk.py"):
+            for name in ("toolkit/bundle.py", "docs/BUNDLE.md", "toolkit/fetch_sdk.py", "toolkit/sdk_archive.py"):
                 path = checkout / name
                 original = path.read_bytes()
                 path.write_bytes(original + b"\nchanged\n")

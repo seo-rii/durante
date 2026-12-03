@@ -1,0 +1,31 @@
+{
+  "affinity": [
+    1
+  ],
+  "arch": "x86_64",
+  "boot_id": "f0fe3672-d7c8-4789-b8b1-cddd0d4b8349",
+  "cpu": "AMD EPYC 7B13",
+  "defrag": "always defer defer+madvise [madvise] never",
+  "inputs": {
+    "guest-check.py": "8924b3afdf641abed66a65fd905ced6f69364add27006409eabbfd5889ee0c35",
+    "public-registration.json": "393bbc7c1833ad1ba3adcac9631de1c95531cf6ecb69b27b0065934e4f88a4d1",
+    "registration.json": "477a9194cddf949d66c65719c5c82b0e62a82eae9d1c896aef9cdc9ecb9f4e2e",
+    "run.py": "19f6c21e4ed15c89aabe0a7a2f88dba9f59da3e96edffa0269d14336a0c03a0e",
+    "touch": "8b09ea11153acd76914f3f92db9b4b6d261d34a01dbe0113cc733137ced785bd",
+    "touch.c": "3c4061d16ede0e32d7753b9eedee45fb1f2e6fb210847b116f35096f8341990a"
+  },
+  "instance": "aono-page-ref-ddd2d0aa58",
+  "instance_id": "4858164908872884075",
+  "kernel": "6.1.0-56-cloud-amd64",
+  "libc": [
+    "glibc",
+    "2.36"
+  ],
+  "machine": "n2d-standard-4",
+  "page_size": 4096,
+  "pmd_size": 2097152,
+  "thp": "[always] madvise never",
+  "threads": "1",
+  "uid": 1000,
+  "zone": "asia-northeast3-a"
+}

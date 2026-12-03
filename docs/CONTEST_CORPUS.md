@@ -12,12 +12,19 @@ it with an independent reference solver.
 | Problem | Work |
 | --- | --- |
 | `bfs_grid` | BFS on a 2000x2000 grid |
-| `dijkstra` | Dijkstra with a binary heap, 200,000 nodes and 600,000 edges |
+| `dijkstra` | Dijkstra with a priority queue, 200,000 nodes and 600,000 edges |
 | `lcs` | Longest common subsequence DP, 8000x8000 |
 | `fenwick` | 700,000 point updates and range sums |
 | `kmp` | KMP over a 20 MB text |
 | `sort_bs` | Sort and 500,000 binary searches, with heavy I/O |
 | `deep_dfs` | Recursion to depth 1,000,000 on a path graph |
+
+Use `--problem dijkstra_heap` to run those Dijkstra submissions on a second graph shape.
+The lite input has 12 pivots and 2,048 sinks. Full uses 32 pivots and 8,192 sinks.
+Every pivot improves every sink's tentative distance before the first sink is finalized.
+A submission that inserts an entry for each improvement creates 22,528 stale sink
+entries in lite and 253,952 in full. The answer comes from a forward pass over the DAG.
+Select `--tier lite` to give every selected runtime the same input.
 
 Each problem has a submission in C++ (`g++` static and dynamic, `clang++`),
 Rust, Go, Java, JavaScript (Node), Python (CPython and PyPy), Ruby, Perl, PHP
@@ -31,6 +38,49 @@ that every cell finishes in seconds. `deep_dfs` recurses on a thread with a
 512 MiB stack where the runtime needs one (Java, PyPy, Rust, Ruby). Node uses
 `--stack-size`, and Lua uses an explicit stack. Every run has an unlimited
 `RLIMIT_STACK`, as aonohako sets the hard limit.
+
+To inspect HotSpot's native startup configuration for a selected Java submission, add
+`--hotspot-config`. This command measures LCS with both Java profiles on CPU 1.
+
+```sh
+python3 tests/contest_corpus.py --native-only --output-dir NEW_DIR \
+  --problem lcs --lang java --lang java-cds --tier lite --cpus 1 --hotspot-config
+```
+
+After the timed panel finishes, each built Java cell runs its launcher with the
+same options, class path, environment, CPU affinity, stack and ASLR settings.
+The diagnostic requests final VM flags, system settings and the Java version.
+The cell's `hotspot_config` summary records its command, resolved launcher
+digest, active GC flags, heap and young-generation sizes in bytes, and available
+ISA settings. When `ActiveProcessorCount` is `-1`, the VM chooses the count.
+`effective_cpu_count` records the count shown in the system settings. Unreported
+flags and counts are `null`. The summary links the full combined output and its
+SHA-256. A failed, unsupported or incomplete probe has its own status. The
+diagnostic starts a separate native JVM and preserves the submission results.
+
+Erlang/OTP has submissions for all seven problems. Select `--lang erlang` to
+use the installed default emulator, or `--lang erlang-emu` to exercise an OTP
+installation with the `emu` interpreter. Both compile the same source with
+`erlc` and run one normal scheduler. The harness queries the installed `erl`
+once, then starts that installation's native `erlexec` in every measured mode.
+The interpreter cell checks the selected flavor at startup. An installation that provides only the JIT can run the
+default Erlang cells. The two flavors are opt-in and get separate result rows.
+
+Pass `--tier lite` or `--tier full` to give every selected language the same
+generated input for each problem. For example, the following runs 28
+submissions on one available logical CPU. Each must return the independently
+generated answer byte for byte.
+
+```sh
+python3 tests/contest_corpus.py --native-only --output-dir NEW_DIR \
+  --cpus 1 --tier lite --lang java --lang erlang --lang pypy --lang node
+```
+
+The native pass requires the selected language tools on `PATH`. To check the
+instrumented modes, remove `--native-only` and supply the SDK, client and
+runner paths shown below. A native pass verifies output. Assessing Cloud Run
+clock accuracy requires comparing Cloud Run estimates with native CPU time for
+the same submissions and inputs on a CPU-pinned reference host.
 
 ## Modes and checks
 
@@ -58,6 +108,28 @@ python3 tests/contest_corpus.py --sdk toolkit/sdk/DynamoRIO-Linux-11.3.0-1 \
 ```
 
 ## Results
+
+Each new `results.json` has a top-level `host_profile` shared by all rows,
+including the initial file written before the first cell. A short probe runs
+once with the submissions' `taskset` list and `--no-aslr` setting. It records
+its effective affinity, the Linux kernel, architecture, process personality
+and the model, stepping, microcode and kernel-reported ISA flags of each
+selected logical CPU. `settings.cpus` retains the requested CPU list. Older
+schema-1 archives lack `host_profile`. A new archive with `host_profile.error`
+records a failed probe. In both cases the CPU profile is unknown.
+
+Per-run `minor_faults` and `major_faults` come from the same Linux `wait4`
+observation as the CPU times. In a native row they cover the launched process
+and any descendants whose usage it reaped. In an instrumented row they also
+include the supervisor and instrumentation. Older archives omit both fields.
+
+When comparing exact instruction counts across archives, check the CPU models
+and flags across their effective affinity sets. Even static C++ can select a
+different glibc routine on a CPU with different SIMD features. Matching profiles
+describe a similar CPU configuration. Establishing physical machine identity
+or the CPU on which an instruction ran requires separate evidence. Check the
+target binary, input, runtime, libraries, dispatch settings and ASLR independently
+when attributing a count difference.
 
 The full matrix (7 problems x 14 languages x 5 modes, 546 runs) ran on two
 CPUs of a Linux x86-64 guest with GCC 13.3, Clang 18, Rust 1.97, OpenJDK 21

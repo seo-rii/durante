@@ -1,0 +1,90 @@
+{
+  "authenticated_http": 200,
+  "concurrency": 1,
+  "cpu": "1",
+  "deletion": {
+    "revision": "durante-process-perf-741698e62367-00001-v8n",
+    "revision_http": 404,
+    "service": "durante-process-perf-741698e62367",
+    "service_http": 404
+  },
+  "execution_environment": "EXECUTION_ENVIRONMENT_GEN2",
+  "image": "asia.gcr.io/hancomac/aonohako-jungol@sha256:4300ef9276d94a8fd549e8720c6e47f950829dd8c661bd5a6c51082de3a57f77",
+  "max_instances": 1,
+  "measurement": {
+    "architecture": "x86_64",
+    "baseline": {
+      "compute": {
+        "checksum": 1447051633,
+        "thread_cpu_ns": 6829163
+      },
+      "memory": {
+        "checksum": 7650000,
+        "thread_cpu_ns": 11757885
+      }
+    },
+    "events": {
+      "branch_misses": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "branches": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "cache_misses": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "cache_references": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "cycles": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "instructions": {
+        "open": {
+          "errno": 2,
+          "symbol": "ENOENT"
+        }
+      },
+      "task_clock": {
+        "compute": {
+          "checksum": 1447051633,
+          "count": 5936228,
+          "thread_cpu_ns": 5917299,
+          "time_enabled_ns": 5936228,
+          "time_running_ns": 5936228
+        },
+        "memory": {
+          "checksum": 7650000,
+          "count": 19775368,
+          "thread_cpu_ns": 19726647,
+          "time_enabled_ns": 25711596,
+          "time_running_ns": 25711596
+        },
+        "open": "ok"
+      }
+    },
+    "kernel": "6.18.60"
+  },
+  "memory": "512Mi",
+  "observed_date_utc": "2026-12-03",
+  "probe_sha256": "8be7200061746ccc33c2d6cfb7df1f4e26e79bc6cb8c0d08890ccbe2d70dda10",
+  "region": "asia-northeast3",
+  "revision_uid": "7ac3e9c8-6507-4566-8184-4b2ad4b4cfd3",
+  "service_uid": "aa982fb9-c5e1-44d5-b7b1-ba6b69d852a2",
+  "unauthenticated_http": 403
+}

@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.16)
+project(durante_frontier_locality C)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+  message(FATAL_ERROR "frontier_locality requires Linux x86-64")
+endif()
+find_package(DynamoRIO 11.3 EXACT REQUIRED)
+add_library(frontier_locality SHARED client.c)
+configure_DynamoRIO_client(frontier_locality)
+use_DynamoRIO_extension(frontier_locality drmgr)
+set_target_properties(frontier_locality PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
+target_compile_options(frontier_locality PRIVATE -Wall -Wextra -Werror -mgeneral-regs-only)
+set(DURANTE_FRONTIER_REGISTERED "" CACHE PATH "Registered frontier executable and runtime directory")
+if(DURANTE_FRONTIER_REGISTERED)
+  enable_testing()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME frontier_locality_observer COMMAND ${CMAKE_COMMAND} -E env
+           DURANTE_FRONTIER_REGISTERED=${DURANTE_FRONTIER_REGISTERED}
+           DURANTE_FRONTIER_CLIENT=$<TARGET_FILE:frontier_locality>
+           ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/test_locality.py)
+endif()

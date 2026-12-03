@@ -1,0 +1,823 @@
+{
+  "counter_quality_version": 1,
+  "panel_sha256": "d1585ef6c03497984a24456593a9b6dc7315a741ed69defe30b3044a4dde2012",
+  "cpu": 1,
+  "cpu_model": "AMD EPYC 7B12",
+  "runtime_ids": {
+    "jvm": {
+      "version": "openjdk version \"17.0.21.1\" 2026-11-17\nOpenJDK Runtime Environment (build 17.0.21.1+2-1-deb12u1-Debian)\nOpenJDK 64-Bit Server VM (build 17.0.21.1+2-1-deb12u1-Debian, mixed mode, sharing)",
+      "executable_sha256": "e0364fdb05539c5d240e116b26b30d5eea846e7cced3355635037247c54a72fb"
+    },
+    "beam": {
+      "version": "Erlang/OTP 25 [erts-13.1.5] [source] [64-bit] [smp:1:1] [ds:1:1:1] [async-threads:1]",
+      "executable_sha256": "7008690466d98d31ddeece71dfaf8db9942852c53caa6af4e7fd02e33e2eee64",
+      "flavor": "emu",
+      "launcher_sha256": "e1a2c7f65e50a00f9abf21775115d406d7773c014e881fc5fff3ebfeebca34e5"
+    },
+    "pypy": {
+      "version": "Python 3.9.16 (7.3.11+dfsg-2+deb12u3, Dec 30 2024, 22:36:23)\n[PyPy 7.3.11 with GCC 12.2.0]",
+      "executable_sha256": "f0183e9359a7bf04e5bd6a85a1fe87401e6869657daa197644751dcbd677e6f9"
+    },
+    "js": {
+      "version": "v22.16.0",
+      "executable_sha256": "8142d37c6f2f372ef040419e7a111a6baf17df89f8078d02447d6c639ae20c1d"
+    }
+  },
+  "sdk_inputs": {
+    "source_commit": "6847bb210bea0ca11d1bf47704383d6a075da490",
+    "source_sha256": "e2b7d3f1917ff64e644b81efd96a610a3c622f4857c75593fef5d5e581c231f6",
+    "patch_sha256": "bc899631e407d25e36bccdee29cf9a8451f479ea925a0f5d3d59781f9cf0e159",
+    "code_replay_patch_sha256": "537dc53460335ce61c25558ceaed461b11d61769b3fd268081052f63a93c8970",
+    "recipe": 1,
+    "cmake_options": [
+      "-DCMAKE_POLICY_DEFAULT_CMP0067=NEW",
+      "-DCMAKE_C_STANDARD=17",
+      "-DCMAKE_C_STANDARD_REQUIRED=ON",
+      "-DVERSION_NUMBER=11.3.0",
+      "-DBUILD_NUMBER=1",
+      "-DBUILD_EXT=OFF",
+      "-DBUILD_TOOLS=OFF",
+      "-DBUILD_DOCS=OFF",
+      "-DBUILD_TESTS=OFF",
+      "-DBUILD_SAMPLES=OFF",
+      "-DBUILD_CLIENTS=OFF"
+    ],
+    "profiles": {
+      "release": "Release",
+      "debug": "Debug"
+    }
+  },
+  "drrun_sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+  "core_sha256": "e292722397a81529e6e8bde2ab9ed775ceb3a2adf9eaef810df745d0874e8a2a",
+  "client_sha256": "161f6d8695981446f3cb7a5f109bcd0a63afcbe6f13963be8b13c33ba427c637",
+  "samples": [
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 73239,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1234580,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 110388654,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1247752,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 108600317,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 63674,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 64747,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1300800,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 109659148,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 132711,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 701558,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 340260834,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 782133,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 340214619,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 149683,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 168302,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 855235,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 340044448,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 44329,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 528797,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 59237744,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 506361,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 59169889,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 38358,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 37898,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 434828,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 59161644,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 42839,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1151394,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 128458204,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1115635,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 128538636,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 39087,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 35316,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-subset-sum-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1027243,
+      "stdout_sha256": "8270bdede89fb11ad2a003a54a214d315831ca360593bfd7df525fb872bde02d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 128726505,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 85574,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1801725,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 143260654,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1676461,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 135822996,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 87797,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 87678,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "jvm-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1669148,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 149524268,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "signals_observed",
+        "signals_observed": 1,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 125
+      }
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 159321,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 864434,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 345613177,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 880756,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 345491330,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 154579,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 167324,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "beam-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 899006,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 345316569,
+        "rep_bytes_enabled": true,
+        "process_count": 2,
+        "image_count": 4,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 50150,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 783724,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 72599467,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 777585,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 72589039,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 53800,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 54692,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "pypy-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 757403,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 72642903,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "movs_stos_only",
+        "unsupported_rep_entries": 0
+      }
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "native",
+      "index": 0,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 51753,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "counted",
+      "index": 1,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1258650,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 132719542,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "counted",
+      "index": 2,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1358172,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 132548264,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "native",
+      "index": 3,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 50620,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "native",
+      "index": 4,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 51332,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0
+    },
+    {
+      "case": "js-euler-trail-short",
+      "mode": "counted",
+      "index": 5,
+      "exit_code": 0,
+      "timed_out": false,
+      "cpu_us": 1231346,
+      "stdout_sha256": "92c372b3133753453ffd469685013635f2256ec384d911a524c202d7bf70cd2d",
+      "stderr_bytes": 0,
+      "counter": {
+        "complete": true,
+        "valid": true,
+        "instructions": 132555874,
+        "rep_bytes_enabled": true,
+        "process_count": 1,
+        "image_count": 1,
+        "quality": "uninterrupted",
+        "signals_observed": 0,
+        "rep_telemetry_status": "partial",
+        "unsupported_rep_entries": 526
+      }
+    }
+  ]
+}

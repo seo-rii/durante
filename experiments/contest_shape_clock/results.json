@@ -1,0 +1,2396 @@
+{
+  "primary": {
+    "by_solver": {
+      "block8": {
+        "anchored_operations": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.2026949387737177,
+          "median_absolute_relative_error": 0.12301455974130882,
+          "within_20_percent": 3
+        },
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.05899392023866712,
+          "median_absolute_relative_error": 0.03972814484954801,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3527355276962414,
+          "median_absolute_relative_error": 0.3466439600735038,
+          "within_20_percent": 0
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.37533531542845,
+          "median_absolute_relative_error": 0.3585298988135063,
+          "within_20_percent": 0
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3334505772991325,
+          "median_absolute_relative_error": 0.3276755179219168,
+          "within_20_percent": 0
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.41881618579627444,
+          "median_absolute_relative_error": 0.4061615480888592,
+          "within_20_percent": 0
+        }
+      },
+      "bundles": {
+        "anchored_operations": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.04870747541322562,
+          "median_absolute_relative_error": 0.024916518080268513,
+          "within_20_percent": 4
+        },
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3448868936697166,
+          "median_absolute_relative_error": 0.16321423758837306,
+          "within_20_percent": 2
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.271837964504134,
+          "median_absolute_relative_error": 0.22021377328159142,
+          "within_20_percent": 2
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.29428039731138256,
+          "median_absolute_relative_error": 0.22945928613470368,
+          "within_20_percent": 2
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.28255934332057575,
+          "median_absolute_relative_error": 0.23262637431625177,
+          "within_20_percent": 1
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.4214571068184234,
+          "median_absolute_relative_error": 0.28721588569152295,
+          "within_20_percent": 1
+        }
+      },
+      "radix": {
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.07293159956330952,
+          "median_absolute_relative_error": 0.050121469893180226,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.24120053399452013,
+          "median_absolute_relative_error": 0.1688691800039956,
+          "within_20_percent": 2
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.18021065158332195,
+          "median_absolute_relative_error": 0.11461551851611673,
+          "within_20_percent": 4
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.21519979641334142,
+          "median_absolute_relative_error": 0.13555220357038095,
+          "within_20_percent": 2
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3643723118567723,
+          "median_absolute_relative_error": 0.2804018724181528,
+          "within_20_percent": 2
+        }
+      },
+      "residue": {
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.0688599663317847,
+          "median_absolute_relative_error": 0.057034402968015485,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.04220961200573137,
+          "median_absolute_relative_error": 0.027340583870227975,
+          "within_20_percent": 4
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.04814167594808583,
+          "median_absolute_relative_error": 0.03472447450451821,
+          "within_20_percent": 4
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.05722942277147536,
+          "median_absolute_relative_error": 0.03818320044459067,
+          "within_20_percent": 4
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.06784137576771043,
+          "median_absolute_relative_error": 0.05672574480657272,
+          "within_20_percent": 4
+        }
+      }
+    },
+    "calibration_sha256": "8d976525b454ac22fd08eca632131cb07d0394587a54c8c17f19fb33eea17569",
+    "cells": [
+      {
+        "case": "paths-sparse-narrow",
+        "features": {
+          "bytes": [
+            86622806,
+            86622806,
+            86622806
+          ],
+          "cycles": [
+            28844666.0,
+            28844666.0,
+            28844666.0
+          ],
+          "instructions": [
+            115378604,
+            115378604,
+            115378604
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 14545752.54479294,
+          "ladder_affine": 9212641.017244833,
+          "ladder_cycles_bytes": 8891918.386455486,
+          "pooled": 9487147.350491634,
+          "unseen_cycles_bytes": 8519364.937486377
+        },
+        "median_meter_cpu_ns": 1111359000,
+        "median_native_ns": 14059000,
+        "native_ns": [
+          14148000,
+          13923000,
+          13948000,
+          14222000,
+          14059000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.24403226344121176
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": 0.05494478618189791,
+          "anchored_work": 0.03462213136019221,
+          "ladder_affine": -0.34471576803152193,
+          "ladder_cycles_bytes": -0.3675283884731855,
+          "pooled": -0.3251904580345947,
+          "unseen_cycles_bytes": -0.3940276735552759
+        },
+        "solver": "block8",
+        "work_ns": 7923659.215387943
+      },
+      {
+        "case": "paths-sparse-narrow",
+        "features": {
+          "bytes": [
+            18575874,
+            18575874,
+            18575874
+          ],
+          "cycles": [
+            1838267.0,
+            1838267.0,
+            1838267.0
+          ],
+          "instructions": [
+            7353008,
+            7353008,
+            7353008
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 2785330.4324663514,
+          "ladder_affine": 2446624.989833553,
+          "ladder_cycles_bytes": 2569353.6162965256,
+          "pooled": 2562798.0976448436,
+          "unseen_cycles_bytes": 2197219.7661221894
+        },
+        "median_meter_cpu_ns": 110464000,
+        "median_native_ns": 2596000,
+        "native_ns": [
+          2596000,
+          2669000,
+          2637000,
+          2394000,
+          2527000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.2195927720916598
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": 0.07293159956330952,
+          "ladder_affine": -0.057540450757491146,
+          "ladder_cycles_bytes": -0.01026440050210875,
+          "pooled": -0.012789638811693482,
+          "unseen_cycles_bytes": -0.15361334124723058
+        },
+        "solver": "radix",
+        "work_ns": 1146228.4874136487
+      },
+      {
+        "case": "paths-sparse-wide",
+        "features": {
+          "bytes": [
+            86625870,
+            86625870,
+            86625870
+          ],
+          "cycles": [
+            28867978.75,
+            28867978.75,
+            28867978.75
+          ],
+          "instructions": [
+            115471825,
+            115471825,
+            115471825
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 14550988.404403491,
+          "ladder_affine": 9215751.556660915,
+          "ladder_cycles_bytes": 8893975.778929729,
+          "pooled": 9490330.68041495,
+          "unseen_cycles_bytes": 8522999.357414393
+        },
+        "median_meter_cpu_ns": 1114427000,
+        "median_native_ns": 14238000,
+        "native_ns": [
+          14273000,
+          14238000,
+          14116000,
+          14220000,
+          14377000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.24413044562712818
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": 0.04168203040674978,
+          "anchored_work": 0.021982610226400467,
+          "ladder_affine": -0.3527355276962414,
+          "ladder_cycles_bytes": -0.37533531542845,
+          "pooled": -0.3334505772991325,
+          "unseen_cycles_bytes": -0.4013906898852091
+        },
+        "solver": "block8",
+        "work_ns": 7926775.002482405
+      },
+      {
+        "case": "paths-sparse-wide",
+        "features": {
+          "bytes": [
+            21285191,
+            21285191,
+            21285191
+          ],
+          "cycles": [
+            2247409.75,
+            2247409.75,
+            2247409.75
+          ],
+          "instructions": [
+            8989549,
+            8989549,
+            8989549
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 3031219.7489092164,
+          "ladder_affine": 2631430.553372605,
+          "ladder_cycles_bytes": 2767649.24431588,
+          "pooled": 2751928.3421830265,
+          "unseen_cycles_bytes": 2347956.9915676075
+        },
+        "median_meter_cpu_ns": 117430000,
+        "median_native_ns": 2930000,
+        "native_ns": [
+          2930000,
+          3053000,
+          2816000,
+          2727000,
+          2932000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.26114918859374964
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": 0.03454598938881115,
+          "ladder_affine": -0.10190083502641478,
+          "ladder_cycles_bytes": -0.055409814226662135,
+          "pooled": -0.060775309835144564,
+          "unseen_cycles_bytes": -0.19864949093255713
+        },
+        "solver": "radix",
+        "work_ns": 1331345.829724969
+      },
+      {
+        "case": "paths-dense-narrow",
+        "features": {
+          "bytes": [
+            132111638,
+            132111638,
+            132111638
+          ],
+          "cycles": [
+            34067224.0,
+            34067224.0,
+            34067224.0
+          ],
+          "instructions": [
+            136268846,
+            136268846,
+            136268846
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 19416653.527575962,
+          "ladder_affine": 12106364.421945063,
+          "ladder_cycles_bytes": 12089139.376854813,
+          "pooled": 12448587.496968444,
+          "unseen_cycles_bytes": 10800554.330626842
+        },
+        "median_meter_cpu_ns": 1202068000,
+        "median_native_ns": 18335000,
+        "native_ns": [
+          18455000,
+          18108000,
+          18335000,
+          18503000,
+          18131000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.3353707907211214
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": -0.19108433330071972,
+          "anchored_work": 0.05899392023866712,
+          "ladder_affine": -0.3397128758142861,
+          "ladder_cycles_bytes": -0.3406523383226172,
+          "pooled": -0.321047859450862,
+          "unseen_cycles_bytes": -0.41093240629250927
+        },
+        "solver": "block8",
+        "work_ns": 10822264.516028564
+      },
+      {
+        "case": "paths-dense-narrow",
+        "features": {
+          "bytes": [
+            65398908,
+            65398908,
+            65398908
+          ],
+          "cycles": [
+            7197604.75,
+            7197604.75,
+            7197604.75
+          ],
+          "instructions": [
+            28790369,
+            28790369,
+            28790369
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 6745672.177546904,
+          "ladder_affine": 5423139.783541164,
+          "ladder_cycles_bytes": 5859034.473133998,
+          "pooled": 5608967.055033849,
+          "unseen_cycles_bytes": 4542831.087159649
+        },
+        "median_meter_cpu_ns": 225468000,
+        "median_native_ns": 7147000,
+        "native_ns": [
+          6982000,
+          6950000,
+          7208000,
+          7147000,
+          7267000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.8889085985375874
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": -0.05615332621422908,
+          "ladder_affine": -0.24120053399452013,
+          "ladder_cycles_bytes": -0.18021065158332195,
+          "pooled": -0.21519979641334142,
+          "unseen_cycles_bytes": -0.3643723118567723
+        },
+        "solver": "radix",
+        "work_ns": 4127764.851415198
+      },
+      {
+        "case": "paths-dense-wide",
+        "features": {
+          "bytes": [
+            132231726,
+            132231726,
+            132231726
+          ],
+          "cycles": [
+            34111386.75,
+            34111386.75,
+            34111386.75
+          ],
+          "instructions": [
+            136445467,
+            136445467,
+            136445467
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 19436005.013420288,
+          "ladder_affine": 12117860.826347737,
+          "ladder_cycles_bytes": 12100016.72692051,
+          "pooled": 12460352.931592537,
+          "unseen_cycles_bytes": 10811181.311817702
+        },
+        "median_meter_cpu_ns": 1202286000,
+        "median_native_ns": 18602000,
+        "native_ns": [
+          18602000,
+          18744000,
+          18758000,
+          18446000,
+          18318000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.33573366736836724
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": -0.2026949387737177,
+          "anchored_work": 0.04483415833890381,
+          "ladder_affine": -0.34857215211548565,
+          "ladder_cycles_bytes": -0.3495314091538271,
+          "pooled": -0.3301605778092389,
+          "unseen_cycles_bytes": -0.41881618579627444
+        },
+        "solver": "block8",
+        "work_ns": 10833780.315598685
+      },
+      {
+        "case": "paths-dense-wide",
+        "features": {
+          "bytes": [
+            72718056,
+            72718056,
+            72718056
+          ],
+          "cycles": [
+            8157456.25,
+            8157456.25,
+            8157456.25
+          ],
+          "instructions": [
+            32629745,
+            32629745,
+            32629745
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 7385363.645541713,
+          "ladder_affine": 5903919.28199234,
+          "ladder_cycles_bytes": 6383057.232604156,
+          "pooled": 6100997.3942168,
+          "unseen_cycles_bytes": 4927996.23433964
+        },
+        "median_meter_cpu_ns": 242482000,
+        "median_native_ns": 7726000,
+        "native_ns": [
+          7550000,
+          7751000,
+          7726000,
+          7890000,
+          7664000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.9970193756196911
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": -0.04408961357213137,
+          "ladder_affine": -0.2358375249815764,
+          "ladder_cycles_bytes": -0.17382122280557133,
+          "pooled": -0.21032909730561733,
+          "unseen_cycles_bytes": -0.36215425390374845
+        },
+        "solver": "radix",
+        "work_ns": 4609355.455543544
+      },
+      {
+        "case": "coins-small-spread",
+        "features": {
+          "bytes": [
+            86878407,
+            86878407,
+            86878407
+          ],
+          "cycles": [
+            21009462.75,
+            21009462.75,
+            21009462.75
+          ],
+          "instructions": [
+            84037831,
+            84037831,
+            84037831
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 6789720.868208665,
+          "anchored_work": 7065072.577233576,
+          "ladder_affine": 8230246.032948485,
+          "ladder_cycles_bytes": 8278952.641375811,
+          "pooled": 8481763.096603677,
+          "unseen_cycles_bytes": 9132770.86824118
+        },
+        "median_meter_cpu_ns": 535221000,
+        "median_native_ns": 6927000,
+        "native_ns": [
+          6904000,
+          6898000,
+          6931000,
+          6981000,
+          6927000
+        ],
+        "operation_count": 8596502,
+        "position_between_anchors": {
+          "anchored_operations": 0.05064338681862414,
+          "anchored_work": 0.05329461935752254
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.019817977738030068,
+          "anchored_work": 0.019932521615934284,
+          "ladder_affine": 0.18814003651631084,
+          "ladder_cycles_bytes": 0.19517145104313705,
+          "pooled": 0.22444970356628802,
+          "unseen_cycles_bytes": 0.31843090345621183
+        },
+        "solver": "bundles",
+        "work_ns": 6939606.868097639
+      },
+      {
+        "case": "coins-small-spread",
+        "features": {
+          "bytes": [
+            865671,
+            865671,
+            865671
+          ],
+          "cycles": [
+            82311.75,
+            82311.75,
+            82311.75
+          ],
+          "instructions": [
+            329227,
+            329227,
+            329227
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1317507.4567787063,
+          "ladder_affine": 1355227.4430869569,
+          "ladder_cycles_bytes": 1346827.1401332573,
+          "pooled": 1445860.4852069004,
+          "unseen_cycles_bytes": 1318944.3427347217
+        },
+        "median_meter_cpu_ns": 66955000,
+        "median_native_ns": 1409000,
+        "native_ns": [
+          1418000,
+          1415000,
+          1304000,
+          1253000,
+          1409000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.04331283787370302
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.06493438127842,
+          "ladder_affine": -0.038163631591939806,
+          "ladder_cycles_bytes": -0.04412552155198213,
+          "pooled": 0.026160741807594423,
+          "unseen_cycles_bytes": -0.06391458996825994
+        },
+        "solver": "residue",
+        "work_ns": 52989.683398247704
+      },
+      {
+        "case": "coins-small-clustered",
+        "features": {
+          "bytes": [
+            18931183,
+            18931183,
+            18931183
+          ],
+          "cycles": [
+            6575279.75,
+            6575279.75,
+            6575279.75
+          ],
+          "instructions": [
+            26301099,
+            26301099,
+            26301099
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 4004941.52851032,
+          "anchored_work": 2758026.177650493,
+          "ladder_affine": 3065562.1694375956,
+          "ladder_cycles_bytes": 2971079.5273190793,
+          "pooled": 3196219.1802712325,
+          "unseen_cycles_bytes": 3132236.3460280285
+        },
+        "median_meter_cpu_ns": 297593000,
+        "median_native_ns": 4210000,
+        "native_ns": [
+          4213000,
+          4193000,
+          4148000,
+          4254000,
+          4210000
+        ],
+        "operation_count": 4234549,
+        "position_between_anchors": {
+          "anchored_operations": 0.023830051883440083,
+          "anchored_work": 0.011824088444322952
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.04870747541322562,
+          "anchored_work": -0.3448868936697166,
+          "ladder_affine": -0.271837964504134,
+          "ladder_cycles_bytes": -0.29428039731138256,
+          "pooled": -0.24080304506621553,
+          "unseen_cycles_bytes": -0.2560008679268341
+        },
+        "solver": "bundles",
+        "work_ns": 1766209.8535144236
+      },
+      {
+        "case": "coins-small-clustered",
+        "features": {
+          "bytes": [
+            388750,
+            388750,
+            388750
+          ],
+          "cycles": [
+            33855.0,
+            33855.0,
+            33855.0
+          ],
+          "instructions": [
+            135400,
+            135400,
+            135400
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1281711.104699722,
+          "ladder_affine": 1325688.405346867,
+          "ladder_cycles_bytes": 1313811.6313876896,
+          "pooled": 1415630.1970910055,
+          "unseen_cycles_bytes": 1281164.1487247264
+        },
+        "median_meter_cpu_ns": 65400000,
+        "median_native_ns": 1339000,
+        "native_ns": [
+          1339000,
+          1339000,
+          1372000,
+          1237000,
+          1204000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": -0.015177933497186354
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.04278483592253768,
+          "ladder_affine": -0.009941444849240533,
+          "ladder_cycles_bytes": -0.018811328313898756,
+          "pooled": 0.05722942277147536,
+          "unseen_cycles_bytes": -0.04319331685980099
+        },
+        "solver": "residue",
+        "work_ns": 23400.811417541634
+      },
+      {
+        "case": "coins-large-spread",
+        "features": {
+          "bytes": [
+            941561915,
+            941561915,
+            941561915
+          ],
+          "cycles": [
+            227197247.75,
+            227197247.75,
+            227197247.75
+          ],
+          "instructions": [
+            908788961,
+            908788961,
+            908788961
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 60178623.01194376,
+          "anchored_work": 63849569.68086307,
+          "ladder_affine": 76321914.58731666,
+          "ladder_cycles_bytes": 77020332.05025627,
+          "pooled": 78166861.73801582,
+          "unseen_cycles_bytes": 86632124.83215563
+        },
+        "median_meter_cpu_ns": 5115256000,
+        "median_native_ns": 60946000,
+        "native_ns": [
+          60724000,
+          60977000,
+          60462000,
+          60946000,
+          61284000
+        ],
+        "operation_count": 92222475,
+        "position_between_anchors": {
+          "anchored_operations": 0.564700100251726,
+          "anchored_work": 0.6000459250213086
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.012591096840748217,
+          "anchored_work": 0.04764167756477966,
+          "ladder_affine": 0.252287510046872,
+          "ladder_cycles_bytes": 0.2637471212262703,
+          "pooled": 0.28255934332057575,
+          "unseen_cycles_bytes": 0.4214571068184234
+        },
+        "solver": "bundles",
+        "work_ns": 75146150.4100856
+      },
+      {
+        "case": "coins-large-spread",
+        "features": {
+          "bytes": [
+            866447,
+            866447,
+            866447
+          ],
+          "cycles": [
+            82374.0,
+            82374.0,
+            82374.0
+          ],
+          "instructions": [
+            329466,
+            329466,
+            329466
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1317563.1476405247,
+          "ladder_affine": 1355273.3990118902,
+          "ladder_cycles_bytes": 1346879.5285334585,
+          "pooled": 1445907.5165578737,
+          "unseen_cycles_bytes": 1319004.4532886897
+        },
+        "median_meter_cpu_ns": 67029000,
+        "median_native_ns": 1415000,
+        "native_ns": [
+          1425000,
+          1387000,
+          1461000,
+          1415000,
+          1249000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.043403836013929234
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.0688599663317847,
+          "ladder_affine": -0.04220961200573137,
+          "ladder_cycles_bytes": -0.04814167594808583,
+          "pooled": 0.021842767885423164,
+          "unseen_cycles_bytes": -0.06784137576771043
+        },
+        "solver": "residue",
+        "work_ns": 53035.716853757505
+      },
+      {
+        "case": "coins-large-clustered",
+        "features": {
+          "bytes": [
+            368314023,
+            368314023,
+            368314023
+          ],
+          "cycles": [
+            105969282.25,
+            105969282.25,
+            105969282.25
+          ],
+          "instructions": [
+            423877099,
+            423877099,
+            423877099
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 37080584.346624404,
+          "anchored_work": 27570538.300889745,
+          "ladder_affine": 32818847.620104376,
+          "ladder_cycles_bytes": 32283584.57315277,
+          "pooled": 33645768.67075436,
+          "unseen_cycles_bytes": 36052633.25749777
+        },
+        "median_meter_cpu_ns": 3149775000,
+        "median_native_ns": 38228000,
+        "native_ns": [
+          38713000,
+          38338000,
+          38228000,
+          38209000,
+          38160000
+        ],
+        "operation_count": 56042747,
+        "position_between_anchors": {
+          "anchored_operations": 0.34229991282929,
+          "anchored_work": 0.25073213715736625
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.030015058422506957,
+          "anchored_work": -0.27878679761196645,
+          "ladder_affine": -0.14149713246561746,
+          "ladder_cycles_bytes": -0.15549899097120512,
+          "pooled": -0.11986583994050548,
+          "unseen_cycles_bytes": -0.05690506284666286
+        },
+        "solver": "bundles",
+        "work_ns": 31569690.994349442
+      },
+      {
+        "case": "coins-large-clustered",
+        "features": {
+          "bytes": [
+            389526,
+            389526,
+            389526
+          ],
+          "cycles": [
+            33917.25,
+            33917.25,
+            33917.25
+          ],
+          "instructions": [
+            135639,
+            135639,
+            135639
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1281766.7955615404,
+          "ladder_affine": 1325734.3612718002,
+          "ladder_cycles_bytes": 1313864.0197878908,
+          "pooled": 1415677.228441979,
+          "unseen_cycles_bytes": 1281224.2592786944
+        },
+        "median_meter_cpu_ns": 64961000,
+        "median_native_ns": 1348000,
+        "native_ns": [
+          1318000,
+          1309000,
+          1357000,
+          1348000,
+          1353000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": -0.015086935356960133
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.049134424657610976,
+          "ladder_affine": -0.016517536148516143,
+          "ladder_cycles_bytes": -0.025323427457054293,
+          "pooled": 0.05020565908158692,
+          "unseen_cycles_bytes": -0.0495368996448855
+        },
+        "solver": "residue",
+        "work_ns": 23446.84487305144
+      }
+    ],
+    "ladder_models": {
+      "ladder_affine": {
+        "offset_ns": 1302327.0060998045,
+        "scale": 0.9983157776123185
+      },
+      "ladder_cycles_bytes": {
+        "bytes": 0.061075275881533546,
+        "cycles": 0.08022467658005819,
+        "offset_ns": 1287352.6114631256
+      },
+      "unseen_cycles_bytes": {
+        "20011": {
+          "bytes": 0.032743783485794674,
+          "cycles": 0.15159485583707752,
+          "offset_ns": 1310303.5489517297
+        },
+        "2879": {
+          "bytes": 0.058129473258381165,
+          "cycles": 0.10007221492954267,
+          "offset_ns": 1303855.5093691957
+        },
+        "3610093": {
+          "bytes": 0.0708791399286157,
+          "cycles": 0.08206170896933737,
+          "offset_ns": 1250831.6839203201
+        }
+      }
+    },
+    "overall": {
+      "anchored_operations": {
+        "cases": 8,
+        "maximum_absolute_relative_error": 0.2026949387737177,
+        "median_absolute_relative_error": 0.0451947529099877,
+        "within_20_percent": 7
+      },
+      "anchored_work": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.3448868936697166,
+        "median_absolute_relative_error": 0.04838805111119532,
+        "within_20_percent": 14
+      },
+      "ladder_affine": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.3527355276962414,
+        "median_absolute_relative_error": 0.21198878074894362,
+        "within_20_percent": 8
+      },
+      "ladder_cycles_bytes": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.37533531542845,
+        "median_absolute_relative_error": 0.17701593719444664,
+        "within_20_percent": 10
+      },
+      "pooled": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.3334505772991325,
+        "median_absolute_relative_error": 0.21276444685947937,
+        "within_20_percent": 7
+      },
+      "unseen_cycles_bytes": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.4214571068184234,
+        "median_absolute_relative_error": 0.28721588569152295,
+        "within_20_percent": 7
+      }
+    }
+  },
+  "repeat": {
+    "by_solver": {
+      "block8": {
+        "anchored_operations": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.20222318600767553,
+          "median_absolute_relative_error": 0.12512750862540906,
+          "within_20_percent": 3
+        },
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.05091218486555338,
+          "median_absolute_relative_error": 0.039082327949117035,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3481867125841678,
+          "median_absolute_relative_error": 0.34611662845933067,
+          "within_20_percent": 0
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.369132091152665,
+          "median_absolute_relative_error": 0.3589212137025981,
+          "within_20_percent": 0
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.32976424444125996,
+          "median_absolute_relative_error": 0.32663376502200603,
+          "within_20_percent": 0
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.4184723085461943,
+          "median_absolute_relative_error": 0.4054370483672454,
+          "within_20_percent": 0
+        }
+      },
+      "bundles": {
+        "anchored_operations": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.049384873365696635,
+          "median_absolute_relative_error": 0.029888297046853696,
+          "within_20_percent": 4
+        },
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.3453533876927384,
+          "median_absolute_relative_error": 0.1677416444158616,
+          "within_20_percent": 2
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.27235647532931506,
+          "median_absolute_relative_error": 0.22013866492664624,
+          "within_20_percent": 2
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.29478292729193467,
+          "median_absolute_relative_error": 0.22939643395615883,
+          "within_20_percent": 2
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.29060630944780597,
+          "median_absolute_relative_error": 0.228770701791145,
+          "within_20_percent": 1
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.43037553796116024,
+          "median_absolute_relative_error": 0.28303811755011754,
+          "within_20_percent": 1
+        }
+      },
+      "radix": {
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.103173813534704,
+          "median_absolute_relative_error": 0.08014584172970834,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.2830699111120413,
+          "median_absolute_relative_error": 0.16959350548894364,
+          "within_20_percent": 2
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.22488679628364827,
+          "median_absolute_relative_error": 0.11582864893806,
+          "within_20_percent": 3
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.25913814277877356,
+          "median_absolute_relative_error": 0.13590976740110794,
+          "within_20_percent": 2
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.40157908508322526,
+          "median_absolute_relative_error": 0.27961779186587704,
+          "within_20_percent": 2
+        }
+      },
+      "residue": {
+        "anchored_work": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.041311297261375945,
+          "median_absolute_relative_error": 0.03934708919572433,
+          "within_20_percent": 4
+        },
+        "ladder_affine": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.01219140013710629,
+          "median_absolute_relative_error": 0.011740149911927344,
+          "within_20_percent": 4
+        },
+        "ladder_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.018309381535380087,
+          "median_absolute_relative_error": 0.01746797578885545,
+          "within_20_percent": 4
+        },
+        "pooled": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.08063373823740871,
+          "median_absolute_relative_error": 0.05672446421017774,
+          "within_20_percent": 4
+        },
+        "unseen_cycles_bytes": {
+          "cases": 4,
+          "maximum_absolute_relative_error": 0.041717083561185975,
+          "median_absolute_relative_error": 0.038297803604965874,
+          "within_20_percent": 4
+        }
+      }
+    },
+    "calibration_sha256": "8d976525b454ac22fd08eca632131cb07d0394587a54c8c17f19fb33eea17569",
+    "cells": [
+      {
+        "case": "paths-sparse-narrow",
+        "features": {
+          "bytes": [
+            86622806,
+            86622806,
+            86622806
+          ],
+          "cycles": [
+            28844666.0,
+            28844666.0,
+            28844666.0
+          ],
+          "instructions": [
+            115378604,
+            115378604,
+            115378604
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 14545752.54479294,
+          "ladder_affine": 9212641.017244833,
+          "ladder_cycles_bytes": 8891918.386455486,
+          "pooled": 9487147.350491634,
+          "unseen_cycles_bytes": 8519364.937486377
+        },
+        "median_meter_cpu_ns": 1107107000,
+        "median_native_ns": 14085000,
+        "native_ns": [
+          13985000,
+          14085000,
+          13888000,
+          14289000,
+          14481000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.24403226344121176
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": 0.05299742626420323,
+          "anchored_work": 0.0327122857502975,
+          "ladder_affine": -0.34592538038730336,
+          "ladder_cycles_bytes": -0.3686958902055033,
+          "pooled": -0.32643611285114427,
+          "unseen_cycles_bytes": -0.39514625931939107
+        },
+        "solver": "block8",
+        "work_ns": 7923659.215387943
+      },
+      {
+        "case": "paths-sparse-narrow",
+        "features": {
+          "bytes": [
+            18575874,
+            18575874,
+            18575874
+          ],
+          "cycles": [
+            1838267.0,
+            1838267.0,
+            1838267.0
+          ],
+          "instructions": [
+            7353008,
+            7353008,
+            7353008
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 2785330.4324663514,
+          "ladder_affine": 2446624.989833553,
+          "ladder_cycles_bytes": 2569353.6162965256,
+          "pooled": 2562798.0976448436,
+          "unseen_cycles_bytes": 2197219.7661221894
+        },
+        "median_meter_cpu_ns": 109554000,
+        "median_native_ns": 2538000,
+        "native_ns": [
+          2515000,
+          2538000,
+          2579000,
+          2398000,
+          2543000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.2195927720916598
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": 0.09745091901747505,
+          "ladder_affine": -0.03600276208291853,
+          "ladder_cycles_bytes": 0.012353670723611376,
+          "pooled": 0.009770724052341917,
+          "unseen_cycles_bytes": -0.13427117174066616
+        },
+        "solver": "radix",
+        "work_ns": 1146228.4874136487
+      },
+      {
+        "case": "paths-sparse-wide",
+        "features": {
+          "bytes": [
+            86625870,
+            86625870,
+            86625870
+          ],
+          "cycles": [
+            28867978.75,
+            28867978.75,
+            28867978.75
+          ],
+          "instructions": [
+            115471825,
+            115471825,
+            115471825
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 14550988.404403491,
+          "ladder_affine": 9215751.556660915,
+          "ladder_cycles_bytes": 8893975.778929729,
+          "pooled": 9490330.68041495,
+          "unseen_cycles_bytes": 8522999.357414393
+        },
+        "median_meter_cpu_ns": 1107624000,
+        "median_native_ns": 14098000,
+        "native_ns": [
+          14061000,
+          13951000,
+          14240000,
+          14098000,
+          14422000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.24413044562712818
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": 0.05202643984475119,
+          "anchored_work": 0.0321313948363946,
+          "ladder_affine": -0.34630787653135797,
+          "ladder_cycles_bytes": -0.369132091152665,
+          "pooled": -0.3268314171928678,
+          "unseen_cycles_bytes": -0.3954462081561645
+        },
+        "solver": "block8",
+        "work_ns": 7926775.002482405
+      },
+      {
+        "case": "paths-sparse-wide",
+        "features": {
+          "bytes": [
+            21285191,
+            21285191,
+            21285191
+          ],
+          "cycles": [
+            2247409.75,
+            2247409.75,
+            2247409.75
+          ],
+          "instructions": [
+            8989549,
+            8989549,
+            8989549
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 3031219.7489092164,
+          "ladder_affine": 2631430.553372605,
+          "ladder_cycles_bytes": 2767649.24431588,
+          "pooled": 2751928.3421830265,
+          "unseen_cycles_bytes": 2347956.9915676075
+        },
+        "median_meter_cpu_ns": 117319000,
+        "median_native_ns": 2900000,
+        "native_ns": [
+          2899000,
+          2960000,
+          2900000,
+          2902000,
+          2868000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.26114918859374964
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": 0.045248189279040174,
+          "ladder_affine": -0.09261015400944661,
+          "ladder_cycles_bytes": -0.045638191615213874,
+          "pooled": -0.05105919235068057,
+          "unseen_cycles_bytes": -0.19035965808013533
+        },
+        "solver": "radix",
+        "work_ns": 1331345.829724969
+      },
+      {
+        "case": "paths-dense-narrow",
+        "features": {
+          "bytes": [
+            132111638,
+            132111638,
+            132111638
+          ],
+          "cycles": [
+            34067224.0,
+            34067224.0,
+            34067224.0
+          ],
+          "instructions": [
+            136268846,
+            136268846,
+            136268846
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 19416653.527575962,
+          "ladder_affine": 12106364.421945063,
+          "ladder_cycles_bytes": 12089139.376854813,
+          "pooled": 12448587.496968444,
+          "unseen_cycles_bytes": 10800554.330626842
+        },
+        "median_meter_cpu_ns": 1197268000,
+        "median_native_ns": 18476000,
+        "native_ns": [
+          18313000,
+          18476000,
+          18462000,
+          18936000,
+          19386000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.3353707907211214
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": -0.19725759098661488,
+          "anchored_work": 0.05091218486555338,
+          "ladder_affine": -0.3447518715119581,
+          "ladder_cycles_bytes": -0.3456841644915126,
+          "pooled": -0.3262292976310649,
+          "unseen_cycles_bytes": -0.41542788857832635
+        },
+        "solver": "block8",
+        "work_ns": 10822264.516028564
+      },
+      {
+        "case": "paths-dense-narrow",
+        "features": {
+          "bytes": [
+            65398908,
+            65398908,
+            65398908
+          ],
+          "cycles": [
+            7197604.75,
+            7197604.75,
+            7197604.75
+          ],
+          "instructions": [
+            28790369,
+            28790369,
+            28790369
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 6745672.177546904,
+          "ladder_affine": 5423139.783541164,
+          "ladder_cycles_bytes": 5859034.473133998,
+          "pooled": 5608967.055033849,
+          "unseen_cycles_bytes": 4542831.087159649
+        },
+        "median_meter_cpu_ns": 227858000,
+        "median_native_ns": 7198000,
+        "native_ns": [
+          6900000,
+          7002000,
+          7612000,
+          7198000,
+          7674000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.8889085985375874
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": -0.06284076444194164,
+          "ladder_affine": -0.24657685696844067,
+          "ladder_cycles_bytes": -0.18601910626090612,
+          "pooled": -0.2207603424515353,
+          "unseen_cycles_bytes": -0.36887592565161875
+        },
+        "solver": "radix",
+        "work_ns": 4127764.851415198
+      },
+      {
+        "case": "paths-dense-wide",
+        "features": {
+          "bytes": [
+            132231726,
+            132231726,
+            132231726
+          ],
+          "cycles": [
+            34111386.75,
+            34111386.75,
+            34111386.75
+          ],
+          "instructions": [
+            136445467,
+            136445467,
+            136445467
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 14831468.748931304,
+          "anchored_work": 19436005.013420288,
+          "ladder_affine": 12117860.826347737,
+          "ladder_cycles_bytes": 12100016.72692051,
+          "pooled": 12460352.931592537,
+          "unseen_cycles_bytes": 10811181.311817702
+        },
+        "median_meter_cpu_ns": 1199888000,
+        "median_native_ns": 18591000,
+        "native_ns": [
+          18486000,
+          18591000,
+          18898000,
+          18627000,
+          18412000
+        ],
+        "operation_count": 18030012,
+        "position_between_anchors": {
+          "anchored_operations": 0.24938997804026597,
+          "anchored_work": 0.33573366736836724
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_operations": -0.20222318600767553,
+          "anchored_work": 0.04545237014793657,
+          "ladder_affine": -0.3481867125841678,
+          "ladder_cycles_bytes": -0.3491465371996929,
+          "pooled": -0.32976424444125996,
+          "unseen_cycles_bytes": -0.4184723085461943
+        },
+        "solver": "block8",
+        "work_ns": 10833780.315598685
+      },
+      {
+        "case": "paths-dense-wide",
+        "features": {
+          "bytes": [
+            72718056,
+            72718056,
+            72718056
+          ],
+          "cycles": [
+            8157456.25,
+            8157456.25,
+            8157456.25
+          ],
+          "instructions": [
+            32629745,
+            32629745,
+            32629745
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            2792,
+            2792,
+            2792
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 7385363.645541713,
+          "ladder_affine": 5903919.28199234,
+          "ladder_cycles_bytes": 6383057.232604156,
+          "pooled": 6100997.3942168,
+          "unseen_cycles_bytes": 4927996.23433964
+        },
+        "median_meter_cpu_ns": 245311000,
+        "median_native_ns": 8235000,
+        "native_ns": [
+          7523000,
+          8235000,
+          8064000,
+          8556000,
+          8442000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.9970193756196911
+        },
+        "problem": "20011",
+        "signed_relative_error": {
+          "anchored_work": -0.103173813534704,
+          "ladder_affine": -0.2830699111120413,
+          "ladder_cycles_bytes": -0.22488679628364827,
+          "pooled": -0.25913814277877356,
+          "unseen_cycles_bytes": -0.40157908508322526
+        },
+        "solver": "radix",
+        "work_ns": 4609355.455543544
+      },
+      {
+        "case": "coins-small-spread",
+        "features": {
+          "bytes": [
+            86878407,
+            86878407,
+            86878407
+          ],
+          "cycles": [
+            21009462.75,
+            21009462.75,
+            21009462.75
+          ],
+          "instructions": [
+            84037831,
+            84037831,
+            84037831
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 6789720.868208665,
+          "anchored_work": 7065072.577233576,
+          "ladder_affine": 8230246.032948485,
+          "ladder_cycles_bytes": 8278952.641375811,
+          "pooled": 8481763.096603677,
+          "unseen_cycles_bytes": 9132770.86824118
+        },
+        "median_meter_cpu_ns": 532127000,
+        "median_native_ns": 6974000,
+        "native_ns": [
+          6922000,
+          6833000,
+          7072000,
+          6974000,
+          7045000
+        ],
+        "operation_count": 8596502,
+        "position_between_anchors": {
+          "anchored_operations": 0.05064338681862414,
+          "anchored_work": 0.05329461935752254
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.026423735559411354,
+          "anchored_work": 0.013058872560019585,
+          "ladder_affine": 0.18013278361750573,
+          "ladder_cycles_bytes": 0.18711681120960866,
+          "pooled": 0.21619774829418947,
+          "unseen_cycles_bytes": 0.3095455790423258
+        },
+        "solver": "bundles",
+        "work_ns": 6939606.868097639
+      },
+      {
+        "case": "coins-small-spread",
+        "features": {
+          "bytes": [
+            865671,
+            865671,
+            865671
+          ],
+          "cycles": [
+            82311.75,
+            82311.75,
+            82311.75
+          ],
+          "instructions": [
+            329227,
+            329227,
+            329227
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1317507.4567787063,
+          "ladder_affine": 1355227.4430869569,
+          "ladder_cycles_bytes": 1346827.1401332573,
+          "pooled": 1445860.4852069004,
+          "unseen_cycles_bytes": 1318944.3427347217
+        },
+        "median_meter_cpu_ns": 67021000,
+        "median_native_ns": 1371000,
+        "native_ns": [
+          1371000,
+          1433000,
+          1349000,
+          1340000,
+          1436000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.04331283787370302
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.03901717229853663,
+          "ladder_affine": -0.011504417879681372,
+          "ladder_cycles_bytes": -0.017631553513306142,
+          "pooled": 0.0546028338489426,
+          "unseen_cycles_bytes": -0.03796911543783976
+        },
+        "solver": "residue",
+        "work_ns": 52989.683398247704
+      },
+      {
+        "case": "coins-small-clustered",
+        "features": {
+          "bytes": [
+            18931183,
+            18931183,
+            18931183
+          ],
+          "cycles": [
+            6575279.75,
+            6575279.75,
+            6575279.75
+          ],
+          "instructions": [
+            26301099,
+            26301099,
+            26301099
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 4004941.52851032,
+          "anchored_work": 2758026.177650493,
+          "ladder_affine": 3065562.1694375956,
+          "ladder_cycles_bytes": 2971079.5273190793,
+          "pooled": 3196219.1802712325,
+          "unseen_cycles_bytes": 3132236.3460280285
+        },
+        "median_meter_cpu_ns": 296364000,
+        "median_native_ns": 4213000,
+        "native_ns": [
+          4212000,
+          4202000,
+          4213000,
+          4317000,
+          4355000
+        ],
+        "operation_count": 4234549,
+        "position_between_anchors": {
+          "anchored_operations": 0.023830051883440083,
+          "anchored_work": 0.011824088444322952
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.049384873365696635,
+          "anchored_work": -0.3453533876927384,
+          "ladder_affine": -0.27235647532931506,
+          "ladder_cycles_bytes": -0.29478292729193467,
+          "pooled": -0.24134365528810053,
+          "unseen_cycles_bytes": -0.25653065605790926
+        },
+        "solver": "bundles",
+        "work_ns": 1766209.8535144236
+      },
+      {
+        "case": "coins-small-clustered",
+        "features": {
+          "bytes": [
+            388750,
+            388750,
+            388750
+          ],
+          "cycles": [
+            33855.0,
+            33855.0,
+            33855.0
+          ],
+          "instructions": [
+            135400,
+            135400,
+            135400
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1281711.104699722,
+          "ladder_affine": 1325688.405346867,
+          "ladder_cycles_bytes": 1313811.6313876896,
+          "pooled": 1415630.1970910055,
+          "unseen_cycles_bytes": 1281164.1487247264
+        },
+        "median_meter_cpu_ns": 65406000,
+        "median_native_ns": 1310000,
+        "native_ns": [
+          1349000,
+          1310000,
+          1331000,
+          1297000,
+          1241000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": -0.015177933497186354
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.021594576565097667,
+          "ladder_affine": 0.011975881944173317,
+          "ladder_cycles_bytes": 0.0029096422806791367,
+          "pooled": 0.08063373823740871,
+          "unseen_cycles_bytes": -0.022012100210132557
+        },
+        "solver": "residue",
+        "work_ns": 23400.811417541634
+      },
+      {
+        "case": "coins-large-spread",
+        "features": {
+          "bytes": [
+            941561915,
+            941561915,
+            941561915
+          ],
+          "cycles": [
+            227197247.75,
+            227197247.75,
+            227197247.75
+          ],
+          "instructions": [
+            908788961,
+            908788961,
+            908788961
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 60178623.01194376,
+          "anchored_work": 63849569.68086307,
+          "ladder_affine": 76321914.58731666,
+          "ladder_cycles_bytes": 77020332.05025627,
+          "pooled": 78166861.73801582,
+          "unseen_cycles_bytes": 86632124.83215563
+        },
+        "median_meter_cpu_ns": 5098343000,
+        "median_native_ns": 60566000,
+        "native_ns": [
+          60527000,
+          60653000,
+          62010000,
+          60458000,
+          60566000
+        ],
+        "operation_count": 92222475,
+        "position_between_anchors": {
+          "anchored_operations": 0.564700100251726,
+          "anchored_work": 0.6000459250213086
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.006395948024572218,
+          "anchored_work": 0.05421473567452151,
+          "ladder_affine": 0.26014454623578676,
+          "ladder_cycles_bytes": 0.271676056702709,
+          "pooled": 0.29060630944780597,
+          "unseen_cycles_bytes": 0.43037553796116024
+        },
+        "solver": "bundles",
+        "work_ns": 75146150.4100856
+      },
+      {
+        "case": "coins-large-spread",
+        "features": {
+          "bytes": [
+            866447,
+            866447,
+            866447
+          ],
+          "cycles": [
+            82374.0,
+            82374.0,
+            82374.0
+          ],
+          "instructions": [
+            329466,
+            329466,
+            329466
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1317563.1476405247,
+          "ladder_affine": 1355273.3990118902,
+          "ladder_cycles_bytes": 1346879.5285334585,
+          "pooled": 1445907.5165578737,
+          "unseen_cycles_bytes": 1319004.4532886897
+        },
+        "median_meter_cpu_ns": 67118000,
+        "median_native_ns": 1372000,
+        "native_ns": [
+          1372000,
+          1364000,
+          1477000,
+          1410000,
+          1342000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": 0.043403836013929234
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.039677006092912026,
+          "ladder_affine": -0.01219140013710629,
+          "ladder_cycles_bytes": -0.018309381535380087,
+          "pooled": 0.053868452301657266,
+          "unseen_cycles_bytes": -0.038626491772091986
+        },
+        "solver": "residue",
+        "work_ns": 53035.716853757505
+      },
+      {
+        "case": "coins-large-clustered",
+        "features": {
+          "bytes": [
+            368314023,
+            368314023,
+            368314023
+          ],
+          "cycles": [
+            105969282.25,
+            105969282.25,
+            105969282.25
+          ],
+          "instructions": [
+            423877099,
+            423877099,
+            423877099
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_operations": 37080584.346624404,
+          "anchored_work": 27570538.300889745,
+          "ladder_affine": 32818847.620104376,
+          "ladder_cycles_bytes": 32283584.57315277,
+          "pooled": 33645768.67075436,
+          "unseen_cycles_bytes": 36052633.25749777
+        },
+        "median_meter_cpu_ns": 3133216000,
+        "median_native_ns": 38360000,
+        "native_ns": [
+          38695000,
+          38360000,
+          38422000,
+          38330000,
+          38341000
+        ],
+        "operation_count": 56042747,
+        "position_between_anchors": {
+          "anchored_operations": 0.34229991282929,
+          "anchored_work": 0.25073213715736625
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_operations": -0.03335285853429604,
+          "anchored_work": -0.2812685531572017,
+          "ladder_affine": -0.14445131334451577,
+          "ladder_cycles_bytes": -0.158404990272347,
+          "pooled": -0.12289445592402615,
+          "unseen_cycles_bytes": -0.060150332182018484
+        },
+        "solver": "bundles",
+        "work_ns": 31569690.994349442
+      },
+      {
+        "case": "coins-large-clustered",
+        "features": {
+          "bytes": [
+            389526,
+            389526,
+            389526
+          ],
+          "cycles": [
+            33917.25,
+            33917.25,
+            33917.25
+          ],
+          "instructions": [
+            135639,
+            135639,
+            135639
+          ],
+          "movs": [
+            0,
+            0,
+            0
+          ],
+          "stos": [
+            1984,
+            1984,
+            1984
+          ]
+        },
+        "forecast_ns": {
+          "anchored_work": 1281766.7955615404,
+          "ladder_affine": 1325734.3612718002,
+          "ladder_cycles_bytes": 1313864.0197878908,
+          "pooled": 1415677.228441979,
+          "unseen_cycles_bytes": 1281224.2592786944
+        },
+        "median_meter_cpu_ns": 65674000,
+        "median_native_ns": 1337000,
+        "native_ns": [
+          1352000,
+          1337000,
+          1302000,
+          1335000,
+          1379000
+        ],
+        "operation_count": null,
+        "position_between_anchors": {
+          "anchored_work": -0.015086935356960133
+        },
+        "problem": "3610093",
+        "signed_relative_error": {
+          "anchored_work": -0.041311297261375945,
+          "ladder_affine": -0.008426057388331909,
+          "ladder_cycles_bytes": -0.017304398064404758,
+          "pooled": 0.05884609457141288,
+          "unseen_cycles_bytes": -0.041717083561185975
+        },
+        "solver": "residue",
+        "work_ns": 23446.84487305144
+      }
+    ],
+    "ladder_models": {
+      "ladder_affine": {
+        "offset_ns": 1302327.0060998045,
+        "scale": 0.9983157776123185
+      },
+      "ladder_cycles_bytes": {
+        "bytes": 0.061075275881533546,
+        "cycles": 0.08022467658005819,
+        "offset_ns": 1287352.6114631256
+      },
+      "unseen_cycles_bytes": {
+        "20011": {
+          "bytes": 0.032743783485794674,
+          "cycles": 0.15159485583707752,
+          "offset_ns": 1310303.5489517297
+        },
+        "2879": {
+          "bytes": 0.058129473258381165,
+          "cycles": 0.10007221492954267,
+          "offset_ns": 1303855.5093691957
+        },
+        "3610093": {
+          "bytes": 0.0708791399286157,
+          "cycles": 0.08206170896933737,
+          "offset_ns": 1250831.6839203201
+        }
+      }
+    },
+    "overall": {
+      "anchored_operations": {
+        "cases": 8,
+        "maximum_absolute_relative_error": 0.20222318600767553,
+        "median_absolute_relative_error": 0.050705656605223914,
+        "within_20_percent": 7
+      },
+      "anchored_work": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.3453533876927384,
+        "median_absolute_relative_error": 0.04535027971348837,
+        "within_20_percent": 14
+      },
+      "ladder_affine": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.3481867125841678,
+        "median_absolute_relative_error": 0.2133548202929732,
+        "within_20_percent": 8
+      },
+      "ladder_cycles_bytes": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.369132091152665,
+        "median_absolute_relative_error": 0.1865679587352574,
+        "within_20_percent": 9
+      },
+      "pooled": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.32976424444125996,
+        "median_absolute_relative_error": 0.2184790453728624,
+        "within_20_percent": 7
+      },
+      "unseen_cycles_bytes": {
+        "cases": 16,
+        "maximum_absolute_relative_error": 0.43037553796116024,
+        "median_absolute_relative_error": 0.28303811755011754,
+        "within_20_percent": 7
+      }
+    }
+  }
+}

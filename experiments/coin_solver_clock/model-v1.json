@@ -1,0 +1,49 @@
+{
+  "residue_fallback_site": 17532,
+  "runtime_files": {
+    "profile/libloop_profile.so": "eeda947593ad9bc219199b4b6f35449fe7372479d950313664976da766b853f3",
+    "runtime/dynamorio/bin64/drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "runtime/dynamorio/ext/lib64/release/libdrmgr.so": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a",
+    "runtime/dynamorio/lib64/release/libdrpreload.so": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113",
+    "runtime/dynamorio/lib64/release/libdynamorio.so": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f"
+  },
+  "solvers": {
+    "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede": {
+      "hot_range": [
+        1738242,
+        6874740
+      ],
+      "hot_site": 16013,
+      "ns_per_hot_visit": 1.51837187744285,
+      "offset_ns": 2400613.9162430107,
+      "solver": "frontier"
+    },
+    "2cf1597ad21c7855d1c990f821b5e12e138e4edb5e2fed2544094b41b6555c20": {
+      "hot_range": [
+        357912,
+        163036408
+      ],
+      "hot_site": 16830,
+      "ns_per_hot_visit": 0.6627514739765148,
+      "offset_ns": 1321561.2096953033,
+      "solver": "bundles"
+    },
+    "cce5b02b3bc7c1eb0364b5423e8331d76ae9a460704f55bb2b62bd91a65ebb9b": {
+      "hot_range": [
+        346,
+        63082
+      ],
+      "hot_site": 17887,
+      "ns_per_hot_visit": 9.733684290855056,
+      "offset_ns": 1335918.9234393705,
+      "solver": "residue"
+    }
+  },
+  "sources": {
+    "frontier_model_sha256": "fa437480193e742ec931c727d0bea6084cc90b1927efbc6aa18f23f0ce6254b0",
+    "loop_primary_archive_sha256": "76e3492a5ac38dfa9d98f3d7e09aeaf5078a861d1ffdc68c2ec7b2460ebe889f",
+    "loop_registration_sha256": "1321ef94261089a84d48466fae4024ce5e23829ef68d30fa22288bbfea47873b",
+    "loop_results_sha256": "9d4156fbdf320cb0e99a53b51171b87eb06f74dfe154be90acf6a19f2aa74e6d"
+  },
+  "version": 1
+}

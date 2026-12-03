@@ -272,3 +272,5 @@ These single-threaded fixtures do not qualify concurrent code patching, runtime
 GC/deoptimization, a particular JVM/Node compilation, or `isolate` execution.
 Counts remain a diagnostic BB-entry metric, including its separate application
 signal limitations, with application-mutable reports and no CPU-time conversion.
+
+The prepared runtime tracks executable areas in writable memory one page at a time. A write to a JIT code cache can then preserve translations on other pages. Set the DynamoRIO option `-no_page_granular_writable_code` to compare older region tracking. [OpenJDK 17 timings and replay](../experiments/java_timing/README.md#page-tracking-in-the-prepared-runtime)

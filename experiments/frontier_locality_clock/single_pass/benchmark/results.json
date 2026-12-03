@@ -1,0 +1,626 @@
+{
+  "primary": {
+    "cells": [
+      {
+        "case": "locality-narrow-forward-x2",
+        "features": {
+          "fill_visits": 5643,
+          "misses": 5627,
+          "queue_visits": 540186,
+          "reads": 539364
+        },
+        "input_sha256": "a5105f85b4b58064309978e1d9c0755c1e785c7fa780ceba00cb5ae22f59c690",
+        "median_cpu_ns": {
+          "histogram": 30582000,
+          "locality": 28498000,
+          "native": 2623000,
+          "single_pass": 28767000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            30582000,
+            30540000,
+            30586000,
+            31430000,
+            30373000
+          ],
+          "locality": [
+            28747000,
+            28450000,
+            28658000,
+            28460000,
+            28498000
+          ],
+          "native": [
+            2717000,
+            2623000,
+            2598000,
+            2642000,
+            2605000
+          ],
+          "single_pass": [
+            28793000,
+            28767000,
+            28434000,
+            29043000,
+            28617000
+          ]
+        },
+        "separate_medians_sum_ns": 59080000,
+        "separate_over_single": 2.053742135085341,
+        "single_over_native": 10.967213114754099,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-narrow-reverse-x11",
+        "features": {
+          "fill_visits": 30964,
+          "misses": 94292,
+          "queue_visits": 540186,
+          "reads": 539364
+        },
+        "input_sha256": "8ebd798c34270355a1d8bbece7aded15ff0629e5dba4e219c20143521cd3b099",
+        "median_cpu_ns": {
+          "histogram": 31962000,
+          "locality": 30098000,
+          "native": 3901000,
+          "single_pass": 30360000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            32315000,
+            32094000,
+            31915000,
+            31881000,
+            31962000
+          ],
+          "locality": [
+            30313000,
+            30045000,
+            30400000,
+            29918000,
+            30098000
+          ],
+          "native": [
+            3964000,
+            4007000,
+            3802000,
+            3901000,
+            3859000
+          ],
+          "single_pass": [
+            30142000,
+            30360000,
+            30605000,
+            30630000,
+            30016000
+          ]
+        },
+        "separate_medians_sum_ns": 62060000,
+        "separate_over_single": 2.044137022397892,
+        "single_over_native": 7.782619841066393,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-narrow-reachable-x41",
+        "features": {
+          "fill_visits": 115368,
+          "misses": 546381,
+          "queue_visits": 1062678,
+          "reads": 1062615
+        },
+        "input_sha256": "74ed6d28e3ee9255adad52e2ba90dd934aa50518d621d9d1d8ca5d94d02e41e4",
+        "median_cpu_ns": {
+          "histogram": 34859000,
+          "locality": 33800000,
+          "native": 6251000,
+          "single_pass": 33848000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            34859000,
+            35590000,
+            34798000,
+            35220000,
+            34653000
+          ],
+          "locality": [
+            33931000,
+            33630000,
+            33193000,
+            33887000,
+            33800000
+          ],
+          "native": [
+            6285000,
+            6251000,
+            6567000,
+            6170000,
+            6122000
+          ],
+          "single_pass": [
+            34140000,
+            33848000,
+            34506000,
+            33642000,
+            33134000
+          ]
+        },
+        "separate_medians_sum_ns": 68659000,
+        "separate_over_single": 2.028450720869771,
+        "single_over_native": 5.414813629819229,
+        "stdout_sha256": "e5f97c1c5501a9d57e773af04b6064ada69af321b5ee52e9eccde11d4b44e0fc"
+      },
+      {
+        "case": "locality-wide-forward-x11",
+        "features": {
+          "fill_visits": 30964,
+          "misses": 282626,
+          "queue_visits": 540186,
+          "reads": 524136
+        },
+        "input_sha256": "04aa3b33f0a6b09d4bcd9da4685278976a0dd88a6cf0bdc09f8fb29ec516bec5",
+        "median_cpu_ns": {
+          "histogram": 32201000,
+          "locality": 30600000,
+          "native": 4283000,
+          "single_pass": 31064000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            32057000,
+            32099000,
+            32854000,
+            32967000,
+            32201000
+          ],
+          "locality": [
+            30784000,
+            30600000,
+            30687000,
+            30404000,
+            30444000
+          ],
+          "native": [
+            4348000,
+            4155000,
+            4283000,
+            5283000,
+            4001000
+          ],
+          "single_pass": [
+            31680000,
+            30985000,
+            31141000,
+            31064000,
+            30974000
+          ]
+        },
+        "separate_medians_sum_ns": 62801000,
+        "separate_over_single": 2.0216649497810972,
+        "single_over_native": 7.252860144758347,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-wide-reverse-x41",
+        "features": {
+          "fill_visits": 115368,
+          "misses": 253262,
+          "queue_visits": 540186,
+          "reads": 524136
+        },
+        "input_sha256": "4e4e0b57567a9603d4e25ede93d8183776d2eb038bd765629e9ab4c4920b1653",
+        "median_cpu_ns": {
+          "histogram": 33046000,
+          "locality": 31211000,
+          "native": 5618000,
+          "single_pass": 31564000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            33046000,
+            32624000,
+            33604000,
+            35273000,
+            32504000
+          ],
+          "locality": [
+            31401000,
+            31129000,
+            31211000,
+            31419000,
+            31125000
+          ],
+          "native": [
+            5571000,
+            5618000,
+            5660000,
+            5810000,
+            4867000
+          ],
+          "single_pass": [
+            30819000,
+            31742000,
+            31857000,
+            31364000,
+            31564000
+          ]
+        },
+        "separate_medians_sum_ns": 64257000,
+        "separate_over_single": 2.0357685971359776,
+        "single_over_native": 5.618369526521894,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-wide-reachable-x2",
+        "features": {
+          "fill_visits": 5643,
+          "misses": 445571,
+          "queue_visits": 814932,
+          "reads": 796921
+        },
+        "input_sha256": "0cbcd32eba8d06570b043a774428c73b4f22ada59093bb661a4a1419f1348b27",
+        "median_cpu_ns": {
+          "histogram": 32150000,
+          "locality": 31165000,
+          "native": 3817000,
+          "single_pass": 31454000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            32150000,
+            32141000,
+            32226000,
+            32334000,
+            31553000
+          ],
+          "locality": [
+            31252000,
+            30868000,
+            31165000,
+            31768000,
+            31066000
+          ],
+          "native": [
+            3778000,
+            3842000,
+            3824000,
+            3817000,
+            3761000
+          ],
+          "single_pass": [
+            31454000,
+            31358000,
+            31389000,
+            31670000,
+            31509000
+          ]
+        },
+        "separate_medians_sum_ns": 63315000,
+        "separate_over_single": 2.012939530743308,
+        "single_over_native": 8.240503012837307,
+        "stdout_sha256": "f14b4987904bcb5814e4459a057ed4d20f58a633152288a761214dcd28780b56"
+      }
+    ],
+    "median_case_cpu_ns": {
+      "histogram": 32175500.0,
+      "locality": 30882500.0,
+      "native": 4092000.0,
+      "single_pass": 31259000.0
+    },
+    "median_case_separate_over_single": 2.032109659002874,
+    "median_case_single_over_native": 7.51773999291237
+  },
+  "repeat": {
+    "cells": [
+      {
+        "case": "locality-narrow-forward-x2",
+        "features": {
+          "fill_visits": 5643,
+          "misses": 5627,
+          "queue_visits": 540186,
+          "reads": 539364
+        },
+        "input_sha256": "a5105f85b4b58064309978e1d9c0755c1e785c7fa780ceba00cb5ae22f59c690",
+        "median_cpu_ns": {
+          "histogram": 30490000,
+          "locality": 28708000,
+          "native": 2604000,
+          "single_pass": 28390000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            31240000,
+            30265000,
+            30345000,
+            30490000,
+            30579000
+          ],
+          "locality": [
+            28817000,
+            28708000,
+            29071000,
+            28277000,
+            28532000
+          ],
+          "native": [
+            2927000,
+            2604000,
+            2508000,
+            2642000,
+            2570000
+          ],
+          "single_pass": [
+            28390000,
+            28973000,
+            28313000,
+            28794000,
+            28248000
+          ]
+        },
+        "separate_medians_sum_ns": 59198000,
+        "separate_over_single": 2.0851708348009863,
+        "single_over_native": 10.902457757296467,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-narrow-reverse-x11",
+        "features": {
+          "fill_visits": 30964,
+          "misses": 94292,
+          "queue_visits": 540186,
+          "reads": 539364
+        },
+        "input_sha256": "8ebd798c34270355a1d8bbece7aded15ff0629e5dba4e219c20143521cd3b099",
+        "median_cpu_ns": {
+          "histogram": 31876000,
+          "locality": 30049000,
+          "native": 3750000,
+          "single_pass": 30352000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            33161000,
+            31918000,
+            31101000,
+            31774000,
+            31876000
+          ],
+          "locality": [
+            30288000,
+            30739000,
+            29685000,
+            30049000,
+            29772000
+          ],
+          "native": [
+            3750000,
+            3914000,
+            3666000,
+            3786000,
+            3731000
+          ],
+          "single_pass": [
+            30252000,
+            30870000,
+            30352000,
+            30579000,
+            30140000
+          ]
+        },
+        "separate_medians_sum_ns": 61925000,
+        "separate_over_single": 2.04022799156563,
+        "single_over_native": 8.093866666666667,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-narrow-reachable-x41",
+        "features": {
+          "fill_visits": 115368,
+          "misses": 546381,
+          "queue_visits": 1062678,
+          "reads": 1062615
+        },
+        "input_sha256": "74ed6d28e3ee9255adad52e2ba90dd934aa50518d621d9d1d8ca5d94d02e41e4",
+        "median_cpu_ns": {
+          "histogram": 34344000,
+          "locality": 33632000,
+          "native": 6262000,
+          "single_pass": 33730000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            34522000,
+            33991000,
+            33274000,
+            34700000,
+            34344000
+          ],
+          "locality": [
+            34040000,
+            33632000,
+            33154000,
+            33203000,
+            34398000
+          ],
+          "native": [
+            6052000,
+            6262000,
+            6516000,
+            6583000,
+            5928000
+          ],
+          "single_pass": [
+            34240000,
+            33382000,
+            34140000,
+            33730000,
+            33050000
+          ]
+        },
+        "separate_medians_sum_ns": 67976000,
+        "separate_over_single": 2.0152979543433145,
+        "single_over_native": 5.386458000638774,
+        "stdout_sha256": "e5f97c1c5501a9d57e773af04b6064ada69af321b5ee52e9eccde11d4b44e0fc"
+      },
+      {
+        "case": "locality-wide-forward-x11",
+        "features": {
+          "fill_visits": 30964,
+          "misses": 282626,
+          "queue_visits": 540186,
+          "reads": 524136
+        },
+        "input_sha256": "04aa3b33f0a6b09d4bcd9da4685278976a0dd88a6cf0bdc09f8fb29ec516bec5",
+        "median_cpu_ns": {
+          "histogram": 32107000,
+          "locality": 30564000,
+          "native": 4191000,
+          "single_pass": 30718000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            31985000,
+            32144000,
+            32072000,
+            32473000,
+            32107000
+          ],
+          "locality": [
+            30822000,
+            30196000,
+            30176000,
+            30564000,
+            30618000
+          ],
+          "native": [
+            4199000,
+            4080000,
+            4191000,
+            4158000,
+            4216000
+          ],
+          "single_pass": [
+            31084000,
+            30600000,
+            30541000,
+            30718000,
+            31425000
+          ]
+        },
+        "separate_medians_sum_ns": 62671000,
+        "separate_over_single": 2.040204440393255,
+        "single_over_native": 7.3295156287282275,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-wide-reverse-x41",
+        "features": {
+          "fill_visits": 115368,
+          "misses": 253262,
+          "queue_visits": 540186,
+          "reads": 524136
+        },
+        "input_sha256": "4e4e0b57567a9603d4e25ede93d8183776d2eb038bd765629e9ab4c4920b1653",
+        "median_cpu_ns": {
+          "histogram": 32201000,
+          "locality": 30768000,
+          "native": 5356000,
+          "single_pass": 31262000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            32328000,
+            32201000,
+            32780000,
+            31913000,
+            31900000
+          ],
+          "locality": [
+            30768000,
+            30717000,
+            30519000,
+            31140000,
+            31428000
+          ],
+          "native": [
+            5437000,
+            4937000,
+            5086000,
+            5427000,
+            5356000
+          ],
+          "single_pass": [
+            31712000,
+            31385000,
+            30774000,
+            31100000,
+            31262000
+          ]
+        },
+        "separate_medians_sum_ns": 62969000,
+        "separate_over_single": 2.0142345339389673,
+        "single_over_native": 5.836818521284541,
+        "stdout_sha256": "ee3aa64bb94a50845d5024cd4bd20202a4567aed5cd5328c0d97e9920775fc28"
+      },
+      {
+        "case": "locality-wide-reachable-x2",
+        "features": {
+          "fill_visits": 5643,
+          "misses": 445571,
+          "queue_visits": 814932,
+          "reads": 796921
+        },
+        "input_sha256": "0cbcd32eba8d06570b043a774428c73b4f22ada59093bb661a4a1419f1348b27",
+        "median_cpu_ns": {
+          "histogram": 31614000,
+          "locality": 31041000,
+          "native": 3737000,
+          "single_pass": 31582000
+        },
+        "samples_cpu_ns": {
+          "histogram": [
+            32158000,
+            31614000,
+            31540000,
+            31600000,
+            31718000
+          ],
+          "locality": [
+            31309000,
+            30853000,
+            31041000,
+            31144000,
+            30829000
+          ],
+          "native": [
+            3719000,
+            3828000,
+            3737000,
+            3806000,
+            3725000
+          ],
+          "single_pass": [
+            30896000,
+            31582000,
+            32288000,
+            31730000,
+            31518000
+          ]
+        },
+        "separate_medians_sum_ns": 62655000,
+        "separate_over_single": 1.9838832246216198,
+        "single_over_native": 8.451164035322451,
+        "stdout_sha256": "f14b4987904bcb5814e4459a057ed4d20f58a633152288a761214dcd28780b56"
+      }
+    ],
+    "median_case_cpu_ns": {
+      "histogram": 31991500.0,
+      "locality": 30666000.0,
+      "native": 3970500.0,
+      "single_pass": 30990000.0
+    },
+    "median_case_separate_over_single": 2.0277511973682847,
+    "median_case_single_over_native": 7.711691147697447
+  }
+}

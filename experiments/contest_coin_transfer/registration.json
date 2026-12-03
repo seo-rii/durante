@@ -1,0 +1,196 @@
+{
+  "aonohako_commit": "3d9c9a4d41841df58b2557fc902bc61f79480817",
+  "aonohako_payload_sha256": "e27de17d0345a08e26202f5a284edd8b01cb2b47efb017a1d88bf85c89d2224d",
+  "aonohako_registration_sha256": "8f7d3364a2fe50cf31d8545247d0b0a803ff02c74ce2205a78759b5e20a2b3dc",
+  "archive_sha256": "b6c2712f66f5ae825b77b25dba19718b5cf754d000b0b00ce65ea5bc6b655591",
+  "cases": [
+    {
+      "amount_iterations": 19284708,
+      "case": "coins-stepped",
+      "input_sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488",
+      "problem": "3610093",
+      "shape": "stepped",
+      "solver": "bundles",
+      "stdout_sha256": "94357f63ecbc9f2a794d70f4d95b4a0db358191b6ae02fe472d240e367467503"
+    },
+    {
+      "case": "coins-stepped",
+      "input_sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488",
+      "problem": "3610093",
+      "shape": "stepped",
+      "solver": "residue",
+      "stdout_sha256": "94357f63ecbc9f2a794d70f4d95b4a0db358191b6ae02fe472d240e367467503"
+    },
+    {
+      "case": "coins-stepped",
+      "input_sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488",
+      "problem": "3610093",
+      "shape": "stepped",
+      "solver": "frontier",
+      "stdout_sha256": "94357f63ecbc9f2a794d70f4d95b4a0db358191b6ae02fe472d240e367467503"
+    },
+    {
+      "amount_iterations": 12632167,
+      "case": "coins-upper-band",
+      "input_sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e",
+      "problem": "3610093",
+      "shape": "upper-band",
+      "solver": "bundles",
+      "stdout_sha256": "816c83d0ac08a94e91547a30df27dbbe88c7643cfa3c99d33120fd361173759a"
+    },
+    {
+      "case": "coins-upper-band",
+      "input_sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e",
+      "problem": "3610093",
+      "shape": "upper-band",
+      "solver": "residue",
+      "stdout_sha256": "816c83d0ac08a94e91547a30df27dbbe88c7643cfa3c99d33120fd361173759a"
+    },
+    {
+      "case": "coins-upper-band",
+      "input_sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e",
+      "problem": "3610093",
+      "shape": "upper-band",
+      "solver": "frontier",
+      "stdout_sha256": "816c83d0ac08a94e91547a30df27dbbe88c7643cfa3c99d33120fd361173759a"
+    },
+    {
+      "amount_iterations": 65598415,
+      "case": "coins-mixed",
+      "input_sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef",
+      "problem": "3610093",
+      "shape": "mixed",
+      "solver": "bundles",
+      "stdout_sha256": "391feecb66047842a0fc32de91aea46cf48c7b6077e6ccc7800860c6beb75c95"
+    },
+    {
+      "case": "coins-mixed",
+      "input_sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef",
+      "problem": "3610093",
+      "shape": "mixed",
+      "solver": "residue",
+      "stdout_sha256": "391feecb66047842a0fc32de91aea46cf48c7b6077e6ccc7800860c6beb75c95"
+    },
+    {
+      "case": "coins-mixed",
+      "input_sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef",
+      "problem": "3610093",
+      "shape": "mixed",
+      "solver": "frontier",
+      "stdout_sha256": "391feecb66047842a0fc32de91aea46cf48c7b6077e6ccc7800860c6beb75c95"
+    },
+    {
+      "amount_iterations": 57545883,
+      "case": "coins-modular",
+      "input_sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf",
+      "problem": "3610093",
+      "shape": "modular",
+      "solver": "bundles",
+      "stdout_sha256": "942945081713d5e35823073082cc59715799dc46de6fbf80edad59c7c154f314"
+    },
+    {
+      "case": "coins-modular",
+      "input_sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf",
+      "problem": "3610093",
+      "shape": "modular",
+      "solver": "residue",
+      "stdout_sha256": "942945081713d5e35823073082cc59715799dc46de6fbf80edad59c7c154f314"
+    },
+    {
+      "case": "coins-modular",
+      "input_sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf",
+      "problem": "3610093",
+      "shape": "modular",
+      "solver": "frontier",
+      "stdout_sha256": "942945081713d5e35823073082cc59715799dc46de6fbf80edad59c7c154f314"
+    }
+  ],
+  "corpus_manifest_sha256": "9431770d53089065b10394dcad76b138795fe4738983b7b5a22798413946ce8a",
+  "expected": {
+    "coins-mixed": "391feecb66047842a0fc32de91aea46cf48c7b6077e6ccc7800860c6beb75c95",
+    "coins-modular": "942945081713d5e35823073082cc59715799dc46de6fbf80edad59c7c154f314",
+    "coins-stepped": "94357f63ecbc9f2a794d70f4d95b4a0db358191b6ae02fe472d240e367467503",
+    "coins-upper-band": "816c83d0ac08a94e91547a30df27dbbe88c7643cfa3c99d33120fd361173759a"
+  },
+  "files": [
+    {
+      "file": "bin/bundles",
+      "sha256": "2cf1597ad21c7855d1c990f821b5e12e138e4edb5e2fed2544094b41b6555c20"
+    },
+    {
+      "file": "bin/frontier",
+      "sha256": "24db172a314ab5eca56f2a5251cd44314ec805fd4f51b170fe7d9f0a48753ede"
+    },
+    {
+      "file": "bin/residue",
+      "sha256": "cce5b02b3bc7c1eb0364b5423e8331d76ae9a460704f55bb2b62bd91a65ebb9b"
+    },
+    {
+      "file": "client-b/lib/libdurante.so",
+      "sha256": "93f15564fa25e3a555b5cd3894f0c19f564dffc0fd1f31a3e0af2a499d80e984"
+    },
+    {
+      "file": "guest.py",
+      "sha256": "78a55d38d559ab662e449705c7a490f854f0d2009354262ecfde790547398c64"
+    },
+    {
+      "file": "inputs/coins-mixed",
+      "sha256": "642807ba691296020de10e87383cf500313e9aa6de6d22b3cf538438c01bfdef"
+    },
+    {
+      "file": "inputs/coins-modular",
+      "sha256": "354307ca591d97c4479b6024bb231bed2d50d35f78a621dd3cf5e2a10bfed4cf"
+    },
+    {
+      "file": "inputs/coins-stepped",
+      "sha256": "3476f0b055dcccb5e059cd79caafd68dacde33ff0e6039163df49ea800e42488"
+    },
+    {
+      "file": "inputs/coins-upper-band",
+      "sha256": "1a1c5be17b4774560c999d177161c88b616605b38df53f021f963414a457547e"
+    },
+    {
+      "file": "model.py",
+      "sha256": "119a4390e870fd1112496dc4e183d16ec02f8b3367b3b65cdc49c3de50f364c5"
+    },
+    {
+      "file": "paired.py",
+      "sha256": "01646cca634d7d22cd6b485fe19ea593aa81fb7225ba24d59987431f44ef9e1a"
+    },
+    {
+      "file": "panel.json",
+      "sha256": "ae0baf46d54de8d1de7f7368a234b752ede33c5a0eb5b34f2f97476c037c5d6b"
+    },
+    {
+      "file": "prior_guest.py",
+      "sha256": "d6dbc1a511c7ed277b96d4a3b4be9bf24e2956cf4f69e7e8ec096eb6f8e6fec2"
+    },
+    {
+      "file": "reader.py",
+      "sha256": "c6819e11e3c2e7fb73f0c90564d36fec96b9d23b2a0b5e147e6bb8815682fe0a"
+    },
+    {
+      "file": "runtime/dynamorio/bin64/drrun",
+      "sha256": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
+    },
+    {
+      "file": "runtime/dynamorio/ext/lib64/release/libdrmgr.so",
+      "sha256": "372cc1f1f95ffa29a1f11de4be14f99de5938bbcae11294a38d0a7932069429a"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdrpreload.so",
+      "sha256": "fd220281583ecc7de1395d63a82338f265b46fda1af8acfbeeabdf33c88e6113"
+    },
+    {
+      "file": "runtime/dynamorio/lib64/release/libdynamorio.so",
+      "sha256": "621b4ac63d0b2641574e42dba1cbd0bf71f4ec102d22fe1a2cc5305405ff6b0f"
+    },
+    {
+      "file": "study.py",
+      "sha256": "8da4a3d40ba09c9d71b7a7f0012d1be289d2c52fd650e017d1af22e7691c7de9"
+    }
+  ],
+  "previous_payload_sha256": "e188dd83d4a8e22bc4e4fe5e46d69575f3b3f99d1c37a2a01a763eb21e41271d",
+  "reference_commit": "f49b1939c00951547c719c45b1fe3439214f8e57",
+  "schedule_sha256": "129e73a8d3491563a5a37fd3acdd687c4f49d86f1e59fcdc1e039581d28d3ac7"
+}

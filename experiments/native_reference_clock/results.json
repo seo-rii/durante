@@ -1,0 +1,2231 @@
+{
+  "boots": {
+    "cross": {
+      "adaptive": {
+        "adaptive_errors": 12,
+        "adaptive_extra_runs": 6,
+        "first_errors": 13,
+        "stable": 35,
+        "three_errors": 12
+      },
+      "bookended_cpu_ratio": 3.2979967031885713,
+      "by_problem": {
+        "3610093": {
+          "boot": {
+            "boundary_decisions": 168,
+            "boundary_errors": 77,
+            "median_abs_error": 0.27830239519919353,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 63,
+            "total_cells": 12,
+            "within_20": 5,
+            "worst_abs_error": 0.9188100591669695
+          },
+          "incumbent": {
+            "boundary_decisions": 168,
+            "boundary_errors": 49,
+            "median_abs_error": 0.06989295272093571,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 49,
+            "total_cells": 12,
+            "within_20": 10,
+            "worst_abs_error": 0.2643560829940186
+          },
+          "local": {
+            "boundary_decisions": 168,
+            "boundary_errors": 77,
+            "median_abs_error": 0.2839247124000498,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 63,
+            "total_cells": 12,
+            "within_20": 5,
+            "worst_abs_error": 0.9222612021160941
+          },
+          "native": {
+            "boundary_decisions": 168,
+            "boundary_errors": 71,
+            "median_abs_error": 0.21009590018153224,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 57,
+            "total_cells": 12,
+            "within_20": 6,
+            "worst_abs_error": 0.8164279395433756
+          }
+        },
+        "range_min": {
+          "boot": {
+            "boundary_decisions": 56,
+            "boundary_errors": 28,
+            "median_abs_error": 0.2564279222813246,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 21,
+            "total_cells": 4,
+            "within_20": 1,
+            "worst_abs_error": 0.31011118173604046
+          },
+          "incumbent": {
+            "boundary_decisions": 0,
+            "boundary_errors": 0,
+            "median_abs_error": null,
+            "priced": 0,
+            "stable_decisions": 0,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 0,
+            "worst_abs_error": null
+          },
+          "local": {
+            "boundary_decisions": 56,
+            "boundary_errors": 28,
+            "median_abs_error": 0.25852974702861486,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 21,
+            "total_cells": 4,
+            "within_20": 1,
+            "worst_abs_error": 0.3096487034077233
+          },
+          "native": {
+            "boundary_decisions": 56,
+            "boundary_errors": 26,
+            "median_abs_error": 0.18938858546792692,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 21,
+            "total_cells": 4,
+            "within_20": 2,
+            "worst_abs_error": 0.2402074624554884
+          }
+        },
+        "shortest_paths": {
+          "boot": {
+            "boundary_decisions": 56,
+            "boundary_errors": 28,
+            "median_abs_error": 0.25227453743081685,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 14,
+            "total_cells": 4,
+            "within_20": 2,
+            "worst_abs_error": 0.31558685809665143
+          },
+          "incumbent": {
+            "boundary_decisions": 0,
+            "boundary_errors": 0,
+            "median_abs_error": null,
+            "priced": 0,
+            "stable_decisions": 0,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 0,
+            "worst_abs_error": null
+          },
+          "local": {
+            "boundary_decisions": 56,
+            "boundary_errors": 28,
+            "median_abs_error": 0.2572361866320688,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 14,
+            "total_cells": 4,
+            "within_20": 1,
+            "worst_abs_error": 0.3182311553622368
+          },
+          "native": {
+            "boundary_decisions": 56,
+            "boundary_errors": 28,
+            "median_abs_error": 0.18545681314367002,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 14,
+            "total_cells": 4,
+            "within_20": 2,
+            "worst_abs_error": 0.24539097266370002
+          }
+        }
+      },
+      "cells": [
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.7899308969997134,
+              "deadline_errors": 7,
+              "median_ns": 18269824.665676076,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.003169412617805234,
+              "deadline_errors": 0,
+              "median_ns": 10239350.194589937,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.7930391868233302,
+              "deadline_errors": 7,
+              "median_ns": 18301550.979905732,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.6944253943372196,
+              "deadline_errors": 7,
+              "median_ns": 17295000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 10207000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.1080869499094701,
+              "deadline_errors": 7,
+              "median_ns": 4005734.3239227342,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.03815391652624933,
+              "deadline_errors": 0,
+              "median_ns": 3477073.5917576086,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.11263337156146713,
+              "deadline_errors": 7,
+              "median_ns": 4022169.6381947035,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.0489626556016598,
+              "deadline_errors": 3,
+              "median_ns": 3792000,
+              "stable_decisions": 14,
+              "stable_errors": 3
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 3615000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.13163907141817222,
+              "deadline_errors": 7,
+              "median_ns": 1190522.833085686,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.015343085433206172,
+              "deadline_errors": 0,
+              "median_ns": 1349964.6298710743,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.13225259089886732,
+              "deadline_errors": 7,
+              "median_ns": 1189681.697877653,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.1779722830051058,
+              "deadline_errors": 7,
+              "median_ns": 1127000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 1371000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.6663409960371403,
+              "deadline_errors": 7,
+              "median_ns": 14795441.703813769,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.058747841785715016,
+              "deadline_errors": 7,
+              "median_ns": 8357377.912784636,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.6643609817483258,
+              "deadline_errors": 7,
+              "median_ns": 14777861.156943385,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.5774298907534632,
+              "deadline_errors": 7,
+              "median_ns": 14006000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 8879000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 2.3585461921271644e-05,
+              "deadline_errors": 0,
+              "median_ns": 2603938.583457157,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.12235291890911304,
+              "deadline_errors": 7,
+              "median_ns": 2285392.9991606697,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.006055601431323998,
+              "deadline_errors": 0,
+              "median_ns": 2619768.7861271678,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.05337941628264209,
+              "deadline_errors": 4,
+              "median_ns": 2465000,
+              "stable_decisions": 14,
+              "stable_errors": 4
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 2604000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.16134689490091803,
+              "deadline_errors": 7,
+              "median_ns": 3751150.470529965,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.23257635507681662,
+              "deadline_errors": 7,
+              "median_ns": 2478778.373101882,
+              "stable_decisions": 7,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.1688868052162138,
+              "deadline_errors": 7,
+              "median_ns": 3775504.3808483705,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.09938080495356028,
+              "deadline_errors": 7,
+              "median_ns": 3551000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 3230000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.9188100591669695,
+              "deadline_errors": 7,
+              "median_ns": 101944459.63348192,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.010115196347587396,
+              "deadline_errors": 0,
+              "median_ns": 53666410.26675098,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.9222612021160941,
+              "deadline_errors": 7,
+              "median_ns": 102127815.40722597,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.8164279395433756,
+              "deadline_errors": 7,
+              "median_ns": 96505000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 53129000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.3672460650603495,
+              "deadline_errors": 7,
+              "median_ns": 16437032.194155522,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.2643560829940186,
+              "deadline_errors": 7,
+              "median_ns": 15200088.829754092,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.36999030758657026,
+              "deadline_errors": 7,
+              "median_ns": 16470023.477805747,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.29429379470969885,
+              "deadline_errors": 7,
+              "median_ns": 15560000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 12022000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.07839566895243855,
+              "deadline_errors": 7,
+              "median_ns": 2016599.90094106,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.08726151692919659,
+              "deadline_errors": 7,
+              "median_ns": 1706820.9633424024,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.08638617649126723,
+              "deadline_errors": 7,
+              "median_ns": 2031542.1500386698,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.020855614973261938,
+              "deadline_errors": 1,
+              "median_ns": 1909000,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 1870000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.8077380866824073,
+              "deadline_errors": 7,
+              "median_ns": 37749186.72610203,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.020254214695843098,
+              "deadline_errors": 0,
+              "median_ns": 20459051.488721404,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.7958193254338615,
+              "deadline_errors": 7,
+              "median_ns": 37500299.153709896,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.7112824442103247,
+              "deadline_errors": 7,
+              "median_ns": 35735000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 20882000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.24937347292190992,
+              "deadline_errors": 7,
+              "median_ns": 11200633.184744922,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.1383033412591439,
+              "deadline_errors": 7,
+              "median_ns": 10204889.454388225,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.25337757662136906,
+              "deadline_errors": 7,
+              "median_ns": 11236529.974410573,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.18271054099274964,
+              "deadline_errors": 7,
+              "median_ns": 10603000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 8965000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.30723131747647714,
+              "deadline_errors": 7,
+              "median_ns": 4359616.443784052,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": {
+              "abs_relative_error": 0.0810380636561564,
+              "deadline_errors": 7,
+              "median_ns": 3064738.0577067183,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.31447184817873053,
+              "deadline_errors": 7,
+              "median_ns": 4383763.6136760665,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.23748125937031483,
+              "deadline_errors": 7,
+              "median_ns": 4127000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 3335000,
+          "solver": "residue"
+        },
+        {
+          "case": "paths-large",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.31558685809665143,
+              "deadline_errors": 7,
+              "median_ns": 22763599.40564636,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.3182311553622368,
+              "deadline_errors": 7,
+              "median_ns": 22809353.681232784,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.24539097266370002,
+              "deadline_errors": 7,
+              "median_ns": 21549000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 17303000,
+          "solver": "paths-dial"
+        },
+        {
+          "case": "paths-large",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.30628822349724527,
+              "deadline_errors": 7,
+              "median_ns": 30632458.841010403,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.3109958609374617,
+              "deadline_errors": 7,
+              "median_ns": 30742852.938983474,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.23658848614072503,
+              "deadline_errors": 7,
+              "median_ns": 28998000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 23450000,
+          "solver": "paths-heap"
+        },
+        {
+          "case": "paths-medium",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.16080532365141287,
+              "deadline_errors": 7,
+              "median_ns": 8512185.43833581,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.1666414199075128,
+              "deadline_errors": 7,
+              "median_ns": 8554981.532181792,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.09886813036956221,
+              "deadline_errors": 7,
+              "median_ns": 8058000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 7333000,
+          "solver": "paths-dial"
+        },
+        {
+          "case": "paths-medium",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.19826085136438842,
+              "deadline_errors": 7,
+              "median_ns": 11115067.657256067,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.20347651232667596,
+              "deadline_errors": 7,
+              "median_ns": 11163448.128342247,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.134325140146615,
+              "deadline_errors": 7,
+              "median_ns": 10522000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 9276000,
+          "solver": "paths-heap"
+        },
+        {
+          "case": "rmq-narrow",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.1172879997745,
+              "deadline_errors": 7,
+              "median_ns": 4397645.567112432,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.11932403608719055,
+              "deadline_errors": 7,
+              "median_ns": 4405659.406039182,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.057672764227642226,
+              "deadline_errors": 5,
+              "median_ns": 4163000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 3936000,
+          "solver": "rmq-table"
+        },
+        {
+          "case": "rmq-narrow",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.29546420241792615,
+              "deadline_errors": 7,
+              "median_ns": 11704519.068845963,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.2967057961413728,
+              "deadline_errors": 7,
+              "median_ns": 11715736.868137304,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.22634200332042065,
+              "deadline_errors": 7,
+              "median_ns": 11080000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 9035000,
+          "solver": "rmq-tree"
+        },
+        {
+          "case": "rmq-wide",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.21739164214472306,
+              "deadline_errors": 7,
+              "median_ns": 11548177.117384844,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.2203536979158569,
+              "deadline_errors": 7,
+              "median_ns": 11576275.178429818,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.1524351676154332,
+              "deadline_errors": 7,
+              "median_ns": 10932000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 9486000,
+          "solver": "rmq-table"
+        },
+        {
+          "case": "rmq-wide",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.31011118173604046,
+              "deadline_errors": 7,
+              "median_ns": 50772048.73699851,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.3096487034077233,
+              "deadline_errors": 7,
+              "median_ns": 50754125.85186291,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "native": {
+              "abs_relative_error": 0.2402074624554884,
+              "deadline_errors": 7,
+              "median_ns": 48063000,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 38754000,
+          "solver": "rmq-tree"
+        }
+      ],
+      "host_anchor_ns": 20190000,
+      "overall": {
+        "boot": {
+          "boundary_decisions": 280,
+          "boundary_errors": 133,
+          "median_abs_error": 0.27241883766991803,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 98,
+          "total_cells": 20,
+          "within_20": 8,
+          "worst_abs_error": 0.9188100591669695
+        },
+        "incumbent": {
+          "boundary_decisions": 168,
+          "boundary_errors": 49,
+          "median_abs_error": 0.06989295272093571,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 49,
+          "total_cells": 20,
+          "within_20": 10,
+          "worst_abs_error": 0.2643560829940186
+        },
+        "local": {
+          "boundary_decisions": 280,
+          "boundary_errors": 133,
+          "median_abs_error": 0.27504168638137094,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 98,
+          "total_cells": 20,
+          "within_20": 7,
+          "worst_abs_error": 0.9222612021160941
+        },
+        "native": {
+          "boundary_decisions": 280,
+          "boundary_errors": 125,
+          "median_abs_error": 0.20452627215658514,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 92,
+          "total_cells": 20,
+          "within_20": 10,
+          "worst_abs_error": 0.8164279395433756
+        }
+      },
+      "priced_subset": {
+        "boot": {
+          "boundary_decisions": 168,
+          "boundary_errors": 77,
+          "median_abs_error": 0.27830239519919353,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 63,
+          "total_cells": 12,
+          "within_20": 5,
+          "worst_abs_error": 0.9188100591669695
+        },
+        "incumbent": {
+          "boundary_decisions": 168,
+          "boundary_errors": 49,
+          "median_abs_error": 0.06989295272093571,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 49,
+          "total_cells": 12,
+          "within_20": 10,
+          "worst_abs_error": 0.2643560829940186
+        },
+        "local": {
+          "boundary_decisions": 168,
+          "boundary_errors": 77,
+          "median_abs_error": 0.2839247124000498,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 63,
+          "total_cells": 12,
+          "within_20": 5,
+          "worst_abs_error": 0.9222612021160941
+        },
+        "native": {
+          "boundary_decisions": 168,
+          "boundary_errors": 71,
+          "median_abs_error": 0.21009590018153224,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 57,
+          "total_cells": 12,
+          "within_20": 6,
+          "worst_abs_error": 0.8164279395433756
+        }
+      },
+      "primary_anchor_ns": 21328000,
+      "unknown_subset": {
+        "boot": {
+          "boundary_decisions": 112,
+          "boundary_errors": 56,
+          "median_abs_error": 0.2564279222813246,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 35,
+          "total_cells": 8,
+          "within_20": 3,
+          "worst_abs_error": 0.31558685809665143
+        },
+        "incumbent": {
+          "boundary_decisions": 0,
+          "boundary_errors": 0,
+          "median_abs_error": null,
+          "priced": 0,
+          "stable_decisions": 0,
+          "stable_errors": 0,
+          "total_cells": 8,
+          "within_20": 0,
+          "worst_abs_error": null
+        },
+        "local": {
+          "boundary_decisions": 112,
+          "boundary_errors": 56,
+          "median_abs_error": 0.25852974702861486,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 35,
+          "total_cells": 8,
+          "within_20": 2,
+          "worst_abs_error": 0.3182311553622368
+        },
+        "native": {
+          "boundary_decisions": 112,
+          "boundary_errors": 54,
+          "median_abs_error": 0.18938858546792692,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 35,
+          "total_cells": 8,
+          "within_20": 4,
+          "worst_abs_error": 0.24539097266370002
+        }
+      }
+    },
+    "repeat": {
+      "adaptive": {
+        "adaptive_errors": 2,
+        "adaptive_extra_runs": 32,
+        "first_errors": 2,
+        "stable": 35,
+        "three_errors": 1
+      },
+      "bookended_cpu_ratio": 4.3927668824307,
+      "by_problem": {
+        "3610093": {
+          "boot": {
+            "boundary_decisions": 168,
+            "boundary_errors": 7,
+            "median_abs_error": 0.008497978921627458,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 2,
+            "total_cells": 12,
+            "within_20": 12,
+            "worst_abs_error": 0.07305280512001489
+          },
+          "incumbent": {
+            "boundary_decisions": 168,
+            "boundary_errors": 49,
+            "median_abs_error": 0.06989295272093571,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 49,
+            "total_cells": 12,
+            "within_20": 10,
+            "worst_abs_error": 0.2643560829940186
+          },
+          "local": {
+            "boundary_decisions": 168,
+            "boundary_errors": 6,
+            "median_abs_error": 0.0067562385489444154,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 1,
+            "total_cells": 12,
+            "within_20": 12,
+            "worst_abs_error": 0.06814054250683643
+          },
+          "native": {
+            "boundary_decisions": 168,
+            "boundary_errors": 12,
+            "median_abs_error": 0.0162855549358617,
+            "priced": 12,
+            "stable_decisions": 154,
+            "stable_errors": 6,
+            "total_cells": 12,
+            "within_20": 12,
+            "worst_abs_error": 0.08096280087527352
+          }
+        },
+        "range_min": {
+          "boot": {
+            "boundary_decisions": 56,
+            "boundary_errors": 1,
+            "median_abs_error": 0.006877070766879434,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.02654445016028717
+          },
+          "incumbent": {
+            "boundary_decisions": 0,
+            "boundary_errors": 0,
+            "median_abs_error": null,
+            "priced": 0,
+            "stable_decisions": 0,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 0,
+            "worst_abs_error": null
+          },
+          "local": {
+            "boundary_decisions": 56,
+            "boundary_errors": 1,
+            "median_abs_error": 0.0060789749485472,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.02707872926848509
+          },
+          "native": {
+            "boundary_decisions": 56,
+            "boundary_errors": 0,
+            "median_abs_error": 0.011787843116252916,
+            "priced": 4,
+            "stable_decisions": 49,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.01778455284552849
+          }
+        },
+        "shortest_paths": {
+          "boot": {
+            "boundary_decisions": 56,
+            "boundary_errors": 8,
+            "median_abs_error": 0.03512615493415261,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 2,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.036120116766046984
+          },
+          "incumbent": {
+            "boundary_decisions": 0,
+            "boundary_errors": 0,
+            "median_abs_error": null,
+            "priced": 0,
+            "stable_decisions": 0,
+            "stable_errors": 0,
+            "total_cells": 4,
+            "within_20": 0,
+            "worst_abs_error": null
+          },
+          "local": {
+            "boundary_decisions": 56,
+            "boundary_errors": 8,
+            "median_abs_error": 0.03647598772130123,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 2,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.03741824422877693
+          },
+          "native": {
+            "boundary_decisions": 56,
+            "boundary_errors": 5,
+            "median_abs_error": 0.026293026642797757,
+            "priced": 4,
+            "stable_decisions": 42,
+            "stable_errors": 1,
+            "total_cells": 4,
+            "within_20": 4,
+            "worst_abs_error": 0.02727850661734954
+          }
+        }
+      },
+      "cells": [
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.003053365836964028,
+              "deadline_errors": 0,
+              "median_ns": 10175834.294902109,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.003169412617805234,
+              "deadline_errors": 0,
+              "median_ns": 10239350.194589937,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.0009959363319934633,
+              "deadline_errors": 0,
+              "median_ns": 10196834.477859342,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.011560693641618491,
+              "deadline_errors": 0,
+              "median_ns": 10089000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 10207000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.045520342729510554,
+              "deadline_errors": 1,
+              "median_ns": 3450443.9610328195,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "incumbent": {
+              "abs_relative_error": 0.03815391652624933,
+              "deadline_errors": 0,
+              "median_ns": 3477073.5917576086,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.04335663177013116,
+              "deadline_errors": 0,
+              "median_ns": 3458265.776150976,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.053665283540802244,
+              "deadline_errors": 5,
+              "median_ns": 3421000,
+              "stable_decisions": 14,
+              "stable_errors": 5
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 2,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 1
+          },
+          "reference_ns": 3615000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-dense",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.07305280512001489,
+              "deadline_errors": 5,
+              "median_ns": 1270844.6041804596,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.015343085433206172,
+              "deadline_errors": 0,
+              "median_ns": 1349964.6298710743,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.06814054250683643,
+              "deadline_errors": 5,
+              "median_ns": 1277579.3162231273,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.08096280087527352,
+              "deadline_errors": 6,
+              "median_ns": 1260000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 1371000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.0008823930402959146,
+              "deadline_errors": 0,
+              "median_ns": 8886834.767804787,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.058747841785715016,
+              "deadline_errors": 7,
+              "median_ns": 8357377.912784636,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.0026165734821684827,
+              "deadline_errors": 0,
+              "median_ns": 8855767.444051826,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.0076585201036152295,
+              "deadline_errors": 0,
+              "median_ns": 8811000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 8879000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.021992226380763258,
+              "deadline_errors": 0,
+              "median_ns": 2546732.2425044924,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.12235291890911304,
+              "deadline_errors": 7,
+              "median_ns": 2285392.9991606697,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.019488318748701827,
+              "deadline_errors": 0,
+              "median_ns": 2553252.4179783803,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.030337941628264198,
+              "deadline_errors": 0,
+              "median_ns": 2525000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 2604000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-fallback",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.017935456251524484,
+              "deadline_errors": 0,
+              "median_ns": 3172068.476307576,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.23257635507681662,
+              "deadline_errors": 7,
+              "median_ns": 2478778.373101882,
+              "stable_decisions": 7,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.015747815436501056,
+              "deadline_errors": 0,
+              "median_ns": 3179134.5561401015,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.02631578947368418,
+              "deadline_errors": 0,
+              "median_ns": 3145000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 3230000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.002968547773389618,
+              "deadline_errors": 0,
+              "median_ns": 53286715.97465242,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.010115196347587396,
+              "deadline_errors": 0,
+              "median_ns": 53666410.26675098,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.0007669258734048778,
+              "deadline_errors": 0,
+              "median_ns": 53169746.00472813,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.005590167328577644,
+              "deadline_errors": 0,
+              "median_ns": 52832000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 53129000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.007264480581275379,
+              "deadline_errors": 0,
+              "median_ns": 12109333.585548094,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.2643560829940186,
+              "deadline_errors": 7,
+              "median_ns": 15200088.829754092,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.008509896109942794,
+              "deadline_errors": 0,
+              "median_ns": 12124305.971033731,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.0013308933621694052,
+              "deadline_errors": 0,
+              "median_ns": 12006000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 12022000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-mixed",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.009731477261979538,
+              "deadline_errors": 1,
+              "median_ns": 1851802.1375200984,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "incumbent": {
+              "abs_relative_error": 0.08726151692919659,
+              "deadline_errors": 7,
+              "median_ns": 1706820.9633424024,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.005002580987946037,
+              "deadline_errors": 1,
+              "median_ns": 1860645.1735525408,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "native": {
+              "abs_relative_error": 0.018181818181818188,
+              "deadline_errors": 1,
+              "median_ns": 1836000,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 1870000,
+          "solver": "residue"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.002985242872913574,
+              "deadline_errors": 0,
+              "median_ns": 20819662.158327818,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.020254214695843098,
+              "deadline_errors": 0,
+              "median_ns": 20459051.488721404,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "local": {
+              "abs_relative_error": 0.0004563681778182449,
+              "deadline_errors": 0,
+              "median_ns": 20872470.1197108,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.011493151996935125,
+              "deadline_errors": 0,
+              "median_ns": 20642000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 20882000,
+          "solver": "bundles"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.005906309144154798,
+              "deadline_errors": 0,
+              "median_ns": 8912049.938522652,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.1383033412591439,
+              "deadline_errors": 7,
+              "median_ns": 10204889.454388225,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.0036446494057398304,
+              "deadline_errors": 0,
+              "median_ns": 8932325.718077542,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.014389291689905215,
+              "deadline_errors": 0,
+              "median_ns": 8836000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 8965000,
+          "solver": "frontier"
+        },
+        {
+          "case": "coin-spaced",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.016797361273964362,
+              "deadline_errors": 0,
+              "median_ns": 3278980.800151329,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": {
+              "abs_relative_error": 0.0810380636561564,
+              "deadline_errors": 7,
+              "median_ns": 3064738.0577067183,
+              "stable_decisions": 14,
+              "stable_errors": 7
+            },
+            "local": {
+              "abs_relative_error": 0.012289935699149712,
+              "deadline_errors": 0,
+              "median_ns": 3294013.064443336,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.025187406296851567,
+              "deadline_errors": 0,
+              "median_ns": 3251000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "3610093",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 3335000,
+          "solver": "residue"
+        },
+        {
+          "case": "paths-large",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.036120116766046984,
+              "deadline_errors": 3,
+              "median_ns": 17927986.38040291,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.03692922166330659,
+              "deadline_errors": 3,
+              "median_ns": 17941986.322440192,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.02727850661734954,
+              "deadline_errors": 3,
+              "median_ns": 17775000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 17303000,
+          "solver": "paths-dial"
+        },
+        {
+          "case": "paths-large",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.0358757723993024,
+              "deadline_errors": 3,
+              "median_ns": 24291286.862763643,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.03602275377929587,
+              "deadline_errors": 3,
+              "median_ns": 24294733.576124486,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.027036247334754737,
+              "deadline_errors": 1,
+              "median_ns": 24084000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 23450000,
+          "solver": "paths-heap"
+        },
+        {
+          "case": "paths-medium",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.007644023887021678,
+              "deadline_errors": 1,
+              "median_ns": 7389053.627163529,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.011014710403784544,
+              "deadline_errors": 1,
+              "median_ns": 7413770.871390952,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "native": {
+              "abs_relative_error": 0.0009545888449474793,
+              "deadline_errors": 1,
+              "median_ns": 7326000,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 1,
+            "adaptive_extra_runs": 0,
+            "first_errors": 1,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 7333000,
+          "solver": "paths-dial"
+        },
+        {
+          "case": "paths-medium",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.03437653746900282,
+              "deadline_errors": 1,
+              "median_ns": 9594876.76156247,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.03741824422877693,
+              "deadline_errors": 1,
+              "median_ns": 9623091.633466136,
+              "stable_decisions": 14,
+              "stable_errors": 1
+            },
+            "native": {
+              "abs_relative_error": 0.025549805950840776,
+              "deadline_errors": 0,
+              "median_ns": 9513000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "shortest_paths",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 9276000,
+          "solver": "paths-heap"
+        },
+        {
+          "case": "rmq-narrow",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.02654445016028717,
+              "deadline_errors": 1,
+              "median_ns": 4040478.95583089,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.02707872926848509,
+              "deadline_errors": 1,
+              "median_ns": 4042581.878400757,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.01778455284552849,
+              "deadline_errors": 0,
+              "median_ns": 4006000,
+              "stable_decisions": 7,
+              "stable_errors": 0
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 0,
+            "first_errors": 0,
+            "stable": 1,
+            "three_errors": 0
+          },
+          "reference_ns": 3936000,
+          "solver": "rmq-table"
+        },
+        {
+          "case": "rmq-narrow",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.006240399643849481,
+              "deadline_errors": 0,
+              "median_ns": 8978617.98921782,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.004003104053313833,
+              "deadline_errors": 0,
+              "median_ns": 8998831.95487831,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.01472053126729389,
+              "deadline_errors": 0,
+              "median_ns": 8902000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 9035000,
+          "solver": "rmq-tree"
+        },
+        {
+          "case": "rmq-wide",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.00032454105258861166,
+              "deadline_errors": 0,
+              "median_ns": 9482921.403575145,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.0032994738877092367,
+              "deadline_errors": 0,
+              "median_ns": 9454701.19070119,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.008855154965211942,
+              "deadline_errors": 0,
+              "median_ns": 9402000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 9486000,
+          "solver": "rmq-table"
+        },
+        {
+          "case": "rmq-wide",
+          "methods": {
+            "boot": {
+              "abs_relative_error": 0.007513741889909387,
+              "deadline_errors": 0,
+              "median_ns": 39045187.55320155,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "incumbent": null,
+            "local": {
+              "abs_relative_error": 0.008154845843780567,
+              "deadline_errors": 0,
+              "median_ns": 39070032.89582987,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            },
+            "native": {
+              "abs_relative_error": 0.001083759095835246,
+              "deadline_errors": 0,
+              "median_ns": 38712000,
+              "stable_decisions": 14,
+              "stable_errors": 0
+            }
+          },
+          "problem": "range_min",
+          "rechecks": {
+            "adaptive_errors": 0,
+            "adaptive_extra_runs": 2,
+            "first_errors": 0,
+            "stable": 2,
+            "three_errors": 0
+          },
+          "reference_ns": 38754000,
+          "solver": "rmq-tree"
+        }
+      ],
+      "host_anchor_ns": 21146000,
+      "overall": {
+        "boot": {
+          "boundary_decisions": 280,
+          "boundary_errors": 16,
+          "median_abs_error": 0.008687750574500608,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 4,
+          "total_cells": 20,
+          "within_20": 20,
+          "worst_abs_error": 0.07305280512001489
+        },
+        "incumbent": {
+          "boundary_decisions": 168,
+          "boundary_errors": 49,
+          "median_abs_error": 0.06989295272093571,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 49,
+          "total_cells": 20,
+          "within_20": 10,
+          "worst_abs_error": 0.2643560829940186
+        },
+        "local": {
+          "boundary_decisions": 280,
+          "boundary_errors": 15,
+          "median_abs_error": 0.00976230325686367,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 3,
+          "total_cells": 20,
+          "within_20": 20,
+          "worst_abs_error": 0.06814054250683643
+        },
+        "native": {
+          "boundary_decisions": 280,
+          "boundary_errors": 17,
+          "median_abs_error": 0.01625254205641119,
+          "priced": 20,
+          "stable_decisions": 245,
+          "stable_errors": 7,
+          "total_cells": 20,
+          "within_20": 20,
+          "worst_abs_error": 0.08096280087527352
+        }
+      },
+      "priced_subset": {
+        "boot": {
+          "boundary_decisions": 168,
+          "boundary_errors": 7,
+          "median_abs_error": 0.008497978921627458,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 2,
+          "total_cells": 12,
+          "within_20": 12,
+          "worst_abs_error": 0.07305280512001489
+        },
+        "incumbent": {
+          "boundary_decisions": 168,
+          "boundary_errors": 49,
+          "median_abs_error": 0.06989295272093571,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 49,
+          "total_cells": 12,
+          "within_20": 10,
+          "worst_abs_error": 0.2643560829940186
+        },
+        "local": {
+          "boundary_decisions": 168,
+          "boundary_errors": 6,
+          "median_abs_error": 0.0067562385489444154,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 1,
+          "total_cells": 12,
+          "within_20": 12,
+          "worst_abs_error": 0.06814054250683643
+        },
+        "native": {
+          "boundary_decisions": 168,
+          "boundary_errors": 12,
+          "median_abs_error": 0.0162855549358617,
+          "priced": 12,
+          "stable_decisions": 154,
+          "stable_errors": 6,
+          "total_cells": 12,
+          "within_20": 12,
+          "worst_abs_error": 0.08096280087527352
+        }
+      },
+      "primary_anchor_ns": 21328000,
+      "unknown_subset": {
+        "boot": {
+          "boundary_decisions": 112,
+          "boundary_errors": 9,
+          "median_abs_error": 0.017094237023654424,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 2,
+          "total_cells": 8,
+          "within_20": 8,
+          "worst_abs_error": 0.036120116766046984
+        },
+        "incumbent": {
+          "boundary_decisions": 0,
+          "boundary_errors": 0,
+          "median_abs_error": null,
+          "priced": 0,
+          "stable_decisions": 0,
+          "stable_errors": 0,
+          "total_cells": 8,
+          "within_20": 0,
+          "worst_abs_error": null
+        },
+        "local": {
+          "boundary_decisions": 112,
+          "boundary_errors": 9,
+          "median_abs_error": 0.019046719836134818,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 2,
+          "total_cells": 8,
+          "within_20": 8,
+          "worst_abs_error": 0.03741824422877693
+        },
+        "native": {
+          "boundary_decisions": 112,
+          "boundary_errors": 5,
+          "median_abs_error": 0.01625254205641119,
+          "priced": 8,
+          "stable_decisions": 91,
+          "stable_errors": 1,
+          "total_cells": 8,
+          "within_20": 8,
+          "worst_abs_error": 0.02727850661734954
+        }
+      }
+    }
+  },
+  "normalization_passes": {
+    "boot": false,
+    "local": false
+  },
+  "post_hoc_intel_scalar_bound": {
+    "best_uniform_scale": 0.7580191825638101,
+    "favorable_range_error_bound": 0.31521334007892626,
+    "high_case": [
+      "coin-mixed",
+      "bundles"
+    ],
+    "high_ratio": 1.8164279395433756,
+    "low_case": [
+      "coin-dense",
+      "residue"
+    ],
+    "low_ratio": 0.8220277169948942,
+    "minimax_error": 0.37688722191873536
+  }
+}

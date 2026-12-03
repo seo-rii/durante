@@ -23,6 +23,9 @@ SIZES = {
     "deep_dfs": ({"n": 1_000_000}, {"n": 400_000}),
 }
 PROBLEMS = tuple(SIZES)
+# Named input variants reuse existing submissions; historical matrices enumerate PROBLEMS.
+VARIANTS = {"dijkstra_heap": "dijkstra"}
+SIZES["dijkstra_heap"] = ({"pivots": 32, "sinks": 8192}, {"pivots": 12, "sinks": 2048})
 
 
 def _rng(problem, tier):
@@ -91,6 +94,34 @@ def ref_dijkstra(data):
                 best[v] = nd
                 heapq.heappush(heap, (nd, v))
     return f"{best.get(n, -1)} {len(done)} {sum(best.values())}\n"
+
+
+def gen_dijkstra_heap(rng, pivots, sinks):
+    # Pivot i sits at distance i. Each successive pivot improves every sink
+    # by one, while all sink candidates stay beyond the last pivot.
+    edges = [(i, i + 1, 1) for i in range(1, pivots + 1)]
+    for sink in range(pivots + 2, pivots + sinks + 2):
+        offset = rng.randrange(2 * sinks)
+        for i in range(1, pivots + 1):
+            edges.append((i + 1, sink, 3 * pivots - 2 * i + offset))
+    rng.shuffle(edges)
+    header = b"%d %d\n" % (1 + pivots + sinks, len(edges))
+    return header + b"".join(b"%d %d %d\n" % edge for edge in edges)
+
+
+def ref_dijkstra_heap(data):
+    # The vertex numbers form a topological ordering. Score every parsed edge
+    # using DAG relaxation, independently of the submissions' priority queues.
+    rows = iter(data.splitlines())
+    n, _ = map(int, next(rows).split())
+    incoming = [[] for _ in range(n + 1)]
+    for row in rows:
+        u, v, weight = map(int, row.split())
+        incoming[v].append((u, weight))
+    distances = [0] * (n + 1)
+    for v in range(2, n + 1):
+        distances[v] = min(distances[u] + weight for u, weight in incoming[v])
+    return f"{distances[n]} {n} {sum(distances)}\n"
 
 
 def gen_lcs(rng, n, m):
