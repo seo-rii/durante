@@ -1,0 +1,21 @@
+{
+  "first_attempt_deletion_sha256": "26031cff6c936c29005819f5dd83bdc79a7d837b71d6fe27d7156972aa0ae7aa",
+  "first_target_runs": 0,
+  "measurement_protocol_sha256": "83b49df23ef94627c4e0d722b355a8f58eda42a24851750f3e23810f1f3ba834",
+  "reason": "Local credential lookup timed out during host preparation. The ordinary submissions and simulator did not start on the first VM.",
+  "replacement_start_rule": "Independently verify that the original instance and disk are absent; use a fresh separately identified VM.",
+  "replacement_transport": [
+    {
+      "path": "credential_recovery.py",
+      "sha256": "322452fa61b08decf37f83dc97e6e791679012e1573d8ead2edd9bd23489d4dd"
+    },
+    {
+      "path": "run.sh",
+      "sha256": "3e40cafa53c05c48c56947cb11bb52a450f1edff93696b7862aba56e3673b027"
+    },
+    {
+      "path": "start-after-cleanup.sh",
+      "sha256": "6c00e841288d9c5e874caff001591260b7fe317f74782130cf4b97a94c36ae39"
+    }
+  ]
+}

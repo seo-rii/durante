@@ -1,0 +1,3444 @@
+{
+  "by_cohort": {
+    "mixed": {
+      "count": 40,
+      "passed": 0
+    },
+    "pilot": {
+      "count": 12,
+      "passed": 0
+    },
+    "short": {
+      "count": 40,
+      "passed": 0
+    }
+  },
+  "family_holdout": {
+    "coins": {
+      "cases": {
+        "mixed/native-coins-1": {
+          "error_pct": -58.49770205633166,
+          "estimate_ns": [
+            1850365012991193275302707,
+            4000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-2": {
+          "error_pct": -60.243291281330464,
+          "estimate_ns": [
+            1956288487565212643005477,
+            2000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-3": {
+          "error_pct": -58.61043241568631,
+          "estimate_ns": [
+            1999631000543100038766921,
+            4000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-4": {
+          "error_pct": -60.224881565967955,
+          "estimate_ns": [
+            20108629325272371838707203,
+            20000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-5": {
+          "error_pct": -58.82031859263342,
+          "estimate_ns": [
+            2164947626565764558795317,
+            4000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-6": {
+          "error_pct": -60.10181665325111,
+          "estimate_ns": [
+            994109519976930816071991,
+            1000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-coins-7": {
+          "error_pct": -59.492921742153015,
+          "estimate_ns": [
+            697885109322533498845959,
+            1000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "pilot/coins-1": {
+          "error_pct": -58.490360756862074,
+          "estimate_ns": [
+            364572187853087580117623,
+            800000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "pilot/coins-2": {
+          "error_pct": -60.24844244974703,
+          "estimate_ns": [
+            4941796367552675364954179,
+            5000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000054,
+        "dual_nonzero_units": [
+          [
+            4,
+            74233865489776
+          ],
+          [
+            20,
+            195486000608734
+          ],
+          [
+            36,
+            8095118873288
+          ],
+          [
+            52,
+            81551640826425
+          ],
+          [
+            81,
+            640633374201775
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.07619223002216255",
+          "0.0",
+          "9.15509718999717",
+          "6.821580846382183",
+          "1443098.9458451262"
+        ]
+      },
+      "count": 9,
+      "error_interval": [
+        [
+          140633374201748,
+          500000000000027
+        ],
+        [
+          8117358358926661612913,
+          28860000000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 0,
+      "training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "convolution": {
+      "cases": {
+        "mixed/native-convolution-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-2": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-3": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-4": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-5": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-6": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-convolution-7": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/convolution-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/convolution-2": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "short/convolution-1": {
+          "error_pct": -29.24801527015299,
+          "estimate_ns": [
+            366196795965028471943,
+            390625000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/convolution-2": {
+          "error_pct": 2.2061193167817272,
+          "estimate_ns": [
+            149476449500793275961,
+            78125000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/convolution-3": {
+          "error_pct": 62.11020399550682,
+          "estimate_ns": [
+            2063738886020924705807,
+            390625000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/convolution-4": {
+          "error_pct": 104.32863229942522,
+          "estimate_ns": [
+            6769982262358299646161,
+            390625000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/convolution-5": {
+          "error_pct": 118.60334338176614,
+          "estimate_ns": [
+            14786466773432274935943,
+            390625000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000073,
+        "dual_nonzero_units": [
+          [
+            58,
+            351159774099521
+          ],
+          [
+            80,
+            591990938813831
+          ],
+          [
+            90,
+            56849287086661
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.13809212331785728",
+          "0.0",
+          "0.0",
+          "0.0",
+          "848679.400272983"
+        ]
+      },
+      "count": 14,
+      "error_interval": [
+        [
+          297680451800911,
+          1000000000000073
+        ],
+        [
+          289115278207530142850697,
+          971226953125000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 2,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "dreaming": {
+      "cases": {
+        "short/dreaming-1": {
+          "error_pct": -37.466480111576054,
+          "estimate_ns": [
+            5409149470348671138119,
+            5000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/dreaming-2": {
+          "error_pct": -21.642015041886935,
+          "estimate_ns": [
+            6074702783877715343249,
+            2500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/dreaming-3": {
+          "error_pct": -16.851101683499326,
+          "estimate_ns": [
+            58443281904210409955581,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/dreaming-4": {
+          "error_pct": -9.872693076396889,
+          "estimate_ns": [
+            200578321558478725468653,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/dreaming-5": {
+          "error_pct": -21.0304965683882,
+          "estimate_ns": [
+            150950205809525955321951,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000061,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310649
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271380
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775508",
+          "0.0",
+          "0.0",
+          "9.620814621112656",
+          "563720.3189681474"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          507175362002675,
+          1000000000000061
+        ],
+        [
+          2100022983292573700691,
+          4140625000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 4,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "grid": {
+      "cases": {
+        "mixed/native-grid-1": {
+          "error_pct": 32.578243016376575,
+          "estimate_ns": [
+            26844707802441962300768597,
+            100000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-grid-2": {
+          "error_pct": 31.336748528868362,
+          "estimate_ns": [
+            36278099352141076549779921,
+            100000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-grid-3": {
+          "error_pct": 31.606591495693554,
+          "estimate_ns": [
+            13932992431761832927551939,
+            50000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-grid-4": {
+          "error_pct": 32.535299174776355,
+          "estimate_ns": [
+            18217241942171359594167459,
+            50000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-grid-5": {
+          "error_pct": 37.20472707178418,
+          "estimate_ns": [
+            29320101356331991048957233,
+            100000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-grid-6": {
+          "error_pct": 32.86686553377791,
+          "estimate_ns": [
+            3730888297501930421514817,
+            10000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "pilot/grid-1": {
+          "error_pct": 15.54484214272094,
+          "estimate_ns": [
+            26650995564429298338665987,
+            100000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "pilot/grid-2": {
+          "error_pct": 32.260793665277255,
+          "estimate_ns": [
+            4535206082183149037270659,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000058,
+        "dual_nonzero_units": [
+          [
+            21,
+            236069542310649
+          ],
+          [
+            56,
+            10342776687984
+          ],
+          [
+            71,
+            735144008271380
+          ],
+          [
+            74,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775503",
+          "0.0",
+          "0.0",
+          "9.620814621112663",
+          "563720.3189681477"
+        ]
+      },
+      "count": 8,
+      "error_interval": [
+        [
+          253587681001339,
+          500000000000029
+        ],
+        [
+          31525272418431040727244433,
+          62158525000000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 1,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "lcs": {
+      "cases": {
+        "mixed/native-lcs-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-2": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-3": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-4": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-5": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-6": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-lcs-7": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/lcs-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/lcs-2": {
+          "status": "timeout",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000000,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310648
+          ],
+          [
+            64,
+            10342776687993
+          ],
+          [
+            85,
+            735144008271348
+          ],
+          [
+            90,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 0,
+        "primal_ns_per_unit": [
+          "0.09442328282776337",
+          "0.0",
+          "0.0",
+          "9.62081462111111",
+          "563720.3189676637"
+        ]
+      },
+      "count": 9,
+      "error_interval": [
+        [
+          101435072400539,
+          200000000000000
+        ],
+        [
+          4200045966588165902223,
+          8281250000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 0,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "money": {
+      "cases": {
+        "short/money-1": {
+          "error_pct": -43.102705088160505,
+          "estimate_ns": [
+            855166342524947611969,
+            1000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/money-2": {
+          "error_pct": -22.417724474359165,
+          "estimate_ns": [
+            6935855431992290736019,
+            5000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/money-3": {
+          "error_pct": -9.622895154113346,
+          "estimate_ns": [
+            3508891095641549375559,
+            1250000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/money-4": {
+          "error_pct": -7.538662380394794,
+          "estimate_ns": [
+            96483405806058032339143,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/money-5": {
+          "error_pct": 4.2121069431065905,
+          "estimate_ns": [
+            29752556532256931509767,
+            6250000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000061,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310649
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271380
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775508",
+          "0.0",
+          "0.0",
+          "9.620814621112656",
+          "563720.3189681474"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          507175362002675,
+          1000000000000061
+        ],
+        [
+          2100022983292573700691,
+          4140625000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 4,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "paths": {
+      "cases": {
+        "mixed/native-paths-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-2": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-3": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-4": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-5": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-6": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "mixed/native-paths-7": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/paths-1": {
+          "status": "timeout",
+          "within_30": false
+        },
+        "pilot/paths-2": {
+          "status": "timeout",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000000,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310648
+          ],
+          [
+            64,
+            10342776687993
+          ],
+          [
+            85,
+            735144008271348
+          ],
+          [
+            90,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 0,
+        "primal_ns_per_unit": [
+          "0.09442328282776337",
+          "0.0",
+          "0.0",
+          "9.62081462111111",
+          "563720.3189676637"
+        ]
+      },
+      "count": 9,
+      "error_interval": [
+        [
+          101435072400539,
+          200000000000000
+        ],
+        [
+          4200045966588165902223,
+          8281250000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2"
+      ],
+      "passed": 0,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "plane": {
+      "cases": {
+        "short/plane-1": {
+          "error_pct": -43.02825200942883,
+          "estimate_ns": [
+            2387472314229872945483,
+            3125000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/plane-2": {
+          "error_pct": -30.584556808327704,
+          "estimate_ns": [
+            14967704938204338808957,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/plane-3": {
+          "error_pct": -12.624567157507542,
+          "estimate_ns": [
+            1572211694709598663561,
+            625000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/plane-4": {
+          "error_pct": 6.571254985660187,
+          "estimate_ns": [
+            12484822521570090920837,
+            2500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/plane-5": {
+          "error_pct": 9.702156695745048,
+          "estimate_ns": [
+            240247723163681655023401,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000061,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310649
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271380
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775508",
+          "0.0",
+          "0.0",
+          "9.620814621112656",
+          "563720.3189681474"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          507175362002675,
+          1000000000000061
+        ],
+        [
+          2100022983292573700691,
+          4140625000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 3,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "posterize": {
+      "cases": {
+        "short/posterize-1": {
+          "error_pct": -47.80001784170832,
+          "estimate_ns": [
+            94286217773414345583,
+            156250000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/posterize-2": {
+          "error_pct": -48.63230391981805,
+          "estimate_ns": [
+            33568789388398906392081,
+            50000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/posterize-3": {
+          "error_pct": -46.08064036049621,
+          "estimate_ns": [
+            673149505499430100117,
+            781250000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/posterize-4": {
+          "error_pct": -34.67165088226181,
+          "estimate_ns": [
+            158355918261397385281863,
+            100000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/posterize-5": {
+          "error_pct": -23.605101203333998,
+          "estimate_ns": [
+            1537447338282903267909,
+            625000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000058,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310648
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271378
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775529",
+          "0.0",
+          "0.0",
+          "9.620814621112833",
+          "563720.3189679247"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          253587681001337,
+          500000000000029
+        ],
+        [
+          16800183866346140592289,
+          33125000000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 1,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "rice": {
+      "cases": {
+        "short/rice-1": {
+          "error_pct": -34.32350213478853,
+          "estimate_ns": [
+            6087390395881788198443,
+            6250000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/rice-2": {
+          "error_pct": -23.15747989551954,
+          "estimate_ns": [
+            38286785642057388772367,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/rice-3": {
+          "error_pct": -10.633722345351751,
+          "estimate_ns": [
+            11742728883820779991699,
+            5000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/rice-4": {
+          "error_pct": -0.5378687664415365,
+          "estimate_ns": [
+            82503837858236745476457,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/rice-5": {
+          "error_pct": 8.363959518853825,
+          "estimate_ns": [
+            57920536362827369595253,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000061,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310649
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271380
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775508",
+          "0.0",
+          "0.0",
+          "9.620814621112656",
+          "563720.3189681474"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          507175362002675,
+          1000000000000061
+        ],
+        [
+          2100022983292573700691,
+          4140625000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 4,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "scrivener": {
+      "cases": {
+        "short/scrivener-1": {
+          "error_pct": -44.607760525174875,
+          "estimate_ns": [
+            2504767828752248768951,
+            3125000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/scrivener-2": {
+          "error_pct": -33.01616602607367,
+          "estimate_ns": [
+            4797717108382473323949,
+            3125000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/scrivener-3": {
+          "error_pct": -21.814063036084274,
+          "estimate_ns": [
+            34079295274146767068251,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/scrivener-4": {
+          "error_pct": -11.802723025996142,
+          "estimate_ns": [
+            26882530021676375853271,
+            5000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/scrivener-5": {
+          "error_pct": -5.793528861858168,
+          "estimate_ns": [
+            240862395082444128469551,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000061,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310649
+          ],
+          [
+            59,
+            10342776687984
+          ],
+          [
+            80,
+            735144008271380
+          ],
+          [
+            85,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09442328282775508",
+          "0.0",
+          "0.0",
+          "9.620814621112656",
+          "563720.3189681474"
+        ]
+      },
+      "count": 5,
+      "error_interval": [
+        [
+          507175362002675,
+          1000000000000061
+        ],
+        [
+          2100022983292573700691,
+          4140625000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 3,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "mixed/native-wall-1",
+        "mixed/native-wall-2",
+        "mixed/native-wall-3",
+        "mixed/native-wall-4",
+        "mixed/native-wall-5",
+        "mixed/native-wall-6",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "pilot/wall-1",
+        "pilot/wall-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/wall-1",
+        "short/wall-2",
+        "short/wall-3",
+        "short/wall-4",
+        "short/wall-5"
+      ]
+    },
+    "wall": {
+      "cases": {
+        "mixed/native-wall-1": {
+          "error_pct": 47.21658084185609,
+          "estimate_ns": [
+            21763689620465374347431451,
+            50000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-wall-2": {
+          "error_pct": 46.74356917946532,
+          "estimate_ns": [
+            5299541280417964286000489,
+            10000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-wall-3": {
+          "error_pct": 46.52839732677309,
+          "estimate_ns": [
+            11517864671870998504295467,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-wall-4": {
+          "error_pct": 41.82592106152279,
+          "estimate_ns": [
+            6823883278914638181784533,
+            12500000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-wall-5": {
+          "error_pct": 44.176502557946066,
+          "estimate_ns": [
+            4805893030365039337660237,
+            10000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "mixed/native-wall-6": {
+          "error_pct": 43.520477735653216,
+          "estimate_ns": [
+            1395582361465661687677701,
+            2500000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "pilot/wall-1": {
+          "error_pct": 46.08133361565877,
+          "estimate_ns": [
+            21724704650653117168381441,
+            50000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "pilot/wall-2": {
+          "error_pct": 36.07962577527615,
+          "estimate_ns": [
+            10679406771804889588499,
+            19531250000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/wall-1": {
+          "error_pct": 1.3517702827442486,
+          "estimate_ns": [
+            988179760256756423677,
+            500000000000000
+          ],
+          "status": "complete",
+          "within_30": true
+        },
+        "short/wall-2": {
+          "error_pct": 38.60537893169325,
+          "estimate_ns": [
+            121522265978362059166681,
+            25000000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/wall-3": {
+          "error_pct": 51.51797444789794,
+          "estimate_ns": [
+            7268127836797604486987,
+            781250000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/wall-4": {
+          "error_pct": 57.4942601874069,
+          "estimate_ns": [
+            11351890972570437881129,
+            781250000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        },
+        "short/wall-5": {
+          "error_pct": 63.21383216481427,
+          "estimate_ns": [
+            2898514445414936588947,
+            100000000000000
+          ],
+          "status": "complete",
+          "within_30": false
+        }
+      },
+      "certificate": {
+        "dual_denominator": 1000000000000052,
+        "dual_nonzero_units": [
+          [
+            11,
+            9664691801384
+          ],
+          [
+            21,
+            237400612875238
+          ],
+          [
+            66,
+            735100897894301
+          ],
+          [
+            69,
+            17833797429077
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.09417820218372722",
+          "0.0",
+          "0.0",
+          "11.569522797934512",
+          "559822.5876067823"
+        ]
+      },
+      "count": 13,
+      "error_interval": [
+        [
+          126467347661676,
+          250000000000013
+        ],
+        [
+          4189230891293458062213,
+          8281250000000000000000
+        ]
+      ],
+      "missing_training": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "passed": 1,
+      "training": [
+        "mixed/native-coins-1",
+        "mixed/native-coins-2",
+        "mixed/native-coins-3",
+        "mixed/native-coins-4",
+        "mixed/native-coins-5",
+        "mixed/native-coins-6",
+        "mixed/native-coins-7",
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-grid-1",
+        "mixed/native-grid-2",
+        "mixed/native-grid-3",
+        "mixed/native-grid-4",
+        "mixed/native-grid-5",
+        "mixed/native-grid-6",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/coins-1",
+        "pilot/coins-2",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/grid-1",
+        "pilot/grid-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2",
+        "short/convolution-1",
+        "short/convolution-2",
+        "short/convolution-3",
+        "short/convolution-4",
+        "short/convolution-5",
+        "short/dreaming-1",
+        "short/dreaming-2",
+        "short/dreaming-3",
+        "short/dreaming-4",
+        "short/dreaming-5",
+        "short/money-1",
+        "short/money-2",
+        "short/money-3",
+        "short/money-4",
+        "short/money-5",
+        "short/plane-1",
+        "short/plane-2",
+        "short/plane-3",
+        "short/plane-4",
+        "short/plane-5",
+        "short/posterize-1",
+        "short/posterize-2",
+        "short/posterize-3",
+        "short/posterize-4",
+        "short/posterize-5",
+        "short/rice-1",
+        "short/rice-2",
+        "short/rice-3",
+        "short/rice-4",
+        "short/rice-5",
+        "short/scrivener-1",
+        "short/scrivener-2",
+        "short/scrivener-3",
+        "short/scrivener-4",
+        "short/scrivener-5"
+      ]
+    }
+  },
+  "family_holdout_passed": 23,
+  "fields": [
+    "Ir",
+    "D1mr+D1mw",
+    "DLmr+DLmw",
+    "Bcm+Bim",
+    "launch"
+  ],
+  "overhead": {
+    "tool_cpu_ns": {
+      "max_over_reference": 132.66623986342296,
+      "median_over_reference": 96.98901734104047
+    },
+    "tool_wall_ns": {
+      "max_over_reference": 133.4166327358088,
+      "median_over_reference": 99.95088435665348
+    }
+  },
+  "passes_heldout_80": false,
+  "primary": {
+    "cases": {
+      "mixed/native-coins-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-7": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-convolution-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-grid-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-lcs-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/coins-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/coins-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/convolution-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/convolution-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/grid-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/grid-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/lcs-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/lcs-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/paths-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/paths-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-5": {
+        "status": "complete",
+        "within_30": false
+      }
+    },
+    "count": 92,
+    "missing_training": [
+      "pilot/convolution-1",
+      "pilot/convolution-2",
+      "pilot/lcs-1",
+      "pilot/lcs-2",
+      "pilot/paths-1",
+      "pilot/paths-2"
+    ],
+    "passed": 0,
+    "training": [
+      "pilot/coins-1",
+      "pilot/coins-2",
+      "pilot/convolution-1",
+      "pilot/convolution-2",
+      "pilot/grid-1",
+      "pilot/grid-2",
+      "pilot/lcs-1",
+      "pilot/lcs-2",
+      "pilot/paths-1",
+      "pilot/paths-2",
+      "pilot/wall-1",
+      "pilot/wall-2"
+    ]
+  },
+  "statuses": {
+    "complete": 65,
+    "timeout": 27
+  },
+  "work_volume": {
+    "cases": {
+      "mixed/native-coins-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-coins-7": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-convolution-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-convolution-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-grid-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-grid-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-lcs-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-lcs-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-3": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-4": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-5": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-6": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-paths-7": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "mixed/native-wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "mixed/native-wall-6": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/coins-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/coins-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/convolution-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/convolution-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/grid-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/grid-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/lcs-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/lcs-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/paths-1": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/paths-2": {
+        "status": "timeout",
+        "within_30": false
+      },
+      "pilot/wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "pilot/wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/convolution-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/dreaming-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/money-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/plane-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/posterize-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/rice-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/scrivener-5": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-1": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-2": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-3": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-4": {
+        "status": "complete",
+        "within_30": false
+      },
+      "short/wall-5": {
+        "status": "complete",
+        "within_30": false
+      }
+    },
+    "count": 92,
+    "missing_training": [
+      "pilot/convolution-1",
+      "pilot/convolution-2",
+      "pilot/lcs-1",
+      "pilot/lcs-2",
+      "pilot/paths-1",
+      "pilot/paths-2"
+    ],
+    "passed": 0,
+    "training": [
+      "pilot/coins-1",
+      "pilot/coins-2",
+      "pilot/convolution-1",
+      "pilot/convolution-2",
+      "pilot/grid-1",
+      "pilot/grid-2",
+      "pilot/lcs-1",
+      "pilot/lcs-2",
+      "pilot/paths-1",
+      "pilot/paths-2",
+      "pilot/wall-1",
+      "pilot/wall-2"
+    ]
+  },
+  "work_volume_by_cohort": {
+    "mixed": {
+      "count": 40,
+      "passed": 0
+    },
+    "pilot": {
+      "count": 12,
+      "passed": 0
+    },
+    "short": {
+      "count": 40,
+      "passed": 0
+    }
+  },
+  "work_volume_fields": [
+    "Ir",
+    "Bc+Bi",
+    "Dr",
+    "Dw",
+    "launch"
+  ]
+}

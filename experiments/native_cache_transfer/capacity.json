@@ -1,0 +1,173 @@
+{
+  "denominator": 92,
+  "models": {
+    "simulated": {
+      "certificate": {
+        "dual_denominator": 1000000000000000,
+        "dual_nonzero_units": [
+          [
+            29,
+            236069542310648
+          ],
+          [
+            64,
+            10342776687993
+          ],
+          [
+            85,
+            735144008271348
+          ],
+          [
+            90,
+            18443672729988
+          ]
+        ],
+        "extra_units_per_upper_row": 0,
+        "primal_ns_per_unit": [
+          "0.09442328282776337",
+          "0.0",
+          "0.0",
+          "9.62081462111111",
+          "563720.3189676637"
+        ]
+      },
+      "fields": [
+        "Ir",
+        "D1mr+D1mw",
+        "DLmr+DLmw",
+        "Bcm+Bim",
+        "launch"
+      ],
+      "missing": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "optimum_error_interval": [
+        [
+          101435072400539,
+          200000000000000
+        ],
+        [
+          4200045966588165902223,
+          8281250000000000000000
+        ]
+      ],
+      "optimum_error_pct_interval": [
+        50.7175362002695,
+        50.71753620030993
+      ],
+      "passed": 25,
+      "worst_case": "short/convolution-1"
+    },
+    "volumes": {
+      "certificate": {
+        "dual_denominator": 1000000000000045,
+        "dual_nonzero_units": [
+          [
+            11,
+            237225643916526
+          ],
+          [
+            29,
+            102080740068547
+          ],
+          [
+            85,
+            632515440550685
+          ],
+          [
+            103,
+            28178175464222
+          ]
+        ],
+        "extra_units_per_upper_row": 1,
+        "primal_ns_per_unit": [
+          "0.024807357376661256",
+          "0.0",
+          "0.4083844255014147",
+          "0.0",
+          "956739.056409317"
+        ]
+      },
+      "fields": [
+        "Ir",
+        "Bc+Bi",
+        "Dr",
+        "Dw",
+        "launch"
+      ],
+      "missing": [
+        "mixed/native-convolution-1",
+        "mixed/native-convolution-2",
+        "mixed/native-convolution-3",
+        "mixed/native-convolution-4",
+        "mixed/native-convolution-5",
+        "mixed/native-convolution-6",
+        "mixed/native-convolution-7",
+        "mixed/native-lcs-1",
+        "mixed/native-lcs-2",
+        "mixed/native-lcs-3",
+        "mixed/native-lcs-4",
+        "mixed/native-lcs-5",
+        "mixed/native-lcs-6",
+        "mixed/native-lcs-7",
+        "mixed/native-paths-1",
+        "mixed/native-paths-2",
+        "mixed/native-paths-3",
+        "mixed/native-paths-4",
+        "mixed/native-paths-5",
+        "mixed/native-paths-6",
+        "mixed/native-paths-7",
+        "pilot/convolution-1",
+        "pilot/convolution-2",
+        "pilot/lcs-1",
+        "pilot/lcs-2",
+        "pilot/paths-1",
+        "pilot/paths-2"
+      ],
+      "optimum_error_interval": [
+        [
+          321387232029769,
+          1000000000000045
+        ],
+        [
+          167683788311586709080337,
+          521750000000000000000000
+        ]
+      ],
+      "optimum_error_pct_interval": [
+        32.138723202975456,
+        32.13872320298739
+      ],
+      "passed": 53,
+      "worst_case": "short/money-4"
+    }
+  },
+  "qualified": 65,
+  "scope": "retrospective all-case fit"
+}

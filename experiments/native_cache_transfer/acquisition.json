@@ -1,0 +1,23 @@
+{
+  "collector_sha256": {
+    "guest.sh": "5c7816ea03834d1dea4dc54a44de709c9b50658af66a6642bb8765578d8f7954",
+    "guest_collect.py": "3b91335a0752125ed30a6826c6f1febc9137a4c4be5da830bd342ac73021feb6",
+    "host.py": "7be4e947ecbe1f638a2ab7859e60c7a3191ec7d9e9652398a891f0b6df78ab0d",
+    "independent_cleanup.py": "1e415370a43a6ea77ee964273489057155b0e89dadff870c70bea5bd32073b4b",
+    "protocol.json": "83b49df23ef94627c4e0d722b355a8f58eda42a24851750f3e23810f1f3ba834",
+    "tool.tar.gz": "7157de236e8abd98a824005a393932db4771602e0d80d16cb45363f95d02416e"
+  },
+  "limits": {
+    "guest_minutes": 120,
+    "individual_log_file_bytes": 16777216
+  },
+  "public_primary_commit": "43cc66cf3ed2fc1a4dd74d32d6b958b9c0aa8f8f",
+  "public_primary_registration_sha256": "76c964f03ddbf469957aeb1ff5ed08befbf5eeff45a6105dc53cd06edb89cdec",
+  "smoke": {
+    "synthetic_Cpp_and_Rust": "independent stdout matched, instruction position map and 13 normal events present",
+    "uncompressed_per_pc_bytes": [
+      96392,
+      151097
+    ]
+  }
+}

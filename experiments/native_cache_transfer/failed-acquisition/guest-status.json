@@ -1,0 +1,9 @@
+{
+  "completed": true,
+  "outputs": [
+    "identity.json",
+    "events.json",
+    "guest.log",
+    "raw.tar"
+  ]
+}

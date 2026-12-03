@@ -1,0 +1,22 @@
+{
+  "compressed_raw_bytes": 2205377,
+  "counts": {
+    "complete": 65,
+    "timeout": 27
+  },
+  "enrolled": 92,
+  "hashes": {
+    "cleanup.json": "251d15248fd2ee89ef4ec6e1971d034dae23e9d2bd1688c2aabbf0841f044be1",
+    "creation.json": "e5f43f57ccc100a8848a94645d2fb622b2589a125f36732612af172fee242e2a",
+    "events.json": "0059be38333252eb66e992269864364deda96ea06d5d75db8f03b871faeb66d2",
+    "guest-status.json": "607be932380e15019128380a0484a8a9e36997fac5ebdab6b7c4a74ba1b28f3d",
+    "guest.log": "19de0b086a5db08e934e6b45e316d4f4d43416ac21dae795ceb1a09073c47d92",
+    "identity.json": "fc9a764e63394c7c7d6a3a9e855e3c076ef715f7b997e8807a4058694cc25981",
+    "independent-deletion.json": "e049af8c512ac1271ccf2d4c05f322a002214829056a5a91aac59400912509d1",
+    "protocol.json": "c79669ca45ef6f1406cece2a5f349e6ab84e0c644f19119f94897a55528769f6",
+    "public-binding.json": "33e71b22c58534b65ba116779369c980bfc57a65c4b26de6c7223a02ee09e802",
+    "raw.tar": "3dffa0b113c330dbfa5a1642d9ef7b22190968515a2af89f63aa00025a26f5f8",
+    "references.json": "a3dc9170ef3792e62f0bd18fdc57f81d78f0054e725edf63cc1351fdf77ea368"
+  },
+  "verified_instruction_profiles": 65
+}
