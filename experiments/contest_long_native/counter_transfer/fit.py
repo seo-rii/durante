@@ -9,9 +9,9 @@ def fit(observations):
     """Fit positive reference times by minimizing max(abs(predicted / reference - 1))."""
     if not observations:
         raise ValueError("empty fitting cohort")
+    if any(ref <= 0 or x <= 0 or y < 0 for x, y, ref in observations):
+        raise ValueError("expected positive CPU time, positive first feature and nonnegative second feature")
     normalized = [(Fraction(x, ref), Fraction(y, ref)) for x, y, ref in observations]
-    if any(x <= 0 or y < 0 for x, y in normalized):
-        raise ValueError("expected positive first feature and nonnegative second feature")
     # Along (1, slope), only the extrema of x + slope*y determine the best
     # scale. The ratio of the extrema is monotone between line crossings.
     directions = {(1, 0), (0, 1)}
