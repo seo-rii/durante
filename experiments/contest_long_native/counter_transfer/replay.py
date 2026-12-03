@@ -32,10 +32,6 @@ def verified_trials(refs, evidence):
     assert binding["client_sha256"] == "a7098cd6b5fa0da85ca1ef5659a1a0af61191e3aefcad8b09b18ab6ad8933c99"
     assert binding["drrun_sha256"] == "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
     ordered = [json.loads(line) for line in (evidence / "trials.jsonl").read_bytes().splitlines()]
-    preview = (HERE / "pilot/trials.jsonl").read_bytes()
-    frozen = read(HERE / "pilot/prices.json")
-    assert sha256(preview).hexdigest() == frozen["pilot_sha256"]
-    assert [json.loads(line) for line in preview.splitlines()] == [r for r in ordered if r["cohort"] == "pilot"]
     assert len(ordered) == 92 and [r["request_sha256"] for r in ordered] == binding["inputs"]
     assert set(binding["inputs"]) == {r["request_sha256"] for r in refs.values()}
     # The collector is the exact source used on the measured VM.
@@ -87,6 +83,23 @@ def verified_trials(refs, evidence):
     return out
 
 
+def frozen_pilot(refs, keys):
+    receipt = (HERE / "pilot/trials.jsonl").read_bytes()
+    freeze = read(HERE / "pilot/prices.json")
+    assert sha256(receipt).hexdigest() == freeze["pilot_sha256"]
+    rows = {}
+    for line in receipt.splitlines():
+        row = json.loads(line)
+        key = "pilot/" + row["case"]
+        ref = refs[key]
+        assert key not in rows and row["cohort"] == "pilot" and row["complete"]
+        assert row["oracle_match"] and row["returncode"] == 0 and not row["timed_out"]
+        assert row["request_sha256"] == ref["request_sha256"] and row["stdout_sha256"] == ref["expected_sha256"]
+        rows[key] = row
+    assert set(rows) == set(keys) and len(rows) == freeze["enrolled"] == freeze["measured"]
+    return rows, freeze["clocks"]
+
+
 def summarize(groups, prices, refs):
     result = {}
     for group, keys in groups.items():
@@ -109,16 +122,19 @@ def replay():
     good = {k: t["counters"] for k, t in trials.items() if t["complete"]}
     groups = {g: sorted(k for k in refs if k.startswith(g + "/")) for g in ("pilot", "mixed", "short")}
     groups["all"] = sorted(refs)
+    pilot, frozen_clocks = frozen_pilot(refs, groups["pilot"])
     models = {}
     direct = None
-    for training, chosen in (("pilot", groups["pilot"]), ("all_completed", sorted(good))):
-        if not chosen or not all(k in good for k in chosen):
+    pilot_direct = None
+    for training, rows in (("pilot", pilot), ("all_completed", good)):
+        if not rows:
             continue
         for method, x, y in (("instructions", "instructions", None), ("latency", "latency_x16", None),
                              ("latency_memory", "latency_x16", "memory_bytes")):
-            radius, a, b = fit.fit((good[k][x], good[k][y] if y else 0, median(refs[k]["ordinary_ns"])) for k in chosen)
+            radius, a, b = fit.fit((row[x], row[y] if y else 0, median(refs[k]["ordinary_ns"]))
+                                   for k, row in sorted(rows.items()))
             if training == "pilot":
-                frozen = read(HERE / "pilot/prices.json")["clocks"][method]
+                frozen = frozen_clocks[method]
                 assert [list(v.as_integer_ratio()) for v in (radius, a, b)] == [
                     frozen[key] for key in ("optimum_radius", "alpha", "beta")]
             prices = {k: a*r[x] + (b*r[y] if y else 0) for k, r in good.items()}
@@ -128,16 +144,18 @@ def replay():
                                                    estimates_ns={k:v.as_integer_ratio() for k,v in prices.items()})
             if training == "pilot" and method == "latency_memory":
                 direct = prices
-        radius, a, b = fit.overlapped((good[k]["latency_x16"], good[k]["memory_bytes"], median(refs[k]["ordinary_ns"]))
-                                       for k in chosen)
+                pilot_direct = {k: a*r[x] + b*r[y] for k, r in pilot.items()}
+        radius, a, b = fit.overlapped((row["latency_x16"], row["memory_bytes"], median(refs[k]["ordinary_ns"]))
+                                      for k, row in sorted(rows.items()))
         overlapped = {k: max(a * r["latency_x16"], b * r["memory_bytes"]) for k, r in good.items()}
         models[training + "_overlapped"] = dict(rates=[a.as_integer_ratio(), b.as_integer_ratio()],
                                                 fitting_radius=radius.as_integer_ratio(),
                                                 cohorts=summarize(groups, overlapped, refs),
                                                 estimates_ns={k:v.as_integer_ratio() for k,v in overlapped.items()})
-    calibration = groups["pilot"] + groups["short"]
-    if direct is not None and all(k in direct for k in calibration):
-        radius, weight = hybrid.fit((startups[k], direct[k], median(refs[k]["ordinary_ns"])) for k in calibration)
+    if direct is not None and all(k in direct for k in groups["short"]):
+        calibration = {**pilot_direct, **{k: direct[k] for k in groups["short"]}}
+        radius, weight = hybrid.fit((startups[k], value, median(refs[k]["ordinary_ns"]))
+                                    for k, value in sorted(calibration.items()))
         prices = {k: hybrid.price(startups[k], v, weight) for k, v in direct.items()}
         models["hybrid"] = dict(weight=weight.as_integer_ratio(), fitting_radius=radius.as_integer_ratio(),
                                 cohorts=summarize(groups, prices, refs),

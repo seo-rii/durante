@@ -8,6 +8,10 @@ The twelve long-native pilot inputs form the fitting cohort. Fit two nonnegative
 
 The complete 92-case denominator comprises 12 pilot, 40 mixed and 40 short inputs. Managed submissions did not participate in this feature study. The full six-runtime clock qualification remains a separate 100-case comparison.
 
+## Replacement acquisition
+
+The first guest exported the complete 12-case pilot before the full journal became unavailable. The published pilot observations and rates remain the training data for every pilot-only model. A replacement guest replays all 92 byte-identical requests with the original schedule, runtime and per-case limit. Its repeated pilot and both transfer groups are evaluated using the original pilot rates. Report any missing or mismatched repeat in the denominator. The all-case descriptive fit uses the replacement measurements only. For the supplemental fusion fit, use the original pilot and replacement short cohort, then evaluate the replacement mixed cohort.
+
 ## Supplemental fusion with the observed ordinary clock
 
 In addition to the two-counter transfer, test one shared weight that combines its time estimate M with the frozen ordinary startup estimate Q. Weight M by w × M²/(M² + (250 ms)²), leaving the remaining weight on Q. Fit the single w in [0, 1] to minimize maximum absolute relative error on the 12 long pilot cases and 40 short cases, keeping both previously fitted meter rates fixed. Evaluate the mixed 40 with no additional tuning. Report the sign and magnitude of errors, missing inputs and the common weight. The Cloud observations are the previously recorded ordinary receipts, and the new counter run is a GCE diagnostic. This comparison cannot by itself establish the latency, coverage or accuracy of a live Cloud hybrid.
