@@ -1,4 +1,7 @@
 from itertools import chain, combinations
+from pathlib import Path
+import shutil
+import subprocess
 from random import Random
 import unittest
 
@@ -34,6 +37,17 @@ class ManagedFixturesTest(unittest.TestCase):
             self.assertTrue(all(0 <= left < right <= target for left, right in intervals))
             self.assertEqual(int(answer), minimum_cover(target, intervals))
             self.assertEqual(int(answer) == -1, variant == 3)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required to execute the JavaScript submission")
+    def test_iterative_dfs_on_a_branched_tree_and_a_deep_path(self):
+        size = 12_000
+        path = f"{size}\n" + "".join(f"{v} {v + 1}\n" for v in range(1, size))
+        checksum = sum(v * (size - v + 1) for v in range(1, size + 1)) % 1_000_000_007
+        for data, answer in (("6\n1 2\n1 3\n2 4\n2 5\n5 6\n", "3 37\n"),
+                             (path, f"{size - 1} {checksum}\n")):
+            result = subprocess.run(["node", Path(__file__).with_name("deep_dfs.js")], input=data,
+                                    text=True, capture_output=True, check=True)
+            self.assertEqual(result.stdout, answer)
 
     def test_three_distinct_problems_per_managed_runtime(self):
         self.assertEqual(set(SOLVERS), {"JAVA21", "ERLANG", "PYPY3", "JAVASCRIPT"})
