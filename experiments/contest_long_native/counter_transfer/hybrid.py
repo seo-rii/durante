@@ -7,6 +7,7 @@ HORIZON_NS = 250_000_000
 
 
 def work_share(meter):
+    meter = Fraction(meter)
     return meter ** 2 / (meter ** 2 + HORIZON_NS ** 2)
 
 
@@ -19,7 +20,9 @@ def fit(cases):
     # error attains its minimum on [0, 1] at an endpoint or a line crossing.
     lines = []
     for startup, meter, ref in cases:
-        a = startup / ref - 1
+        if min(startup, meter, ref) <= 0:
+            raise ValueError("expected positive estimates and reference time")
+        a = Fraction(startup, ref) - 1
         b = work_share(meter) * (meter - startup) / ref
         lines.extend(((a, b), (-a, -b)))
     if not lines:

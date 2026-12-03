@@ -7,6 +7,7 @@ from statistics import median
 
 def fit(observations):
     """Fit positive reference times by minimizing max(abs(predicted / reference - 1))."""
+    observations = list(observations)
     if not observations:
         raise ValueError("empty fitting cohort")
     if any(ref <= 0 or x <= 0 or y < 0 for x, y, ref in observations):
