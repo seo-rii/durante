@@ -20,3 +20,12 @@ Run from this directory with Python 3.10 or later. The destination must be new.
     python3 -B corpus.py --export /tmp/durante-long-native
 
 The export contains a registered manifest and one `.in` and `.out` file for each case. The manifest also identifies the exact source path and SHA-256 of each submission. The tests compare every generator’s expected result with a separate small-instance algorithm.
+
+## Mixed hundred-input holdout
+
+The namespace `durante-contest-long-native-mixed-hundred-v1` registers a second panel. It contains 40 long native submissions across the same six solvers, with independently seeded inputs at multiple sizes. The other 60 inputs use the twelve managed submissions and their five input sizes from the [original contest suite](../contest_hundred/). C++ and Rust each have 20 cases. Java, Erlang, PyPy and Node.js each have 15. Every input has its own SHA-256, independent of worker and execution count. [Mixed manifest](mixed-manifest.json)
+
+    python3 -B mixed.py | cmp - mixed-manifest.json
+    python3 -B mixed.py --export /tmp/durante-long-mixed100
+
+Native cases use identifiers beginning with `native-` so that the Rust and JavaScript LCS submissions can both be addressed in the same panel. The mixed exporter produces the same flat input, output and manifest layout as the twelve-case panel.

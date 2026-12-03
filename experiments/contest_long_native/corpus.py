@@ -152,22 +152,31 @@ def material(problem, variant):
     return globals()[problem](rng, *SIZES[problem][variant - 1])
 
 
-def export(destination):
+def export_cases(destination, cases):
     rows = []
+    for name, problem, variant, language, path, data, answer in cases:
+        row = dict(case_id=name, problem=problem, variant=variant, language=language,
+                   source=path, source_sha256=digest((ROOT / path).read_bytes()), stdin_sha256=digest(data),
+                   stdout_sha256=digest(answer), stdin_bytes=len(data), stdout_bytes=len(answer))
+        if destination is not None:
+            (destination / (name + ".in")).write_bytes(data)
+            (destination / (name + ".out")).write_bytes(answer)
+        rows.append(row)
+    if (len(rows) != len({r["case_id"] for r in rows})
+            or len(rows) != len({r["stdin_sha256"] for r in rows})):
+        raise ValueError("duplicate case ID or input bytes")
+    return (json.dumps(dict(schema=1, cases=rows), sort_keys=True, indent=2) + "\n").encode()
+
+
+def pilot_cases():
     for problem, path in SOURCES.items():
-        source = (ROOT / path).read_bytes()
         language = "CPP20" if path.endswith(".cpp") else "RUST2024"
         for variant in (1, 2):
-            name = f"{problem}-{variant}"
-            data, answer = material(problem, variant)
-            row = dict(case_id=name, problem=problem, variant=variant, language=language,
-                       source=path, source_sha256=digest(source), stdin_sha256=digest(data),
-                       stdout_sha256=digest(answer), stdin_bytes=len(data), stdout_bytes=len(answer))
-            if destination is not None:
-                (destination / (name + ".in")).write_bytes(data)
-                (destination / (name + ".out")).write_bytes(answer)
-            rows.append(row)
-    return (json.dumps(dict(schema=1, cases=rows), sort_keys=True, indent=2) + "\n").encode()
+            yield (f"{problem}-{variant}", problem, variant, language, path, *material(problem, variant))
+
+
+def export(destination):
+    return export_cases(destination, pilot_cases())
 
 
 if __name__ == "__main__":
