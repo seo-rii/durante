@@ -32,6 +32,10 @@ def verified_trials(refs, evidence):
     assert binding["client_sha256"] == "a7098cd6b5fa0da85ca1ef5659a1a0af61191e3aefcad8b09b18ab6ad8933c99"
     assert binding["drrun_sha256"] == "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
     ordered = [json.loads(line) for line in (evidence / "trials.jsonl").read_bytes().splitlines()]
+    preview = (HERE / "pilot/trials.jsonl").read_bytes()
+    frozen = read(HERE / "pilot/prices.json")
+    assert sha256(preview).hexdigest() == frozen["pilot_sha256"]
+    assert [json.loads(line) for line in preview.splitlines()] == [r for r in ordered if r["cohort"] == "pilot"]
     assert len(ordered) == 92 and [r["request_sha256"] for r in ordered] == binding["inputs"]
     assert set(binding["inputs"]) == {r["request_sha256"] for r in refs.values()}
     # The collector is the exact source used on the measured VM.
@@ -63,6 +67,10 @@ def verified_trials(refs, evidence):
                     (directory / leaf).write_bytes(archive.extractfile(member).read())
             actual = collector.collect(directory, row["root_pid"])
             assert actual == json.loads(raw)
+            assert row["oracle_match"] == (row["stdout_sha256"] == ref["expected_sha256"])
+            valid = (row["returncode"] == 0 and row["oracle_match"] and actual.get("valid") and
+                     actual.get("complete") and actual.get("latency_bound") and actual.get("memory_operand_bytes"))
+            assert row["complete"] == bool(valid)
             measured = None
             if row["complete"]:
                 assert row["oracle_match"] and row["stdout_sha256"] == ref["expected_sha256"] and row["returncode"] == 0
@@ -84,8 +92,11 @@ def summarize(groups, prices, refs):
     for group, keys in groups.items():
         errors = {k: prices[k] / median(refs[k]["ordinary_ns"]) - 1 for k in keys if k in prices}
         passes = sum(abs(e) <= Fraction(3, 10) for e in errors.values())
+        # Give each estimate its most favorable reference anywhere in the seven-run range.
+        compatible = sum(Fraction(7, 10)*min(refs[k]["ordinary_ns"]) <= prices[k] <=
+                         Fraction(13, 10)*max(refs[k]["ordinary_ns"]) for k in errors)
         worst = max(errors, key=lambda k: abs(errors[k])) if errors else None
-        result[group] = dict(enrolled=len(keys), completed=len(errors), passed=passes, worst=worst,
+        result[group] = dict(enrolled=len(keys), completed=len(errors), passed=passes, compatible_with_reference_range=compatible, worst=worst,
                              worst_signed_error_pct=float(100*errors[worst]) if worst else None)
     return result
 
@@ -106,6 +117,10 @@ def replay():
         for method, x, y in (("instructions", "instructions", None), ("latency", "latency_x16", None),
                              ("latency_memory", "latency_x16", "memory_bytes")):
             radius, a, b = fit.fit((good[k][x], good[k][y] if y else 0, median(refs[k]["ordinary_ns"])) for k in chosen)
+            if training == "pilot":
+                frozen = read(HERE / "pilot/prices.json")["clocks"][method]
+                assert [list(v.as_integer_ratio()) for v in (radius, a, b)] == [
+                    frozen[key] for key in ("optimum_radius", "alpha", "beta")]
             prices = {k: a*r[x] + (b*r[y] if y else 0) for k, r in good.items()}
             models[training + "_" + method] = dict(rates=[a.as_integer_ratio(), b.as_integer_ratio()],
                                                    fitting_radius=radius.as_integer_ratio(),
