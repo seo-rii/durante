@@ -24,7 +24,11 @@ def fit_and_score(rows, training, testing, previous=None):
     if not eligible:
         raise ValueError("no complete measurements in training set")
     training_data = [(rows[k][0], rows[k][1], rows[k][1]) for k in eligible]
-    proof = minimize(training_data)["certificate"] if previous is None else previous["certificate"]
+    if previous is None:
+        options = {"dual_feasibility_tolerance": 1e-10, "primal_feasibility_tolerance": 1e-10}
+        proof = minimize(training_data, solver_options=options)["certificate"]
+    else:
+        proof = previous["certificate"]
     lower, upper = verify(*normalized_rows(training_data), proof)
     if upper - lower > Fraction(1, 10**9):
         raise ValueError("uncertified minimax fit")

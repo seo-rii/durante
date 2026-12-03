@@ -26,13 +26,19 @@ def verified_trials(refs, evidence):
     platform = read(evidence / "platform.json")
     assert identity["affinity"] == [1] and identity["siblings"] == "1" and identity["model"] == "AMD EPYC 7B13"
     assert platform["threads_per_core"] == 1 and platform["cpu_platform"] == "AMD Milan"
+    assert platform["machine_type"] == "n2d-standard-4" and not platform["external_ip"]
+    assert not platform["service_account"] and platform["disk_auto_delete"]
     deletion = read(evidence / "independent-deletion.json")
     assert deletion["results"] == {"instances": 404, "disks": 404} and deletion["private_key_removed"]
+    assert all(deletion[k] == platform[k] for k in ("name", "instance_id", "disk_id"))
+    protocol = (evidence / "protocol.json").read_bytes()
+    assert sha256(protocol).hexdigest() == platform["registration_sha256"]
     binding = read(evidence / "run-binding.json")
     assert binding["client_sha256"] == "a7098cd6b5fa0da85ca1ef5659a1a0af61191e3aefcad8b09b18ab6ad8933c99"
     assert binding["drrun_sha256"] == "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b"
     ordered = [json.loads(line) for line in (evidence / "trials.jsonl").read_bytes().splitlines()]
     assert len(ordered) == 92 and [r["request_sha256"] for r in ordered] == binding["inputs"]
+    assert [r["request_sha256"] for r in json.loads(protocol)["enrolled"]] == binding["inputs"]
     assert set(binding["inputs"]) == {r["request_sha256"] for r in refs.values()}
     # The collector is the exact source used on the measured VM.
     source = evidence / "collect.py"

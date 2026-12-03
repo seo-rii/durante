@@ -70,7 +70,7 @@ def verify(upper, lower, proof):
     return dual_bound, primal_bound
 
 
-def minimize(observations):
+def minimize(observations, *, solver_options=None):
     import numpy as np
     from scipy.optimize import linprog
 
@@ -83,7 +83,7 @@ def minimize(observations):
     # Minimize signed violations, then clip the worst violation to zero. An
     # interior solution can witness exact feasibility despite weight rounding.
     outcome = linprog([0] * len(scale) + [1], A_ub=design, b_ub=[1] * len(upper) + [-1] * len(lower),
-                      bounds=[(0, None)] * len(scale) + [(None, None)], method="highs")
+                      bounds=[(0, None)] * len(scale) + [(None, None)], method="highs", options=solver_options)
     require(outcome.success, f"minimax solver failed: {outcome.message}")
     proof = certificate(upper, lower, outcome.x[:-1] / scale, -outcome.ineqlin.marginals)
     low, high = verify(upper, lower, proof)

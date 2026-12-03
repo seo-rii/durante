@@ -1,0 +1,32 @@
+{
+  "failed_acquisitions": [
+    {
+      "creation_sha256": "f4c0eb271e8fef5c3ef226b80a86a1d59eaeb8b38696303e433672281ab9b69f",
+      "final": {
+        "disk": 404,
+        "instance": 404
+      },
+      "initial": {
+        "disk": 404,
+        "instance": 404
+      },
+      "phase": "full journal unavailable after pilot"
+    },
+    {
+      "creation_sha256": "de2e751f8a5df126a8f21cb470c1b6ce191fe944a83523442463d8a0ac198c5e",
+      "final": {
+        "disk": 404,
+        "instance": 404
+      },
+      "initial": {
+        "disk": 200,
+        "instance": 200
+      },
+      "phase": "credential lookup timeout after creation"
+    }
+  ],
+  "independent_audit_sha256": "e39b43b0d5ec406a1a9188f02ef1ff7160bb715d0df6acbc98e5892ceedd23dd",
+  "private_lifecycle_sha256": "5d2d01ba0ef7b114a5078d5e66dd945ff169beaea34e30d9f2b0cda1186fdd7f",
+  "protocol_sha256": "f66f7442bb8b1c7d2fd4789552324ab8fc41271c12d2278c1d53997b231d4f34",
+  "transport_source_sha256": "906eceb62191cb54baedfb06a8c83cb50f3f8bd3758f2866330bb0be86c39325"
+}

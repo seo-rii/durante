@@ -1,0 +1,11 @@
+{
+  "completed": true,
+  "outputs": [
+    "identity.json",
+    "run-binding.json",
+    "metric.log",
+    "metric.exit",
+    "trials.jsonl",
+    "lifecycle.tar.gz"
+  ]
+}
