@@ -19,7 +19,8 @@ def terminal(body):
             data = "\n".join(line.removeprefix("data:").lstrip()
                              for line in lines if line.startswith("data:"))
             results.append(json.loads(data))
-    if len(results) != 1 or not isinstance(results[0].get("status"), str):
+    if (len(results) != 1 or not isinstance(results[0], dict)
+            or not isinstance(results[0].get("status"), str)):
         raise ValueError("worker returned no unique terminal status")
     return results[0]
 
