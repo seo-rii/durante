@@ -24,3 +24,15 @@ Use the following command when the individual input and expected output files ar
     python3 -B register.py --export /tmp/durante-contest-confirmation
 
 The independent comparison checks the 100 stdin SHA-256 digests against the 512 distinct earlier inputs from four 100-input cohorts, the twelve long native submissions, and the 100-case mixed panel. The native and managed SHA-256 records preserve distinct program/input pairs wherever an algorithm appears in two languages. [Previous six study manifests](https://github.com/seo-rii/aonohako/tree/d990c61243929696b086048f74657d4360eca97d/docs/durante)
+
+## Expanded 240-case panel
+
+The new registration fixes 40 inputs per runtime across the same 22 solvers. Each of the ten native solvers contributes eight inputs. Each managed runtime contributes 14 for its first solver and 13 for each of its two other solvers. Independently seeded inputs exercise scaled and transposed Rust grid dimensions, and C++ coin DP targets paired with different denomination counts. The other solvers retain their independent oracles. The original registration stays byte-identical. [Expanded manifest](expanded-manifest.json) · [Sizes and seed domains](expanded.py)
+
+Run these commands from this directory to regenerate the registration, verify exact stdout, or export the fixtures. The export destination must be new.
+
+    python3 -B expanded.py | cmp - expanded-manifest.json
+    python3 -B expanded.py --verify | cmp - expanded-manifest.json
+    python3 -B expanded.py --export /tmp/durante-confirmation-expanded
+
+A later timing comparison can apply the inclusive qualification rule that either absolute error is at most 10 ms or relative error is at most 30%. Every registered case remains in the denominator. The fixtures have no timing labels and carry no clock-specific coefficients.
