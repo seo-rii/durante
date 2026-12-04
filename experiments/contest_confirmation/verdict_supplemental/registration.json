@@ -1,0 +1,124 @@
+{
+  "cases": [
+    {
+      "case_id": "verdict2-cpp-error",
+      "entry_point": "Main",
+      "expected_status": "Runtime Error",
+      "language": "CPP20",
+      "memory_mb": 128,
+      "source": "main.cpp",
+      "source_sha256": "96aadb190965733f0b4341937248a307b7574e9436310cc2128ee6457994f510",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-cpp-memory",
+      "entry_point": "Main",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "CPP20",
+      "memory_mb": 64,
+      "source": "main.cpp",
+      "source_sha256": "96aadb190965733f0b4341937248a307b7574e9436310cc2128ee6457994f510",
+      "stdin": "memory\n"
+    },
+    {
+      "case_id": "verdict2-rust-error",
+      "entry_point": "Main",
+      "expected_status": "Runtime Error",
+      "language": "RUST2024",
+      "memory_mb": 128,
+      "source": "main.rs",
+      "source_sha256": "cdb49b298ef27296bf274d445f265d67bac71039723c9444a7bd0cad671d00d8",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-rust-memory",
+      "entry_point": "Main",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "RUST2024",
+      "memory_mb": 64,
+      "source": "main.rs",
+      "source_sha256": "cdb49b298ef27296bf274d445f265d67bac71039723c9444a7bd0cad671d00d8",
+      "stdin": "memory\n"
+    },
+    {
+      "case_id": "verdict2-java-error",
+      "entry_point": "Main",
+      "expected_status": "Runtime Error",
+      "language": "JAVA21",
+      "memory_mb": 128,
+      "source": "Main.java",
+      "source_sha256": "b86c0fd3636fbd492bb814156660123f852da724dfda57d8b4a57b1ce64fb610",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-java-memory",
+      "entry_point": "Main",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "JAVA21",
+      "memory_mb": 128,
+      "source": "Main.java",
+      "source_sha256": "b86c0fd3636fbd492bb814156660123f852da724dfda57d8b4a57b1ce64fb610",
+      "stdin": "memory\n"
+    },
+    {
+      "case_id": "verdict2-erlang-error",
+      "entry_point": "sol:main",
+      "expected_status": "Runtime Error",
+      "language": "ERLANG",
+      "memory_mb": 128,
+      "source": "sol.erl",
+      "source_sha256": "b7749b4dd135b7d173a24dde2863874399e6033b02d1d2393b13328b76bb0f1c",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-erlang-memory",
+      "entry_point": "sol:main",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "ERLANG",
+      "memory_mb": 128,
+      "source": "sol.erl",
+      "source_sha256": "b7749b4dd135b7d173a24dde2863874399e6033b02d1d2393b13328b76bb0f1c",
+      "stdin": "memory\n"
+    },
+    {
+      "case_id": "verdict2-pypy-error",
+      "entry_point": "Main.py",
+      "expected_status": "Runtime Error",
+      "language": "PYPY3",
+      "memory_mb": 128,
+      "source": "main.py",
+      "source_sha256": "110a434d108f2d7c1a38b1e9d9ca27ab8bc10a5f182e6623c64e8de333c2fc31",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-pypy-memory",
+      "entry_point": "Main.py",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "PYPY3",
+      "memory_mb": 128,
+      "source": "main.py",
+      "source_sha256": "110a434d108f2d7c1a38b1e9d9ca27ab8bc10a5f182e6623c64e8de333c2fc31",
+      "stdin": "memory\n"
+    },
+    {
+      "case_id": "verdict2-node-error",
+      "entry_point": "Main.js",
+      "expected_status": "Runtime Error",
+      "language": "JAVASCRIPT",
+      "memory_mb": 128,
+      "source": "main.js",
+      "source_sha256": "161b9395a7f040011fa7b55247407485f350be431ea2eb4f9a43a23eeba980a6",
+      "stdin": "error\n"
+    },
+    {
+      "case_id": "verdict2-node-memory",
+      "entry_point": "Main.js",
+      "expected_status": "Memory Limit Exceeded",
+      "language": "JAVASCRIPT",
+      "memory_mb": 128,
+      "source": "main.js",
+      "source_sha256": "161b9395a7f040011fa7b55247407485f350be431ea2eb4f9a43a23eeba980a6",
+      "stdin": "memory\n"
+    }
+  ]
+}
