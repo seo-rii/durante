@@ -63,7 +63,7 @@ def cover_input(rng, target, count, variant):
     return text.encode(), f"{cover_answer(target, intervals)}\n".encode()
 
 
-def cases():
+def cases(*, namespace=NAMESPACE, sizes=None):
     for language, names in SOLVERS.items():
         for problem in names:
             implementation = "dijkstra" if problem == "dijkstra_heap" else problem
@@ -73,9 +73,10 @@ def cases():
             if language == "JAVASCRIPT" and problem == "deep_dfs":
                 # Preserve the registered inputs while using an iterative submission for deep trees.
                 source = "experiments/contest_confirmation/deep_dfs.js"
-            for variant, size in enumerate(SIZES[problem], 1):
+            problem_sizes = SIZES[problem] if sizes is None else sizes[language, problem]
+            for variant, size in enumerate(problem_sizes, 1):
                 name = f"managed-{language.lower()}-{problem.replace('_', '-')}-{variant}"
-                rng = Random(f"{NAMESPACE}/{seed_source}/{problem}/{variant}")
+                rng = Random(f"{namespace}/{seed_source}/{problem}/{variant}")
                 if problem == "interval_cover":
                     data, expected = cover_input(rng, *size, variant)
                 else:

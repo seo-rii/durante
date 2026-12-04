@@ -33,17 +33,17 @@ CONTEST_LEVELS = {
 }
 
 
-def cases():
-    for problem, sizes in SIZES.items():
+def cases(*, namespace=NAMESPACE, sizes=SIZES, levels=CONTEST_LEVELS):
+    for problem, problem_sizes in sizes.items():
         source = native.SOURCES[problem]
         lang = contest.LANGUAGES[Path(source).suffix]
-        for variant, size in enumerate(sizes, 1):
+        for variant, size in enumerate(problem_sizes, 1):
             name = f"native-{problem}-{variant}"
-            data, answer = getattr(native, problem)(Random(f"{NAMESPACE}/{name}"), *size)
+            data, answer = getattr(native, problem)(Random(f"{namespace}/{name}"), *size)
             yield name, problem, variant, lang, source, data, answer
-    for problem, levels in CONTEST_LEVELS.items():
+    for problem, problem_levels in levels.items():
         source = contest.SOURCES[problem]
         lang = contest.LANGUAGES[Path(source).suffix]
-        for variant, level in enumerate(levels, 1):
-            data, answer = contest.material(problem, level, NAMESPACE)
+        for variant, level in enumerate(problem_levels, 1):
+            data, answer = contest.material(problem, level, namespace)
             yield f"native-{problem}-{variant}", problem, variant, lang, source, data, answer
