@@ -132,3 +132,6 @@ Focused policy, resource-accounting and cleanup tests require no SDK:
 ```sh
 python3 -m unittest discover -s tests -p 'test_overhead.py' -v
 ```
+
+The work clock's own entry cost on real contest submissions is measured
+separately on CPU-pinned AMD Milan guests. [Segment-relative live entries](../experiments/tls_live_entry/README.md)
