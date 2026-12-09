@@ -142,6 +142,11 @@ typedef struct {
   /* The robust futex list this thread registered, which protection records
    * instead of registering it with the kernel (protect_exit_robust_list()). */
   ptr_uint_t protect_robust_head;
+  /* tls_live: the stop and countdown at which restore_state() last undid an
+   * inline charge, so that restoring the same stop again changes nothing. */
+  byte *undo_stop;
+  uint64_t undo_instructions;
+  int64_t undo_room;
 } thread_data_t;
 /* Flat and live entries address these fields with 8-bit displacements. */
 _Static_assert(offsetof(thread_data_t, entry_base) + 8 <= 128 &&
@@ -174,6 +179,27 @@ enum { RAW_TLS_VIOLATION = RAW_TLS_SLOTS, RAW_TLS_PROTECT_SLOTS };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 enum { RAW_TLS_WRITE_PC = RAW_TLS_PROTECT_SLOTS, RAW_TLS_IDENTITY_SLOTS };
 #endif
+/* The segment-relative live clock (tls_live) keeps its countdown and the
+ * boundary routine's arguments and saved state in slots of their own, after
+ * every slot another mode or test build uses. An entry then reaches its whole
+ * state through the segment and needs neither R11 nor the state pointer. */
+enum {
+  RAW_TLS_ROOM = RAW_TLS_PROTECT_SLOTS + 1,
+  RAW_TLS_BOUNDARY_COUNT,
+  RAW_TLS_BOUNDARY_PC,
+  RAW_TLS_RESUME,
+  RAW_TLS_SAVED_RSP,
+  RAW_TLS_STACK_TOP,
+  RAW_TLS_ROUTINE,
+  RAW_TLS_LIVE_SLOTS
+};
+#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+_Static_assert(RAW_TLS_ROOM >= RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
+#endif
+/* The plain live clock (no latency bound, operand bytes, meter protection or
+ * cache probe) uses the segment-relative entry; other live modes keep their
+ * countdown in thread_data_t. */
+static bool tls_live;
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
  * generated code. Restart validation moves from block entry to the callbacks
@@ -378,15 +404,24 @@ enum { LIVE_WORK_BATCH = 4096 };
 
 #define ENTRY_ROOM_CHARGED INT64_MIN
 
+/* The countdown flat live entries decrement: its raw TLS slot under tls_live
+ * (set_raw_accounting_state() runs before the first use), else the field. */
+SCALAR static inline int64_t *live_room(thread_data_t *d) {
+  return tls_live ? (int64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_ROOM : &d->live_room;
+}
+
 /* Add what flat live entries have charged since the count was last settled.
  * Every fetch of a thread's state settles it (thread_state()), as does the
  * only code that sets live_room, so callbacks always see the full count. */
 SCALAR static void settle_live_count(thread_data_t *d) {
-  if (d->live_room == d->room_settled)
+  if (tls_live && !d->raw_tls_base)
+    return; /* Not yet attached to this thread's segment: nothing was charged. */
+  int64_t room = *live_room(d);
+  if (room == d->room_settled)
     return;
-  uint64_t charged = (uint64_t)d->room_settled - (uint64_t)d->live_room;
-  bool rose = d->live_room > d->room_settled; /* Entries only count down. */
-  d->room_settled = d->live_room;
+  uint64_t charged = (uint64_t)d->room_settled - (uint64_t)room;
+  bool rose = room > d->room_settled; /* Entries only count down. */
+  d->room_settled = room;
   if (rose || charged > UINT64_MAX - d->instructions) {
     /* Sticky invalidity, as for a callback charge that would wrap. */
     d->counter_overflows = 1;
@@ -400,13 +435,16 @@ SCALAR static void settle_live_count(thread_data_t *d) {
 SCALAR static void set_fast_until(thread_data_t *d, uint64_t until) {
   settle_live_count(d);
   d->fast_until = until;
+  int64_t room;
   if (until <= d->instructions)
-    d->live_room = -1;
+    room = -1;
   else
-    d->live_room = until - d->instructions - 1 > (uint64_t)LIVE_ROOM_MAX
-                       ? LIVE_ROOM_MAX
-                       : (int64_t)(until - d->instructions - 1);
-  d->room_settled = d->live_room;
+    room = until - d->instructions - 1 > (uint64_t)LIVE_ROOM_MAX
+               ? LIVE_ROOM_MAX
+               : (int64_t)(until - d->instructions - 1);
+  d->room_settled = room;
+  if (!tls_live || d->raw_tls_base)
+    *live_room(d) = room;
 }
 
 /* A thread's state with its live count settled. */
@@ -753,6 +791,9 @@ static void set_raw_accounting_state(thread_data_t *d) {
     byte *base = dr_get_dr_segment_base(raw_tls_register);
     *(thread_data_t **)(base + raw_tls_offset + RAW_TLS_STATE * sizeof(void *)) = d;
     d->raw_tls_base = base;
+    /* A forked child's segment still holds its parent's countdown. */
+    if (tls_live)
+      *live_room(d) = d->room_settled;
   }
 }
 
@@ -1643,6 +1684,42 @@ static void emit_boundary_routine(void *ctx, instrlist_t *ilist) {
 #undef APPEND
 }
 
+/* The tls_live routine keeps its arguments and saved state in raw TLS. It
+ * enters with the application's RCX spilled and RCX holding the end of the
+ * entry, and leaves with every register restored, directly at that end: the
+ * application code of the block. Its fragment therefore holds no code that
+ * runs after a callback charge (see restore_state()). */
+static void emit_tls_boundary_routine(void *ctx, instrlist_t *ilist) {
+  static const reg_id_t saved[] = {DR_REG_RAX, DR_REG_RCX, DR_REG_RDX, DR_REG_RSI, DR_REG_RDI,
+                                   DR_REG_R8,  DR_REG_R9,  DR_REG_R10, DR_REG_R11};
+  enum { SAVED = sizeof(saved) / sizeof(saved[0]) };
+  _Static_assert((SAVED + 1) % 2 == 0, "the boundary callback needs an aligned stack");
+#define APPEND(i) instrlist_meta_append(ilist, (i))
+  APPEND(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_RESUME), opnd_create_reg(DR_REG_RCX)));
+  APPEND(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SAVED_RSP), opnd_create_reg(DR_REG_RSP)));
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RSP), raw_slot(RAW_TLS_STACK_TOP)));
+  APPEND(INSTR_CREATE_pushf(ctx));
+  APPEND(INSTR_CREATE_push_imm(ctx, OPND_CREATE_INT8(0)));
+  APPEND(INSTR_CREATE_popf(ctx));
+  for (int i = 0; i < SAVED; ++i)
+    APPEND(INSTR_CREATE_push(ctx, opnd_create_reg(saved[i])));
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RDI), raw_slot(RAW_TLS_STATE)));
+  opnd_t count = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+  opnd_set_size(&count, OPSZ_4);
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_ESI), count));
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RDX), raw_slot(RAW_TLS_BOUNDARY_PC)));
+  APPEND(INSTR_CREATE_mov_imm(ctx, opnd_create_reg(DR_REG_RAX),
+                              OPND_CREATE_INTPTR((ptr_int_t)(void *)charge_boundary_state)));
+  APPEND(INSTR_CREATE_call_ind(ctx, opnd_create_reg(DR_REG_RAX)));
+  for (int i = SAVED - 1; i >= 0; --i)
+    APPEND(INSTR_CREATE_pop(ctx, opnd_create_reg(saved[i])));
+  APPEND(INSTR_CREATE_popf(ctx));
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RSP), raw_slot(RAW_TLS_SAVED_RSP)));
+  APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RCX), raw_slot(RAW_TLS_SPILL_RCX)));
+  APPEND(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_RESUME)));
+#undef APPEND
+}
+
 static byte *live_boundary_routine(void *ctx) {
   byte *routine = __atomic_load_n(&boundary_routine, __ATOMIC_ACQUIRE);
   if (routine)
@@ -1652,7 +1729,10 @@ static byte *live_boundary_routine(void *ctx) {
   if (!fresh)
     fail("cannot allocate the live boundary routine");
   instrlist_t *ilist = instrlist_create(ctx);
-  emit_boundary_routine(ctx, ilist);
+  if (tls_live)
+    emit_tls_boundary_routine(ctx, ilist);
+  else
+    emit_boundary_routine(ctx, ilist);
   byte *end = instrlist_encode_to_copy(ctx, ilist, fresh, fresh, fresh + size, true);
   instrlist_clear_and_destroy(ctx, ilist);
   if (!end || !dr_memory_protect(fresh, size, DR_MEMPROT_READ | DR_MEMPROT_EXEC))
@@ -1680,8 +1760,17 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
    * boundary_pc before it jumps to the routine. A signal that arrives in the
    * routine or the callback then unlinks that block, so it is delivered when the
    * thread leaves the block rather than when it next leaves the code cache. */
-  dr_durante_set_return_tag(ctx, &d->boundary_pc);
+  if (tls_live) {
+    reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
+    slots[RAW_TLS_ROUTINE] = (reg_t)d->boundary_routine;
+    slots[RAW_TLS_STACK_TOP] = (reg_t)d->boundary_stack_top;
+    slots[RAW_TLS_BOUNDARY_PC] = 0;
+    dr_durante_set_return_tag(ctx, (app_pc *)&slots[RAW_TLS_BOUNDARY_PC]);
+  } else {
+    dr_durante_set_return_tag(ctx, &d->boundary_pc);
+  }
 }
+
 
 /* Live clock: the flag-free entry also counts live_room down and takes the
  * existing boundary callback when it is negative, so publication happens at
@@ -1700,8 +1789,70 @@ enum { ENTRY_PC_LOW, ENTRY_PC_HIGH, ENTRY_IMMEDIATES };
 _Static_assert(ENTRY_IMMEDIATES + LATENCY_IMMEDIATES <= TEMPLATE_IMMEDIATES,
                "live latency entry immediates");
 
+/* The tls_live entry. Only the segment register addresses its state, and the
+ * stores of the slow path never touch the slots restore_state() follows:
+ *
+ *   mov gs:SPILL_RCX, rcx         spilled
+ *   movzx ecx, byte gs:ROOM+7     countdown sign, before this entry
+ *   jecxz fast
+ *   mov dword gs:BOUNDARY_COUNT, count
+ *   mov dword gs:BOUNDARY_PC, pc low / high
+ *   lea rcx, [end]
+ *   jmp gs:ROUTINE                charges, restores RCX, returns to end
+ * fast:
+ *   mov rcx, gs:ROOM
+ *   lea rcx, [rcx - count]
+ *   mov gs:ROOM, rcx              charged
+ *   mov qword gs:WRITE, 0
+ *   mov rcx, gs:SPILL_RCX         complete
+ * end:
+ *
+ * The callback runs at the same entries as for the other live entries: those
+ * that find the countdown negative before they charge. */
+static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
+                                app_pc first_pc, instr_t **imm) {
+#define INSERT(i) \
+  (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
+  opnd_t rcx = opnd_create_reg(DR_REG_RCX);
+  instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
+  opnd_t sign = raw_slot(RAW_TLS_ROOM);
+  opnd_set_disp(&sign, opnd_get_disp(sign) + 7);
+  opnd_set_size(&sign, OPSZ_1);
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
+  INSERT(INSTR_CREATE_movzx(ctx, opnd_create_reg(DR_REG_ECX), sign));
+  INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
+  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+  opnd_set_size(&arg, OPSZ_4);
+  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(count)));
+  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
+    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
+    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
+    opnd_set_size(&arg, OPSZ_4);
+    instr_t *half = INSTR_CREATE_mov_st(
+        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
+    INSERT(half);
+    if (imm)
+      imm[i] = half;
+  }
+  INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
+  INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+  INSERT(fast);
+  INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_ROOM)));
+  INSERT(INSTR_CREATE_lea(ctx, rcx,
+                          opnd_create_base_disp(DR_REG_RCX, DR_REG_NULL, 0, -count, OPSZ_lea)));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_ROOM), rcx));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0)));
+  INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_SPILL_RCX)));
+  INSERT(end);
+#undef INSERT
+}
+
 static void emit_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
                             app_pc first_pc, bool latency, uint32_t bound, instr_t **imm) {
+  if (tls_live && !latency) {
+    emit_tls_live_entry(ctx, bb, where, count, first_pc, imm);
+    return;
+  }
 #define INSERT(i) \
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   instr_t *fast = INSTR_CREATE_label(ctx), *resume = INSTR_CREATE_label(ctx);
@@ -1783,6 +1934,67 @@ static bool is_reg(opnd_t opnd, reg_id_t reg) {
  * has already been made, take that charge back: the re-entry charges the
  * block again. Restoration is idempotent, and a query (!restore_memory)
  * changes nothing. */
+/* tls_live (see emit_tls_live_entry()): a stop after the entry spilled RCX
+ * restores it from its slot. A stop after the countdown store and before the
+ * final reload is charged by the inline body, which re-entry would charge
+ * again, so the count the body subtracted is returned. The slow path stores
+ * nothing this scan follows, and its callback returns past the entry. */
+static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_memory,
+                             dr_restore_state_info_t *info) {
+  byte *pc = info->fragment_info.cache_start_pc, *stop = info->raw_mcontext->pc;
+  bool spilled = false, charged = false;
+  int64_t count = 0;
+  instr_t ins;
+  instr_init(drcontext, &ins);
+  for (uint n = 0; pc != NULL && pc < stop && n < 4096; ++n) {
+    instr_reset(drcontext, &ins);
+    byte *next = decode(drcontext, pc, &ins);
+    if (next == NULL)
+      break;
+    int op = instr_get_opcode(&ins);
+    if (instr_num_dsts(&ins) == 1 && instr_num_srcs(&ins) == 1) {
+      opnd_t dst = instr_get_dst(&ins, 0), src = instr_get_src(&ins, 0);
+      if (op == OP_mov_st && is_raw_slot(dst, RAW_TLS_SPILL_RCX) && is_reg(src, DR_REG_RCX)) {
+        spilled = true;
+        charged = false;
+        count = 0;
+      } else if (op == OP_lea && spilled && is_reg(dst, DR_REG_RCX) && opnd_is_base_disp(src) &&
+                 opnd_get_base(src) == DR_REG_RCX && opnd_get_index(src) == DR_REG_NULL) {
+        count = -(int64_t)opnd_get_disp(src);
+      } else if (op == OP_mov_st && spilled && is_raw_slot(dst, RAW_TLS_ROOM) &&
+                 is_reg(src, DR_REG_RCX)) {
+        charged = true;
+      } else if (op == OP_mov_ld && is_raw_slot(src, RAW_TLS_SPILL_RCX) &&
+                 is_reg(dst, DR_REG_RCX)) {
+        spilled = charged = false; /* The entry is complete. */
+      }
+    }
+    pc = next;
+  }
+  instr_free(drcontext, &ins);
+  reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
+  if (spilled)
+    info->mcontext->xcx = slots[RAW_TLS_SPILL_RCX];
+  if (!charged || !restore_memory || count <= 0)
+    return true;
+  settle_live_count(d);
+  if (d->undo_stop == stop && d->undo_instructions == d->instructions &&
+      *live_room(d) == d->undo_room)
+    return true; /* Already returned for this stop. */
+  if (d->instructions < (uint64_t)count) {
+    counter_error(&d->replay_error);
+    return true;
+  }
+  d->instructions -= (uint64_t)count;
+  if (d->restart_pc && d->restart_rep && d->instructions == d->restart_base)
+    d->restart_entered = false;
+  set_fast_until(d, 0);
+  d->undo_stop = stop;
+  d->undo_instructions = d->instructions;
+  d->undo_room = *live_room(d);
+  return true;
+}
+
 static bool restore_state(void *drcontext, bool restore_memory, dr_restore_state_info_t *info) {
   if (!raw_tls_enabled || !info || !info->raw_mcontext || !info->mcontext ||
       !info->fragment_info.cache_start_pc)
@@ -1790,6 +2002,8 @@ static bool restore_state(void *drcontext, bool restore_memory, dr_restore_state
   thread_data_t *d = drmgr_get_tls_field(drcontext, tls_index);
   if (!d || !d->raw_tls_base)
     return true;
+  if (tls_live)
+    return restore_tls_live(drcontext, d, restore_memory, info);
   byte *pc = info->fragment_info.cache_start_pc, *stop = info->raw_mcontext->pc;
   bool spilled_rcx = false, spilled_r11 = false, checkpointed = false, live_entry = false;
   bool latency_checkpointed = false;
@@ -2968,9 +3182,14 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
   raw_tls_slots = RAW_TLS_IDENTITY_SLOTS;
 #endif
+  const bool tls_live_candidate = flat_candidate && live_work && !latency_bound_enabled &&
+                                  !protect_meter && !cache_probe_enabled();
+  if (tls_live_candidate)
+    raw_tls_slots = RAW_TLS_LIVE_SLOTS;
   raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
                     dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;
+  tls_live = tls_live_candidate && flat_inline;
   packed_memory_writes = memory_candidate && raw_tls_enabled;
   if (protect_meter && !flat_inline)
     fail("-protect_meter requires the flat inline client");

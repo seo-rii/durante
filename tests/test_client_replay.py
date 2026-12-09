@@ -1687,6 +1687,241 @@ static void check_latency_entries(void *ctx) {
     assert(munmap(latency_page, LATENCY_PAGES * page) == 0);
 }
 
+/* The segment-relative live clock (tls_live): its entry, its routine, both
+ * paths against real slots and relocation at every reachable stop. */
+enum { TLS_PAGES = 3 };
+static byte *tls_page;
+static byte tls_private_stack[16384] __attribute__((aligned(16)));
+
+static void tls_executable(bool executable) {
+    const size_t size = TLS_PAGES * (size_t)sysconf(_SC_PAGESIZE);
+    assert(mprotect(tls_page, size, executable ? PROT_READ | PROT_EXEC
+                                               : PROT_READ | PROT_WRITE) == 0);
+}
+
+static void tls_slots_for(reg_t *slots, thread_data_t *d, int64_t room, byte *routine) {
+    memset(slots, 0, RAW_TLS_LIVE_SLOTS * sizeof(*slots));
+    slots[RAW_TLS_STATE] = (reg_t)d;
+    slots[RAW_TLS_WRITE] = 77;
+    slots[RAW_TLS_ROOM] = (reg_t)room;
+    slots[RAW_TLS_ROUTINE] = (reg_t)routine;
+    slots[RAW_TLS_STACK_TOP] = (reg_t)(tls_private_stack + sizeof(tls_private_stack));
+    d->raw_tls_base = (byte *)slots;
+    d->room_settled = room;
+}
+
+/* Relocate a thread stopped at each boundary the taken path reaches, then
+ * let it enter the block again: it is charged exactly once. A query changes
+ * nothing, every restore recovers RCX while it is spilled, and restoring the
+ * same stop twice returns the charge once. */
+static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, byte *branch,
+                                 byte *fast, byte *jump, byte *routine, bool slow) {
+    const size_t length = (size_t)(end - code) + 1; /* with the ret */
+    int stops = 0;
+    for (byte *stop = code;; stop = decode_next_pc(ctx, stop)) {
+        /* The fast path takes the branch to fast; the slow one leaves at the jump. */
+        bool reached = slow ? stop <= jump || stop == end : stop <= branch || stop >= fast;
+        if (reached) {
+            size_t at = (size_t)(stop - code);
+            tls_executable(false);
+            memcpy(copy, code, length);
+            memset(copy + at, 0xc3, length - at);
+            tls_executable(true);
+            thread_data_t d;
+            memset(&d, 0, sizeof(d));
+            d.instructions = d.published_instructions = 4100;
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, slow ? -1 : 9, routine);
+            live_work_t page = {.ready = 1, .instructions = 4100};
+            live_work = &page;
+            restoring = &d;
+            run_with_slots(copy, slots);
+            settle_live_count(&d);
+            thread_data_t stopped = d;
+            reg_t stopped_room = slots[RAW_TLS_ROOM];
+            dr_mcontext_t raw = {.pc = copy + at}, app = {.xcx = 0x99};
+            dr_restore_state_info_t info = {.raw_mcontext = &raw, .mcontext = &app};
+            info.fragment_info.cache_start_pc = copy;
+            assert(restore_state(ctx, false, &info));
+            assert(!memcmp(&d, &stopped, sizeof(d)) && slots[RAW_TLS_ROOM] == stopped_room);
+            /* RCX is spilled from the first move until the final reload. */
+            assert(app.xcx == (stop > code && stop < end ? 0x1111 : 0x99));
+            for (int i = 0; i < 2; ++i)
+                assert(restore_state(ctx, true, &info));
+            if (stop < end)
+                run_with_slots(code, slots); /* re-entry at the block's start */
+            settle_live_count(&d);
+            assert(d.instructions == 4105);
+            assert(!d.counter_overflows && !d.replay_error && !page.invalid);
+            assert(slots[RAW_TLS_WRITE] == 0 || slots[RAW_TLS_WRITE] == WRITE_WORD_SETTLED);
+            restoring = NULL;
+            live_work = NULL;
+            ++stops;
+        }
+        if (stop == end)
+            break;
+    }
+    assert(stops >= (slow ? 7 : 8));
+}
+
+static void check_tls_live_entries(void *ctx) {
+    const bool saved_flat = flat_inline, saved_raw = raw_tls_enabled, saved_tls = tls_live;
+    flat_inline = raw_tls_enabled = tls_live = true;
+    flat_live_entries[5] = NULL; /* Each process uses one entry layout. */
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    tls_page = mmap(NULL, TLS_PAGES * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
+                    -1, 0);
+    assert(tls_page != MAP_FAILED);
+    byte *entry = tls_page, *large = tls_page + page / 2, *routine = tls_page + page;
+    byte *copy = tls_page + 2 * page;
+    /* One cached entry before a ret, and an uncached one. */
+    instrlist_t *bb = instrlist_create(ctx);
+    instr_t *ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC);
+    assert(instr_get_next(instrlist_first(bb)) == ret);
+    byte *end = instrlist_encode(ctx, bb, entry, true);
+    assert(end && end <= entry + page / 2 && end[-1] == 0xc3);
+    end -= 1;
+    instrlist_clear_and_destroy(ctx, bb);
+    bb = instrlist_create(ctx);
+    ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    insert_flat_live_charge(ctx, bb, ret, FLAT_ENTRY_CACHE + 1, ENTRY_PC);
+    assert(instr_get_next(instrlist_first(bb)) != ret);
+    byte *large_end = instrlist_encode(ctx, bb, large, true);
+    assert(large_end && large_end <= routine);
+    instrlist_clear_and_destroy(ctx, bb);
+    /* The same entry reporting its final RCX in RAX and R11 in RDX. */
+    byte *reporting = tls_page + page / 4;
+    bb = instrlist_create(ctx);
+    ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    instr_t *report = XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RAX), opnd_create_reg(DR_REG_RCX));
+    instrlist_meta_preinsert(bb, ret, report);
+    instrlist_meta_preinsert(bb, ret, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
+                                                        opnd_create_reg(DR_REG_R11)));
+    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC);
+    assert(instrlist_encode(ctx, bb, reporting, true) <= large);
+    instrlist_clear_and_destroy(ctx, bb);
+    /* The patched copy equals the entry emitted directly at another address. */
+    {
+        byte direct[SEQUENCE_BYTES];
+        instrlist_t *list = instrlist_create(ctx);
+        emit_live_entry(ctx, list, NULL, 5, ENTRY_PC, false, 0, NULL);
+        byte *direct_end = instrlist_encode(ctx, list, direct, true);
+        instrlist_clear_and_destroy(ctx, list);
+        assert(direct_end && direct_end - direct == end - entry);
+        assert(!memcmp(direct, entry, (size_t)(direct_end - direct)));
+    }
+    /* Only the segment reaches its state: no instruction names R11 or a flag,
+     * and the slow path leaves through the routine slot. */
+    byte *jump = NULL, *fast = NULL, *branch = NULL;
+    for (byte *pc = entry; pc < end;) {
+        instr_t in;
+        instr_init(ctx, &in);
+        byte *next = decode(ctx, pc, &in);
+        assert(next);
+        assert(!(instr_get_arith_flags(&in, DR_QUERY_DEFAULT) & (EFLAGS_READ_6 | EFLAGS_WRITE_6)));
+        assert(!instr_uses_reg(&in, DR_REG_R11));
+        assert(instr_get_opcode(&in) != OP_jmp && instr_get_opcode(&in) != OP_call);
+        if (instr_get_opcode(&in) == OP_jecxz) {
+            assert(!branch);
+            branch = pc;
+            fast = opnd_get_pc(instr_get_target(&in));
+        }
+        if (instr_get_opcode(&in) == OP_jmp_ind) {
+            assert(!jump && is_raw_slot(instr_get_target(&in), RAW_TLS_ROUTINE));
+            jump = pc;
+        }
+        instr_free(ctx, &in);
+        pc = next;
+    }
+    assert(branch && jump && fast && branch < jump && fast > jump && fast < end);
+    instrlist_t *list = instrlist_create(ctx);
+    emit_tls_boundary_routine(ctx, list);
+    byte *routine_end = instrlist_encode(ctx, list, routine, true);
+    assert(routine_end && routine_end <= copy);
+    instrlist_clear_and_destroy(ctx, list);
+    int callbacks = 0;
+    for (byte *pc = routine; pc < routine_end;) {
+        instr_t in;
+        instr_init(ctx, &in);
+        byte *next = decode(ctx, pc, &in);
+        assert(next && !instr_is_floating(&in));
+        for (int i = 0; i < instr_num_dsts(&in); ++i) {
+            opnd_t dst = instr_get_dst(&in, i);
+            assert(!opnd_is_reg(dst) || reg_is_gpr(opnd_get_reg(dst)));
+        }
+        if (instr_get_opcode(&in) == OP_mov_imm &&
+            opnd_get_immed_int(instr_get_src(&in, 0)) == (ptr_int_t)(void *)charge_boundary_state)
+            ++callbacks;
+        instr_free(ctx, &in);
+        pc = next;
+    }
+    assert(callbacks == 1);
+    tls_executable(true);
+    /* Both paths charge once, clear the write word and keep RCX. The slow
+     * path runs the callback, which publishes and re-arms the countdown. */
+    for (int slow = 0; slow < 2; ++slow) {
+        thread_data_t d;
+        memset(&d, 0, sizeof(d));
+        d.instructions = d.published_instructions = 4100;
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, slow ? -1 : 9, routine);
+        live_work_t page_seen = {.ready = 1, .instructions = 4100};
+        live_work = &page_seen;
+        reg_t original, rcx, r11;
+        assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
+        run_entry(reporting, 0x1111, 0x2222, &rcx, &r11);
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
+        assert(rcx == 0x1111 && r11 == 0x2222);
+        settle_live_count(&d);
+        assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
+        if (slow) {
+            assert(slots[RAW_TLS_WRITE] == WRITE_WORD_SETTLED);
+            assert(slots[RAW_TLS_BOUNDARY_COUNT] == 5 && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)ENTRY_PC);
+            assert((int64_t)slots[RAW_TLS_ROOM] == (int64_t)(4100 + LIVE_WORK_BATCH - 4105 - 1));
+        } else {
+            assert(slots[RAW_TLS_WRITE] == 0 && slots[RAW_TLS_ROOM] == 4);
+            assert(slots[RAW_TLS_BOUNDARY_COUNT] == 0 && slots[RAW_TLS_BOUNDARY_PC] == 0);
+        }
+        live_work = NULL;
+    }
+    /* The uncached entry charges its own count. */
+    {
+        thread_data_t d;
+        memset(&d, 0, sizeof(d));
+        d.instructions = 50;
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 5000, routine);
+        run_with_slots(large, slots);
+        settle_live_count(&d);
+        assert(d.instructions == 50 + FLAT_ENTRY_CACHE + 1);
+        assert((int64_t)slots[RAW_TLS_ROOM] == 5000 - (FLAT_ENTRY_CACHE + 1));
+    }
+    /* A forked child's segment keeps its parent's countdown; attaching the
+     * reset state replaces it, so the first settle charges nothing. */
+    {
+        thread_data_t d;
+        memset(&d, 0, sizeof(d));
+        reg_t slots[RAW_TLS_LIVE_SLOTS] = {0};
+        slots[RAW_TLS_ROOM] = 3000;
+        d.raw_tls_base = (byte *)slots;
+        *live_room(&d) = d.room_settled;
+        settle_live_count(&d);
+        assert(d.instructions == 0 && !d.counter_overflows && slots[RAW_TLS_ROOM] == 0);
+    }
+    for (int slow = 0; slow < 2; ++slow)
+        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow);
+    assert(munmap(tls_page, TLS_PAGES * page) == 0);
+    flat_live_entries[5] = NULL;
+    flat_inline = saved_flat;
+    raw_tls_enabled = saved_raw;
+    tls_live = saved_tls;
+}
+
 int main(void) {
     void *ctx = dr_standalone_init();
     raw_tls_register = DR_SEG_GS;
@@ -2003,6 +2238,7 @@ int main(void) {
     }
     assert(callbacks == 1);
     check_latency_entries(ctx);
+    check_tls_live_entries(ctx);
     dr_standalone_exit();
     assert(mprotect(code, page, PROT_READ | PROT_EXEC) == 0);
     assert(mprotect(entry, page, PROT_READ | PROT_EXEC) == 0);
