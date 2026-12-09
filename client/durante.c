@@ -2040,8 +2040,10 @@ static bool is_reg(opnd_t opnd, reg_id_t reg) {
 /* tls_live (see emit_tls_live_entry()): a stop after the entry spilled RCX
  * restores it from its slot. A stop after the countdown store and before the
  * final reload is charged by the inline body, which re-entry would charge
- * again, so the count the body subtracted is returned. The slow path stores
- * nothing this scan follows, and its callback returns past the entry. */
+ * again, so the count the body subtracted is returned. In the flag-dead entry
+ * (emit_tls_dead_entry()) the subtraction charges and the write-word clear
+ * completes it, and only its slow path spills RCX: the fast body continues
+ * from the state at the branch. A callback returns past either entry. */
 static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_memory,
                              dr_restore_state_info_t *info) {
   byte *pc = info->fragment_info.cache_start_pc, *stop = info->raw_mcontext->pc;
