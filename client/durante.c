@@ -194,7 +194,7 @@ enum {
   RAW_TLS_LIVE_SLOTS
 };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-_Static_assert(RAW_TLS_ROOM >= RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
+_Static_assert((int)RAW_TLS_ROOM >= (int)RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
 #endif
 /* The plain live clock (no latency bound, operand bytes, meter protection or
  * cache probe) uses the segment-relative entry; other live modes keep their
