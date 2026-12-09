@@ -125,3 +125,31 @@ on both guests, as described above. [Primary](results/flags-dead-primary.json.gz
 partial flag writers, variable shifts, conditional moves, divisions and
 emulation labels, which do not), runs both paths of the emitted entry and
 relocates it at every reachable stop.
+
+## Without a live clock
+
+Measurement requests without `-live_work_v1` (observation and shadow runs)
+used the older flat entry, which spills R11, loads the state pointer and checks
+the previous charge for a wrap before adding to the count. With the plain
+counter they now take the same countdown entries as above. Without a live page
+the boundary callback leaves the largest room, so it runs only for a new
+thread or after a replay or REP observation. The harness ran with `--no-clock`
+against the client of `main` (`2977df50…`); the candidate is `fd89d15e…`.
+
+| Guest | Cases | Baseline / native | Candidate / native | Candidate / baseline | Median case ratio | Worst case ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| Primary, long | 36 | 5.622 | 3.485 | 0.620 | 0.775 | 0.970 |
+| Primary, short | 44 | 9.235 | 9.123 | 0.988 | 1.001 | 1.031 |
+| Primary, all | 80 | 5.692 | 3.594 | **0.631** | 0.959 | 1.031 |
+| Repeat, long | 36 | 5.631 | 3.504 | 0.622 | 0.813 | 0.964 |
+| Repeat, short | 44 | 9.095 | 8.981 | 0.988 | 1.005 | 1.032 |
+| Repeat, all | 80 | 5.699 | 3.612 | **0.634** | 0.961 | 1.032 |
+
+All C++ counts were identical. Each Rust solver counted a constant 14,843 to
+14,994 more instructions on both guests. Without a live page the baseline
+never allocated the boundary routine and its stack; the candidate does, and
+the startup `pthread_getattr_np` call parses 129 instead of 125 lines of
+`/proc/self/maps`. With `maps_control.py --no-clock`, the fixture counts the
+same without that call and 9,952 more with it.
+[Primary](results/no-clock-primary.json.gz) · [Repeat](results/no-clock-repeat.json.gz) ·
+[Summary](results/no-clock-summary.json) · [Control](results/no-clock-maps-control.json)

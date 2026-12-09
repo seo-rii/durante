@@ -1,0 +1,42 @@
+{
+ "no_call": {
+  "baseline": 120099165,
+  "baseline_heap64": 120099165,
+  "candidate": 120099165
+ },
+ "call": {
+  "baseline": 120434549,
+  "baseline_heap64": 120435171,
+  "candidate": 120444501
+ },
+ "maps_lines": {
+  "baseline": 125,
+  "baseline_heap64": 125,
+  "candidate": 129
+ },
+ "expanded-native-money-1": {
+  "baseline": 1910492,
+  "baseline_heap64": 1910646,
+  "candidate": 1925354
+ },
+ "expanded-native-rice-1": {
+  "baseline": 2851741,
+  "baseline_heap64": 2851994,
+  "candidate": 2866727
+ },
+ "expanded-native-convolution-1": {
+  "baseline": 510781794,
+  "baseline_heap64": 510781957,
+  "candidate": 510796698
+ },
+ "expanded-native-grid-1": {
+  "baseline": 90827894,
+  "baseline_heap64": 90828133,
+  "candidate": 90842865
+ },
+ "expanded-native-lcs-1": {
+  "baseline": 542131433,
+  "baseline_heap64": 542131724,
+  "candidate": 542146477
+ }
+}
