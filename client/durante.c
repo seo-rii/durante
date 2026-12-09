@@ -1771,7 +1771,6 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
   }
 }
 
-
 /* Live clock: the flag-free entry also counts live_room down and takes the
  * existing boundary callback when it is negative, so publication happens at
  * the same block entries as on the callback path. The prefix checkpoints
@@ -1928,12 +1927,6 @@ static bool is_reg(opnd_t opnd, reg_id_t reg) {
   return opnd_is_reg(opnd) && opnd_get_reg(opnd) == reg;
 }
 
-/* The runtime can translate a thread stopped inside this client's inline
- * sequences (synchronization, relocation). Recover rcx/r11 from the private
- * spill slots. If a relocated thread will re-enter a flat block whose charge
- * has already been made, take that charge back: the re-entry charges the
- * block again. Restoration is idempotent, and a query (!restore_memory)
- * changes nothing. */
 /* tls_live (see emit_tls_live_entry()): a stop after the entry spilled RCX
  * restores it from its slot. A stop after the countdown store and before the
  * final reload is charged by the inline body, which re-entry would charge
@@ -1995,6 +1988,12 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
   return true;
 }
 
+/* The runtime can translate a thread stopped inside this client's inline
+ * sequences (synchronization, relocation). Recover rcx/r11 from the private
+ * spill slots. If a relocated thread will re-enter a flat block whose charge
+ * has already been made, take that charge back: the re-entry charges the
+ * block again. Restoration is idempotent, and a query (!restore_memory)
+ * changes nothing. */
 static bool restore_state(void *drcontext, bool restore_memory, dr_restore_state_info_t *info) {
   if (!raw_tls_enabled || !info || !info->raw_mcontext || !info->mcontext ||
       !info->fragment_info.cache_start_pc)
