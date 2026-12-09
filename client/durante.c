@@ -1908,9 +1908,119 @@ static void insert_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int co
   insert_patched(ctx, bb, where, t, value, immediates);
 }
 
+/* An application instruction that can neither fault, trap nor transfer
+ * control, nor access memory: integer moves and arithmetic on registers and
+ * immediates. */
+static bool entry_window_instruction(instr_t *in) {
+  if (!instr_is_app(in))
+    return false;
+  switch (instr_get_opcode(in)) {
+    case OP_mov_ld: case OP_mov_st: case OP_mov_imm: case OP_movzx: case OP_movsx:
+    case OP_movsxd: case OP_lea: case OP_add: case OP_sub: case OP_and: case OP_or:
+    case OP_xor: case OP_cmp: case OP_test: case OP_inc: case OP_dec: case OP_neg:
+    case OP_not: case OP_xchg: case OP_nop: case OP_bswap: case OP_cwde: case OP_cdq:
+      return !instr_reads_memory(in) && !instr_writes_memory(in);
+    default:
+      return false;
+  }
+}
+
+/* Whether a block's entry may overwrite the arithmetic flags unobserved:
+ * from the block's first instruction, every instruction is one of the above
+ * and reads no flag, up to one among the first four that overwrites all six
+ * (ADD, SUB, CMP, NEG, AND, OR, XOR or TEST). Nothing in between can fault or
+ * leave the block, so no handler, translation or successor sees the entry's
+ * flags. The logical operations leave AF architecturally undefined; they
+ * still write it (AMD Zen 2 and Zen 3 clear it), so no defined application
+ * result depends on the value the entry left there. */
+enum { ENTRY_WINDOW_LIMIT = 4 }; /* Instructions examined; most blocks decide sooner. */
+static bool entry_flags_dead(instrlist_t *bb) {
+  uint examined = 0;
+  for (instr_t *in = instrlist_first(bb); in != NULL && examined++ < ENTRY_WINDOW_LIMIT;
+       in = instr_get_next(in)) {
+    if (!entry_window_instruction(in))
+      return false;
+    uint flags = instr_get_arith_flags(in, DR_QUERY_INCLUDE_ALL);
+    if (flags & EFLAGS_READ_6)
+      return false;
+    int op = instr_get_opcode(in);
+    if ((op == OP_add || op == OP_sub || op == OP_cmp || op == OP_neg || op == OP_and ||
+         op == OP_or || op == OP_xor || op == OP_test) &&
+        (flags & EFLAGS_WRITE_6) == EFLAGS_WRITE_6)
+      return true;
+  }
+  return false;
+}
+
+/* The tls_live entry of a block whose flags are dead at entry:
+ *
+ *   cmp qword gs:ROOM, 0          countdown sign, before this entry
+ *   jns fast
+ *   mov gs:SPILL_RCX, rcx         slow path only
+ *   mov dword gs:BOUNDARY_COUNT, count
+ *   mov dword gs:BOUNDARY_PC, pc low / high
+ *   lea rcx, [end]
+ *   jmp gs:ROUTINE                charges, restores RCX, returns to end
+ * fast:
+ *   sub qword gs:ROOM, count      charged
+ *   mov qword gs:WRITE, 0         complete
+ * end:
+ *
+ * The callback runs at the same entries as on the flag-free entry. */
+static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
+                                app_pc first_pc, instr_t **imm) {
+#define INSERT(i) \
+  (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
+  opnd_t rcx = opnd_create_reg(DR_REG_RCX);
+  instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
+  INSERT(INSTR_CREATE_cmp(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT8(0)));
+  INSERT(INSTR_CREATE_jcc(ctx, OP_jns_short, opnd_create_instr(fast)));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
+  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+  opnd_set_size(&arg, OPSZ_4);
+  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(count)));
+  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
+    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
+    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
+    opnd_set_size(&arg, OPSZ_4);
+    instr_t *half = INSTR_CREATE_mov_st(
+        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
+    INSERT(half);
+    if (imm)
+      imm[i] = half;
+  }
+  INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
+  INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+  INSERT(fast);
+  INSERT(INSTR_CREATE_sub(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT32(count)));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0)));
+  INSERT(end);
+#undef INSERT
+}
+
+static patched_template_t *flat_live_dead_entries[FLAT_ENTRY_CACHE + 1];
+
 static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, int count,
-                                    app_pc first_pc) {
-  insert_live_entry(ctx, bb, where, count, first_pc, false, 0);
+                                    app_pc first_pc, bool flags_dead) {
+  if (!tls_live || !flags_dead) {
+    insert_live_entry(ctx, bb, where, count, first_pc, false, 0);
+    return;
+  }
+  if (count <= 0 || count > FLAT_ENTRY_CACHE) {
+    emit_tls_dead_entry(ctx, bb, where, count, first_pc, NULL);
+    return;
+  }
+  const patched_template_t *t = __atomic_load_n(&flat_live_dead_entries[count], __ATOMIC_ACQUIRE);
+  if (!t) {
+    instrlist_t *ilist = instrlist_create(ctx);
+    instr_t *imm[ENTRY_IMMEDIATES];
+    emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm);
+    t = publish_template(ctx, &flat_live_dead_entries[count], ilist, imm, ENTRY_IMMEDIATES,
+                         "cannot lay out the live entry");
+  }
+  const uint32_t value[ENTRY_IMMEDIATES] = {(uint32_t)(ptr_uint_t)first_pc,
+                                            (uint32_t)((ptr_uint_t)first_pc >> 32)};
+  insert_patched(ctx, bb, where, t, value, ENTRY_IMMEDIATES);
 }
 
 static bool is_raw_slot(opnd_t opnd, uint slot) {
@@ -1935,7 +2045,7 @@ static bool is_reg(opnd_t opnd, reg_id_t reg) {
 static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_memory,
                              dr_restore_state_info_t *info) {
   byte *pc = info->fragment_info.cache_start_pc, *stop = info->raw_mcontext->pc;
-  bool spilled = false, charged = false;
+  bool spilled = false, charged = false, subtracted = false, spilled_at_branch = false;
   int64_t count = 0;
   instr_t ins;
   instr_init(drcontext, &ins);
@@ -1960,8 +2070,21 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
       } else if (op == OP_mov_ld && is_raw_slot(src, RAW_TLS_SPILL_RCX) &&
                  is_reg(dst, DR_REG_RCX)) {
         spilled = charged = false; /* The entry is complete. */
+      } else if (op == OP_mov_st && subtracted && is_raw_slot(dst, RAW_TLS_WRITE) &&
+                 opnd_is_immed_int(src) && opnd_get_immed_int(src) == 0) {
+        charged = subtracted = false; /* The flag-dead entry is complete. */
       }
+    } else if (op == OP_sub && instr_num_dsts(&ins) == 1 && instr_num_srcs(&ins) == 2 &&
+               is_raw_slot(instr_get_dst(&ins, 0), RAW_TLS_ROOM) &&
+               opnd_is_immed_int(instr_get_src(&ins, 0))) {
+      count = (int64_t)opnd_get_immed_int(instr_get_src(&ins, 0));
+      charged = subtracted = true;
     }
+    /* The fast body follows the slow path's jump: its state is the branch's. */
+    if (instr_is_cbr(&ins))
+      spilled_at_branch = spilled;
+    else if (op == OP_jmp_ind && is_raw_slot(instr_get_target(&ins), RAW_TLS_ROUTINE))
+      spilled = spilled_at_branch;
     pc = next;
   }
   instr_free(drcontext, &ins);
@@ -2533,7 +2656,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                                         instrlist_t *bb, instr_t *where,
                                         bool first_in_block, bool translating,
                                         void *user_data, protect_block_t *protect,
-                                        bool packed_fit, uint suffix) {
+                                        bool packed_fit, uint suffix, bool flags_dead) {
   (void)tag;
   dr_emit_flags_t flags = DR_EMIT_DEFAULT;
 #ifdef DURANTE_TEST_COUNT_LOCATIONS
@@ -2581,7 +2704,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                            OPND_CREATE_INT32((int)(uint32_t)(packed >> 32)));
     else if (flat_inline && live_work)
       insert_flat_live_charge(drcontext, bb, where, count,
-                              first ? instr_get_app_pc(first) : NULL);
+                              first ? instr_get_app_pc(first) : NULL, flags_dead);
     else if (flat_inline)
       insert_flat_charge(drcontext, bb, where, count);
     else if (inline_block) {
@@ -2706,6 +2829,8 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
   protect_forget_all(&protect);
   bool packed = flat_inline || packed_memory_writes;
   bool packed_fit = packed && packed_checkpoints_fit(drcontext, bb);
+  /* Decided on the application code before any instrumentation is inserted. */
+  bool flags_dead = tls_live && entry_flags_dead(bb);
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
   if (packed && !translating)
     __atomic_fetch_add(packed_fit ? &identity_packed_blocks : &identity_unfit_blocks, 1,
@@ -2719,7 +2844,7 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
     uint suffix = next_write_suffix(where, &remaining, &in_emulation);
     instrlist_set_auto_predicate(bb, instr_get_predicate(where));
     flags |= instrument_block(drcontext, tag, bb, where, where == first, translating,
-                              user_data, &protect, packed_fit, suffix);
+                              user_data, &protect, packed_fit, suffix, flags_dead);
     instrlist_set_auto_predicate(bb, DR_PRED_NONE);
   }
   return flags;
@@ -3027,6 +3152,8 @@ static void process_exit(void) {
       dr_global_free(flat_latency_entries[i], sizeof(*flat_latency_entries[i]));
     if (flat_live_latency_entries[i])
       dr_global_free(flat_live_latency_entries[i], sizeof(*flat_live_latency_entries[i]));
+    if (flat_live_dead_entries[i])
+      dr_global_free(flat_live_dead_entries[i], sizeof(*flat_live_dead_entries[i]));
   }
   if (checkpoint_template)
     dr_global_free(checkpoint_template, sizeof(*checkpoint_template));

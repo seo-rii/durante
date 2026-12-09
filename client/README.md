@@ -107,6 +107,20 @@ countdown store and the final reload, returns the count the entry subtracted
 once, however often the same stop is restored. Fork and new threads reset the
 slot with the rest of the thread state.
 
+In the same mode, a block whose arithmetic flags are dead at its entry takes a
+shorter entry that may write them: `cmp qword gs:ROOM, 0`, `jns`, `sub qword
+gs:ROOM, count` and the write-word clear, with the same slow path after the
+branch. A block qualifies when one of its first four instructions overwrites
+all six arithmetic flags (ADD, SUB, CMP, NEG, AND, OR, XOR or TEST on
+registers and immediates) and every instruction before it is a register or
+immediate move, LEA or integer operation that reads no flag. None of those
+can fault, trap or leave the block, and asynchronous signals are delivered at
+fragment boundaries, so no handler, translation or later instruction sees the
+entry's flags. AND, OR, XOR and TEST leave AF architecturally undefined; the
+processor still writes it, so no defined result depends on the entry's value.
+Relocation after the subtraction and before the write-word clear returns the
+subtracted count once, as on the flag-free entry.
+
 Without raw TLS, or with the cache probe, the ordinary counter can instead
 update that state directly in the original executable text containing a
 fixed-address, statically linked program's entry point. It saves and restores
