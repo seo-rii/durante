@@ -1,0 +1,42 @@
+{
+ "no_call": {
+  "baseline": 120099165,
+  "baseline_heap64": 120099165,
+  "candidate": 120099165
+ },
+ "call": {
+  "baseline": 120442104,
+  "baseline_heap64": 120442723,
+  "candidate": 120442152
+ },
+ "maps_lines": {
+  "baseline": 128,
+  "baseline_heap64": 128,
+  "candidate": 128
+ },
+ "expanded-native-money-1": {
+  "baseline": 1928051,
+  "baseline_heap64": 1928264,
+  "candidate": 1923032
+ },
+ "expanded-native-rice-1": {
+  "baseline": 2869294,
+  "baseline_heap64": 2869555,
+  "candidate": 2864187
+ },
+ "expanded-native-convolution-1": {
+  "baseline": 510799277,
+  "baseline_heap64": 510799558,
+  "candidate": 510794397
+ },
+ "expanded-native-grid-1": {
+  "baseline": 90845574,
+  "baseline_heap64": 90845832,
+  "candidate": 90840470
+ },
+ "expanded-native-lcs-1": {
+  "baseline": 542149044,
+  "baseline_heap64": 542149315,
+  "candidate": 542144013
+ }
+}

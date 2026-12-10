@@ -1,0 +1,612 @@
+{
+"case": "expanded-native-rice-1",
+"syscalls": 86,
+"first_difference_index": 47,
+"first_difference_syscall": 0,
+"difference_before_first_maps_read": 0,
+"difference_after_last_maps_read": -5047,
+"rows": [
+{
+"index": 0,
+"syscall": 12,
+"baseline": 10910,
+"candidate": 10910,
+"difference": 0
+},
+{
+"index": 1,
+"syscall": 9,
+"baseline": 19156,
+"candidate": 19156,
+"difference": 0
+},
+{
+"index": 2,
+"syscall": 21,
+"baseline": 19634,
+"candidate": 19634,
+"difference": 0
+},
+{
+"index": 3,
+"syscall": 257,
+"baseline": 20541,
+"candidate": 20541,
+"difference": 0
+},
+{
+"index": 4,
+"syscall": 262,
+"baseline": 20559,
+"candidate": 20559,
+"difference": 0
+},
+{
+"index": 5,
+"syscall": 9,
+"baseline": 20580,
+"candidate": 20580,
+"difference": 0
+},
+{
+"index": 6,
+"syscall": 3,
+"baseline": 20589,
+"candidate": 20589,
+"difference": 0
+},
+{
+"index": 7,
+"syscall": 257,
+"baseline": 21968,
+"candidate": 21968,
+"difference": 0
+},
+{
+"index": 8,
+"syscall": 0,
+"baseline": 21986,
+"candidate": 21986,
+"difference": 0
+},
+{
+"index": 9,
+"syscall": 262,
+"baseline": 22101,
+"candidate": 22101,
+"difference": 0
+},
+{
+"index": 10,
+"syscall": 9,
+"baseline": 22928,
+"candidate": 22928,
+"difference": 0
+},
+{
+"index": 11,
+"syscall": 9,
+"baseline": 22997,
+"candidate": 22997,
+"difference": 0
+},
+{
+"index": 12,
+"syscall": 9,
+"baseline": 23039,
+"candidate": 23039,
+"difference": 0
+},
+{
+"index": 13,
+"syscall": 9,
+"baseline": 23078,
+"candidate": 23078,
+"difference": 0
+},
+{
+"index": 14,
+"syscall": 3,
+"baseline": 23609,
+"candidate": 23609,
+"difference": 0
+},
+{
+"index": 15,
+"syscall": 257,
+"baseline": 25682,
+"candidate": 25682,
+"difference": 0
+},
+{
+"index": 16,
+"syscall": 0,
+"baseline": 25700,
+"candidate": 25700,
+"difference": 0
+},
+{
+"index": 17,
+"syscall": 17,
+"baseline": 25756,
+"candidate": 25756,
+"difference": 0
+},
+{
+"index": 18,
+"syscall": 262,
+"baseline": 25834,
+"candidate": 25834,
+"difference": 0
+},
+{
+"index": 19,
+"syscall": 17,
+"baseline": 26226,
+"candidate": 26226,
+"difference": 0
+},
+{
+"index": 20,
+"syscall": 9,
+"baseline": 26740,
+"candidate": 26740,
+"difference": 0
+},
+{
+"index": 21,
+"syscall": 9,
+"baseline": 26791,
+"candidate": 26791,
+"difference": 0
+},
+{
+"index": 22,
+"syscall": 9,
+"baseline": 26833,
+"candidate": 26833,
+"difference": 0
+},
+{
+"index": 23,
+"syscall": 9,
+"baseline": 26872,
+"candidate": 26872,
+"difference": 0
+},
+{
+"index": 24,
+"syscall": 9,
+"baseline": 27154,
+"candidate": 27154,
+"difference": 0
+},
+{
+"index": 25,
+"syscall": 3,
+"baseline": 27760,
+"candidate": 27760,
+"difference": 0
+},
+{
+"index": 26,
+"syscall": 9,
+"baseline": 42306,
+"candidate": 42306,
+"difference": 0
+},
+{
+"index": 27,
+"syscall": 158,
+"baseline": 42451,
+"candidate": 42451,
+"difference": 0
+},
+{
+"index": 28,
+"syscall": 218,
+"baseline": 42467,
+"candidate": 42467,
+"difference": 0
+},
+{
+"index": 29,
+"syscall": 273,
+"baseline": 42481,
+"candidate": 42481,
+"difference": 0
+},
+{
+"index": 30,
+"syscall": 334,
+"baseline": 42521,
+"candidate": 42521,
+"difference": 0
+},
+{
+"index": 31,
+"syscall": 10,
+"baseline": 97870,
+"candidate": 97870,
+"difference": 0
+},
+{
+"index": 32,
+"syscall": 10,
+"baseline": 103249,
+"candidate": 103249,
+"difference": 0
+},
+{
+"index": 33,
+"syscall": 10,
+"baseline": 156947,
+"candidate": 156947,
+"difference": 0
+},
+{
+"index": 34,
+"syscall": 10,
+"baseline": 163908,
+"candidate": 163908,
+"difference": 0
+},
+{
+"index": 35,
+"syscall": 302,
+"baseline": 164175,
+"candidate": 164175,
+"difference": 0
+},
+{
+"index": 36,
+"syscall": 11,
+"baseline": 165241,
+"candidate": 165241,
+"difference": 0
+},
+{
+"index": 37,
+"syscall": 7,
+"baseline": 167201,
+"candidate": 167201,
+"difference": 0
+},
+{
+"index": 38,
+"syscall": 13,
+"baseline": 167310,
+"candidate": 167310,
+"difference": 0
+},
+{
+"index": 39,
+"syscall": 318,
+"baseline": 167520,
+"candidate": 167520,
+"difference": 0
+},
+{
+"index": 40,
+"syscall": 12,
+"baseline": 168801,
+"candidate": 168801,
+"difference": 0
+},
+{
+"index": 41,
+"syscall": 12,
+"baseline": 168819,
+"candidate": 168819,
+"difference": 0
+},
+{
+"index": 42,
+"syscall": 257,
+"baseline": 169448,
+"candidate": 169448,
+"difference": 0
+},
+{
+"index": 43,
+"syscall": 302,
+"baseline": 169600,
+"candidate": 169600,
+"difference": 0
+},
+{
+"index": 44,
+"syscall": 262,
+"baseline": 169955,
+"candidate": 169955,
+"difference": 0
+},
+{
+"index": 45,
+"syscall": 0,
+"baseline": 170239,
+"candidate": 170239,
+"difference": 0
+},
+{
+"index": 46,
+"syscall": 0,
+"baseline": 210826,
+"candidate": 210826,
+"difference": 0
+},
+{
+"index": 47,
+"syscall": 0,
+"baseline": 245141,
+"candidate": 245129,
+"difference": -12
+},
+{
+"index": 48,
+"syscall": 0,
+"baseline": 295095,
+"candidate": 295071,
+"difference": -24
+},
+{
+"index": 49,
+"syscall": 0,
+"baseline": 325909,
+"candidate": 323421,
+"difference": -2488
+},
+{
+"index": 50,
+"syscall": 0,
+"baseline": 356649,
+"candidate": 356586,
+"difference": -63
+},
+{
+"index": 51,
+"syscall": 0,
+"baseline": 409330,
+"candidate": 409267,
+"difference": -63
+},
+{
+"index": 52,
+"syscall": 0,
+"baseline": 459708,
+"candidate": 457261,
+"difference": -2447
+},
+{
+"index": 53,
+"syscall": 0,
+"baseline": 483330,
+"candidate": 480873,
+"difference": -2457
+},
+{
+"index": 54,
+"syscall": 0,
+"baseline": 509398,
+"candidate": 506949,
+"difference": -2449
+},
+{
+"index": 55,
+"syscall": 3,
+"baseline": 527704,
+"candidate": 522657,
+"difference": -5047
+},
+{
+"index": 56,
+"syscall": 204,
+"baseline": 528238,
+"candidate": 523191,
+"difference": -5047
+},
+{
+"index": 57,
+"syscall": 13,
+"baseline": 529713,
+"candidate": 524666,
+"difference": -5047
+},
+{
+"index": 58,
+"syscall": 131,
+"baseline": 529776,
+"candidate": 524729,
+"difference": -5047
+},
+{
+"index": 59,
+"syscall": 9,
+"baseline": 529818,
+"candidate": 524771,
+"difference": -5047
+},
+{
+"index": 60,
+"syscall": 10,
+"baseline": 529830,
+"candidate": 524783,
+"difference": -5047
+},
+{
+"index": 61,
+"syscall": 131,
+"baseline": 529844,
+"candidate": 524797,
+"difference": -5047
+},
+{
+"index": 62,
+"syscall": 186,
+"baseline": 529877,
+"candidate": 524830,
+"difference": -5047
+},
+{
+"index": 63,
+"syscall": 13,
+"baseline": 530389,
+"candidate": 525342,
+"difference": -5047
+},
+{
+"index": 64,
+"syscall": 13,
+"baseline": 530424,
+"candidate": 525377,
+"difference": -5047
+},
+{
+"index": 65,
+"syscall": 13,
+"baseline": 530516,
+"candidate": 525469,
+"difference": -5047
+},
+{
+"index": 66,
+"syscall": 0,
+"baseline": 530954,
+"candidate": 525907,
+"difference": -5047
+},
+{
+"index": 67,
+"syscall": 0,
+"baseline": 531614,
+"candidate": 526567,
+"difference": -5047
+},
+{
+"index": 68,
+"syscall": 0,
+"baseline": 531896,
+"candidate": 526849,
+"difference": -5047
+},
+{
+"index": 69,
+"syscall": 0,
+"baseline": 532178,
+"candidate": 527131,
+"difference": -5047
+},
+{
+"index": 70,
+"syscall": 0,
+"baseline": 532460,
+"candidate": 527413,
+"difference": -5047
+},
+{
+"index": 71,
+"syscall": 0,
+"baseline": 532742,
+"candidate": 527695,
+"difference": -5047
+},
+{
+"index": 72,
+"syscall": 0,
+"baseline": 533024,
+"candidate": 527977,
+"difference": -5047
+},
+{
+"index": 73,
+"syscall": 0,
+"baseline": 533306,
+"candidate": 528259,
+"difference": -5047
+},
+{
+"index": 74,
+"syscall": 0,
+"baseline": 533588,
+"candidate": 528541,
+"difference": -5047
+},
+{
+"index": 75,
+"syscall": 0,
+"baseline": 533870,
+"candidate": 528823,
+"difference": -5047
+},
+{
+"index": 76,
+"syscall": 0,
+"baseline": 534156,
+"candidate": 529109,
+"difference": -5047
+},
+{
+"index": 77,
+"syscall": 0,
+"baseline": 534442,
+"candidate": 529395,
+"difference": -5047
+},
+{
+"index": 78,
+"syscall": 0,
+"baseline": 534502,
+"candidate": 529455,
+"difference": -5047
+},
+{
+"index": 79,
+"syscall": 12,
+"baseline": 559439,
+"candidate": 554392,
+"difference": -5047
+},
+{
+"index": 80,
+"syscall": 1,
+"baseline": 2866642,
+"candidate": 2861595,
+"difference": -5047
+},
+{
+"index": 81,
+"syscall": 12,
+"baseline": 2866963,
+"candidate": 2861916,
+"difference": -5047
+},
+{
+"index": 82,
+"syscall": 12,
+"baseline": 2867239,
+"candidate": 2862192,
+"difference": -5047
+},
+{
+"index": 83,
+"syscall": 131,
+"baseline": 2867617,
+"candidate": 2862570,
+"difference": -5047
+},
+{
+"index": 84,
+"syscall": 11,
+"baseline": 2867627,
+"candidate": 2862580,
+"difference": -5047
+},
+{
+"index": 85,
+"syscall": 231,
+"baseline": 2869276,
+"candidate": 2864229,
+"difference": -5047
+}
+]
+}

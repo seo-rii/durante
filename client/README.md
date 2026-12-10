@@ -90,6 +90,23 @@ relocation will re-enter an unfinished entry, the restore-state handler takes
 that entry's charge back and re-arms a pending REP retry. Work
 already published for earlier blocks remains visible.
 
+The plain live clock (no `-latency_bound`, operand bytes or `-protect_meter`)
+keeps the countdown, the routine's arguments, its private stack top and its
+saved stack pointer in raw TLS slots of their own, so an entry addresses its
+whole state through the segment register and needs neither R11 nor the state
+pointer. The fast path spills RCX, reads the countdown's sign with one MOVZX,
+counts down and clears the write word: eight flag-free instructions instead
+of thirteen. A negative countdown stores the block's count and first address
+in their slots and jumps through the routine slot with the block's end in
+RCX; the routine charges the block through the same callback, reloads RCX
+and returns directly to the application code, so no instruction of the
+fragment runs after a callback charge. The callback still runs at the entries
+that find the countdown negative before charging, as on the other entries.
+Relocation inside an entry restores RCX while it is spilled and, between the
+countdown store and the final reload, returns the count the entry subtracted
+once, however often the same stop is restored. Fork and new threads reset the
+slot with the rest of the thread state.
+
 Without raw TLS, or with the cache probe, the ordinary counter can instead
 update that state directly in the original executable text containing a
 fixed-address, statically linked program's entry point. It saves and restores
