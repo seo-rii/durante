@@ -1715,7 +1715,7 @@ static void tls_slots_for(reg_t *slots, thread_data_t *d, int64_t room, byte *ro
  * nothing, every restore recovers RCX while it is spilled, and restoring the
  * same stop twice returns the charge once. */
 static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, byte *branch,
-                                 byte *fast, byte *jump, byte *routine, bool slow) {
+                                 byte *fast, byte *jump, byte *routine, bool slow, byte *spill) {
     const size_t length = (size_t)(end - code) + 1; /* with the ret */
     int stops = 0;
     for (byte *stop = code;; stop = decode_next_pc(ctx, stop)) {
@@ -1744,8 +1744,10 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             info.fragment_info.cache_start_pc = copy;
             assert(restore_state(ctx, false, &info));
             assert(!memcmp(&d, &stopped, sizeof(d)) && slots[RAW_TLS_ROOM] == stopped_room);
-            /* RCX is spilled from the first move until the final reload. */
-            assert(app.xcx == (stop > code && stop < end ? 0x1111 : 0x99));
+            /* RCX is spilled from its spill until the final reload or, in the
+             * flag-dead entry, until the slow path leaves for the routine. */
+            bool spilled = spill == code ? stop > code && stop < end : slow && stop > spill && stop <= jump;
+            assert(app.xcx == (spilled ? 0x1111 : 0x99));
             for (int i = 0; i < 2; ++i)
                 assert(restore_state(ctx, true, &info));
             if (stop < end)
@@ -1761,7 +1763,155 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
         if (stop == end)
             break;
     }
-    assert(stops >= (slow ? 7 : 8));
+    assert(stops >= (spill != code ? (slow ? 9 : 5) : slow ? 7 : 8));
+}
+
+/* A block of the given application instructions, each built by its caller. */
+static bool flags_dead_for(void *ctx, instr_t *const *code, int count) {
+    instrlist_t *bb = instrlist_create(ctx);
+    for (int i = 0; i < count; ++i)
+        instrlist_append(bb, code[i]);
+    bool dead = entry_flags_dead(bb);
+    instrlist_clear_and_destroy(ctx, bb);
+    return dead;
+}
+
+/* The flag-dead entry: where it applies, its two paths and relocation. */
+static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
+#define RAX opnd_create_reg(DR_REG_RAX)
+#define RBX opnd_create_reg(DR_REG_RBX)
+#define RCX opnd_create_reg(DR_REG_RCX)
+#define JNE(c) INSTR_CREATE_jcc(c, OP_jne, opnd_create_pc((app_pc)0x1000))
+    {
+        instr_t *a[] = {INSTR_CREATE_add(ctx, RAX, OPND_CREATE_INT8(1)), JNE(ctx)};
+        assert(flags_dead_for(ctx, a, 2));
+        instr_t *b[] = {INSTR_CREATE_lea(ctx, RAX, opnd_create_base_disp(DR_REG_RBX, DR_REG_NULL, 0, 8, OPSZ_lea)),
+                        INSTR_CREATE_inc(ctx, RBX), INSTR_CREATE_test(ctx, RAX, RAX), JNE(ctx)};
+        assert(flags_dead_for(ctx, b, 4));
+        instr_t *c[] = {INSTR_CREATE_xor(ctx, opnd_create_reg(DR_REG_EAX), opnd_create_reg(DR_REG_EAX)),
+                        INSTR_CREATE_ret(ctx)};
+        assert(flags_dead_for(ctx, c, 2));
+        /* A load can fault before the flags are written. */
+        instr_t *d[] = {INSTR_CREATE_mov_ld(ctx, RAX, OPND_CREATE_MEMPTR(DR_REG_RBX, 0)),
+                        INSTR_CREATE_cmp(ctx, RAX, RBX), JNE(ctx)};
+        assert(!flags_dead_for(ctx, d, 3));
+        /* So can the writer itself. */
+        instr_t *e[] = {INSTR_CREATE_cmp(ctx, OPND_CREATE_MEMPTR(DR_REG_RBX, 0), RAX), JNE(ctx)};
+        assert(!flags_dead_for(ctx, e, 2));
+        /* A read of the incoming carry, a partial writer, a shift whose count
+         * can be zero, a conditional move and a division. */
+        instr_t *f[] = {INSTR_CREATE_adc(ctx, RAX, RBX), JNE(ctx)};
+        assert(!flags_dead_for(ctx, f, 2));
+        instr_t *g[] = {INSTR_CREATE_inc(ctx, RAX), JNE(ctx)};
+        assert(!flags_dead_for(ctx, g, 2));
+        instr_t *h[] = {INSTR_CREATE_shl(ctx, RAX, opnd_create_reg(DR_REG_CL)), JNE(ctx)};
+        assert(!flags_dead_for(ctx, h, 2));
+        instr_t *i[] = {INSTR_CREATE_cmovcc(ctx, OP_cmovz, RAX, RBX), INSTR_CREATE_add(ctx, RAX, RBX)};
+        assert(!flags_dead_for(ctx, i, 2));
+        instr_t *j[] = {INSTR_CREATE_div_1(ctx, opnd_create_reg(DR_REG_BL)),
+                        INSTR_CREATE_add(ctx, RAX, RBX)};
+        assert(!flags_dead_for(ctx, j, 2));
+        /* A block that leaves before writing every flag. */
+        instr_t *k[] = {INSTR_CREATE_mov_ld(ctx, RAX, RBX), JNE(ctx)};
+        assert(!flags_dead_for(ctx, k, 2));
+        /* Inserted code ahead of the application (an emulation label). */
+        instr_t *l[] = {INSTR_CREATE_label(ctx), INSTR_CREATE_add(ctx, RAX, RBX)};
+        assert(!flags_dead_for(ctx, l, 2));
+    }
+#undef JNE
+#undef RAX
+#undef RBX
+#undef RCX
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    byte *code = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    assert(code != MAP_FAILED);
+    byte *entry = code, *reporting = code + page / 2;
+    instrlist_t *bb = instrlist_create(ctx);
+    instr_t *ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC, true);
+    assert(instr_get_next(instrlist_first(bb)) == ret);
+    byte *end = instrlist_encode(ctx, bb, entry, true);
+    assert(end && end <= reporting && end[-1] == 0xc3);
+    end -= 1;
+    instrlist_clear_and_destroy(ctx, bb);
+    bb = instrlist_create(ctx);
+    ret = INSTR_CREATE_ret(ctx);
+    instrlist_append(bb, ret);
+    instr_t *report = XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RAX), opnd_create_reg(DR_REG_RCX));
+    instrlist_meta_preinsert(bb, ret, report);
+    instrlist_meta_preinsert(bb, ret, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
+                                                        opnd_create_reg(DR_REG_R11)));
+    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC, true);
+    assert(instrlist_encode(ctx, bb, reporting, true) <= code + page);
+    instrlist_clear_and_destroy(ctx, bb);
+    /* The patched copy equals the entry emitted directly. */
+    {
+        byte direct[SEQUENCE_BYTES];
+        instrlist_t *list = instrlist_create(ctx);
+        emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL);
+        byte *direct_end = instrlist_encode(ctx, list, direct, true);
+        instrlist_clear_and_destroy(ctx, list);
+        assert(direct_end && direct_end - direct == end - entry);
+        assert(!memcmp(direct, entry, (size_t)(direct_end - direct)));
+    }
+    /* Only the segment reaches its state; only the countdown's compare and
+     * subtraction write flags and only the branch reads them. */
+    byte *branch = NULL, *fast = NULL, *jump = NULL, *spill = NULL;
+    int writers = 0;
+    for (byte *pc = entry; pc < end;) {
+        instr_t in;
+        instr_init(ctx, &in);
+        byte *next = decode(ctx, pc, &in);
+        assert(next && !instr_uses_reg(&in, DR_REG_R11));
+        int op = instr_get_opcode(&in);
+        uint flags = instr_get_arith_flags(&in, DR_QUERY_DEFAULT);
+        if (flags & EFLAGS_WRITE_6) {
+            assert((op == OP_cmp || op == OP_sub) && is_raw_slot(instr_get_src(&in, op == OP_cmp ? 0 : 1),
+                                                               RAW_TLS_ROOM));
+            ++writers;
+        }
+        if (flags & EFLAGS_READ_6) {
+            assert(op == OP_jns_short && !branch);
+            branch = pc;
+            fast = opnd_get_pc(instr_get_target(&in));
+        }
+        if (op == OP_mov_st && is_raw_slot(instr_get_dst(&in, 0), RAW_TLS_SPILL_RCX))
+            spill = pc;
+        if (op == OP_jmp_ind) {
+            assert(!jump && is_raw_slot(instr_get_target(&in), RAW_TLS_ROUTINE));
+            jump = pc;
+        }
+        assert(op != OP_jmp && op != OP_call);
+        instr_free(ctx, &in);
+        pc = next;
+    }
+    assert(writers == 2 && branch && spill && jump && branch < spill && spill < jump && jump < fast);
+    assert(mprotect(code, page, PROT_READ | PROT_EXEC) == 0);
+    for (int slow = 0; slow < 2; ++slow) {
+        thread_data_t d;
+        memset(&d, 0, sizeof(d));
+        d.instructions = d.published_instructions = 4100;
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, slow ? -1 : 9, routine);
+        live_work_t page_seen = {.ready = 1, .instructions = 4100};
+        live_work = &page_seen;
+        reg_t original, rcx, r11;
+        assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
+        run_entry(reporting, 0x1111, 0x2222, &rcx, &r11);
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
+        assert(rcx == 0x1111 && r11 == 0x2222);
+        settle_live_count(&d);
+        assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
+        assert(slots[RAW_TLS_WRITE] == (slow ? WRITE_WORD_SETTLED : 0));
+        assert(slow ? slots[RAW_TLS_BOUNDARY_COUNT] == 5 : slots[RAW_TLS_ROOM] == 4);
+        live_work = NULL;
+    }
+    for (int slow = 0; slow < 2; ++slow)
+        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, spill);
+    flat_live_dead_entries[5] = NULL;
+    assert(munmap(code, page) == 0);
 }
 
 static void check_tls_live_entries(void *ctx) {
@@ -1778,7 +1928,7 @@ static void check_tls_live_entries(void *ctx) {
     instrlist_t *bb = instrlist_create(ctx);
     instr_t *ret = INSTR_CREATE_ret(ctx);
     instrlist_append(bb, ret);
-    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC, false);
     assert(instr_get_next(instrlist_first(bb)) == ret);
     byte *end = instrlist_encode(ctx, bb, entry, true);
     assert(end && end <= entry + page / 2 && end[-1] == 0xc3);
@@ -1787,7 +1937,7 @@ static void check_tls_live_entries(void *ctx) {
     bb = instrlist_create(ctx);
     ret = INSTR_CREATE_ret(ctx);
     instrlist_append(bb, ret);
-    insert_flat_live_charge(ctx, bb, ret, FLAT_ENTRY_CACHE + 1, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, ret, FLAT_ENTRY_CACHE + 1, ENTRY_PC, false);
     assert(instr_get_next(instrlist_first(bb)) != ret);
     byte *large_end = instrlist_encode(ctx, bb, large, true);
     assert(large_end && large_end <= routine);
@@ -1801,7 +1951,7 @@ static void check_tls_live_entries(void *ctx) {
     instrlist_meta_preinsert(bb, ret, report);
     instrlist_meta_preinsert(bb, ret, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
                                                         opnd_create_reg(DR_REG_R11)));
-    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC, false);
     assert(instrlist_encode(ctx, bb, reporting, true) <= large);
     instrlist_clear_and_destroy(ctx, bb);
     /* The patched copy equals the entry emitted directly at another address. */
@@ -1914,7 +2064,8 @@ static void check_tls_live_entries(void *ctx) {
         assert(d.instructions == 0 && !d.counter_overflows && slots[RAW_TLS_ROOM] == 0);
     }
     for (int slow = 0; slow < 2; ++slow)
-        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow);
+        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, entry);
+    check_tls_dead_entries(ctx, routine, copy);
     assert(munmap(tls_page, TLS_PAGES * page) == 0);
     flat_live_entries[5] = NULL;
     flat_inline = saved_flat;
@@ -1995,7 +2146,7 @@ int main(void) {
     instrlist_meta_preinsert(bb, ret, report);
     instrlist_meta_preinsert(bb, ret, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
                                                         opnd_create_reg(DR_REG_R11)));
-    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, report, 5, ENTRY_PC, false);
     /* The cached entry is one raw copy. */
     assert(instr_get_next(instrlist_first(bb)) == report);
     byte *entry_end = instrlist_encode(ctx, bb, entry, true);
@@ -2050,7 +2201,7 @@ int main(void) {
     bb = instrlist_create(ctx);
     ret = INSTR_CREATE_ret(ctx);
     instrlist_append(bb, ret);
-    insert_flat_live_charge(ctx, bb, ret, FLAT_ENTRY_CACHE + 1, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, ret, FLAT_ENTRY_CACHE + 1, ENTRY_PC, false);
     assert(instr_get_next(instrlist_first(bb)) != ret);
     byte *large_end = instrlist_encode(ctx, bb, large, true);
     assert(large_end && large_end <= routine);
@@ -2203,7 +2354,7 @@ int main(void) {
     bb = instrlist_create(ctx);
     ret = INSTR_CREATE_ret(ctx);
     instrlist_append(bb, ret);
-    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, ret, 5, ENTRY_PC, false);
     end = instrlist_encode(ctx, bb, machine, true);
     assert(end && end <= machine + page / 4);
     instrlist_clear_and_destroy(ctx, bb);
