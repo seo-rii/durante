@@ -2,7 +2,7 @@
 """Paired CPU of the baseline and candidate clients on the prepared native panel.
 
 Each case runs natively and under both clients with the same Aonohako work
-clock options. The arm order rotates across repetitions. Every child is
+clock options, or with the same options but no live clock (--no-clock). The arm order rotates across repetitions. Every child is
 pinned to one CPU, address randomization is disabled so that both clients
 see the same application layout, and both clients are copied to paths of
 equal length. Each measured child's own user plus system CPU comes from
@@ -31,17 +31,19 @@ CLIENT = ["-rep_bytes", "-cpuid_profile", "x86-64-v2"]
 ARMS = ("native", "baseline", "candidate")
 
 
-def run(arm, payload, case, drrun, clients, cpu, scratch):
+def run(arm, payload, case, drrun, clients, cpu, scratch, clock=True):
     work = Path(tempfile.mkdtemp(prefix="run-", dir=scratch))
     try:
         command = ["taskset", "-c", str(cpu), "setarch", "-R"]
         records = work / "records"
         if arm != "native":
             records.mkdir()
-            live = work / "live"
-            live.write_bytes(bytes(48))
-            command += [str(drrun), *ENGINE, "-c", str(clients[arm]), "-outdir", str(records), *CLIENT,
-                        "-live_work_v1", str(live), "-live_work_require_eligible", "--"]
+            command += [str(drrun), *ENGINE, "-c", str(clients[arm]), "-outdir", str(records), *CLIENT]
+            if clock:
+                live = work / "live"
+                live.write_bytes(bytes(48))
+                command += ["-live_work_v1", str(live), "-live_work_require_eligible"]
+            command.append("--")
         command.append(str(payload / "bin" / case["binary"]))
         stdin = payload / "corpus" / (case["case"] + ".in")
         expected = (payload / "corpus" / (case["case"] + ".out")).read_bytes()
@@ -75,6 +77,7 @@ def main():
     parser.add_argument("--cpu", type=int, default=1)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True, help="new .json.gz file")
+    parser.add_argument("--no-clock", action="store_true", help="measure without -live_work_v1")
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit("output exists")
@@ -93,7 +96,7 @@ def main():
             for index, case in enumerate(cases):
                 shift = (repeat + index) % len(ARMS)
                 for arm in ARMS[shift:] + ARMS[:shift]:
-                    row = run(arm, args.payload, case, drrun, clients, args.cpu, scratch)
+                    row = run(arm, args.payload, case, drrun, clients, args.cpu, scratch, not args.no_clock)
                     row["repeat"] = repeat
                     rows.append(row)
                     ok = row["stdout_ok"] and row["exit"] == 0 and (
@@ -104,7 +107,7 @@ def main():
                         raise SystemExit(f"failed run: {json.dumps(row)}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    meta = {"platform": platform.platform(), "cpu": args.cpu, "repeats": args.repeats,
+    meta = {"platform": platform.platform(), "cpu": args.cpu, "repeats": args.repeats, "clock": not args.no_clock,
             "model": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                            if line.startswith("model name")), None),
             "clients": {arm: subprocess.run(["sha256sum", str(path)], capture_output=True, text=True,

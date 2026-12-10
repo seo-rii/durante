@@ -90,8 +90,8 @@ relocation will re-enter an unfinished entry, the restore-state handler takes
 that entry's charge back and re-arms a pending REP retry. Work
 already published for earlier blocks remains visible.
 
-The plain live clock (no `-latency_bound`, operand bytes or `-protect_meter`)
-keeps the countdown, the routine's arguments, its private stack top and its
+The plain counter (no `-latency_bound`, operand bytes or `-protect_meter`),
+with or without `-live_work_v1`, keeps the countdown, the routine's arguments, its private stack top and its
 saved stack pointer in raw TLS slots of their own, so an entry addresses its
 whole state through the segment register and needs neither R11 nor the state
 pointer. The fast path spills RCX, reads the countdown's sign with one MOVZX,
@@ -105,7 +105,9 @@ that find the countdown negative before charging, as on the other entries.
 Relocation inside an entry restores RCX while it is spilled and, between the
 countdown store and the final reload, returns the count the entry subtracted
 once, however often the same stop is restored. Fork and new threads reset the
-slot with the rest of the thread state.
+slot with the rest of the thread state. Without a live page the callback sets
+the countdown to its largest room, so it runs only for a new thread or after a
+replay or REP observation, and terminal records read the same settled count.
 
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
 shorter entry that may write them: `cmp qword gs:ROOM, 0`, `jns`, `sub qword

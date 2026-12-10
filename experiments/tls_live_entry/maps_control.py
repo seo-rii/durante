@@ -56,6 +56,7 @@ def main():
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--payload", type=Path, help="also run each Rust solver's first prepared case")
+    parser.add_argument("--no-clock", action="store_true", help="measure without -live_work_v1")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -78,7 +79,7 @@ def main():
                 ["setarch", "-R", str(args.sdk / "bin64/drrun"), "-quiet", "-follow_children",
                  "-disable_traces", "-vm_size", "32M", "-vmheap_size", heap, "-c", str(clients[client]),
                  "-outdir", str(records / "out"), "-rep_bytes", "-cpuid_profile", "x86-64-v2",
-                 "-live_work_v1", str(live), "--", *argv],
+                 *([] if args.no_clock else ["-live_work_v1", str(live)]), "--", *argv],
                 stdin=stdin, stdout=subprocess.PIPE)
             output = process.communicate()[0]
             assert process.returncode == 0, arm

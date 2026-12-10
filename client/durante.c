@@ -196,9 +196,11 @@ enum {
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 _Static_assert((int)RAW_TLS_ROOM >= (int)RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
 #endif
-/* The plain live clock (no latency bound, operand bytes, meter protection or
- * cache probe) uses the segment-relative entry; other live modes keep their
- * countdown in thread_data_t. */
+/* The plain counter (no latency bound, operand bytes, meter protection or
+ * cache probe), with or without -live_work_v1, charges blocks through the
+ * segment-relative countdown entry; other flat modes keep their state in
+ * thread_data_t. Without a live page the countdown starts at the callback's
+ * largest room, so the callback runs only after replay, REP or a new thread. */
 static bool tls_live;
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
@@ -1746,7 +1748,7 @@ static byte *live_boundary_routine(void *ctx) {
 
 /* Give a thread what its live entries need to reach the boundary callback. */
 static void set_boundary_state(void *ctx, thread_data_t *d) {
-  if (!flat_inline || !live_work)
+  if (!flat_inline || (!live_work && !tls_live))
     return;
   d->boundary_routine = live_boundary_routine(ctx);
   if (!d->boundary_stack) {
@@ -2704,7 +2706,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                            OPND_CREATE_INT32(count),
                            OPND_CREATE_INTPTR(first ? instr_get_app_pc(first) : NULL),
                            OPND_CREATE_INT32((int)(uint32_t)(packed >> 32)));
-    else if (flat_inline && live_work)
+    else if (flat_inline && (live_work || tls_live))
       insert_flat_live_charge(drcontext, bb, where, count,
                               first ? instr_get_app_pc(first) : NULL, flags_dead);
     else if (flat_inline)
@@ -3310,8 +3312,8 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
   raw_tls_slots = RAW_TLS_IDENTITY_SLOTS;
 #endif
-  const bool tls_live_candidate = flat_candidate && live_work && !latency_bound_enabled &&
-                                  !protect_meter && !cache_probe_enabled();
+  const bool tls_live_candidate = flat_candidate && !latency_bound_enabled && !protect_meter &&
+                                  !cache_probe_enabled();
   if (tls_live_candidate)
     raw_tls_slots = RAW_TLS_LIVE_SLOTS;
   raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
