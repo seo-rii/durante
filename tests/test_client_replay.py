@@ -1702,8 +1702,9 @@ static void tls_executable(bool executable) {
 static void tls_slots_for(reg_t *slots, thread_data_t *d, int64_t room, byte *routine) {
     memset(slots, 0, RAW_TLS_LIVE_SLOTS * sizeof(*slots));
     slots[RAW_TLS_STATE] = (reg_t)d;
-    slots[RAW_TLS_WRITE] = 77;
-    slots[RAW_TLS_ROOM] = (reg_t)room;
+    uint64_t previous;
+    assert(pack_write_checkpoint(ENTRY_PC, ENTRY_PC + 7, 9, &previous));
+    slots[RAW_TLS_WRITE] = (previous << 32) | (uint32_t)room;
     slots[RAW_TLS_ROUTINE] = (reg_t)routine;
     slots[RAW_TLS_STACK_TOP] = (reg_t)(tls_private_stack + sizeof(tls_private_stack));
     d->raw_tls_base = (byte *)slots;
@@ -1731,31 +1732,39 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             memset(&d, 0, sizeof(d));
             d.instructions = d.published_instructions = 4100;
             reg_t slots[RAW_TLS_LIVE_SLOTS];
-            tls_slots_for(slots, &d, slow ? -1 : 9, routine);
+            tls_slots_for(slots, &d, slow ? -1 : 0, routine);
+            reg_t before = slots[RAW_TLS_WRITE];
             live_work_t page = {.ready = 1, .instructions = 4100};
             live_work = &page;
             restoring = &d;
             run_with_slots(copy, slots);
             settle_live_count(&d);
             thread_data_t stopped = d;
-            reg_t stopped_room = slots[RAW_TLS_ROOM];
+            reg_t stopped_word = slots[RAW_TLS_WRITE];
+            /* The last fast instruction reloads RCX or clears the upper half.
+             * Only the latter can still have the previous write after charging. */
+            if (!slow && stop < end && decode_next_pc(ctx, stop) == end) {
+                assert((int32_t)stopped_word == -5 && d.instructions == 4105);
+                assert((stopped_word >> 32) == (spill == code ? 0 : before >> 32));
+            }
             dr_mcontext_t raw = {.pc = copy + at}, app = {.xcx = 0x99};
             dr_restore_state_info_t info = {.raw_mcontext = &raw, .mcontext = &app};
             info.fragment_info.cache_start_pc = copy;
             assert(restore_state(ctx, false, &info));
-            assert(!memcmp(&d, &stopped, sizeof(d)) && slots[RAW_TLS_ROOM] == stopped_room);
+            assert(!memcmp(&d, &stopped, sizeof(d)) && slots[RAW_TLS_WRITE] == stopped_word);
             /* RCX is spilled from its spill until the final reload or, in the
              * flag-dead entry, until the slow path leaves for the routine. */
             bool spilled = spill == code ? stop > code && stop < end : slow && stop > spill && stop <= jump;
             assert(app.xcx == (spilled ? 0x1111 : 0x99));
             for (int i = 0; i < 2; ++i)
                 assert(restore_state(ctx, true, &info));
+            assert(d.instructions == (stop < end ? 4100u : 4105u));
             if (stop < end)
                 run_with_slots(code, slots); /* re-entry at the block's start */
             settle_live_count(&d);
             assert(d.instructions == 4105);
             assert(!d.counter_overflows && !d.replay_error && !page.invalid);
-            assert(slots[RAW_TLS_WRITE] == 0 || slots[RAW_TLS_WRITE] == WRITE_WORD_SETTLED);
+            assert((slots[RAW_TLS_WRITE] >> 32) == 0 || (slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED);
             restoring = NULL;
             live_work = NULL;
             ++stops;
@@ -1763,7 +1772,11 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
         if (stop == end)
             break;
     }
-    assert(stops >= (spill != code ? (slow ? 9 : 5) : slow ? 7 : 8));
+    /* Count the decoded instructions on the fast path, excluding its final ret. */
+    if (!slow)
+        assert(stops - 1 == (spill == code ? 7 : 4));
+    else
+        assert(stops >= (spill == code ? 7 : 9));
 }
 
 /* A block of the given application instructions, each built by its caller. */
@@ -1867,8 +1880,9 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
         int op = instr_get_opcode(&in);
         uint flags = instr_get_arith_flags(&in, DR_QUERY_DEFAULT);
         if (flags & EFLAGS_WRITE_6) {
-            assert((op == OP_cmp || op == OP_sub) && is_raw_slot(instr_get_src(&in, op == OP_cmp ? 0 : 1),
-                                                               RAW_TLS_ROOM));
+            assert(op == OP_cmp || op == OP_sub);
+            opnd_t room = instr_get_src(&in, op == OP_cmp ? 0 : 1);
+            assert(is_raw_slot(room, RAW_TLS_WRITE) && opnd_get_size(room) == OPSZ_4);
             ++writers;
         }
         if (flags & EFLAGS_READ_6) {
@@ -1878,6 +1892,10 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
         }
         if (op == OP_mov_st && is_raw_slot(instr_get_dst(&in, 0), RAW_TLS_SPILL_RCX))
             spill = pc;
+        if (next == end) {
+            assert(op == OP_mov_st && is_raw_slot_at(instr_get_dst(&in, 0), RAW_TLS_WRITE, 4));
+            assert(opnd_get_size(instr_get_dst(&in, 0)) == OPSZ_4);
+        }
         if (op == OP_jmp_ind) {
             assert(!jump && is_raw_slot(instr_get_target(&in), RAW_TLS_ROUTINE));
             jump = pc;
@@ -1904,8 +1922,8 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
         assert(rcx == 0x1111 && r11 == 0x2222);
         settle_live_count(&d);
         assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
-        assert(slots[RAW_TLS_WRITE] == (slow ? WRITE_WORD_SETTLED : 0));
-        assert(slow ? slots[RAW_TLS_BOUNDARY_COUNT] == 5 : slots[RAW_TLS_ROOM] == 4);
+        assert((slots[RAW_TLS_WRITE] >> 32) == (slow ? WRITE_WORD_SETTLED : 0));
+        assert(slow ? slots[RAW_TLS_BOUNDARY_COUNT] == 5 : (int32_t)slots[RAW_TLS_WRITE] == 4);
         live_work = NULL;
     }
     for (int slow = 0; slow < 2; ++slow)
@@ -2013,7 +2031,7 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
                 run_entry(code, a, b, &rcx, &r11);
                 assert(a == rcx && b == r11);
                 if (step == 0)
-                    assert(d.locality.pending_pc == ENTRY_PC && (int64_t)slots[RAW_TLS_ROOM] < 0);
+                    assert(d.locality.pending_pc == ENTRY_PC && (int32_t)slots[RAW_TLS_WRITE] < 0);
             }
             assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
             settle_live_count(&d);
@@ -2042,6 +2060,64 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
     assert(d.locality.counts.serial_pairs == 1 && !d.locality.counts.serial_far);
     locality_counts_t total = {.serial_pairs = UINT64_MAX};
     assert(!add_locality(&total, &d.locality.counts) && total.serial_pairs == UINT64_MAX);
+}
+
+/* Exercise both halves through actual stores, including an unsettled charge
+ * when a write completes and replay gives back its two trailing instructions. */
+static void check_tls_word(void *ctx, byte *entry, byte *routine, byte *copy) {
+    byte *write = copy + 2 * SEQUENCE_BYTES;
+    tls_executable(false);
+    packed_checkpoint_template = NULL; /* This harness switches layouts. */
+    for (int i = 0; i < 3; ++i) {
+        instrlist_t *bb = instrlist_create(ctx);
+        instr_t *ret = INSTR_CREATE_ret(ctx);
+        instrlist_append(bb, ret);
+        byte *start = copy + i * SEQUENCE_BYTES;
+        if (start == write)
+            assert(insert_write_checkpoint(ctx, bb, ret, ENTRY_PC + 2, ENTRY_PC + 7, 3, true));
+        else
+            insert_flat_live_charge(ctx, bb, ret, INT32_MAX, ENTRY_PC, i == 1);
+        byte *end = instrlist_encode(ctx, bb, start, true);
+        assert(end && end <= start + SEQUENCE_BYTES && end[-1] == 0xc3);
+        if (start == write)
+            assert(decode_next_pc(ctx, start) == end - 1);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+    packed_checkpoint_template = NULL;
+    tls_executable(true);
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    for (int dead = 0; dead < 2; ++dead) {
+        thread_data_t d = {0};
+        tls_slots_for(slots, &d, 0, routine);
+        run_with_slots(copy + dead * SEQUENCE_BYTES, slots);
+        assert(slots[RAW_TLS_WRITE] == (uint32_t)-INT32_MAX);
+        run_with_slots(entry, slots);
+        assert(d.instructions == (uint64_t)INT32_MAX + 5 && !d.counter_overflows);
+        assert(slots[RAW_TLS_BOUNDARY_COUNT] == 5);
+    }
+    thread_data_t d = {0};
+    tls_slots_for(slots, &d, 0, routine);
+    reg_t previous = slots[RAW_TLS_WRITE] >> 32;
+    store_live_room(&d, INT32_MIN);
+    assert(live_room(&d) == INT32_MIN && (slots[RAW_TLS_WRITE] >> 32) == previous);
+    store_live_room(&d, INT32_MAX);
+    assert(live_room(&d) == INT32_MAX && (slots[RAW_TLS_WRITE] >> 32) == previous);
+    store_live_room(&d, 0);
+    set_fast_until(&d, UINT64_MAX - INT32_MAX);
+    assert(live_room(&d) == 0xffffff && (slots[RAW_TLS_WRITE] >> 32) == previous);
+    run_with_slots(entry, slots);
+    assert(slots[RAW_TLS_WRITE] == 0xffffff - 5);
+    set_fast_until(&d, 6); /* Five already charged, one until the boundary. */
+    run_with_slots(entry, slots);
+    run_with_slots(write, slots);
+    uint64_t expected;
+    assert(pack_write_checkpoint(ENTRY_PC + 2, ENTRY_PC + 7, 3, &expected));
+    assert((slots[RAW_TLS_WRITE] >> 32) == expected && (int32_t)slots[RAW_TLS_WRITE] == -5);
+    restoring = &d;
+    code_replay(ctx, DR_DURANTE_REPLAY_AFTER_WRITE, NULL, ENTRY_PC + 7);
+    restoring = NULL;
+    assert(d.instructions == 8 && !d.counter_overflows && !d.replay_error);
+    assert((slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED && live_room(&d) == -1);
 }
 
 static void check_tls_live_entries(void *ctx) {
@@ -2141,6 +2217,7 @@ static void check_tls_live_entries(void *ctx) {
     }
     assert(callbacks == 1);
     tls_executable(true);
+    check_tls_word(ctx, entry, routine, copy);
     /* Both paths charge once, clear the write word and keep RCX. The slow
      * path runs the callback, which publishes and re-arms the countdown. */
     for (int slow = 0; slow < 2; ++slow) {
@@ -2160,11 +2237,11 @@ static void check_tls_live_entries(void *ctx) {
         settle_live_count(&d);
         assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
         if (slow) {
-            assert(slots[RAW_TLS_WRITE] == WRITE_WORD_SETTLED);
+            assert((slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED);
             assert(slots[RAW_TLS_BOUNDARY_COUNT] == 5 && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)ENTRY_PC);
-            assert((int64_t)slots[RAW_TLS_ROOM] == (int64_t)(4100 + LIVE_WORK_BATCH - 4105 - 1));
+            assert((int32_t)slots[RAW_TLS_WRITE] == 4100 + LIVE_WORK_BATCH - 4105 - 1);
         } else {
-            assert(slots[RAW_TLS_WRITE] == 0 && slots[RAW_TLS_ROOM] == 4);
+            assert(slots[RAW_TLS_WRITE] == 4);
             assert(slots[RAW_TLS_BOUNDARY_COUNT] == 0 && slots[RAW_TLS_BOUNDARY_PC] == 0);
         }
         live_work = NULL;
@@ -2179,7 +2256,7 @@ static void check_tls_live_entries(void *ctx) {
         run_with_slots(large, slots);
         settle_live_count(&d);
         assert(d.instructions == 50 + FLAT_ENTRY_CACHE + 1);
-        assert((int64_t)slots[RAW_TLS_ROOM] == 5000 - (FLAT_ENTRY_CACHE + 1));
+        assert((int32_t)slots[RAW_TLS_WRITE] == 5000 - (FLAT_ENTRY_CACHE + 1));
     }
     /* A forked child's segment keeps its parent's countdown; attaching the
      * reset state replaces it, so the first settle charges nothing. */
@@ -2187,11 +2264,11 @@ static void check_tls_live_entries(void *ctx) {
         thread_data_t d;
         memset(&d, 0, sizeof(d));
         reg_t slots[RAW_TLS_LIVE_SLOTS] = {0};
-        slots[RAW_TLS_ROOM] = 3000;
+        slots[RAW_TLS_WRITE] = (UINT64_C(77) << 32) | 3000;
         d.raw_tls_base = (byte *)slots;
-        *live_room(&d) = d.room_settled;
+        store_live_room(&d, d.room_settled);
         settle_live_count(&d);
-        assert(d.instructions == 0 && !d.counter_overflows && slots[RAW_TLS_ROOM] == 0);
+        assert(d.instructions == 0 && !d.counter_overflows && slots[RAW_TLS_WRITE] == (UINT64_C(77) << 32));
     }
     for (int slow = 0; slow < 2; ++slow)
         sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, entry);

@@ -29,10 +29,10 @@ extension, a callback charges each block, even when the live clock is off.
 The inline entry preserves application flags, including values a signal handler
 may inspect. Its scratch registers spill to client-owned TLS slots.
 A restore-state handler recovers them if the runtime translates a thread inside
-the entry. Each memory write records its replay checkpoint as one packed word in
-another slot: the low 17 bits of the write's address, its length and its block
-suffix, stored by one move of a sign-extended 32-bit immediate with no scratch
-register. With `-memory_operand_bytes` two moves first store the write's suffix
+the entry. Each memory write records a packed checkpoint with the low 17 bits
+of the write's address, its length and its block suffix. One move stores
+this 32-bit immediate without a scratch register. With `-memory_operand_bytes`
+two moves first store the write's suffix
 and operand widths in a further slot, and settling reads them with the word. A
 block entry stores zero there, or its callback clears it. Callbacks settle the word into the
 checkpoint state before they read or replace it. Each knows the write it
@@ -96,13 +96,20 @@ relocation will re-enter an unfinished entry, the restore-state handler takes
 that entry's charge back and re-arms a pending REP retry. Work
 already published for earlier blocks remains visible.
 
-The plain counter (no `-latency_bound`, operand bytes or `-protect_meter`),
-with or without `-live_work_v1`, keeps the countdown, the routine's arguments, its private stack top and its
-saved stack pointer in raw TLS slots of their own, so an entry addresses its
-whole state through the segment register and needs neither R11 nor the state
-pointer. The fast path spills RCX, reads the countdown's sign with one MOVZX,
-counts down and clears the write word: eight flag-free instructions instead
-of thirteen. A negative countdown stores the block's count and first address
+The plain counter (no `-latency_bound`, operand bytes or `-protect_meter`)
+uses raw TLS with or without `-live_work_v1`. An entry addresses its whole
+state through the segment register and needs neither R11 nor the state
+pointer. A single 64-bit slot holds the signed countdown in the low half
+and the checkpoint in the high half. The countdown starts below 2²⁴ so
+its top byte is zero. An inline block subtracts at most 2³¹−1 from a
+nonnegative countdown, so the result always fits in 32 bits.
+
+The fast path takes seven flag-free instructions. It spills RCX, reads the
+countdown's top byte with MOVZX and branches on zero. A 32-bit load and
+LEA in ECX compute the new countdown and zero the upper half of RCX.
+One 64-bit store therefore charges the block and clears the old checkpoint.
+The entry then restores RCX. Application write checkpoints replace only
+the high half. A negative countdown stores the block's count and first address
 in their slots and jumps through the routine slot with the block's end in
 RCX; the routine charges the block through the same callback, reloads RCX
 and returns directly to the application code, so no instruction of the
@@ -135,8 +142,9 @@ memory. An unrelated successor discards the pair. Signal delivery and code
 replay cancel pending samples. This telemetry does not enter the live page.
 
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
-shorter entry that may write them: `cmp qword gs:ROOM, 0`, `jns`, `sub qword
-gs:ROOM, count` and the write-word clear, with the same slow path after the
+shorter entry that may write them. It compares the low 32 bits with zero,
+branches with `jns`, subtracts the count in the low half and clears the
+high half. It uses the same slow path after the
 branch. A block qualifies when one of its first four instructions overwrites
 all six arithmetic flags (ADD, SUB, CMP, NEG, AND, OR, XOR or TEST on
 registers and immediates) and every instruction before it is a register or

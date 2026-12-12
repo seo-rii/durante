@@ -181,13 +181,11 @@ enum { RAW_TLS_VIOLATION = RAW_TLS_SLOTS, RAW_TLS_PROTECT_SLOTS };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 enum { RAW_TLS_WRITE_PC = RAW_TLS_PROTECT_SLOTS, RAW_TLS_IDENTITY_SLOTS };
 #endif
-/* The segment-relative live clock (tls_live) keeps its countdown and the
- * boundary routine's arguments and saved state in slots of their own, after
- * every slot another mode or test build uses. An entry then reaches its whole
- * state through the segment and needs neither R11 nor the state pointer. */
+/* The segment-relative clock (tls_live) shares RAW_TLS_WRITE between the
+ * countdown and the write checkpoint. The boundary routine's arguments and
+ * saved state follow every slot another mode or test build uses. */
 enum {
-  RAW_TLS_ROOM = RAW_TLS_PROTECT_SLOTS + 1,
-  RAW_TLS_BOUNDARY_COUNT,
+  RAW_TLS_BOUNDARY_COUNT = RAW_TLS_PROTECT_SLOTS + 1,
   RAW_TLS_BOUNDARY_PC,
   RAW_TLS_RESUME,
   RAW_TLS_SAVED_RSP,
@@ -198,7 +196,8 @@ enum {
 /* tls_live excludes both the operand-byte and protected layouts. */
 enum { RAW_TLS_CHAIN_INDEX = RAW_TLS_WRITE_BYTES, RAW_TLS_SECOND_INDEX = RAW_TLS_VIOLATION };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-_Static_assert((int)RAW_TLS_ROOM >= (int)RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
+_Static_assert((int)RAW_TLS_BOUNDARY_COUNT >= (int)RAW_TLS_IDENTITY_SLOTS,
+               "live slots follow the identity slot");
 #endif
 /* The plain counter (no latency bound, operand bytes, meter protection or
  * cache probe), with or without -live_work_v1, charges blocks through the
@@ -408,13 +407,28 @@ enum { LIVE_WORK_BATCH = 4096 };
  * be zero for every non-negative value. A capped countdown only adds a
  * callback, which recomputes it. */
 #define LIVE_ROOM_MAX ((INT64_C(1) << 56) - 1)
+#define TLS_ROOM_MAX ((INT64_C(1) << 24) - 1)
 
 #define ENTRY_ROOM_CHARGED INT64_MIN
 
-/* The countdown flat live entries decrement: its raw TLS slot under tls_live
- * (set_raw_accounting_state() runs before the first use), else the field. */
-SCALAR static inline int64_t *live_room(thread_data_t *d) {
-  return tls_live ? (int64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_ROOM : &d->live_room;
+/* In tls_live only, the low 32 bits count down and the high 32 hold a
+ * checkpoint. A fast entry subtracts at most INT32_MAX from a nonnegative
+ * value. The negative result still fits, and forces the next callback. */
+SCALAR static inline uint64_t *raw_write_slot(thread_data_t *d) {
+  return (uint64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_WRITE;
+}
+
+SCALAR static inline int64_t live_room(thread_data_t *d) {
+  return tls_live ? (int32_t)*raw_write_slot(d) : d->live_room;
+}
+
+SCALAR static inline void store_live_room(thread_data_t *d, int64_t room) {
+  if (tls_live) {
+    uint64_t *slot = raw_write_slot(d);
+    *slot = (*slot & (UINT64_MAX << 32)) | (uint32_t)room;
+  } else {
+    d->live_room = room;
+  }
 }
 
 /* Add what flat live entries have charged since the count was last settled.
@@ -423,7 +437,7 @@ SCALAR static inline int64_t *live_room(thread_data_t *d) {
 SCALAR static void settle_live_count(thread_data_t *d) {
   if (tls_live && !d->raw_tls_base)
     return; /* Not yet attached to this thread's segment: nothing was charged. */
-  int64_t room = *live_room(d);
+  int64_t room = live_room(d);
   if (room == d->room_settled)
     return;
   uint64_t charged = (uint64_t)d->room_settled - (uint64_t)room;
@@ -442,16 +456,17 @@ SCALAR static void settle_live_count(thread_data_t *d) {
 SCALAR static void set_fast_until(thread_data_t *d, uint64_t until) {
   settle_live_count(d);
   d->fast_until = until;
+  int64_t limit = tls_live ? TLS_ROOM_MAX : LIVE_ROOM_MAX;
   int64_t room;
   if (until <= d->instructions)
     room = -1;
   else
-    room = until - d->instructions - 1 > (uint64_t)LIVE_ROOM_MAX
-               ? LIVE_ROOM_MAX
+    room = until - d->instructions - 1 > (uint64_t)limit
+               ? limit
                : (int64_t)(until - d->instructions - 1);
   d->room_settled = room;
   if (!tls_live || d->raw_tls_base)
-    *live_room(d) = room;
+    store_live_room(d, room);
 }
 
 /* A thread's state with its live count settled. */
@@ -812,14 +827,15 @@ static void set_raw_accounting_state(thread_data_t *d) {
     d->raw_tls_base = base;
     /* A forked child's segment still holds its parent's countdown. */
     if (tls_live)
-      *live_room(d) = d->room_settled;
+      store_live_room(d, d->room_settled);
   }
 }
 
 /* Inline writes keep the checkpoint identity as one word in RAW_TLS_WRITE,
  * stored with one move of a sign-extended 32-bit immediate and no scratch
  * register: the low bits of the write's address, its length and its block
- * suffix, with bit 31 clear so that the upper half is zero. Operand-byte mode
+ * suffix. In tls_live these occupy the top half of the countdown slot.
+ * Other flat entries sign-extend a nonnegative immediate. Operand-byte mode
  * first stores the write's suffix and operand widths in RAW_TLS_WRITE_BYTES.
  * A flat block entry stores zero; the entry callback of operand-byte mode
  * clears the word. Callbacks settle the word into the checkpoint fields before
@@ -862,6 +878,14 @@ _Static_assert(WRITE_WORD_PC_BITS + WRITE_WORD_LENGTH_BITS + WRITE_WORD_SUFFIX_B
 #define WRITE_WORD_PACKED_SPAN \
   ((UINT64_C(1) << WRITE_WORD_PC_BITS) - (UINT64_C(1) << WRITE_WORD_LENGTH_BITS))
 
+SCALAR static inline uint64_t packed_checkpoint(const uint64_t *word) {
+  return tls_live ? *word >> 32 : *word;
+}
+
+SCALAR static inline void mark_checkpoint_settled(uint64_t *word) {
+  *word = tls_live ? ((uint64_t)WRITE_WORD_SETTLED << 32) | (uint32_t)*word : WRITE_WORD_SETTLED;
+}
+
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 static uint64_t identity_settled, identity_unnamed, identity_foreign, identity_packed_blocks,
     identity_unfit_blocks;
@@ -870,7 +894,7 @@ static uint64_t identity_kind[IDENTITY_KINDS];
 
 /* Count the packed words each kind of callback settles. */
 static void note_checkpoint_identity(const uint64_t *word, int kind) {
-  if (word && *word >> WRITE_WORD_PC_BITS != 0)
+  if (word && packed_checkpoint(word) >> WRITE_WORD_PC_BITS != 0)
     __atomic_fetch_add(&identity_kind[kind], 1, __ATOMIC_RELAXED);
 }
 
@@ -919,9 +943,7 @@ static bool pack_write_checkpoint(app_pc pc, app_pc next_pc, int suffix, uint64_
 }
 
 SCALAR static inline uint64_t *write_word(thread_data_t *d) {
-  return (flat_inline || packed_memory_writes) && d->raw_tls_base
-             ? (uint64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_WRITE
-             : NULL;
+  return (flat_inline || packed_memory_writes) && d->raw_tls_base ? raw_write_slot(d) : NULL;
 }
 
 /* Settle a packed word stored by the write at expect_pc, or by the write that
@@ -929,10 +951,10 @@ SCALAR static inline uint64_t *write_word(thread_data_t *d) {
  * leaves no checkpoint, as a block entry after it does. */
 static void settle_write_checkpoint(thread_data_t *d, app_pc expect_pc, app_pc expect_next) {
   uint64_t *word = write_word(d);
-  if (!word || *word == WRITE_WORD_SETTLED)
+  if (!word || packed_checkpoint(word) == WRITE_WORD_SETTLED)
     return;
-  uint64_t packed = *word;
-  *word = WRITE_WORD_SETTLED;
+  uint64_t packed = packed_checkpoint(word);
+  mark_checkpoint_settled(word);
   if (packed >> WRITE_WORD_PC_BITS == 0) {
     d->write_pc = NULL; /* A block was entered after the last checkpoint. */
     return;
@@ -967,7 +989,7 @@ static void settle_write_checkpoint(thread_data_t *d, app_pc expect_pc, app_pc e
 SCALAR static void clear_write_checkpoint(thread_data_t *d) {
   uint64_t *word = write_word(d);
   if (word)
-    *word = WRITE_WORD_SETTLED;
+    mark_checkpoint_settled(word);
   d->write_pc = NULL;
 }
 
@@ -1440,6 +1462,13 @@ static opnd_t raw_slot(uint slot) {
                                    (int)(raw_tls_offset + slot * sizeof(void *)), OPSZ_PTR);
 }
 
+static opnd_t raw_word_half(int offset) {
+  opnd_t half = raw_slot(RAW_TLS_WRITE);
+  opnd_set_disp(&half, opnd_get_disp(half) + offset);
+  opnd_set_size(&half, OPSZ_4);
+  return half;
+}
+
 static opnd_t state_field(size_t offset) {
   return opnd_create_base_disp(DR_REG_R11, DR_REG_NULL, 0, (int)offset, OPSZ_8);
 }
@@ -1908,17 +1937,16 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
  * stores of the slow path never touch the slots restore_state() follows:
  *
  *   mov gs:SPILL_RCX, rcx         spilled
- *   movzx ecx, byte gs:ROOM+7     countdown sign, before this entry
+ *   movzx ecx, byte gs:WRITE+3    countdown sign, before this entry
  *   jecxz fast
  *   mov dword gs:BOUNDARY_COUNT, count
  *   mov dword gs:BOUNDARY_PC, pc low / high
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
  * fast:
- *   mov rcx, gs:ROOM
- *   lea rcx, [rcx - count]
- *   mov gs:ROOM, rcx              charged
- *   mov qword gs:WRITE, 0
+ *   mov ecx, dword gs:WRITE
+ *   lea ecx, [rcx - count]        zeroes the high 32 bits
+ *   mov qword gs:WRITE, rcx       charged and checkpoint cleared
  *   mov rcx, gs:SPILL_RCX         complete
  * end:
  *
@@ -1930,19 +1958,19 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
   instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
-  opnd_t sign = raw_slot(RAW_TLS_ROOM);
-  opnd_set_disp(&sign, opnd_get_disp(sign) + 7);
+  opnd_t ecx = opnd_create_reg(DR_REG_ECX);
+  opnd_t sign = raw_slot(RAW_TLS_WRITE);
+  opnd_set_disp(&sign, opnd_get_disp(sign) + 3);
   opnd_set_size(&sign, OPSZ_1);
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
-  INSERT(INSTR_CREATE_movzx(ctx, opnd_create_reg(DR_REG_ECX), sign));
+  INSERT(INSTR_CREATE_movzx(ctx, ecx, sign));
   INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
   emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
   INSERT(fast);
-  INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_ROOM)));
-  INSERT(INSTR_CREATE_lea(ctx, rcx,
+  INSERT(INSTR_CREATE_mov_ld(ctx, ecx, raw_word_half(0)));
+  INSERT(INSTR_CREATE_lea(ctx, ecx,
                           opnd_create_base_disp(DR_REG_RCX, DR_REG_NULL, 0, -count, OPSZ_lea)));
-  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_ROOM), rcx));
-  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0)));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), rcx));
   INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_SPILL_RCX)));
   INSERT(end);
 #undef INSERT
@@ -2056,7 +2084,7 @@ static bool entry_flags_dead(instrlist_t *bb) {
 
 /* The tls_live entry of a block whose flags are dead at entry:
  *
- *   cmp qword gs:ROOM, 0          countdown sign, before this entry
+ *   cmp dword gs:WRITE, 0         countdown sign, before this entry
  *   jns fast
  *   mov gs:SPILL_RCX, rcx         slow path only
  *   mov dword gs:BOUNDARY_COUNT, count
@@ -2064,8 +2092,8 @@ static bool entry_flags_dead(instrlist_t *bb) {
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
  * fast:
- *   sub qword gs:ROOM, count      charged
- *   mov qword gs:WRITE, 0         complete
+ *   sub dword gs:WRITE, count     charged
+ *   mov dword gs:WRITE+4, 0       complete
  * end:
  *
  * The callback runs at the same entries as on the flag-free entry. */
@@ -2075,13 +2103,13 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
   instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
-  INSERT(INSTR_CREATE_cmp(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT8(0)));
+  INSERT(INSTR_CREATE_cmp(ctx, raw_word_half(0), OPND_CREATE_INT8(0)));
   INSERT(INSTR_CREATE_jcc(ctx, OP_jns_short, opnd_create_instr(fast)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
   emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
   INSERT(fast);
-  INSERT(INSTR_CREATE_sub(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT32(count)));
-  INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0)));
+  INSERT(INSTR_CREATE_sub(ctx, raw_word_half(0), OPND_CREATE_INT32(count)));
+  INSERT(INSTR_CREATE_mov_st(ctx, raw_word_half(4), OPND_CREATE_INT32(0)));
   INSERT(end);
 #undef INSERT
 }
@@ -2111,14 +2139,18 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   insert_patched(ctx, bb, where, t, value, ENTRY_IMMEDIATES);
 }
 
-static bool is_raw_slot(opnd_t opnd, uint slot) {
-  int offset = (int)(raw_tls_offset + slot * sizeof(void *));
+static bool is_raw_slot_at(opnd_t opnd, uint slot, int displacement) {
+  int offset = (int)(raw_tls_offset + slot * sizeof(void *)) + displacement;
   if (!opnd_is_far_memory_reference(opnd) || opnd_get_segment(opnd) != raw_tls_register)
     return false;
   if (opnd_is_far_base_disp(opnd))
     return opnd_get_base(opnd) == DR_REG_NULL && opnd_get_index(opnd) == DR_REG_NULL &&
            opnd_get_disp(opnd) == offset;
   return opnd_is_abs_addr(opnd) && opnd_get_addr(opnd) == (void *)(ptr_int_t)offset;
+}
+
+static bool is_raw_slot(opnd_t opnd, uint slot) {
+  return is_raw_slot_at(opnd, slot, 0);
 }
 
 static bool is_reg(opnd_t opnd, reg_id_t reg) {
@@ -2151,21 +2183,21 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
         spilled = true;
         charged = false;
         count = 0;
-      } else if (op == OP_lea && spilled && is_reg(dst, DR_REG_RCX) && opnd_is_base_disp(src) &&
+      } else if (op == OP_lea && spilled && is_reg(dst, DR_REG_ECX) && opnd_is_base_disp(src) &&
                  opnd_get_base(src) == DR_REG_RCX && opnd_get_index(src) == DR_REG_NULL) {
         count = -(int64_t)opnd_get_disp(src);
-      } else if (op == OP_mov_st && spilled && is_raw_slot(dst, RAW_TLS_ROOM) &&
+      } else if (op == OP_mov_st && spilled && is_raw_slot(dst, RAW_TLS_WRITE) &&
                  is_reg(src, DR_REG_RCX)) {
         charged = true;
       } else if (op == OP_mov_ld && is_raw_slot(src, RAW_TLS_SPILL_RCX) &&
                  is_reg(dst, DR_REG_RCX)) {
         spilled = charged = false; /* The entry is complete. */
-      } else if (op == OP_mov_st && subtracted && is_raw_slot(dst, RAW_TLS_WRITE) &&
+      } else if (op == OP_mov_st && subtracted && is_raw_slot_at(dst, RAW_TLS_WRITE, 4) &&
                  opnd_is_immed_int(src) && opnd_get_immed_int(src) == 0) {
         charged = subtracted = false; /* The flag-dead entry is complete. */
       }
     } else if (op == OP_sub && instr_num_dsts(&ins) == 1 && instr_num_srcs(&ins) == 2 &&
-               is_raw_slot(instr_get_dst(&ins, 0), RAW_TLS_ROOM) &&
+               is_raw_slot(instr_get_dst(&ins, 0), RAW_TLS_WRITE) &&
                opnd_is_immed_int(instr_get_src(&ins, 0))) {
       count = (int64_t)opnd_get_immed_int(instr_get_src(&ins, 0));
       charged = subtracted = true;
@@ -2185,7 +2217,7 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
     return true;
   settle_live_count(d);
   if (d->undo_stop == stop && d->undo_instructions == d->instructions &&
-      *live_room(d) == d->undo_room)
+      live_room(d) == d->undo_room)
     return true; /* Already returned for this stop. */
   if (d->instructions < (uint64_t)count) {
     counter_error(&d->replay_error);
@@ -2197,7 +2229,7 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
   set_fast_until(d, 0);
   d->undo_stop = stop;
   d->undo_instructions = d->instructions;
-  d->undo_room = *live_room(d);
+  d->undo_room = live_room(d);
   return true;
 }
 
@@ -2452,9 +2484,9 @@ static const patched_template_t *write_checkpoint_template(void *ctx) {
 }
 
 /* The packed checkpoint, stored straight to raw TLS by flag-neutral moves: in
- * operand-byte mode the two widths, then the identity word, one move that
- * sign-extends its 32-bit immediate. Every store completes before the
- * application write, and none needs a scratch register, so restore_state()
+ * operand-byte mode the two widths, then the identity word. The plain
+ * counter writes only the upper half to preserve the countdown. Every store
+ * completes before the application write and needs no scratch register, so restore_state()
  * has nothing to recover inside it. */
 enum { PACKED_BYTE_WIDTHS = 2, PACKED_BYTE_IMMEDIATES = 3 };
 static patched_template_t *packed_checkpoint_template;
@@ -2473,7 +2505,7 @@ static const patched_template_t *packed_write_template(void *ctx) {
       opnd_set_disp(&slot, opnd_get_disp(slot) + 4 * (int)i);
       opnd_set_size(&slot, OPSZ_4);
     } else {
-      slot = raw_slot(RAW_TLS_WRITE);
+      slot = tls_live ? raw_word_half(4) : raw_slot(RAW_TLS_WRITE);
     }
     imm[i] = INSTR_CREATE_mov_st(ctx, slot, OPND_CREATE_INT32(0x7fffffff));
     instrlist_meta_append(ilist, imm[i]);
