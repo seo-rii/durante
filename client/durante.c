@@ -1547,14 +1547,16 @@ SCALAR static uint64_t stream_distance(uint64_t a, uint64_t b) {
   return a - b < b - a ? a - b : b - a;
 }
 
-/* Compare two regular samples, typically about 4096 instructions apart.
- * A large stride in a small ring need not leave the hot working set. */
+/* Allow non-stream blocks between two observations of the same loop,
+ * for up to eight sample intervals. A large stride in a small ring
+ * need not leave the hot working set. */
 SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsigned count,
                                 unsigned room) {
   activity_state_t *s = &d->activity;
-  bool previous = s->stream_finished && pc == s->stream_pc && word == s->stream_word &&
-                  count == s->stream_count;
-  s->stream_finished = false;
+  bool previous = pc == s->stream_pc && word == s->completed_stream &&
+                  count == s->stream_count && s->sum.blocks - s->stream_tick <= 8;
+  s->completed_stream = 0;
+  s->stream_tick = s->sum.blocks;
   s->stream_active = 0;
   for (unsigned i = 0, stream = word >> 8; stream; ++i, stream >>= 12) {
     uint64_t now = stream_address(d, stream);
@@ -1579,14 +1581,17 @@ SCALAR static void finish_stream(thread_data_t *d) {
     uint64_t old_step = s->stream_step[i];
     s->stream_step[i] = step;
     uint64_t delta = stream_distance(step, 0);
-    /* A store or an address formed through a register copy can be the
-     * only access in a dense loop. Fill the earlier sample's empty slot
-     * once for a nonzero step of at most one cache line. */
+    /* A register copy can obscure a dense read. Fill a missing address
+     * only for a nonzero step of at most one cache line. Keep write-only
+     * initialization out of the working set used to price later reads. */
     if (i == 0 && s->stream_needs_address && delta && delta <= 64) {
       ++s->sum.addresses;
       s->sum.regions += region_replacement(s->tables, s->stream_base[0]);
     }
-    if (!(s->stream_active & (1u << i)) || step != old_step)
+    /* A sparse read can advance by varying amounts. Require two large
+     * steps in the same direction. Write-only loops need a fixed step. */
+    if (!(s->stream_active & (1u << i)) || stream_distance(old_step, 0) <= 32 ||
+        ((step ^ old_step) >> 63) || (!(s->stream_word & 255) && step != old_step))
       continue;
     /* Ignore steps up to half a line. Price separation up to two lines
      * and a page, using a gentler slope above 128. */
@@ -1600,7 +1605,7 @@ SCALAR static void finish_stream(thread_data_t *d) {
       extra += 16 * ((span < 128 ? span : 128) - 32) + (span - 32) / 2;
     }
   }
-  s->stream_finished = true;
+  s->completed_stream = s->stream_word;
   if (extra) {
     extra = (extra + s->stream_count / 2) / s->stream_count;
     s->sum.pressure_x128 += cold || extra > s->stream_room ? s->stream_room : extra;
@@ -1610,6 +1615,26 @@ SCALAR static void finish_stream(thread_data_t *d) {
 SCALAR static inline uint32_t boundary_reads(const thread_data_t *d) {
   const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
   return (uint32_t)(slots[RAW_TLS_BOUNDARY_COUNT] >> 32);
+}
+
+/* A calculated address can first become available at the next entry.
+ * Keep it separate from the direct read history. Two successive long
+ * moves at one site are needed before charging the earlier sample. */
+SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
+  activity_state_t *s = &d->activity;
+  unsigned slot = ((ptr_uint_t)pc >> 2) % EXIT_SLOTS;
+  unsigned bit = 1u << slot;
+  uint32_t word = s->exit_word;
+  uint64_t value = sampled_reg(d, (word >> ACT_BASE) & 15) +
+                   (sampled_reg(d, (word >> ACT_INDEX) & 15) << ((word >> ACT_SCALE) & 3));
+  bool far = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc &&
+             stream_distance(value, s->tables->exits[slot].address) >= 32768;
+  if (far && (s->exit_far & bit))
+    s->sum.pressure_x128 += s->exit_pressure;
+  s->exit_seen |= bit;
+  s->exit_far = (s->exit_far & ~bit) | (far ? bit : 0);
+  s->tables->exits[slot].pc = pc;
+  s->tables->exits[slot].address = value;
 }
 
 /* A sampled conditional block forces one more callback for its successor.
@@ -1623,6 +1648,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (!pc || invalid_thread_work(d) || d->restart_pc)
     return;
   if (last) {
+    if (s->exit_word)
+      finish_exit_address(d, last);
+    s->exit_word = 0;
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     if (s->tables->history[i].from == last) {
       ++s->sum.branch_pairs;
@@ -1637,7 +1665,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint32_t word = boundary_reads(d);
   bool update = count <= 255 && (word & ~255u) == ACT_SIMD_UPDATE;
   bool store = count <= 255 && word == ACT_LOOP_STORE;
-  if (store || update)
+  uint32_t late = count <= 255 && (word & ACT_EXIT) && !(word & ACT_FIRST_STREAM) ? word : 0;
+  if (store || update || late)
     word &= 255;
   if (same && pc == s->stream_pc && word == s->stream_word && count == s->stream_count)
     finish_stream(d);
@@ -1655,11 +1684,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
   s->sum.pressure_x128 += pressure;
+  s->exit_word = late;
+  if (late) {
+    /* A nominal 16 cycles, on the same four-wide scale as excess. */
+    unsigned extra = (128 * 64 + count / 2) / count;
+    unsigned room = PRESSURE_LIMIT - pressure;
+    s->exit_pressure = extra < room ? extra : room;
+  }
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
   if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH) && pressure < PRESSURE_LIMIT) {
     start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure);
-    s->stream_needs_address = no_address;
+    s->stream_needs_address = no_address && loads;
   } else {
     s->stream_word = 0;
   }
@@ -2667,6 +2703,9 @@ static void clear_pending_samples(thread_data_t *d) {
   d->locality.pending_pc = NULL;
   d->activity.pending = NULL;
   d->activity.stream_word = 0;
+  d->activity.completed_stream = 0;
+  d->activity.exit_word = 0;
+  d->activity.exit_seen = d->activity.exit_far = 0;
   d->activity.update_pc = NULL;
   d->activity.store_pc = NULL;
 }

@@ -179,12 +179,13 @@ the count fits in the low byte. A direct self-loop outside the load-chain
 path can use the remaining bits for two 12-bit descriptions of moving
 read or write operands. Each holds two register numbers, two zero-extension
 bits and a scale. The client resolves the operands from the saved registers
-on two regular samples and their forced successors. A repeated stride over
-a sufficiently large area can increase `pressure_x128` within its existing
-cap. When no ordinary read supplies the region sample, a step of 1 to 64
-bytes in the first expression can supply it from the earlier iteration.
-This covers stores and reads through register copies without counting a
-second address.
+on two regular samples and their forced successors, up to eight sample
+intervals apart. Two large steps in the same direction across a large
+area can raise `pressure_x128`. Write-only loops need a fixed step.
+In a block with reads but no eligible entry address, a step of 1 to 64
+bytes in the first expression can supply the earlier address once.
+This covers register copies and a moving index next to a fixed stack
+reload. A dense write-only loop leaves the read footprint unchanged.
 
 For each confirmed step over 32 bytes, look up the second sample's
 page in a four-way history of 1,024 pages per expression position. On a miss, raise
@@ -203,6 +204,10 @@ Another reserved descriptor identifies a store in the final block of a
 multi-block loop with no reads in that block. Repeated insertions in a
 separate page table at the same PC can increase pressure. They never
 contribute read addresses or regions.
+One more descriptor can identify an address that is available only
+at the successor of a conditional block. A lone memory comparison or
+a dependent read with a matching write can qualify. The callback checks
+motion of the saved registers at the same PC. It never follows a pointer.
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 With `-rep_bytes`, the same ordinary counter also reports
@@ -228,7 +233,8 @@ observations without counting a second block sample.
 The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps
 256 source and successor pairs, 4,096 ordinary region tags, two tables
-of 1,024 stride tags and 1,024 store tags (60 KiB in total).
+of 1,024 stride tags, 1,024 store tags and 32 pairs of PCs and
+successor addresses (60.5 KiB in total).
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts
 the oldest tag if needed. Two hot regions whose addresses differ by a

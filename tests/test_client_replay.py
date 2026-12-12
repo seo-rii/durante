@@ -2389,8 +2389,8 @@ static void check_stream_tags(void *ctx, byte *routine) {
     assert(word == 1);
     instrlist_clear_and_destroy(ctx, bb);
 
-    /* A write to any part of the index before the access prevents
-     * reconstructing that address from the entry register. */
+    /* INC contributes a constant displacement. A partial INC cannot
+     * be folded, and a 32-bit INC must discard the upper bits. */
     const reg_id_t partial[] = {DR_REG_DL, DR_REG_DH, DR_REG_DX, DR_REG_EDX, DR_REG_RDX};
     for (unsigned i = 0; i < sizeof(partial) / sizeof(partial[0]); ++i) {
         bb = instrlist_create(ctx);
@@ -2399,7 +2399,36 @@ static void check_stream_tags(void *ctx, byte *routine) {
         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
         instr_set_translation(instrlist_first(bb), ENTRY_PC);
         activity_tag(ctx, bb, 3, ENTRY_PC, true, &word);
-        assert(word == 1);
+        unsigned code = (DR_REG_RDX - DR_REG_RAX) ^ STREAM_NULL;
+        /* Canonical order puts a narrowed register after the empty base. */
+        unsigned origin = i < 3 ? 0 : i == 3 ? (code | STREAM_NARROW) << 5 : code;
+        assert(word == (1u | (origin << 8)));
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+
+    /* A fixed stack slot contributes no register to the proxy. Keep
+     * the changing index, even across another 32-bit copy of the base.
+     * Reject an overwritten slot, a moving stack or a partial reload. */
+    for (int i = 0; i < 6; ++i) {
+        bb = instrlist_create(ctx);
+        opnd_t slot = OPND_CREATE_MEM64(DR_REG_RSP, 16);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, i == 4 ? edx : rdx,
+            i == 4 ? OPND_CREATE_MEM32(DR_REG_RSP, 16) : slot));
+        if (i == 1)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, edx, edx));
+        instrlist_append(bb, INSTR_CREATE_sub(ctx, ecx, i == 5 ? edx : OPND_CREATE_INT8(4)));
+        opnd_t cell = opnd_create_base_disp(DR_REG_RDX, DR_REG_RCX, 4, 0, OPSZ_4);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax, cell));
+        if (i == 2)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, slot, rdx));
+        if (i == 3)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_RSP)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        activity_tag(ctx, bb, i == 0 || i >= 4 ? 4 : 5, ENTRY_PC, true, &word);
+        unsigned index = ((DR_REG_RCX - DR_REG_RAX) ^ STREAM_NULL) | STREAM_NARROW;
+        unsigned expected = (index << 5) | (2u << 10);
+        assert(word == (2u | ((i <= 1 ? expected : 0) << 8)));
         instrlist_clear_and_destroy(ctx, bb);
     }
 
@@ -2529,6 +2558,47 @@ static void check_update_samples(void *ctx, byte *routine) {
     assert(!d.activity.update_pc && !d.activity.stream_word && d.activity.sum.pressure_x128 == 256);
 }
 
+static void check_exit_samples(byte *routine) {
+    /* Use every history slot. The Linux SDK may typedef bool as char,
+     * so narrowing a high bit of an unsigned mask would erase it. */
+    const uint32_t word = ACT_EXIT | ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
+                          ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX) | 2;
+    for (unsigned slot = 0; slot < EXIT_SLOTS; ++slot) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        app_pc pc = ENTRY_PC + 4 * slot;
+        const uint64_t positions[] = {0, 32768, 65536, 98303, 131071, 163839};
+        uint64_t total = 0;
+        for (unsigned i = 0; i < 6; ++i) {
+            slots[RAW_TLS_SPILL_RCX] = 0;
+            observe_activity(&d, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8, pc, true, 8);
+            total += 80;
+            assert(!d.activity.stream_word && d.activity.sum.pressure_x128 == total);
+            slots[RAW_TLS_SPILL_RCX] = positions[i];
+            observe_activity(&d, 0, pc + 4, false, 1);
+            if (i == 2 || i == 5)
+                total += 1024;
+            assert(!d.activity.exit_word && d.activity.sum.pressure_x128 == total);
+        }
+        assert(d.activity.sum.blocks == 6 && !d.activity.sum.addresses && !d.activity.sum.regions);
+        /* Reuse the slot with a different PC, then cancel a pending
+         * successor. Neither can spend an earlier sample's budget. */
+        pc += 4 * EXIT_SLOTS;
+        for (unsigned i = 0; i < 3; ++i) {
+            observe_activity(&d, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 4, pc, true, 4);
+            if (i == 2)
+                clear_pending_samples(&d);
+            slots[RAW_TLS_SPILL_RCX] += 65536;
+            observe_activity(&d, 0, pc + 4, false, 1);
+        }
+        assert(d.activity.sum.pressure_x128 == total + 3 * 160);
+        assert(!d.activity.exit_word && !d.activity.exit_seen && !d.activity.exit_far);
+    }
+}
+
 static void check_store_samples(void *ctx, byte *routine) {
     const uint32_t desc = ACT_TAG | ACT_BRANCH | 4 |
                           ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
@@ -2647,7 +2717,8 @@ static void check_stream_samples(byte *routine) {
         {32767, 128, 128, 0}, {32768, 128, 128, 396}, {32768, 128, -128, 0},
         {65536, 32, 32, 0}, {65536, 33, 33, 4}, {65536, -128, -128, 396},
         {65536, 0, 0, 0}, {65536, 1, -1, 0}, {65536, -64, -64, 132},
-        {65536, 64, 65, 0}, {65536, 65, 65, 136},
+        {65536, 64, 65, 136}, {65536, 65, 65, 136}, {65536, 32, 128, 0},
+        {65536, -64, -65, 136}, {65536, 65, -128, 0},
         {65536, 4096, 4096, 892}, {65536, 65536, 65536, 892},
     };
     for (unsigned j = 0; j < 2 * sizeof(tests) / sizeof(tests[0]); ++j) {
@@ -2678,6 +2749,35 @@ static void check_stream_samples(byte *routine) {
         unsigned addresses = (stream_distance(tests[i].first, 0) - 1 < 64)
                              + (stream_distance(tests[i].second, 0) - 1 < 64);
         assert(d.activity.sum.addresses == addresses && d.activity.sum.regions == addresses);
+    }
+    /* A read can make two unequal advances in the same direction.
+     * Preserve one observation over unrelated non-stream blocks, but
+     * expire it after eight intervals or an accounting restart. A
+     * store with the same motion still requires an exact stride. */
+    for (unsigned variant = 0; variant < 5; ++variant) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        uint64_t word = (uint64_t)(variant >= 3 ? reads - 1 : reads) << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = word;
+        slots[RAW_TLS_SPILL_RCX] = 0;
+        observe_activity(&d, tag, ENTRY_PC, true, 4);
+        slots[RAW_TLS_SPILL_RCX] = 128;
+        observe_activity(&d, tag, ENTRY_PC, false, 4);
+        slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+        for (unsigned gap = 0; gap < (variant == 1 ? 8 : 7); ++gap)
+            observe_activity(&d, 0, ENTRY_PC + 4, true, 4);
+        if (variant == 2)
+            clear_pending_samples(&d);
+        uint64_t before = d.activity.sum.pressure_x128;
+        slots[RAW_TLS_BOUNDARY_COUNT] = word;
+        slots[RAW_TLS_SPILL_RCX] = 32768;
+        observe_activity(&d, tag, ENTRY_PC, true, 4);
+        slots[RAW_TLS_SPILL_RCX] += variant == 4 ? 128 : 256;
+        observe_activity(&d, tag, ENTRY_PC, false, 4);
+        unsigned extra = variant == 0 || variant == 4 ? 2048 : variant == 3 ? 32 : 96;
+        assert(d.activity.sum.pressure_x128 == before + extra);
     }
     /* A missing successor, changed PC, changed operand or changed length
      * breaks the chain. A saturated sample must leave no room to charge. */
@@ -3090,6 +3190,7 @@ static void check_tls_live_entries(void *ctx) {
     check_stream_tags(ctx, routine);
     check_update_tags(ctx);
     check_update_samples(ctx, routine);
+    check_exit_samples(routine);
     check_store_samples(ctx, routine);
     check_tls_rep_deadline(routine);
     check_rep_spans();

@@ -224,17 +224,23 @@ load chains already have their own distance counters and skip this step.
 The client considers the first two distinct moving base/index expressions
 for memory reads or writes, excluding prefetch hints. It follows 32- and
 64-bit register MOV copies to their block-entry values, including zero
-extension. Other writes end tracking of that register. It excludes RSP,
-segment overrides, short addresses and blocks containing meta instructions.
-Fixed displacements cancel in the differences.
+extension. It also follows INC, DEC, ADD and SUB by a constant at these
+widths. The proxy drops constant offsets, so a wrap after a 32-bit
+operation can distort the distance. A 64-bit MOV from a fixed RSP slot
+can contribute a constant placeholder if the block preserves RSP and
+contains no explicit stack-relative store. This retains a moving index
+without reading the slot. Aliased writes can escape the check.
+Other definitions end tracking. Register samples exclude RSP, segment
+overrides, short addresses and blocks containing meta instructions.
 
 Each regular sample of this loop and its immediate successor must see
-the same block. Compare two consecutive such pairs at the same PC with
-the same length, read count and operand descriptions. For each expression,
-require that the first addresses of the pairs are at least 32 KiB apart
-and that both pairs have the same directed step modulo 2⁶⁴. This suppresses
-short-lived changes and large strides within small tables. All distances
-use the shorter arc on the 64-bit address ring.
+the same block. Keep one stream observation per thread. Require matching
+PCs, lengths, read counts and operand descriptions within eight regular
+sample intervals. Blocks with no eligible stream can intervene.
+For each expression require that the first addresses of the pairs are
+at least 32 KiB apart and both steps exceed 32 bytes in the same
+direction. In a block with no counted reads the steps must be equal.
+All distances use the shorter arc on the 64-bit address ring.
 
 For each qualifying step, let `s` be the byte distance clamped to
 `[32, 4096]`. Sum `16 * (min(s, 128) - 32) + (s - 32) // 2` over
@@ -251,6 +257,31 @@ proxy ignores steps up to half a 64-byte line, rises more slowly past
 two lines and saturates at a page. A large step can still be contiguous
 in an unrolled loop. Neither the step nor the separation of samples
 measures cache occupancy or latency.
+
+Some conditional blocks first make an address available at the
+immediate successor. In a block with at most 255 instructions, no
+stream, no emulation region and no SIMD update or load-chain tag, the
+client checks two patterns.
+
+* A CMP or TEST immediately before a branch that reads its flags is
+  the block's only counted memory read. Its address was unavailable
+  at entry.
+* The last indirect read described below has a matching write in this
+  block, at or after the read, with the same address expression and
+  operand width. None of its address registers can change from the
+  read through the end of the block.
+
+Exclude stack addresses and branches with register outputs. Use the
+saved base plus scaled index at the immediate successor, without the
+displacement. Keep 32 private slots indexed by bits 2 through 6 of
+the source PC. A different PC replaces the slot. On two consecutive
+changes of at least 32 KiB at the same PC, add
+`(128 * 64 + n//2) // n` to the last regular sample's contribution,
+up to the same total cap of 2,048. This approximates 16 cycles on
+the four-wide scale. A smaller change breaks the run. This history
+is separate from `addresses` and `regions`. Replay, signal transfer
+or accounting relocation cancels pending checks and breaks both the
+stream and successor-address histories.
 
 For short blocks without a recorded stream or load chain the client also
 checks for a possible memory dependency between SIMD updates. The first
@@ -284,23 +315,24 @@ Eligible blocks describe static instructions at
 entry, including those sampled for locality. A replay or signal can
 prevent a suffix from executing and cancels any pending successor check.
 Successors are compared only across samples in the same thread. An
-intervening entry can evict the pair from its 256-slot table. For address
-and indirect-read sampling, DynamoRIO's `instr_reads_memory` includes
-prefetch hints. An indirect read can use an earlier read's GPR result
-directly or through 32- or 64-bit register MOV copies. Other register-only
-writes to the tracked value end this within-block check. It does not
-trace address arithmetic.
+intervening entry can evict the pair from its 256-slot table. An indirect
+read can use an earlier read's GPR result directly, through 32- or 64-bit
+register MOV copies or through a LEA with a supported base or index.
+Other register-only writes end this within-block check. A prefetch does
+not count as an indirect read. Implicit pointer updates by stack and
+string instructions do not carry the loaded value.
 
 For `addresses` and `regions` take the first eligible near read with
 unchanged 64-bit base and/or index registers. A prefetch can supply this
 address only in a block with no counted read. A load chain uses only its
 first chain address. A stack base disables region sampling for that
 chain and leaves the distance test intact. When a direct self-loop has
-no eligible read and its initial pressure is below 2,048, the first
+at least one counted read, no entry address and initial pressure below 2,048, the first
 moving expression above can supply the address. Its immediate successor
 must confirm the same loop and a step of 1 to 64 bytes in either
-direction. Use the earlier address once, including for a store or an
-address through a register copy. This requires just one pair. Larger
+direction. Use the earlier address once, including for an address through
+a register copy. Dense write-only initialization leaves the read
+footprint unchanged. This check requires just one pair. Larger
 steps have the separate pressure test above.
 
 RSP and segment overrides are excluded. The client adds the

@@ -466,6 +466,9 @@ def check_activity(args, root):
         ("copy32", "mov %eax, %r10d", "mov $0, %eax", True),
         ("copy64", "mov %rax, %r10", "mov $0, %eax", True),
         ("two-copies", "mov %eax, %r11d", "mov %r11, %r10", True),
+        ("lea", "lea (%rax), %r10", "mov $0, %eax", True),
+        ("scaled", "lea (,%rax,8), %r10d", "mov $0, %eax", True),
+        ("lea-reset", "lea (%rax), %r10", "mov $0, %r10d", False),
         ("overwritten", "mov %eax, %r10d", "mov $0, %r10d", False),
         ("independent", "mov $0, %eax", "mov %eax, %r10d", False),
     ):
@@ -495,6 +498,43 @@ table:
 """)
         sample = check_modes(args, name, binary, 8 + 6 * rounds)["activity"]
         if sample["addresses"] < 300 or sample["indirect"] != (sample["addresses"] if linked else 0):
+            raise ValueError(f"{name}: unexpected indirect read count {sample}")
+
+    # Reading an operand and updating a stack or string pointer are
+    # independent. A following access can use either result. In each
+    # pair both pointers address exactly the same data.
+    for name, body, linked in (
+        ("pop-index", "push %rbx; pop %r10; mov (%r10), %rax", True),
+        ("pop-stack", "push %rbx; pop %r10; mov (%rsp), %rax", False),
+        ("push-stack", "push (%rbx); mov (%rsp), %rax; pop %r10", False),
+        ("lods-index", "mov %rdx, %rsi; lodsq; mov (%rax), %rax", True),
+        ("lods-source", "mov %rdx, %rsi; lodsq; mov (%rsi), %rax", False),
+        ("hint", "mov (%rdx), %r10; prefetcht0 (%r10); mov 8(%rdx), %rax", False),
+    ):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea pointer(%rip), %rdx
+    pushq $7
+    mov %rsp, %rbx
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    {body}
+    dec %ecx
+    jnz again
+    cmp $7, %rax
+    setne %dil
+    movzbl %dil,%edi
+    mov $60,%eax
+    syscall
+    .section .rodata
+pointer:
+    .quad pointer+8, 7
+""")
+        sample = check_modes(args, name, binary, 10 + 5 * rounds)["activity"]
+        if sample["indirect"] != (loop_samples(5, 5, rounds, 5) if linked else 0):
             raise ValueError(f"{name}: unexpected indirect read count {sample}")
 
     # Change one immediate move into a memory read. The two variants have
@@ -810,6 +850,79 @@ cells:
         raise ValueError(f"unexpected update pressure: {errors}")
 
 
+def check_exit_addresses(args, root):
+    # Only the immediate successor sees the computed pointer. The
+    # control after INC overwrites that pointer. No application data,
+    # first read, instruction count or branch outcome depends on it.
+    rounds = 1 << 17
+    mask = (1 << 22) - 1
+    for name, length, body, eligible in (
+        ("compare", 5, "lea (%rbx,%rdx), %r10; cmpl $0, (%r10); jne fail", True),
+        ("test", 5, "lea (%rbx,%rdx), %r10; testl $1, (%r10); jne fail", True),
+        ("two-reads", 6, "lea pointer(%rip), %r11; mov (%r11), %r10; "
+                         "cmpl $0, (%r10,%rdx); jne fail", False),
+        ("inc", 7, "mov (%rdi), %r10; incl (%r10,%rdx); nop; test %ecx,%ecx; jz fail", True),
+        ("lost", 7, "mov (%rdi), %r10; incl (%r10,%rdx); xor %r10d,%r10d; test %ecx,%ecx; jz fail", False),
+        ("write-back", 7, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; "
+                          "mov %eax, (%r10,%rdx); test %ecx,%ecx; jz fail", True),
+        ("other-cell", 7, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; "
+                          "mov %eax, 4(%r10,%rdx); test %ecx,%ecx; jz fail", False),
+        ("other-width", 7, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; "
+                           "mov %al, (%r10,%rdx); test %ecx,%ecx; jz fail", False),
+    ):
+        length_with_tail = length + 2
+        instructions = 10 + length_with_tail * rounds
+        samples = []
+        for step in (4, 128):
+            label = f"exit-{name}-{step}"
+            binary = assemble(root, label, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    lea pointer(%rip), %rdi
+    xor %edx, %edx
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    add ${step}, %edx
+    and ${mask}, %edx
+    {body}
+    dec %ecx
+    jnz again
+    cmp ${(rounds * step) & mask}, %edx
+    setne %dil
+    movzbl %dil,%edi
+    mov $60,%eax
+    syscall
+fail:
+    ud2
+    .section .rodata
+pointer:
+    .quad table
+    .bss
+    .balign 4096
+table:
+    .skip {mask + 1 + 4}
+""")
+            samples.append(check_modes(args, label, binary, instructions)["activity"])
+        # Compute motion exactly at sampled iterations, including wraps
+        # and intervening samples of the tail or of the entry block.
+        def moves(step):
+            seen = [((iteration + 1) * step) & mask
+                    for pos in sample_positions(instructions) if 5 <= pos < instructions - 5
+                    for iteration, offset in [divmod(pos - 5, length_with_tail)] if offset < length]
+            far = [abs(a - b) >= 32768 for a, b in zip(seen, seen[1:])]
+            return sum(a and b for a, b in zip(far, far[1:]))
+
+        extra = (128 * 64 + length // 2) // length
+        hits = moves(128) - moves(4)
+        observed = samples[1].pop("pressure_x128") - samples[0].pop("pressure_x128")
+        if hits < 100 or samples[0] != samples[1] or observed != (extra * hits if eligible else 0):
+            raise ValueError(f"{name}: {hits} combinations, pressure difference {observed}, {samples}")
+        print(name, "exit address pressure", observed)
+
+
 def check_streams(args, root):
     # A 257-word step visits every element of either power-of-two ring.
     # The upper half of RCX changes on every iteration, but MOV to R10D
@@ -866,10 +979,10 @@ table:
         if not contiguous == small < large:
             raise ValueError(f"{kind}: unexpected stream pressure {contiguous}, {small}, {large}")
         # A direct read always supplies the address, even for a fixed
-        # location. Without one, only steps in [1, 64] qualify. The
-        # callback observes at most one address for each regular sample.
+        # location. Copied reads need a step in [1, 64]. Dense stores
+        # must not inflate the footprint used to price later reads.
         for sample, dense in zip(samples, (True, False, False, False, True, True, True, False), strict=True):
-            if kind == "direct" or dense:
+            if kind == "direct" or (dense and kind == "load"):
                 if not sample["blocks"] - 1 <= sample["addresses"] <= sample["blocks"]:
                     raise ValueError(f"{kind}: missing or duplicate address {sample}")
                 if dense and sample["regions"] < sample["blocks"] // 3:
@@ -1064,6 +1177,7 @@ def main():
         check_sample_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))
         check_updates(args, Path(tmp))
+        check_exit_addresses(args, Path(tmp))
         check_streams(args, Path(tmp))
         check_store_pages(args, Path(tmp))
         check_tree(args, Path(tmp))

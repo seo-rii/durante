@@ -11,11 +11,13 @@ typedef struct {
 
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
-  PRESSURE_LIMIT = 2048
+  EXIT_SLOTS = 32, PRESSURE_LIMIT = 2048
 };
+_Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
 typedef struct {
   struct { app_pc from, to; } history[BRANCH_SLOTS];
+  struct { app_pc pc; uint64_t address; } exits[EXIT_SLOTS];
   uint64_t tags[REGION_SETS][REGION_WAYS];
   uint64_t strided[2][STRIDE_SETS][REGION_WAYS];
   uint64_t stores[STRIDE_SETS][REGION_WAYS];
@@ -35,14 +37,17 @@ typedef struct {
 typedef struct {
   activity_counts_t sum;
   app_pc pending;
+  uint32_t exit_word, exit_seen, exit_far;
+  uint16_t exit_pressure;
   /* The previous regular sample and its immediate successor. Never
    * serialize register values, PCs or derived addresses. */
   app_pc stream_pc;
   uint64_t stream_base[2], stream_step[2];
-  uint32_t stream_word;
+  uint32_t stream_word, completed_stream;
+  uint64_t stream_tick;
   uint16_t stream_room;
   uint8_t stream_count, stream_active;
-  bool stream_finished, stream_needs_address;
+  bool stream_needs_address;
   app_pc update_pc;
   uint64_t update_at;
   app_pc store_pc;
