@@ -436,8 +436,9 @@ SCALAR static inline void store_live_room(thread_data_t *d, int64_t room) {
 }
 
 /* Add what flat live entries have charged since the count was last settled.
- * Every fetch of a thread's state settles it (thread_state()), as does the
- * only code that sets live_room, so callbacks always see the full count. */
+ * The thread_state() accessor and direct boundary callbacks settle before
+ * accounting. Outside these callbacks set_fast_until() also settles before
+ * replacing the room, so an inline charge can never be overwritten. */
 SCALAR static void settle_live_count(thread_data_t *d) {
   if (tls_live && !d->raw_tls_base)
     return; /* Not yet attached to this thread's segment: nothing was charged. */
@@ -457,8 +458,8 @@ SCALAR static void settle_live_count(thread_data_t *d) {
   d->instructions += charged;
 }
 
-SCALAR static void set_fast_until(thread_data_t *d, uint64_t until) {
-  settle_live_count(d);
+/* Called only after accounting for all earlier inline entries. */
+SCALAR static void set_settled_deadline(thread_data_t *d, uint64_t until) {
   d->fast_until = until;
   int64_t limit = tls_live ? TLS_ROOM_MAX : LIVE_ROOM_MAX;
   int64_t room;
@@ -471,6 +472,11 @@ SCALAR static void set_fast_until(thread_data_t *d, uint64_t until) {
   d->room_settled = room;
   if (!tls_live || d->raw_tls_base)
     store_live_room(d, room);
+}
+
+SCALAR static void set_fast_until(thread_data_t *d, uint64_t until) {
+  settle_live_count(d);
+  set_settled_deadline(d, until);
 }
 
 /* A thread's state with its live count settled. */
@@ -488,8 +494,7 @@ SCALAR static bool invalid_thread_work(const thread_data_t *d) {
   return d->rep_error || d->replay_error || d->cpuid_error || d->counter_overflows;
 }
 
-SCALAR static void publish_live_work(thread_data_t *d, bool flush) {
-  settle_live_count(d);
+SCALAR static void publish_settled_work(thread_data_t *d, bool flush) {
   if (invalid_thread_work(d) || d->instructions < d->published_instructions ||
       d->rep_movs_bytes < d->published_movs || d->rep_stos_bytes < d->published_stos) {
     invalidate_live_work();
@@ -514,6 +519,11 @@ SCALAR static void publish_live_work(thread_data_t *d, bool flush) {
   d->published_instructions = d->instructions;
   d->published_movs = d->rep_movs_bytes;
   d->published_stos = d->rep_stos_bytes;
+}
+
+SCALAR static void publish_live_work(thread_data_t *d, bool flush) {
+  settle_live_count(d);
+  publish_settled_work(d, flush);
 }
 
 /* Flat inline blocks cannot run a callback at entry. Reconstruct what
@@ -1347,6 +1357,8 @@ static inline thread_data_t *accounting_thread_data(void) {
   return thread_state(dr_get_current_drcontext());
 }
 
+/* Callers pass settled state. No inline entry can run between settlement
+ * and publication, including during a replay restart. */
 SCALAR static thread_data_t *charge_block_state(thread_data_t *data, int instructions,
                                                 app_pc first_pc) {
   if (data == NULL || instructions <= 0)
@@ -1363,7 +1375,7 @@ SCALAR static thread_data_t *charge_block_state(thread_data_t *data, int instruc
   }
   clear_write_checkpoint(data);
   if (live_work)
-    publish_live_work(data, false);
+    publish_settled_work(data, false);
   if (UINT64_MAX - data->instructions < (uint64_t)instructions) {
     /* Sticky invalidity: subsequent blocks cannot make an overflow usable. */
     data->counter_overflows = 1;
@@ -1532,9 +1544,9 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
    * started from, so that relocation can undo exactly this charge. */
   d->entry_base = base;
   d->entry_room = ENTRY_ROOM_CHARGED;
-  set_fast_until(d, 0);
+  /* No application entry runs inside this callback. Set the deadline once. */
   if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - 2 * LIVE_WORK_BATCH)
-    return;
+    goto blocked;
   if (tls_live && (base >= d->locality.next || d->activity.pending))
     observe_activity(d, desc, first_pc, base >= d->locality.next, (unsigned)count);
   /* Keep the sampling cadence independent of whether syscall/REP work
@@ -1558,21 +1570,24 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
       d->locality.next = base + gap;
     }
     if (locality_sample(d, tag, first_pc))
-      return;
+      goto blocked;
   }
   if (tls_live && d->activity.pending)
-    return;
+    goto blocked;
   /* A permanently invalid thread can no longer publish. Other threads sharing
    * its page still publish their own deltas. Reserve room for the largest BB. */
   uint64_t until = tls_live ? d->locality.next : UINT64_MAX - INT32_MAX;
   if (live_work && !invalid_thread_work(d)) {
     if (d->published_instructions > d->instructions)
-      return;
+      goto blocked;
     uint64_t publish = d->published_instructions + LIVE_WORK_BATCH;
     if (publish < until)
       until = publish;
   }
-  set_fast_until(d, until);
+  set_settled_deadline(d, until);
+  return;
+blocked:
+  set_settled_deadline(d, 0);
 }
 
 static void charge_boundary(int count, app_pc first_pc) {
