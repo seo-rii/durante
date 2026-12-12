@@ -36,10 +36,8 @@ typedef struct {
   instr_t *second;
 } locality_site_t;
 
-/* Only register-width addresses. A chain load must leave a full address
- * register (32-bit writes zero extend), and use that very register again as
- * the base or scaled index. Any other address component must stay invariant. */
-static reg_id_t chain_load(instr_t *in, reg_id_t *other) {
+/* A scalar load must define the entire GPR. A 32-bit write zero extends. */
+static reg_id_t scalar_load(instr_t *in, reg_id_t *base, reg_id_t *index) {
   int op = instr_get_opcode(in);
   if ((op != OP_mov_ld && op != OP_movzx && op != OP_movsx && op != OP_movsxd) ||
       instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1)
@@ -51,11 +49,19 @@ static reg_id_t chain_load(instr_t *in, reg_id_t *other) {
       (opnd_get_size(dst) != OPSZ_4 && opnd_get_size(dst) != OPSZ_8))
     return DR_REG_NULL;
   reg_id_t reg = reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8);
-  reg_id_t base = opnd_get_base(src), index = opnd_get_index(src);
+  *base = opnd_get_base(src);
+  *index = opnd_get_index(src);
   if (reg < DR_REG_RAX || reg > DR_REG_R15 || reg == DR_REG_RSP ||
-      (base == reg) == (index == reg) ||
-      (base != DR_REG_NULL && (base < DR_REG_RAX || base > DR_REG_R15)) ||
-      (index != DR_REG_NULL && (index < DR_REG_RAX || index > DR_REG_R15)))
+      (*base != DR_REG_NULL && (*base < DR_REG_RAX || *base > DR_REG_R15)) ||
+      (*index != DR_REG_NULL && (*index < DR_REG_RAX || *index > DR_REG_R15)))
+    return DR_REG_NULL;
+  return reg;
+}
+
+static reg_id_t chain_load(instr_t *in, reg_id_t *other) {
+  reg_id_t base, index;
+  reg_id_t reg = scalar_load(in, &base, &index);
+  if (reg == DR_REG_NULL || (base == reg) == (index == reg))
     return DR_REG_NULL;
   *other = index == reg ? base : index;
   return reg;
@@ -74,28 +80,94 @@ _Static_assert((LOCALITY_MAX_BLOCK << LOCALITY_COUNT_SHIFT) == LOCALITY_STACK,
 
 static bool entry_window_instruction(instr_t *in);
 
+/* One scalar read can feed the next iteration's address through copies
+ * or masks. Track whole-register definitions only. A second read would
+ * require distinguishing the two origins and their degree of overlap. */
+static unsigned gpr_bit(opnd_t op) {
+  if (!opnd_is_reg(op) || !reg_is_gpr(opnd_get_reg(op)))
+    return 0;
+  reg_id_t r = reg_resize_to_opsz(opnd_get_reg(op), OPSZ_8);
+  return r >= DR_REG_RAX && r <= DR_REG_R15 ? activity_reg_bit(r) : 0;
+}
+
+static bool propagates_load(instr_t *in, opnd_t dest, unsigned loaded, unsigned *masks) {
+  if (instr_num_dsts(in) != 1 || (opnd_get_size(dest) != OPSZ_4 && opnd_get_size(dest) != OPSZ_8))
+    return false;
+  int op = instr_get_opcode(in);
+  if ((op == OP_mov_st || op == OP_mov_ld) && instr_num_srcs(in) == 1)
+    return (gpr_bit(instr_get_src(in, 0)) & loaded) != 0;
+  unsigned d = gpr_bit(dest);
+  if (op != OP_and || !(loaded & d) || instr_num_srcs(in) != 2)
+    return false;
+  opnd_t mask = instr_get_src(in, 0);
+  if (gpr_bit(mask) == d)
+    mask = instr_get_src(in, 1);
+  if (opnd_is_immed_int(mask))
+    return opnd_get_immed_int(mask) != 0;
+  unsigned bit = gpr_bit(mask);
+  if (!bit || bit == d)
+    return false;
+  *masks |= bit;
+  return true;
+}
+
+static instr_t *transferred_chain(instrlist_t *bb, locality_site_t *site) {
+  instr_t *read = NULL;
+  unsigned written = 0, loaded = 0, masks = 0;
+  reg_id_t base = DR_REG_NULL, index = DR_REG_NULL;
+  for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_writes_memory(in))
+      return NULL;
+    if (instr_reads_memory(in)) {
+      reg_id_t dest = scalar_load(in, &base, &index);
+      if (read || dest == DR_REG_NULL || base == index ||
+          ((activity_reg_bit(base) | activity_reg_bit(index)) & written))
+        return NULL;
+      read = in;
+      loaded = activity_reg_bit(dest);
+      written |= loaded;
+      continue;
+    }
+    if (!read && !entry_window_instruction(in))
+      return NULL;
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dest = instr_get_dst(in, i);
+      unsigned bit = gpr_bit(dest);
+      if (!bit)
+        continue;
+      if (read && propagates_load(in, dest, loaded, &masks))
+        loaded |= bit;
+      else
+        loaded &= ~bit;
+      written |= bit;
+    }
+  }
+  if (!read || (masks & written))
+    return NULL;
+  bool scaled = (loaded & activity_reg_bit(index)) != 0;
+  reg_id_t dependent = scaled ? index : base, other = scaled ? base : index;
+  if (!(loaded & activity_reg_bit(dependent)) || dependent == DR_REG_RSP ||
+      (written & activity_reg_bit(other)))
+    return NULL;
+  site->reg = dependent;
+  site->parallel = false;
+  site->uses_index = scaled;
+  site->stack_address = other == DR_REG_RSP;
+  site->second = NULL;
+  return read;
+}
+
 /* A register-only prefix may precede the load if the register and address
  * components still have their entry values. Distinct self-fed destinations
  * with no other definitions witness independent recurrences. */
-static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t *site) {
-  if (count < 2 || count > LOCALITY_MAX_BLOCK)
-    return false;
-  instr_t *last = instrlist_last_app(bb);
-  if (!last || !instr_is_cbr(last))
-    return false;
-  instr_t *first = instrlist_first_app(bb);
-  opnd_t target = instr_get_target(last);
-  if (!opnd_is_pc(target) || first != instrlist_first(bb) || !instr_get_app_pc(first) ||
-      opnd_get_pc(target) != instr_get_app_pc(first))
-    return false;
-
+static instr_t *direct_chains(instr_t *first, locality_site_t *site) {
   instr_t *sampled = NULL;
   unsigned chains = 0, modified = 0, invariant = 0;
   for (instr_t *in = first; in; in = instr_get_next(in)) {
     /* CPUID and XGETBV emulation can write address registers in a
      * clean call. The sole app instruction in that region is a NOP. */
     if (!instr_is_app(in))
-      return false;
+      return NULL;
     reg_id_t other;
     reg_id_t reg = chain_load(in, &other);
     if (reg != DR_REG_NULL) {
@@ -109,7 +181,7 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
         /* Only an identical address expression lets us cancel the fixed
          * components between the first two loads of an unrolled chain. */
         if (!opnd_same_address(instr_get_src(sampled, 0), instr_get_src(in, 0)))
-          return false;
+          return NULL;
         site->second = in;
       }
       chains |= 1u << (reg - DR_REG_RAX);
@@ -117,21 +189,40 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
         invariant |= 1u << (other - DR_REG_RAX);
     } else {
       if (!sampled && !entry_window_instruction(in))
-        return false;
+        return NULL;
       for (int i = 0; i < instr_num_dsts(in); ++i) {
         opnd_t dest = instr_get_dst(in, i);
         if (opnd_is_reg(dest) && reg_is_gpr(opnd_get_reg(dest))) {
           reg_id_t written = reg_resize_to_opsz(opnd_get_reg(dest), OPSZ_8);
           if (written < DR_REG_RAX || written > DR_REG_R15)
-            return false;
+            return NULL;
           modified |= 1u << (written - DR_REG_RAX);
         }
       }
     }
   }
   if (!sampled || (chains & modified) || ((chains | modified) & invariant))
-    return false;
+    return NULL;
   site->parallel = (chains & (chains - 1)) != 0;
+  return sampled;
+}
+
+static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t *site) {
+  if (count < 2 || count > LOCALITY_MAX_BLOCK)
+    return false;
+  instr_t *last = instrlist_last_app(bb);
+  if (!last || !instr_is_cbr(last))
+    return false;
+  instr_t *first = instrlist_first_app(bb);
+  opnd_t target = instr_get_target(last);
+  if (!opnd_is_pc(target) || first != instrlist_first(bb) || !instr_get_app_pc(first) ||
+      opnd_get_pc(target) != instr_get_app_pc(first))
+    return false;
+  instr_t *sampled = direct_chains(first, site);
+  if (!sampled)
+    sampled = transferred_chain(bb, site);
+  if (!sampled)
+    return false;
   /* Keep the first chain's registers even if its stack base excludes
    * the address from activity. The distance still needs its index. */
   site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first), &site->loads) & LOCALITY_OPS) |

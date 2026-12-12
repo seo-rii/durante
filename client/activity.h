@@ -43,13 +43,6 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   uint32_t address = ACT_NO_ADDRESS;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
-  uint32_t excess = 0;
-  if (count <= 255 && conditional && opnd_is_pc(instr_get_target(last)) &&
-      opnd_get_pc(instr_get_target(last)) == first_pc) {
-    uint32_t value = durante_self_loop_bound_x16(ctx, bb, (uint32_t)count * 4);
-    if (value != UINT32_MAX && value > (uint32_t)count * 4)
-      excess = value / 4 - (uint32_t)count;
-  }
   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
     if (!instr_is_app(in)) {
       /* An emulation region can redefine registers in a clean call.
@@ -95,6 +88,18 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   }
   if (count > 255 || (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS))
     return (uint32_t)count;
+  uint32_t excess = 0;
+  if (conditional && opnd_is_pc(instr_get_target(last)) &&
+      opnd_get_pc(instr_get_target(last)) == first_pc) {
+    /* The four-wide proxy also limits overlap to four integer divides
+     * in flight. Use all divides before capping their reported count.
+     * Both bounds below are in sixteenths of a cycle. */
+    uint32_t issue = (uint32_t)count * 4;
+    uint32_t divider = divs * INTEGER_DIVIDE_CYCLES * 4;
+    uint32_t value = durante_self_loop_bound_x16(ctx, bb, divider > issue ? divider : issue, true);
+    if (value != UINT32_MAX)
+      excess = (value - issue) / 4;
+  }
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;

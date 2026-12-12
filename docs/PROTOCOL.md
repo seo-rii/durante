@@ -117,7 +117,12 @@ unavailable. Counters belong only to completed diagnostics.
 In a single-block conditional loop of at most 32 instructions, a scalar
 load can feed its own base or scaled index. Repeated loads using that
 register count as one chain. A separate self-fed register indicates
-potential overlap. Blocks containing emulation regions are excluded because
+potential overlap. In a loop with exactly one memory read and no stores,
+the result can also reach the next address through 32- or 64-bit MOVs and
+ANDs. A mask must be a nonzero immediate or an unchanged register. A
+register mask can still be zero at runtime. Partial writes, a second
+address component that changes and unrelated definitions break the
+corresponding path. Blocks containing emulation regions are excluded because
 the emulated instruction can overwrite the address register. The sampler
 requires two consecutive entries to the same loop at
 [deterministically varied intervals](../client/README.md).
@@ -147,7 +152,7 @@ before adding its counts to the process and tree with checked arithmetic.
 | `activity_changes` | Pairs with different successor PCs |
 | `activity_divides` | Integer DIV or IDIV instructions, capped at three per sampled block |
 | `activity_indirect` | Read operands addressed through an earlier memory-reading instruction's GPR result in the same block, capped at three |
-| `activity_excess_x4` | Self-loop [latency bound](LATENCY_BOUND.md) above the four-wide issue cost, in quarter cycles, capped at 127 per block |
+| `activity_excess_x4` | Estimated self-loop cost above the four-wide issue cost, in quarter cycles, capped at 127 per block |
 | `activity_addresses` | Samples with an eligible register-based read address |
 | `activity_regions` | Table insertions or replacements for those samples |
 | `activity_pressure_x128` | Sum of the length-normalized block costs below, capped at 2,048 per sample |
@@ -156,6 +161,17 @@ Changes cannot exceed pairs, and pairs cannot exceed blocks. Regions
 cannot exceed addresses, and addresses cannot exceed blocks. The other
 four totals must fit their respective per-block caps. An advertised zero
 is an observation. Absence means the capability was unavailable.
+
+The ordinary self-loop estimate uses the recurrence calculation from the
+[latency bound](LATENCY_BOUND.md) with two changes. A 32- or 64-bit
+general-purpose register cleared by XOR or SUB with itself has no input
+dependency on its prior value. Partial writes retain the dependency.
+The model lets at most four integer divides overlap at a nominal latency
+of 20 cycles. For `n` instructions and `d` DIV or IDIV operations, take
+the maximum of `n`, `20*d` and the recurrence, all in quarter cycles.
+Subtract `n` and cap at 127. This uses the full static divide count before
+the cap of three in `activity_divides`. The independent optional
+`-latency_bound` counter keeps its original version-1 calculation.
 
 Longer blocks are more likely to contain an instruction sampling deadline.
 For each sampled block, let `n` be its charged instruction count, `r` the

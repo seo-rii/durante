@@ -76,7 +76,7 @@ table:
     """)
 
 
-def report_for(args, name, binary, live, *, profile=False):
+def report_for(args, name, binary, live, *, profile=False, latency=False):
     with tempfile.TemporaryDirectory() as tmp:
         records = Path(tmp) / "records"
         records.mkdir()
@@ -84,6 +84,8 @@ def report_for(args, name, binary, live, *, profile=False):
         cmd = [args.drrun, *ENGINE, "-c", args.client, "-outdir", records, "-rep_bytes"]
         if profile:
             cmd.extend(["-cpuid_profile", "x86-64-v2"])
+        if latency:
+            cmd.append("-latency_bound")
         if live:
             page.write_bytes(bytes(PAGE.size))
             cmd.extend(["-live_work_v1", page, "-live_work_require_eligible"])
@@ -117,6 +119,120 @@ def check_modes(args, name, binary, instructions, *, profile=False):
     if plain["activity"]["version"] != 1 or not plain["activity"]["blocks"]:
         raise ValueError(f"{name}: missing activity samples")
     return plain
+
+
+def check_register_flow(args, root):
+    # A 16 KiB hop through a copied index is still a dependency. Keep
+    # the block length constant so even its sampling phase must match.
+    read = "mov (%rbx,%rcx,8), %r10d"
+    copy = "mov %r10d, %ecx"
+    direct = "mov (%rbx,%rcx,8), %ecx"
+    forms = {
+        "direct": [direct],
+        "immediate-mask": [direct, "and $2048, %ecx"],
+        "copy": [read, copy],
+        "masked-copy": [read, "and %r8d, %r10d", copy],
+        "copy-mask": [read, "mov %r10, %rcx", "and %r8, %rcx"],
+        "through-rax": [read, "mov %r10d, %eax", "mov %rax, %rcx"],
+    }
+    excluded = {
+        "reset": [read, "mov $0, %ecx"],
+        "zero-mask": [direct, "and $0, %ecx"],
+        "partial": [read, "mov %r10w, %cx"],
+        "modified-before": ["add $0, %ecx", read, copy],
+        "modified-base": [read, copy, "add $0, %rbx"],
+        "modified-mask": [read, "and %r8d, %r10d", copy, "add $0, %r8d"],
+        "second-read": [read, copy, "mov (%rbx), %eax"],
+    }
+    observed = None
+    rounds = 1 << 19
+    for name, sequence in {**forms, **excluded}.items():
+        body = "\n    ".join(sequence + ["nop"] * (4 - len(sequence)))
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    xor %ecx, %ecx
+    mov $2048, %r8d
+    mov ${rounds}, %edx
+    jmp again
+again:
+    {body}
+    sub $1, %edx
+    jnz again
+    test %rcx, %rcx
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+    .balign 4096
+table:
+    .quad 2048
+    .zero 16376
+    .quad 0
+""")
+        sample = check_modes(args, name, binary, 10 + 6 * rounds)["locality"]
+        if name in forms:
+            if observed is None:
+                observed = sample
+            if (sample != observed or sample["parallel_pairs"] or sample["serial_pairs"] < 700
+                    or sample["serial_pairs"] != sample["serial_far"]):
+                raise ValueError(f"{name}: lost or changed chain {sample}")
+        elif sample["serial_pairs"] or sample["parallel_pairs"]:
+            raise ValueError(f"{name}: unexpected chain {sample}")
+    print("register flow", len(forms), "equivalent,", len(excluded), "excluded", observed)
+
+
+def check_divider(args, root):
+    # Register clearing by XOR, SUB or MOV produces the same dividend.
+    # A partial clear does not define the entire register. Keep a real
+    # dependency on the preceding remainder as a separate positive control.
+    rounds = 1 << 19
+    samples = {}
+    for name, value, clear in (("mov", "$21", "mov $0, %edx"),
+                               ("xor", "$21", "xor %edx, %edx"),
+                               ("sub", "$21", "sub %rdx, %rdx"),
+                               ("partial", "$21", "xor %dx, %dx"),
+                               ("serial", "%edx", "xor %edx, %edx")):
+        binary = assemble(root, "divide-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %r10d
+    xor %edx, %edx
+    jmp again
+again:
+    mov {value}, %eax
+    {clear}
+    div %r10d
+    sub $1, %ecx
+    jnz again
+    cmp ${0 if name == 'serial' else 7}, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+""")
+        samples[name] = check_modes(args, name, binary, 9 + 5 * rounds)["activity"]
+        # The optional latency ABI keeps its original register dependencies
+        # and four-wide issue bound. Only the ordinary sampler models clearing
+        # and finite divider overlap.
+        legacy = report_for(args, name, binary, False, latency=True)
+        cycles_x16 = 9 * 4 + rounds * (5 * 4 if name == "mov" else 21 * 16)
+        if ("locality" in legacy or "activity" in legacy
+                or legacy.get("latency_bound") != {"version": 1, "cycles_x16": cycles_x16}):
+            raise ValueError(f"{name}: changed latency bound {legacy.get('latency_bound')}")
+    free = samples["mov"]
+    # At most four overlapping operations of 20 cycles. In quarter
+    # cycles each independent divide has 20 units minus five for issue.
+    if (free != samples["xor"] or free != samples["sub"] or free["divides"] < 500
+            or free["excess_x4"] != 15 * free["divides"]
+            or any(samples[key]["excess_x4"] <= free["excess_x4"] for key in ("serial", "partial"))):
+        raise ValueError(f"inconsistent divider pressure {samples}")
+    print("divider", free["divides"], "samples,", free["excess_x4"], "independent quarter cycles")
 
 
 def check_activity(args, root):
@@ -305,6 +421,8 @@ def main():
     ]
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
+        check_register_flow(args, Path(tmp))
+        check_divider(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))

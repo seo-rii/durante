@@ -33,6 +33,7 @@
 #define DURANTE_LATENCY_BOUND_VERSION 1
 #define DURANTE_LATENCY_SLOTS 1024
 #define DURANTE_LATENCY_FLAGS_SLOT (DURANTE_LATENCY_SLOTS - 1)
+enum { INTEGER_DIVIDE_CYCLES = 20 };
 
 static inline int durante_latency_cycles(instr_t *ins) {
   switch (instr_get_opcode(ins)) {
@@ -42,7 +43,7 @@ static inline int durante_latency_cycles(instr_t *ins) {
     return 3;
   case OP_div:
   case OP_idiv:
-    return 20;
+    return INTEGER_DIVIDE_CYCLES;
   case OP_divsd:
   case OP_divss:
   case OP_sqrtsd:
@@ -106,13 +107,27 @@ static inline uint32_t durante_latency_start(instr_t *ins, const uint32_t *ready
   return start;
 }
 
+/* A full-width self XOR or SUB defines the register independently of
+ * its old contents. An 8- or 16-bit write preserves the upper bits.
+ * Apply this only to ordinary activity. The separate version-1 latency
+ * counter retains its original dependency rules. */
+static inline bool durante_clears_gpr(instr_t *ins) {
+  int op = instr_get_opcode(ins);
+  if ((op != OP_xor && op != OP_sub) || instr_num_srcs(ins) != 2 || instr_num_dsts(ins) != 1)
+    return false;
+  opnd_t a = instr_get_src(ins, 0), b = instr_get_src(ins, 1);
+  return opnd_is_reg(a) && opnd_is_reg(b) && reg_is_gpr(opnd_get_reg(a)) &&
+         opnd_get_reg(a) == opnd_get_reg(b) &&
+         (opnd_get_size(a) == OPSZ_4 || opnd_get_size(a) == OPSZ_8);
+}
+
 /* One pass over the block's application instructions with persistent ready
  * times. Returns the latest finish time. */
-static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready) {
+static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bool activity) {
   uint32_t finish = 0;
   for (instr_t *ins = instrlist_first_app(bb); ins; ins = instr_get_next_app(ins)) {
     uint flags = instr_get_eflags(ins, DR_QUERY_DEFAULT);
-    uint32_t start = durante_latency_start(ins, ready);
+    uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready);
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
     uint32_t done = start + (uint32_t)durante_latency_cycles(ins);
@@ -136,14 +151,14 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready) {
  * The optional full bound requires a real DynamoRIO tag. The plain counter
  * has already resolved its application PC. */
 static inline uint32_t durante_self_loop_bound_x16(void *drcontext, instrlist_t *bb,
-                                                    uint32_t issue) {
+                                                   uint32_t issue, bool activity) {
   uint32_t *ready = dr_thread_alloc(drcontext, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
   if (!ready)
     return UINT32_MAX;
   memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
   uint32_t t4 = 0, t8 = 0;
   for (int i = 0; i < 8; ++i) {
-    uint32_t t = durante_latency_pass(bb, ready);
+    uint32_t t = durante_latency_pass(bb, ready, activity);
     if (i == 3)
       t4 = t;
     else if (i == 7)
@@ -168,7 +183,7 @@ static inline uint32_t durante_latency_bound_x16(void *drcontext, void *tag,
   instr_t *last = instrlist_last_app(bb);
   if (last && instr_is_cbr(last) && opnd_is_pc(instr_get_target(last)) &&
       opnd_get_pc(instr_get_target(last)) == dr_fragment_app_pc(tag))
-    return durante_self_loop_bound_x16(drcontext, bb, issue);
+    return durante_self_loop_bound_x16(drcontext, bb, issue, false);
   return issue;
 }
 
