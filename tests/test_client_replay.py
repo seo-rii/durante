@@ -1849,7 +1849,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
     {
         byte direct[SEQUENCE_BYTES];
         instrlist_t *list = instrlist_create(ctx);
-        emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL);
+        emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, NULL);
         byte *direct_end = instrlist_encode(ctx, list, direct, true);
         instrlist_clear_and_destroy(ctx, list);
         assert(direct_end && direct_end - direct == end - entry);
@@ -1917,7 +1917,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
 /* Check real DynamoRIO operands, including a partial-register clobber and
  * a second apparent chain whose base changes in the same iteration. */
 static void check_locality_sites(void *ctx) {
-    enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, NO_LOOP };
+    enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, OTHER_ADDRESS, NO_LOOP };
     for (int shape = SERIAL; shape <= NO_LOOP; ++shape) {
         instrlist_t *bb = instrlist_create(ctx);
         opnd_t src = opnd_create_base_disp(DR_REG_RBX, DR_REG_RCX, 4, 16, OPSZ_4);
@@ -1925,10 +1925,12 @@ static void check_locality_sites(void *ctx) {
             shape == ORDINARY ? DR_REG_EAX : DR_REG_ECX), src);
         instr_set_translation(first, ENTRY_PC);
         instrlist_append(bb, first);
-        reg_id_t index = shape == SERIAL ? DR_REG_RCX : DR_REG_R11;
-        src = opnd_create_base_disp(shape == COUPLED ? DR_REG_RCX : DR_REG_RBX, index, 4, 0, OPSZ_4);
+        bool repeated = shape == SERIAL || shape == OTHER_ADDRESS;
+        reg_id_t index = repeated ? DR_REG_RCX : DR_REG_R11;
+        src = opnd_create_base_disp(shape == COUPLED ? DR_REG_RCX : DR_REG_RBX, index, 4,
+                                    shape == OTHER_ADDRESS ? 32 : 16, OPSZ_4);
         instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(
-            shape == SERIAL ? DR_REG_ECX : DR_REG_R11D), src));
+            repeated ? DR_REG_ECX : DR_REG_R11D), src));
         reg_id_t changed = shape == CLOBBER ? DR_REG_CL : shape == MOVING_BASE ? DR_REG_EBX : DR_REG_EDX;
         instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(changed)));
         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(
@@ -1937,6 +1939,7 @@ static void check_locality_sites(void *ctx) {
         assert(locality_site(bb, 4, &site) == (shape == SERIAL || shape == PARALLEL));
         if (shape <= PARALLEL) {
             assert(site.reg == DR_REG_RCX && site.scale == 4 && site.parallel == (shape == PARALLEL));
+            assert((site.second != NULL) == (shape == SERIAL));
             assert(!locality_site(bb, LOCALITY_MAX_BLOCK + 1, &site));
         }
         instrlist_clear_and_destroy(ctx, bb);
@@ -1951,7 +1954,10 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
                                 .scale = 4, .parallel = parallel};
         tls_executable(false);
         instrlist_t *list = instrlist_create(ctx);
-        emit_tls_live_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
+        if (parallel)
+            emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
+        else
+            emit_tls_live_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
         instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RAX),
                                                    opnd_create_reg(DR_REG_RCX)));
         instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
@@ -1960,6 +1966,38 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
         byte *end = instrlist_encode(ctx, list, code, true);
         assert(end && end - code < 512);
         instrlist_clear_and_destroy(ctx, list);
+        tls_executable(true);
+        /* Repeat the full relocation sweep, including the tagged count
+         * and the optional store between the branch and the callback. */
+        byte *branch = NULL, *fast = NULL, *jump = NULL, *spill = NULL, *resume = NULL;
+        for (byte *pc = code; pc < end;) {
+            instr_t ins;
+            instr_init(ctx, &ins);
+            byte *next = decode(ctx, pc, &ins);
+            assert(next);
+            if (instr_is_cbr(&ins)) {
+                branch = pc;
+                fast = opnd_get_pc(instr_get_target(&ins));
+            }
+            if (instr_get_opcode(&ins) == OP_mov_st && is_raw_slot(instr_get_dst(&ins, 0), RAW_TLS_SPILL_RCX))
+                spill = pc;
+            if (instr_get_opcode(&ins) == OP_jmp_ind)
+                jump = pc;
+            if (instr_get_opcode(&ins) == OP_lea && opnd_is_rel_addr(instr_get_src(&ins, 0)))
+                resume = opnd_get_addr(instr_get_src(&ins, 0));
+            instr_free(ctx, &ins);
+            pc = next;
+        }
+        assert(branch && fast && jump && spill && resume && resume < end);
+        /* The sweep expects an immediate return at the end of the entry. */
+        byte saved = *resume;
+        tls_executable(false);
+        *resume = 0xc3;
+        tls_executable(true);
+        for (int slow = 0; slow <= 1; ++slow)
+            sweep_tls_relocation(ctx, code, resume, code + 512, branch, fast, jump, routine, slow, spill);
+        tls_executable(false);
+        *resume = saved;
         tls_executable(true);
         for (int delta = -17; delta <= 17; ++delta) {
             thread_data_t d = {0};

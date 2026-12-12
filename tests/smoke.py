@@ -132,6 +132,8 @@ def main():
    r=run('pypy',[args.pypy,'-c','print(sum(range(100000)))']);assert r['stdout'].strip()=='4999950000',r
   else:rows.append({'test':'pypy','skipped':'runtime unavailable; not qualified'})
   if args.runner_bin:
+   subprocess.run([sys.executable, ROOT/'tests/locality_client.py', '--drrun', args.sdk/'bin64/drrun',
+                   '--client', args.client], check=True)
    # With a debugger, also interrupt the live boundary routine at each of its points.
    debugger=['--gdb',shutil.which('gdb')] if shutil.which('gdb') else []
    subprocess.run([sys.executable, ROOT/'tests/live_work_client.py', '--drrun', args.sdk/'bin64/drrun',

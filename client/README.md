@@ -114,20 +114,25 @@ once, however often the same stop is restored. Fork and new threads reset the
 slot with the rest of the thread state.
 
 The plain raw TLS counter also collects [locality](../docs/PROTOCOL.md#load-chain-locality).
-With or without a live page, the first entry and then the first entry at
-least 4,096 charged instructions after the last sampling opportunity can
-start a pair. Publication can still happen sooner. A candidate self-loop
-starts with a scalar load through its own destination register. Its slow
-entry saves that register in one extra TLS slot or reuses the RCX spill.
-The low bits of a negative slow-path count carry the address scale, spill
-choice and chain class. The callback decodes the original positive count
+The first entry is eligible. The first gap is 4,096 charged instructions.
+Subsequent gaps vary from 3,584 to 4,607 using a per-thread xorshift32
+sequence seeded with 1. The first entry at or beyond each threshold can
+start a pair. This avoids sampling only one phase of a periodic loop.
+Live publication keeps its own deadline.
+
+A candidate self-loop contains a scalar load through its own destination
+register. Register-only instructions can precede it if the address stays
+unchanged. Its slow entry saves that register in a spare TLS slot or reuses
+the RCX spill. A negative slow-path count encodes the address scale, spill
+choice, unrolling and chain class. The callback recovers the original count
 before charging and forces just the following entry through the callback.
-When both entries match, the invariant base and displacement cancel in
-the scaled register difference. The instrumented program performs its
-original loads. The sampler never reads the target memory. Candidate entries
-are encoded directly and keep the same eight fast-path instructions.
-An unrelated successor discards the pair. Signal delivery and code replay
-cancel any pending sample. This telemetry does not enter the live page.
+If both entries match, the fixed base and displacement cancel in the scaled
+register difference. For an unrolled chain, one additional TLS store before
+the second load preserves the intermediate index. This measures the first
+hop even when a round trip ends at the original address. Both types of fast
+entry described here keep their original length. The sampler reads no target
+memory. An unrelated successor discards the pair. Signal delivery and code
+replay cancel pending samples. This telemetry does not enter the live page.
 
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
 shorter entry that may write them: `cmp qword gs:ROOM, 0`, `jns`, `sub qword

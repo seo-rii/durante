@@ -114,15 +114,17 @@ and tree levels. Checked sums reject overflow. Explicit zeros mean that
 the counter ran and found no matching observations. Absence means it was
 unavailable. Counters belong only to completed diagnostics.
 
-For a short single-block conditional loop (at most 32 instructions), the
-first scalar load must feed its base or scaled index on the next iteration.
-Repeated loads using that register count as one chain. A separate self-fed
-register indicates potential overlap. The sampler compares the first
-chain across two successive entries at sparse intervals. It emits neither
-addresses nor instruction locations. The byte-distance test can miss
-cache-line crossings, and a large stride can still hit in cache. Other
-loop shapes, other chains' distances and the actual overlap of loads are
-unknown. These observations have no weight in the work clock.
+In a single-block conditional loop of at most 32 instructions, a scalar
+load can feed its own base or scaled index. Repeated loads using that
+register count as one chain. A separate self-fed register indicates
+potential overlap. The sampler requires two consecutive entries to the
+same loop at [deterministically varied intervals](../client/README.md).
+It compares successive uses of the first chain. When unrolled, it samples
+the first hop within the iteration. Later hops may have different strides.
+It emits neither addresses nor instruction locations. The byte-distance
+test can miss cache-line crossings, and a large stride can still hit in
+cache. Other loop shapes, other chains' distances and the actual overlap
+of loads are unknown. These observations have no weight in the work clock.
 
 ### CPU feature violations
 

@@ -193,9 +193,10 @@ enum {
   RAW_TLS_SAVED_RSP,
   RAW_TLS_STACK_TOP,
   RAW_TLS_ROUTINE,
-  RAW_TLS_CHAIN_INDEX,
   RAW_TLS_LIVE_SLOTS
 };
+/* tls_live excludes both the operand-byte and protected layouts. */
+enum { RAW_TLS_CHAIN_INDEX = RAW_TLS_WRITE_BYTES, RAW_TLS_SECOND_INDEX = RAW_TLS_VIOLATION };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 _Static_assert((int)RAW_TLS_ROOM >= (int)RAW_TLS_IDENTITY_SLOTS, "live slots follow the identity slot");
 #endif
@@ -1357,7 +1358,11 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
     s->pending_index = index;
     return true;
   }
-  uint64_t delta = (index - s->pending_index) * (flags >> 2);
+  /* A loop unrolled by an even factor can return to its starting index,
+   * hiding all the intervening long hops. Use the first hop in that case. */
+  if (flags & LOCALITY_UNROLLED)
+    index = slots[RAW_TLS_SECOND_INDEX];
+  uint64_t delta = (index - s->pending_index) * ((flags & (LOCALITY_UNROLLED - 1)) >> 2);
   bool far = delta > 64 && 0 - delta > 64;
   if (flags & 1) {
     ++s->counts.parallel_pairs;
@@ -1388,13 +1393,28 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   d->entry_base = base;
   d->entry_room = ENTRY_ROOM_CHARGED;
   set_fast_until(d, 0);
-  if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - LIVE_WORK_BATCH)
+  if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - 2 * LIVE_WORK_BATCH)
     return;
   /* Keep the sampling cadence independent of whether syscall/REP work
    * published early. A forced second observation must not advance it. */
   if (tls_live && (base >= d->locality.next || d->locality.pending_pc)) {
-    if (base >= d->locality.next)
-      d->locality.next = base + LIVE_WORK_BATCH;
+    if (base >= d->locality.next) {
+      /* A fixed period can sample just one phase of a periodic chain.
+       * Vary the gap around a batch with a deterministic per-thread
+       * xorshift32 stream. Never move a publication deadline. */
+      unsigned gap = LIVE_WORK_BATCH;
+      uint32_t x = d->locality.phase;
+      if (x) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        gap = LIVE_WORK_BATCH - 512 + (x >> 22);
+      } else {
+        x = 1;
+      }
+      d->locality.phase = x;
+      d->locality.next = base + gap;
+    }
     if (locality_sample(d, tag, first_pc))
       return;
   }
@@ -1856,6 +1876,34 @@ enum { ENTRY_PC_LOW, ENTRY_PC_HIGH, ENTRY_IMMEDIATES };
 _Static_assert(ENTRY_IMMEDIATES + LATENCY_IMMEDIATES <= TEMPLATE_IMMEDIATES,
                "live latency entry immediates");
 
+/* Both TLS entries spill RCX before reaching this slow path. */
+static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int count,
+                               app_pc first_pc, instr_t **imm, const locality_site_t *site,
+                               instr_t *end) {
+#define INSERT(i) \
+  (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
+  opnd_t rcx = opnd_create_reg(DR_REG_RCX);
+  if (site && site->reg != DR_REG_RCX)
+    INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_CHAIN_INDEX), opnd_create_reg(site->reg)));
+  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+  opnd_set_size(&arg, OPSZ_4);
+  int slow_count = site ? locality_tag(count, site) : count;
+  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(slow_count)));
+  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
+    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
+    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
+    opnd_set_size(&arg, OPSZ_4);
+    instr_t *half = INSTR_CREATE_mov_st(
+        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
+    INSERT(half);
+    if (imm)
+      imm[i] = half;
+  }
+  INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
+  INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+#undef INSERT
+}
+
 /* The tls_live entry. Only the segment register addresses its state, and the
  * stores of the slow path never touch the slots restore_state() follows:
  *
@@ -1888,24 +1936,7 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
   INSERT(INSTR_CREATE_movzx(ctx, opnd_create_reg(DR_REG_ECX), sign));
   INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
-  if (site && site->reg != DR_REG_RCX)
-    INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_CHAIN_INDEX), opnd_create_reg(site->reg)));
-  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
-  opnd_set_size(&arg, OPSZ_4);
-  int slow_count = site ? locality_tag(count, site) : count;
-  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(slow_count)));
-  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
-    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
-    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
-    opnd_set_size(&arg, OPSZ_4);
-    instr_t *half = INSTR_CREATE_mov_st(
-        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
-    INSERT(half);
-    if (imm)
-      imm[i] = half;
-  }
-  INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
-  INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+  emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
   INSERT(fast);
   INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_ROOM)));
   INSERT(INSTR_CREATE_lea(ctx, rcx,
@@ -2039,7 +2070,7 @@ static bool entry_flags_dead(instrlist_t *bb) {
  *
  * The callback runs at the same entries as on the flag-free entry. */
 static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
-                                app_pc first_pc, instr_t **imm) {
+                                app_pc first_pc, instr_t **imm, const locality_site_t *site) {
 #define INSERT(i) \
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
@@ -2047,21 +2078,7 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   INSERT(INSTR_CREATE_cmp(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT8(0)));
   INSERT(INSTR_CREATE_jcc(ctx, OP_jns_short, opnd_create_instr(fast)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
-  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
-  opnd_set_size(&arg, OPSZ_4);
-  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(count)));
-  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
-    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
-    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
-    opnd_set_size(&arg, OPSZ_4);
-    instr_t *half = INSTR_CREATE_mov_st(
-        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
-    INSERT(half);
-    if (imm)
-      imm[i] = half;
-  }
-  INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
-  INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+  emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
   INSERT(fast);
   INSERT(INSTR_CREATE_sub(ctx, raw_slot(RAW_TLS_ROOM), OPND_CREATE_INT32(count)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), OPND_CREATE_INT32(0)));
@@ -2078,14 +2095,14 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
     return;
   }
   if (count <= 0 || count > FLAT_ENTRY_CACHE) {
-    emit_tls_dead_entry(ctx, bb, where, count, first_pc, NULL);
+    emit_tls_dead_entry(ctx, bb, where, count, first_pc, NULL, NULL);
     return;
   }
   const patched_template_t *t = __atomic_load_n(&flat_live_dead_entries[count], __ATOMIC_ACQUIRE);
   if (!t) {
     instrlist_t *ilist = instrlist_create(ctx);
     instr_t *imm[ENTRY_IMMEDIATES];
-    emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm);
+    emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
     t = publish_template(ctx, &flat_live_dead_entries[count], ilist, imm, ENTRY_IMMEDIATES,
                          "cannot lay out the live entry");
   }
@@ -2784,9 +2801,15 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
     else if (flat_inline && (live_work || tls_live)) {
       app_pc pc = first ? instr_get_app_pc(first) : NULL;
       locality_site_t site;
-      if (tls_live && pc && locality_site(bb, count, &site))
-        emit_tls_live_entry(drcontext, bb, where, count, pc, NULL, &site);
-      else
+      if (tls_live && pc && locality_site(bb, count, &site)) {
+        if (flags_dead)
+          emit_tls_dead_entry(drcontext, bb, where, count, pc, NULL, &site);
+        else
+          emit_tls_live_entry(drcontext, bb, where, count, pc, NULL, &site);
+        if (site.second)
+          instrlist_meta_preinsert(bb, site.second, INSTR_CREATE_mov_st(
+              drcontext, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(site.reg)));
+      } else
         insert_flat_live_charge(drcontext, bb, where, count, pc, flags_dead);
     } else if (flat_inline)
       insert_flat_charge(drcontext, bb, where, count);
@@ -3373,13 +3396,6 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
   }
   if (!drmgr_init())
     fail("extension initialization failed");
-  if (live_work && !latency_bound_enabled && !cache_probe_enabled()) {
-    module_data_t *main = dr_get_main_module();
-    if (main) {
-      find_static_text(main);
-      dr_free_module_data(main);
-    }
-  }
 #ifdef DURANTE_TEST_COUNT_LOCATIONS
   if (!drmgr_register_module_unload_event(profile_module_unload))
     fail("test module lifetime registration failed");
@@ -3407,9 +3423,21 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
                                   !cache_probe_enabled();
   if (tls_live_candidate)
     raw_tls_slots = RAW_TLS_LIVE_SLOTS;
-  raw_tls_enabled = (static_text_end != 0 || flat_candidate || memory_candidate) &&
+  bool need_slots = flat_candidate || memory_candidate;
+  raw_tls_enabled = need_slots &&
                     dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;
+  /* Only the adaptive fallback selects entries by static text and stdin.
+   * Keeping static_text_end zero also skips those checks on each syscall. */
+  if (!flat_inline && live_work && !latency_bound_enabled && !cache_probe_enabled()) {
+    module_data_t *main = dr_get_main_module();
+    if (main) {
+      find_static_text(main);
+      dr_free_module_data(main);
+    }
+    if (static_text_end && !need_slots)
+      raw_tls_enabled = dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
+  }
   tls_live = tls_live_candidate && flat_inline;
   packed_memory_writes = memory_candidate && raw_tls_enabled;
   if (protect_meter && !flat_inline)

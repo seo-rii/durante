@@ -1,8 +1,6 @@
-/* Sparse observations of loop-carried scalar loads on the ordinary counter.
- * Only the slow entry takes a sample. No instruction fetches target data.
- * A pair compares the first chain at two consecutive entries of the same
- * self-loop. A second independent chain changes the bucket, not the address.
- */
+/* Observe consecutive uses of a self-fed address register. The sampler
+ * never reads the application's memory. Independent chains change the
+ * bucket but the first chain supplies both addresses. */
 #ifndef DURANTE_LOCALITY_H
 #define DURANTE_LOCALITY_H
 
@@ -15,6 +13,7 @@ typedef struct {
   app_pc pending_pc;
   uint64_t pending_index;
   uint64_t next;
+  uint32_t phase;
   int pending_tag;
 } locality_state_t;
 
@@ -34,6 +33,7 @@ typedef struct {
   reg_id_t reg;
   int scale;
   bool parallel;
+  instr_t *second;
 } locality_site_t;
 
 /* Only register-width addresses. A chain load must leave a full address
@@ -62,11 +62,13 @@ static reg_id_t chain_load(instr_t *in, reg_id_t *other, int *scale) {
   return reg;
 }
 
-enum { LOCALITY_MAX_BLOCK = 32, LOCALITY_TAG_RADIX = 64 };
+enum { LOCALITY_MAX_BLOCK = 32, LOCALITY_UNROLLED = 64, LOCALITY_TAG_RADIX = 128 };
 
-/* Require the first instruction to be the sampled load. Distinct self-fed
- * destinations with no other definitions witness independent recurrences.
- * Repeated loads through one register (an unrolled chain) still count as one. */
+static bool entry_window_instruction(instr_t *in);
+
+/* A register-only prefix may precede the load if the register and address
+ * components still have their entry values. Distinct self-fed destinations
+ * with no other definitions witness independent recurrences. */
 static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
   if (count < 2 || count > LOCALITY_MAX_BLOCK)
     return false;
@@ -79,22 +81,31 @@ static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
       opnd_get_pc(target) != instr_get_app_pc(first))
     return false;
 
+  instr_t *sampled = NULL;
   unsigned chains = 0, modified = 0, invariant = 0;
   for (instr_t *in = first; in; in = instr_get_next_app(in)) {
     reg_id_t other;
     int scale;
     reg_id_t reg = chain_load(in, &other, &scale);
-    if (in == first) {
-      if (reg == DR_REG_NULL)
-        return false;
-      site->reg = reg;
-      site->scale = scale;
-    }
     if (reg != DR_REG_NULL) {
+      if (!sampled) {
+        sampled = in;
+        site->reg = reg;
+        site->scale = scale;
+        site->second = NULL;
+      } else if (reg == site->reg && !site->second) {
+        /* Only an identical address expression lets us cancel the fixed
+         * components between the first two loads of an unrolled chain. */
+        if (!opnd_same_address(instr_get_src(sampled, 0), instr_get_src(in, 0)))
+          return false;
+        site->second = in;
+      }
       chains |= 1u << (reg - DR_REG_RAX);
       if (other != DR_REG_NULL)
         invariant |= 1u << (other - DR_REG_RAX);
     } else {
+      if (!sampled && !entry_window_instruction(in))
+        return false;
       for (int i = 0; i < instr_num_dsts(in); ++i) {
         opnd_t dest = instr_get_dst(in, i);
         if (opnd_is_reg(dest) && reg_is_gpr(opnd_get_reg(dest))) {
@@ -106,17 +117,17 @@ static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
       }
     }
   }
-  if ((chains & modified) || ((chains | modified) & invariant))
+  if (!sampled || (chains & modified) || ((chains | modified) & invariant))
     return false;
   site->parallel = (chains & (chains - 1)) != 0;
   return true;
 }
 
 /* The ordinary count is positive. Reserve negative slow-path immediates
- * for these short blocks. The low six bits of the magnitude encode
- * scale (1/2/4/8), use of the existing RCX spill and the parallel bucket. */
+ * for these short blocks. The low seven bits of the magnitude encode
+ * unrolling, scale (1/2/4/8), the RCX spill and the parallel bucket. */
 static int locality_tag(int count, const locality_site_t *site) {
-  return -(count * LOCALITY_TAG_RADIX + site->scale * 4 +
+  return -(count * LOCALITY_TAG_RADIX + (site->second ? LOCALITY_UNROLLED : 0) + site->scale * 4 +
            (site->reg == DR_REG_RCX ? 2 : 0) + site->parallel);
 }
 
