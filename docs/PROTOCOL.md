@@ -139,8 +139,10 @@ another chain tag, and blocks with only prefetches or stores. The
 distance still uses the change in the scaled register. The static
 displacement may differ and the read may belong to an unexecuted suffix.
 No successor can extend the observation by a third block.
-When unrolled, the sampler measures
-the first hop within the iteration. Later hops may have different strides.
+When unrolled, the sampler measures the first hop within the iteration.
+The second read precedes the branch, so a loop exit completes this pair
+even if the next block has no read. Later hops may have different strides.
+Signal transfers, state relocation and code replay cancel pending pairs.
 It emits neither addresses nor instruction locations. The byte-distance
 test can miss cache-line crossings, and a large stride can still hit in
 cache. Other loop shapes, other chains' distances and the actual overlap

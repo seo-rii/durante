@@ -148,12 +148,12 @@ register difference. The first trip may start with NOP padding before
 the target. A single serial load can also supply a pointer to the next
 block on exit. Require that block to describe a read with the same base,
 index and scale. The inferred distance ignores any displacement change.
-For an unrolled chain, one additional TLS store before
-the second load preserves the intermediate index. This measures the first
-hop even when a round trip ends at the original address. Both fast entries
-keep the same instruction count. The sampler reads no target
-memory. An unrelated successor discards the pair. Signal delivery and code
-replay cancel pending samples. This telemetry does not enter the live page.
+For an unrolled chain, one additional TLS store before the second load
+preserves the intermediate index. The first hop counts even if the loop
+exits on that iteration or a round trip ends at the original address.
+Neither fast entry grows. The sampler reads no target memory. A signal
+transfer, code replay or state relocation cancels pending samples.
+This telemetry does not enter the live page.
 
 The same deadlines select [block activity](../docs/PROTOCOL.md#block-activity).
 Positive immediates in the slow path are ordinary instruction counts. Tags

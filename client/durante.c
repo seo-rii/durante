@@ -1720,14 +1720,19 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
   s->pending_pc = NULL;
   if (d->restart_pc || invalid_thread_work(d))
     return false;
-  if (tag >= 0) {
+  if (pending && pc && ((0u - (uint32_t)s->pending_tag) & LOCALITY_UNROLLED)) {
+    /* The second read ran before the branch. Its index was saved in
+     * this block, so even a loop exit with no further read completes
+     * the first hop. Relocation, replay and signal transfers cancel it. */
+    tag = s->pending_tag;
+  } else if (tag >= 0) {
     /* A one-trip loop can consume its last pointer just after the
      * branch. Require a read using the same entry base, index and scale.
      * Never extend the window beyond the immediate successor. */
     if (!pending || !pc || pc == pending || !desc || !(boundary_reads(d) & 255u))
       return false;
     uint32_t prev = 0u - (uint32_t)s->pending_tag;
-    if ((prev & (LOCALITY_STACK | LOCALITY_PARALLEL | LOCALITY_UNROLLED)) ||
+    if ((prev & (LOCALITY_STACK | LOCALITY_PARALLEL)) ||
         ((prev ^ desc) & ACT_ADDRESS_MASK))
       return false;
     tag = s->pending_tag;
@@ -2654,6 +2659,14 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
   return true;
 }
 
+static void clear_pending_samples(thread_data_t *d) {
+  d->locality.pending_pc = NULL;
+  d->activity.pending = NULL;
+  d->activity.stream_word = 0;
+  d->activity.update_pc = NULL;
+  d->activity.store_pc = NULL;
+}
+
 /* The runtime can translate a thread stopped inside this client's inline
  * sequences (synchronization, relocation). Recover rcx/r11 from the private
  * spill slots. If a relocated thread will re-enter a flat block whose charge
@@ -2667,8 +2680,13 @@ static bool restore_state(void *drcontext, bool restore_memory, dr_restore_state
   thread_data_t *d = drmgr_get_tls_field(drcontext, tls_index);
   if (!d || !d->raw_tls_base)
     return true;
-  if (tls_live)
+  if (tls_live) {
+    /* A relocated fragment may stop before recording the next index.
+     * A translation query leaves the pending observations untouched. */
+    if (restore_memory)
+      clear_pending_samples(d);
     return restore_tls_live(drcontext, d, restore_memory, info);
+  }
   byte *pc = info->fragment_info.cache_start_pc, *stop = info->raw_mcontext->pc;
   bool spilled_rcx = false, spilled_r11 = false, checkpointed = false, live_entry = false;
   bool latency_checkpointed = false;
@@ -3020,14 +3038,6 @@ static bool insert_write_checkpoint(void *ctx, instrlist_t *bb, instr_t *where,
   return true;
 }
 
-static void clear_pending_samples(thread_data_t *d) {
-  d->locality.pending_pc = NULL;
-  d->activity.pending = NULL;
-  d->activity.stream_word = 0;
-  d->activity.update_pc = NULL;
-  d->activity.store_pc = NULL;
-}
-
 static void code_replay(void *ctx, int reason, app_pc source_pc,
                         app_pc target_pc) {
 #ifdef DURANTE_L1D_PROBE
@@ -3122,6 +3132,7 @@ static void kernel_xfer(void *ctx, const dr_kernel_xfer_info_t *info) {
   thread_data_t *d = thread_state(ctx);
   if (!d)
     return;
+  clear_pending_samples(d);
   settle_restart(d);
   /* Signal handlers can call the same code at the same PC with another BB
    * suffix. PC equality cannot authenticate an interrupted TLS checkpoint.

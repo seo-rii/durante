@@ -719,6 +719,41 @@ table:
             raise ValueError(f"exit-{name}: expected {pairs} serial far hops, got {loc}")
         print("exit-" + name, pairs)
 
+    # Both reads run before the untaken edge. The next block need not
+    # read anything at all. The second hop returns to the starting index.
+    for step in (1, 32):
+        name = f"unrolled-exit-{step}"
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    xor %ecx, %ecx
+    xor %r11d, %r11d
+    mov ${rounds}, %edx
+    jmp inner
+inner:
+    mov (%rbx,%rcx,4), %ecx
+    mov (%rbx,%rcx,4), %ecx
+    test %r11d, %r11d
+    jnz inner
+    dec %edx
+    jnz inner
+    mov $60, %eax
+    xor %edi, %edi
+    syscall
+    .section .rodata
+table:
+    .long {step}
+    .zero 128
+""")
+        loc = check_modes(args, name, binary, 8 + 6 * rounds)["locality"]
+        pairs = loop_samples(5, 6, rounds, 4)
+        if (loc["serial_pairs"] != pairs or loc["parallel_pairs"]
+                or loc["serial_far"] != (pairs if step > 16 else 0)):
+            raise ValueError(f"{name}: expected {pairs} first hops, got {loc}")
+        print(name, pairs)
+
 
 def check_updates(args, root):
     # Only the store displacement changes within a pair. Split the loop

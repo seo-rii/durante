@@ -755,7 +755,10 @@ int main(int argc, char **argv) {
         state.instructions = 20;
         before_write(WRITE, NEXT, 3);
         info.type = DR_XFER_SIGNAL_DELIVERY;
+        state.locality.pending_pc = WRITE;
+        state.activity.pending = WRITE;
         kernel_xfer(CTX, &info);
+        assert(!state.locality.pending_pc && !state.activity.pending);
         assert(!state.write_pc && !state.replay_error);
         before_write(WRITE, NEXT, 2); /* Handler calls the SAME PC with another suffix. */
         info.type = DR_XFER_SIGNAL_RETURN;
@@ -1828,6 +1831,8 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             restoring = &d;
             run_with_slots(copy, slots);
             settle_live_count(&d);
+            d.locality.pending_pc = ENTRY_PC;
+            d.activity.pending = ENTRY_PC;
             thread_data_t stopped = d;
             reg_t stopped_word = slots[RAW_TLS_WRITE];
             /* The last fast instruction reloads RCX or clears the upper half.
@@ -1847,6 +1852,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             assert(app.xcx == (spilled ? 0x1111 : 0x99));
             for (int i = 0; i < 2; ++i)
                 assert(restore_state(ctx, true, &info));
+            assert(!d.locality.pending_pc && !d.activity.pending);
             assert(d.instructions == (stop < end ? 4100u : 4100u + count));
             if (stop < end)
                 run_with_slots(code, slots); /* re-entry at the block's start */
@@ -2066,6 +2072,14 @@ static void check_locality_sites(void *ctx) {
                 slots[RAW_TLS_SECOND_INDEX] = 36;
                 assert(!locality_sample(&d, tag, ENTRY_PC, 0));
                 assert(d.locality.counts.serial_pairs == 1 && d.locality.counts.serial_far == 1);
+                assert(locality_sample(&d, tag, ENTRY_PC, 0));
+                slots[RAW_TLS_SECOND_INDEX] = 21;
+                assert(!locality_sample(&d, 3, ENTRY_PC + 16, 0));
+                assert(d.locality.counts.serial_pairs == 2 && d.locality.counts.serial_far == 1);
+                assert(locality_sample(&d, tag, ENTRY_PC, 0));
+                clear_pending_samples(&d);
+                assert(!locality_sample(&d, 3, ENTRY_PC + 16, 0));
+                assert(d.locality.counts.serial_pairs == 2);
             }
             assert(!locality_site(ctx, bb, LOCALITY_MAX_BLOCK + 1, &site));
         }
