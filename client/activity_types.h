@@ -5,9 +5,10 @@
 
 typedef struct {
   uint64_t blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions;
+  uint64_t pressure_x128;
 } activity_counts_t;
 
-enum { BRANCH_SLOTS = 256, REGION_SETS = 1024, REGION_WAYS = 4 };
+enum { BRANCH_SLOTS = 256, REGION_SETS = 1024, REGION_WAYS = 4, PRESSURE_LIMIT = 2048 };
 
 typedef struct {
   struct { app_pc from, to; } history[BRANCH_SLOTS];
@@ -30,7 +31,8 @@ static bool add_activity(activity_counts_t *a, const activity_counts_t *b) {
       b->regions > b->addresses || b->addresses > b->blocks ||
       !within_activity_limit(b->divides, b->blocks, 3) ||
       !within_activity_limit(b->indirect, b->blocks, 3) ||
-      !within_activity_limit(b->excess_x4, b->blocks, 127))
+      !within_activity_limit(b->excess_x4, b->blocks, 127) ||
+      !within_activity_limit(b->pressure_x128, b->blocks, PRESSURE_LIMIT))
     return false;
   activity_counts_t sum = *a;
 #define ADD_ACTIVITY(name)                            \
@@ -47,6 +49,7 @@ static bool add_activity(activity_counts_t *a, const activity_counts_t *b) {
   ADD_ACTIVITY(excess_x4);
   ADD_ACTIVITY(addresses);
   ADD_ACTIVITY(regions);
+  ADD_ACTIVITY(pressure_x128);
 #undef ADD_ACTIVITY
   *a = sum;
   return true;

@@ -134,9 +134,9 @@ An ordinary raw TLS start also advertises `activity_version: 1`. This
 requires `locality_version: 1`. Collectors accept older trees that omit
 activity, including trees with locality alone. Every start in the tree
 must agree. Selected ends and successful exec checkpoints contain all
-eight unsigned 64-bit fields below when advertised and none otherwise.
+nine unsigned 64-bit fields below when advertised and none otherwise.
 The type and placement checks also apply to discarded exec attempts.
-The collected `activity` object has `version: 1` and the eight names below
+The collected `activity` object has `version: 1` and the nine names below
 with the `activity_` prefix removed. Collectors validate each segment
 before adding its counts to the process and tree with checked arithmetic.
 
@@ -150,27 +150,39 @@ before adding its counts to the process and tree with checked arithmetic.
 | `activity_excess_x4` | Self-loop [latency bound](LATENCY_BOUND.md) above the four-wide issue cost, in quarter cycles, capped at 127 per block |
 | `activity_addresses` | Samples with an eligible register-based read address |
 | `activity_regions` | Table insertions or replacements for those samples |
+| `activity_pressure_x128` | Sum of the length-normalized block costs below, capped at 2,048 per sample |
 
 Changes cannot exceed pairs, and pairs cannot exceed blocks. Regions
 cannot exceed addresses, and addresses cannot exceed blocks. The other
-three totals must fit their respective per-block caps. An advertised zero
+four totals must fit their respective per-block caps. An advertised zero
 is an observation. Absence means the capability was unavailable.
 
-Blocks with more than 255 instructions contribute only to `blocks` on
-their own deadline. Eligible blocks describe static instructions at
+Longer blocks are more likely to contain an instruction sampling deadline.
+For each sampled block, let `n` be its charged instruction count, `r` the
+number of application instructions that read memory (including implicit
+reads, excluding prefetch hints, at most once per instruction), and `e`
+the block's capped contribution to `excess_x4`. Add
+`min(2048, (128 * (1 + 2*r + e) + n//2) // n)` to `pressure_x128`.
+Integer division rounds the scaled cost to nearest, with ties up. One
+unit for entry and two per read are fixed proxy weights, not measured
+cycle costs. Blocks longer than 255 instructions contribute to `blocks`
+and `pressure_x128` with zero excess.
+
+Eligible blocks describe static instructions at
 entry, including those sampled for locality. A replay or signal can
 prevent a suffix from executing and cancels any pending successor check.
-Successors are compared
-only across samples in the same thread. An intervening entry can evict the
-pair from its 256-slot table. Only the first eligible near read address
-with unchanged 64-bit base and/or index registers is sampled. For a
-load chain only its first chain address is considered. A stack base
+Successors are compared only across samples in the same thread. An
+intervening entry can evict the pair from its 256-slot table. For address
+and indirect-read sampling, DynamoRIO's `instr_reads_memory` includes
+prefetch hints. Only the first eligible near read address with unchanged
+64-bit base and/or index registers is sampled. A load chain uses only
+its first chain address. A stack base
 disables region sampling for that block and leaves the distance test
 intact. RSP and segment overrides are excluded. The client adds the
 base and scaled index modulo 2⁶⁴, ignores the fixed displacement, and
-divides by 4,096.
-The tag is that region number plus one. Each of the 1,024 sets, indexed
-by the low ten tag bits, keeps its four most recently used tags. Hits
+divides by 4,096. The tag is that region number plus one. Each of the
+1,024 sets, indexed by the low ten tag bits, keeps its four most recently
+used tags. Hits
 promote a tag without incrementing `regions`. A miss increments it once,
 including when the set is empty. The client reads no application
 data and reports no addresses. Mapping, alignment and thread scheduling

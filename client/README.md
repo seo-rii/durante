@@ -135,8 +135,8 @@ just the following entry through the callback.
 If both entries match, the fixed base and displacement cancel in the scaled
 register difference. For an unrolled chain, one additional TLS store before
 the second load preserves the intermediate index. This measures the first
-hop even when a round trip ends at the original address. Both types of fast
-entry described here keep their original length. The sampler reads no target
+hop even when a round trip ends at the original address. Both fast entries
+keep the same instruction count. The sampler reads no target
 memory. An unrelated successor discards the pair. Signal delivery and code
 replay cancel pending samples. This telemetry does not enter the live page.
 
@@ -146,8 +146,10 @@ with the top two bits `11` describe load chains. For other blocks with up
 to 255 instructions, a tag with top bits `10` packs the count in the low
 byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
-plain entry template patches that immediate along with the two halves
-of the PC. The fast path still subtracts the original count.
+plain entry template patches that immediate, the number of instructions
+that read memory and the two halves of the PC. The high word of the
+slow callback's count slot carries the read count even for long blocks.
+The fast path still subtracts the original count.
 
 For a chain of 2 to 32 instructions, the magnitude of the negative
 tag retains the same operation counts, loop cost, registers and scale

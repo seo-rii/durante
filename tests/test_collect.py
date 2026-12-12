@@ -103,6 +103,9 @@ class CollectorTests(unittest.TestCase):
   for pid,index,field,value in [
    (1,0,'activity_version',True),(1,0,'activity_version',2),
    (1,1,'activity_blocks',0),(1,2,'activity_divides',1.5),(1,2,'activity_regions',False),
+   (1,1,'activity_pressure_x128',0),(1,2,'activity_pressure_x128',False),
+   (1,-1,'activity_pressure_x128',-1),(2,1,'activity_pressure_x128',4097),
+   (2,-1,'activity_pressure_x128',1<<64),
    (1,-1,'activity_version',1),(1,-1,'activity_addresses',-1),(1,-1,'activity_indirect',1<<64),
    (1,-1,'activity_branch_pairs',9),(1,-1,'activity_changes',4),(1,-1,'activity_addresses',9),
    (1,-1,'activity_regions',6),(2,1,'activity_divides',7),(2,1,'activity_indirect',7),
@@ -129,9 +132,26 @@ class CollectorTests(unittest.TestCase):
   a.update(locality_version=1,activity_version=1)
   b.update({'locality_'+key:0 for key in m.LOCALITY_FIELDS})
   b.update({'activity_'+key:m.U64_MAX for key in m.ACTIVITY_FIELDS})
-  self.assertEqual(m.aggregate({1:[a,b]},1)['activity']['excess_x4'],m.U64_MAX)
+  counts=m.aggregate({1:[a,b]},1)['activity']
+  self.assertEqual(counts['excess_x4'],m.U64_MAX)
+  self.assertEqual(counts['pressure_x128'],m.U64_MAX)
   del a['activity_version']
   with self.assertRaisesRegex(m.Invalid,'activity capability mismatch'):m.aggregate({1:[a,b]},1)
+
+ def test_pressure_bounds_and_fork_sum(self):
+  streams=fork_tree()
+  for rows in streams.values():
+   rows[0].update(locality_version=1,activity_version=1)
+   rows[-1].update({'locality_'+key:0 for key in m.LOCALITY_FIELDS})
+   rows[-1].update({'activity_'+key:0 for key in m.ACTIVITY_FIELDS})
+  root,child=streams[1][-1],streams[2][-1]
+  self.assertEqual(m.aggregate(streams,1)['activity']['pressure_x128'],0)
+  root.update(activity_blocks=m.U64_MAX//2048,activity_pressure_x128=m.U64_MAX)
+  with self.assertRaisesRegex(m.Invalid,'invalid activity counts'):m.aggregate(streams,1)
+  root['activity_blocks']+=1
+  self.assertEqual(m.aggregate(streams,1)['activity']['pressure_x128'],m.U64_MAX)
+  child.update(activity_blocks=1,activity_pressure_x128=1)
+  with self.assertRaises(m.Invalid):m.aggregate(streams,1)
 
  def test_fork_sums_once(self):
   a=m.aggregate(fork_tree(),1);self.assertEqual(a['instructions'],130);self.assertEqual(a['process_count'],2)

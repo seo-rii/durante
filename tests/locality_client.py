@@ -120,6 +120,41 @@ def check_modes(args, name, binary, instructions, *, profile=False):
 
 
 def check_activity(args, root):
+    # Change one immediate move into a memory read. The two variants have
+    # identical instruction counts, loop-carried work and branch outcomes.
+    # Each loop has 3 instructions and 1 quarter-cycle of excess. The extra
+    # read changes its contribution from round(256/3) to round(512/3).
+    samples = []
+    rounds = 1 << 20
+    for name, source in (("immediate", "$7"), ("read", "(%rdx)")):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    lea value(%rip), %rdx
+    jmp again
+again:
+    mov {source}, %eax
+    sub $1, %ecx
+    jnz again
+    cmp $7, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+value:
+    .long 7
+""")
+        samples.append(check_modes(args, name, binary, 8 + 3 * rounds)["activity"])
+    plain, loaded = samples
+    loops = plain["excess_x4"]
+    if (not plain["blocks"] - 2 <= loops <= plain["blocks"] or loops < 500
+            or loaded["blocks"] != plain["blocks"] or loaded["excess_x4"] != loops
+            or loaded["pressure_x128"] - plain["pressure_x128"] != 86 * loops):
+        raise ValueError(f"unexpected read or block-length weight {samples}")
+
     # Multiplication by an odd number permutes all 20-bit inputs. The XOR of
     # bits 8 and 19 is exactly balanced. Both arms have two instructions.
     rounds = 1 << 20

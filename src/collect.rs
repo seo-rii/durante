@@ -39,7 +39,7 @@ const LOCALITY_FIELDS: [&str; 4] = [
     "locality_parallel_pairs",
     "locality_parallel_far",
 ];
-const ACTIVITY_FIELDS: [&str; 8] = [
+const ACTIVITY_FIELDS: [&str; 9] = [
     "activity_blocks",
     "activity_branch_pairs",
     "activity_changes",
@@ -48,7 +48,10 @@ const ACTIVITY_FIELDS: [&str; 8] = [
     "activity_excess_x4",
     "activity_addresses",
     "activity_regions",
+    "activity_pressure_x128",
 ];
+/// Number of counters in the complete activity v1 report, excluding its version.
+pub const ACTIVITY_COUNT: usize = ACTIVITY_FIELDS.len();
 type Error = &'static str;
 type Event = Map<String, Value>;
 type Streams = Vec<(u32, Vec<Event>)>;
@@ -666,9 +669,9 @@ fn sampled_counts<const N: usize>(
     Ok(Some(counts))
 }
 
-fn valid_activity(
-    [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions]: [u64; 8],
-) -> bool {
+fn valid_activity(counts: [u64; ACTIVITY_COUNT]) -> bool {
+    let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128] =
+        counts;
     // Only the upper bounds may saturate. Observations and their sums must
     // always be exact, even when the mathematical bound exceeds u64::MAX.
     let triple = blocks.saturating_mul(3);
@@ -679,6 +682,7 @@ fn valid_activity(
         && divides <= triple
         && indirect <= triple
         && excess_x4 <= blocks.saturating_mul(127)
+        && pressure_x128 <= blocks.saturating_mul(2048)
 }
 
 struct Terminal {
@@ -687,7 +691,7 @@ struct Terminal {
     latency_bound_x16: Option<u64>,
     memory_operand_bytes: Option<u64>,
     locality: Option<[u64; 4]>,
-    activity: Option<[u64; 8]>,
+    activity: Option<[u64; ACTIVITY_COUNT]>,
     threads: u64,
     exit_code: Option<u8>,
 }
@@ -837,7 +841,7 @@ fn locality_json([serial_pairs, serial_far, parallel_pairs, parallel_far]: [u64;
     json!({"version": 1, "serial_pairs": serial_pairs, "serial_far": serial_far,
            "parallel_pairs": parallel_pairs, "parallel_far": parallel_far})
 }
-fn activity_json(counts: [u64; 8]) -> Value {
+fn activity_json(counts: [u64; ACTIVITY_COUNT]) -> Value {
     let mut value = json!({"version": 1});
     for (field, count) in ACTIVITY_FIELDS.into_iter().zip(counts) {
         value[field.trim_start_matches("activity_")] = json!(count);
@@ -846,11 +850,11 @@ fn activity_json(counts: [u64; 8]) -> Value {
 }
 
 /// Recheck a complete activity object at the isolation boundary.
-pub fn activity_from_report(value: &Value) -> Option<[u64; 8]> {
+pub fn activity_from_report(value: &Value) -> Option<[u64; ACTIVITY_COUNT]> {
     if value.as_object()?.len() != ACTIVITY_FIELDS.len() + 1 || value["version"].as_u64()? != 1 {
         return None;
     }
-    let mut counts = [0; 8];
+    let mut counts = [0; ACTIVITY_COUNT];
     for (slot, field) in counts.iter_mut().zip(ACTIVITY_FIELDS) {
         *slot = value[field.trim_start_matches("activity_")].as_u64()?;
     }
@@ -923,7 +927,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     let mut operand_bytes_total = 0u64;
     let mut sample_mode: Option<SampleCapabilities> = None;
     let mut locality_total = [0u64; 4];
-    let mut activity_total = [0u64; 8];
+    let mut activity_total = [0u64; ACTIVITY_COUNT];
     let mut totals = [0u64; 5];
     let mut breakdown_totals = RepBreakdown::default();
     let mut all_segments = Vec::new();
@@ -1130,7 +1134,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         let mut process_latency = 0u64;
         let mut process_operand_bytes = 0u64;
         let mut process_locality = [0u64; 4];
-        let mut process_activity = [0u64; 8];
+        let mut process_activity = [0u64; ACTIVITY_COUNT];
         let exit_code = selected.last().ok_or("missing terminal image")?.1.exit_code;
         let images = selected.len();
         for (segment, values) in selected {

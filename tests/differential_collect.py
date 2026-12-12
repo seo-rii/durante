@@ -44,7 +44,7 @@ FIELDS = ('extra', 'result', 'parent_pid', 'instructions', 'seq', 'schema', 'val
           'locality_parallel_pairs', 'locality_parallel_far',
           'activity_version', 'activity_blocks', 'activity_branch_pairs', 'activity_changes',
           'activity_divides', 'activity_indirect', 'activity_excess_x4', 'activity_addresses',
-          'activity_regions')
+          'activity_regions', 'activity_pressure_x128')
 
 
 def encode(rows):

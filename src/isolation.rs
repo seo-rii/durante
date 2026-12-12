@@ -1,5 +1,6 @@
 //! Opt-in kernel namespace execution. Counters remain application-mutable.
 use crate::{output, runner, work_budget};
+use durante::collect::ACTIVITY_COUNT;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -687,7 +688,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     if (locality && (latency || protected)) || (activity && !locality) {
         return false;
     }
-    const COUNTER_COUNT: usize = 7 + 4 + 8;
+    const COUNTER_COUNT: usize = 7 + 4 + ACTIVITY_COUNT;
     let read_counters = |row: &Value| {
         // Keep legacy reports absent at every level. The zeroes are only
         // internal accumulators for the existing checked-sum validation.
@@ -710,7 +711,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
             return None;
         }
         let activity = match row.get("activity") {
-            None if !activity => [0; 8],
+            None if !activity => [0; ACTIVITY_COUNT],
             Some(sample) if activity => durante::collect::activity_from_report(sample)?,
             _ => return None,
         };
@@ -1930,7 +1931,8 @@ mod tests {
 
     fn inner_activity(n: u64) -> Value {
         json!({"version": 1, "blocks": n, "branch_pairs": n, "changes": n,
-            "divides": n, "indirect": n, "excess_x4": n, "addresses": n, "regions": n})
+            "divides": n, "indirect": n, "excess_x4": n, "addresses": n, "regions": n,
+            "pressure_x128": n})
     }
 
     #[test]
@@ -1956,6 +1958,12 @@ mod tests {
                 .unwrap()
                 .remove("activity");
             assert!(!valid_inner(&missing), "missing {level}");
+            let mut partial = inner.clone();
+            partial.pointer_mut(level).unwrap()["activity"]
+                .as_object_mut()
+                .unwrap()
+                .remove("pressure_x128");
+            assert!(!valid_inner(&partial), "missing pressure at {level}");
             for (field, value) in [
                 ("version", json!(2)),
                 ("extra", json!(1)),
@@ -1963,6 +1971,8 @@ mod tests {
                 ("addresses", json!(1.0)),
                 ("regions", Value::Null),
                 ("divides", json!(0)),
+                ("pressure_x128", json!(0)),
+                ("pressure_x128", json!(false)),
             ] {
                 let mut wrong = inner.clone();
                 wrong.pointer_mut(level).unwrap()["activity"][field] = value;
@@ -1984,6 +1994,7 @@ mod tests {
             ("divides", 4),
             ("indirect", 4),
             ("excess_x4", 128),
+            ("pressure_x128", 2049),
         ] {
             let mut wrong = inner.clone();
             for (level, n) in SAMPLE_LEVELS {
@@ -1993,20 +2004,23 @@ mod tests {
         }
 
         // A valid high bound can exceed u64, but the actual sum never may.
-        for (level, n) in SAMPLE_LEVELS {
-            let sample = &mut inner.pointer_mut(level).unwrap()["activity"];
-            if n != 2 {
-                sample["blocks"] = json!(u64::MAX / 127 + n);
-                sample["excess_x4"] = json!(u64::MAX - 2);
+        for (field, bound) in [("excess_x4", 127), ("pressure_x128", 2048)] {
+            let mut large = inner.clone();
+            for (level, n) in SAMPLE_LEVELS {
+                let sample = &mut large.pointer_mut(level).unwrap()["activity"];
+                if n != 2 {
+                    sample["blocks"] = json!(u64::MAX / bound + n);
+                    sample[field] = json!(u64::MAX - 2);
+                }
             }
+            large["measurement"]["activity"][field] = json!(u64::MAX);
+            assert!(valid_inner(&large));
+            for level in ["/measurement/processes/0", "/measurement/segments/0"] {
+                large.pointer_mut(level).unwrap()["activity"][field] = json!(u64::MAX - 1);
+            }
+            large["measurement"]["activity"][field] = json!(0);
+            assert!(!valid_inner(&large));
         }
-        inner["measurement"]["activity"]["excess_x4"] = json!(u64::MAX);
-        assert!(valid_inner(&inner));
-        for level in ["/measurement/processes/0", "/measurement/segments/0"] {
-            inner.pointer_mut(level).unwrap()["activity"]["excess_x4"] = json!(u64::MAX - 1);
-        }
-        inner["measurement"]["activity"]["excess_x4"] = json!(0);
-        assert!(!valid_inner(&inner));
     }
 
     #[test]

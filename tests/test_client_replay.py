@@ -1866,7 +1866,11 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
     {
         byte direct[SEQUENCE_BYTES];
         instrlist_t *list = instrlist_create(ctx);
-        emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, NULL);
+        instr_t *read = INSTR_CREATE_ret(ctx); /* Include the same implicit stack read. */
+        instrlist_append(list, read);
+        emit_tls_dead_entry(ctx, list, read, 5, ENTRY_PC, NULL, NULL);
+        instrlist_remove(list, read);
+        instr_destroy(ctx, read);
         byte *direct_end = instrlist_encode(ctx, list, direct, true);
         instrlist_clear_and_destroy(ctx, list);
         assert(direct_end && direct_end - direct == end - entry);
@@ -1927,7 +1931,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
         settle_live_count(&d);
         assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
         assert((slots[RAW_TLS_WRITE] >> 32) == (slow ? WRITE_WORD_SETTLED : 0));
-        assert(slow ? slots[RAW_TLS_BOUNDARY_COUNT] == 5 : (int32_t)slots[RAW_TLS_WRITE] == 4);
+        assert(slow ? slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(1) << 32 | 5) : (int32_t)slots[RAW_TLS_WRITE] == 4);
         live_work = NULL;
     }
     for (int slow = 0; slow < 2; ++slow)
@@ -2100,6 +2104,9 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
             assert(!d.activity.pending && s.blocks == 1 && s.branch_pairs == 1 && s.changes == 1);
             assert(s.divides == (parallel ? 3u : 0u) && s.indirect == s.divides);
             assert(s.excess_x4 == (parallel ? 127u : 18u));
+            assert(site.loads == (parallel ? 16u : 1u));
+            assert(slots[RAW_TLS_BOUNDARY_COUNT] >> 32 == site.loads);
+            assert(s.pressure_x128 == (parallel ? 640u : 1344u));
             assert(s.addresses == !stack && s.regions == !stack);
             if (!stack) {
                 uint64_t value = base ? 5123 + 8701 * 8 : (parallel ? 8701 : 5123) * 4;
@@ -2165,7 +2172,9 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         instrlist_append(bb, INSTR_CREATE_inc(ctx, b));
         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(pc + 16)));
         assert(entry_flags_dead(bb) == dead);
-        uint32_t desc = activity_tag(ctx, bb, 5, pc);
+        uint32_t reads;
+        uint32_t desc = activity_tag(ctx, bb, 5, pc, &reads);
+        assert(reads == 2);
         assert((desc >> 30) == 2 && (desc & 255) == 5);
         insert_flat_live_charge(ctx, bb, first, 5, pc, dead);
         assert(instr_get_next(instrlist_first(bb)) == first);
@@ -2194,7 +2203,8 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
         assert(!memcmp(in.gpr, out.gpr, sizeof(in.gpr)) && out.rsp == (reg_t)(stack + sizeof(stack)));
         assert(!((out.flags ^ in.flags) & (dead ? 0x40400 : MACHINE_FLAGS))); /* DF, AC always live. */
-        assert(slots[RAW_TLS_BOUNDARY_COUNT] == desc && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)pc);
+        assert(slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(2) << 32 | desc));
+        assert(slots[RAW_TLS_BOUNDARY_PC] == (reg_t)pc && d.activity.sum.pressure_x128 == 128);
         assert(d.instructions == 5 && d.activity.pending == pc && live_room(&d) < 0);
         activity_counts_t s = d.activity.sum;
         assert(s.blocks == 1 && s.indirect == 1 && s.addresses == 1 && s.regions == 1);
@@ -2230,9 +2240,19 @@ static void check_activity_counts(void *ctx, byte *routine) {
         instrlist_append(bb, INSTR_CREATE_div_1(ctx, opnd_create_reg(DR_REG_BL)));
     instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 16)));
     instr_set_translation(instrlist_first(bb), ENTRY_PC);
-    uint32_t desc = activity_tag(ctx, bb, 255, ENTRY_PC);
+    uint32_t reads;
+    uint32_t desc = activity_tag(ctx, bb, 255, ENTRY_PC, &reads);
+    assert(reads == 0);
     assert((desc >> 30) == 2 && (desc & 255) == 255);
-    assert(activity_tag(ctx, bb, 256, ENTRY_PC) == 256 && activity_tag(ctx, bb, 255, NULL) == 255);
+    assert(activity_tag(ctx, bb, 255, NULL, &reads) == 255 && !reads);
+    /* Long blocks still contribute to pressure. Prefetch hints may supply
+     * an address but only the load and RET count as reads here. */
+    instrlist_prepend(bb, INSTR_CREATE_prefetcht0(ctx, OPND_CREATE_MEM8(DR_REG_RAX, 0)));
+    assert(activity_tag(ctx, bb, 256, ENTRY_PC, &reads) == 256 && !reads);
+    instrlist_prepend(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_EAX),
+                                             OPND_CREATE_MEM32(DR_REG_RDX, 0)));
+    instrlist_append(bb, INSTR_CREATE_ret(ctx));
+    assert(activity_tag(ctx, bb, 258, ENTRY_PC, &reads) == 258 && reads == 2);
     instrlist_clear_and_destroy(ctx, bb);
     thread_data_t d = {0};
     activity_tables_t tables = {0};
@@ -2253,17 +2273,20 @@ static void check_activity_counts(void *ctx, byte *routine) {
     activity_counts_t s = d.activity.sum;
     assert(s.blocks == 3 && s.branch_pairs == 2 && s.changes == 1);
     assert(s.divides == 9 && !s.indirect && !s.addresses && !s.excess_x4);
+    assert(s.pressure_x128 == 3); /* 3 * round(128/255), no forced-successor charge. */
 
     /* One cycle per loop iteration, two instructions of issue cost. */
     bb = instrlist_create(ctx);
     instrlist_append(bb, INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_RAX), OPND_CREATE_INT8(1)));
     instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
     instr_set_translation(instrlist_first(bb), ENTRY_PC);
-    desc = activity_tag(ctx, bb, 2, ENTRY_PC);
+    desc = activity_tag(ctx, bb, 2, ENTRY_PC, &reads);
+    assert(!reads);
     instrlist_clear_and_destroy(ctx, bb);
     d.locality.next = 0;
     charge_boundary_state(&d, (int)desc, ENTRY_PC);
     assert(d.activity.sum.excess_x4 == 2 && d.activity.pending == ENTRY_PC);
+    assert(d.activity.sum.pressure_x128 == 3 + 192);
     restoring = &d;
     code_replay(ctx, DR_DURANTE_REPLAY_ENTRY, NULL, ENTRY_PC);
     restoring = NULL;
@@ -2291,6 +2314,24 @@ static void check_activity_counts(void *ctx, byte *routine) {
     activity_counts_t total = {.blocks = UINT64_MAX / 2, .excess_x4 = UINT64_MAX}, before = total;
     activity_counts_t next = {.blocks = 1, .excess_x4 = 1};
     assert(!add_activity(&total, &next) && !memcmp(&total, &before, sizeof(total)));
+    next = (activity_counts_t){.blocks = 1, .pressure_x128 = PRESSURE_LIMIT + 1};
+    assert(!add_activity(&total, &next) && !memcmp(&total, &before, sizeof(total)));
+    next.pressure_x128 = PRESSURE_LIMIT;
+    assert(add_activity(&total, &next) && total.pressure_x128 == PRESSURE_LIMIT);
+    total.pressure_x128 = UINT64_MAX;
+    before = total;
+    assert(!add_activity(&total, &next) && !memcmp(&total, &before, sizeof(total)));
+
+    /* Saturate a two-instruction descriptor, then sample an untagged
+     * block with a nonzero load count (the upper half is independent). */
+    d = (thread_data_t){.activity.tables = &tables};
+    tls_slots_for(slots, &d, -1, routine);
+    charge_boundary_state(&d, (int)(desc | (127u << ACT_EXCESS)), ENTRY_PC);
+    assert(d.activity.sum.pressure_x128 == PRESSURE_LIMIT);
+    d.locality.next = 0;
+    slots[RAW_TLS_BOUNDARY_COUNT] = UINT64_C(1) << 32;
+    charge_boundary_state(&d, 3, ENTRY_PC + 16);
+    assert(d.activity.sum.pressure_x128 == PRESSURE_LIMIT + 128);
 }
 
 /* Exercise both halves through actual stores, including an unsettled charge
@@ -2324,7 +2365,7 @@ static void check_tls_word(void *ctx, byte *entry, byte *routine, byte *copy) {
         assert(slots[RAW_TLS_WRITE] == (uint32_t)-INT32_MAX);
         run_with_slots(entry, slots);
         assert(d.instructions == (uint64_t)INT32_MAX + 5 && !d.counter_overflows);
-        assert(slots[RAW_TLS_BOUNDARY_COUNT] == 5);
+        assert(slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(1) << 32 | 5));
     }
     thread_data_t d = {0};
     tls_slots_for(slots, &d, 0, routine);
@@ -2395,7 +2436,11 @@ static void check_tls_live_entries(void *ctx) {
     {
         byte direct[SEQUENCE_BYTES];
         instrlist_t *list = instrlist_create(ctx);
-        emit_tls_live_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, NULL);
+        instr_t *read = INSTR_CREATE_ret(ctx); /* Include the same implicit stack read. */
+        instrlist_append(list, read);
+        emit_tls_live_entry(ctx, list, read, 5, ENTRY_PC, NULL, NULL);
+        instrlist_remove(list, read);
+        instr_destroy(ctx, read);
         byte *direct_end = instrlist_encode(ctx, list, direct, true);
         instrlist_clear_and_destroy(ctx, list);
         assert(direct_end && direct_end - direct == end - entry);
@@ -2469,7 +2514,7 @@ static void check_tls_live_entries(void *ctx) {
         assert(d.instructions == 4105 && !d.counter_overflows && !page_seen.invalid);
         if (slow) {
             assert((slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED);
-            assert(slots[RAW_TLS_BOUNDARY_COUNT] == 5 && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)ENTRY_PC);
+            assert(slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(1) << 32 | 5) && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)ENTRY_PC);
             assert((int32_t)slots[RAW_TLS_WRITE] == 4100 + LIVE_WORK_BATCH - 4105 - 1);
         } else {
             assert(slots[RAW_TLS_WRITE] == 4);

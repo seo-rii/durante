@@ -25,7 +25,7 @@ REP_BREAKDOWN_FIELDS = ('movs_bytes', 'stos_bytes', 'movs_entries', 'stos_entrie
 REP_BREAKDOWN_RAW_FIELDS = tuple('rep_' + field for field in REP_BREAKDOWN_FIELDS)
 LOCALITY_FIELDS = ('serial_pairs', 'serial_far', 'parallel_pairs', 'parallel_far')
 ACTIVITY_FIELDS = ('blocks', 'branch_pairs', 'changes', 'divides', 'indirect', 'excess_x4',
-                   'addresses', 'regions')
+                   'addresses', 'regions', 'pressure_x128')
 SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_FIELDS}
 SAMPLE_FIELDS = {group + '_' + field: group for group, keys in SAMPLES.items() for field in keys}
 
@@ -307,7 +307,8 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
         require(activity['changes'] <= activity['branch_pairs'] <= blocks and
                 activity['regions'] <= activity['addresses'] <= blocks and
                 max(activity['divides'], activity['indirect']) <= 3 * blocks and
-                activity['excess_x4'] <= 127 * blocks, 'invalid activity counts')
+                activity['excess_x4'] <= 127 * blocks and
+                activity['pressure_x128'] <= 2048 * blocks, 'invalid activity counts')
     return result
 
 

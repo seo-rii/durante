@@ -32,7 +32,7 @@ static bool add_locality(locality_counts_t *to, const locality_counts_t *from) {
 typedef struct {
   reg_id_t reg;
   bool parallel, uses_index, stack_address;
-  uint32_t activity;
+  uint32_t activity, loads;
   instr_t *second;
 } locality_site_t;
 
@@ -134,7 +134,7 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
   site->parallel = (chains & (chains - 1)) != 0;
   /* Keep the first chain's registers even if its stack base excludes
    * the address from activity. The distance still needs its index. */
-  site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first)) & LOCALITY_OPS) |
+  site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first), &site->loads) & LOCALITY_OPS) |
                    activity_address(instr_get_src(sampled, 0));
   return true;
 }

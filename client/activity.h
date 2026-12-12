@@ -29,8 +29,13 @@ static uint32_t activity_address(opnd_t a) {
          (address_reg(opnd_get_index(a)) << ACT_INDEX) | (shift << ACT_SCALE);
 }
 
-static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc) {
-  if (!first_pc || count <= 0 || count > 255)
+/* The read count occupies a separate word and also covers long blocks.
+ * Count app instructions with at least one read, including implicit reads,
+ * once each. Prefetch hints affect the address proxy but add no read cost. */
+static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+                             uint32_t *loads) {
+  *loads = 0;
+  if (!first_pc || count <= 0)
     return (uint32_t)count;
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
@@ -39,7 +44,7 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
   uint32_t excess = 0;
-  if (conditional && opnd_is_pc(instr_get_target(last)) &&
+  if (count <= 255 && conditional && opnd_is_pc(instr_get_target(last)) &&
       opnd_get_pc(instr_get_target(last)) == first_pc) {
     uint32_t value = durante_self_loop_bound_x16(ctx, bb, (uint32_t)count * 4);
     if (value != UINT32_MAX && value > (uint32_t)count * 4)
@@ -53,9 +58,12 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       loaded = 0;
       continue;
     }
+    bool reads = instr_reads_memory(in);
+    *loads += reads && !instr_is_prefetch(in);
+    if (count > 255)
+      continue;
     int op = instr_get_opcode(in);
     divs += op == OP_div || op == OP_idiv;
-    bool reads = instr_reads_memory(in);
     if (reads) {
       for (int j = 0; j < instr_num_srcs(in); ++j) {
         opnd_t a = instr_get_src(in, j);
@@ -85,7 +93,7 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       loaded = (loaded & ~bit) | (reads ? bit : 0);
     }
   }
-  if (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS)
+  if (count > 255 || (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS))
     return (uint32_t)count;
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |

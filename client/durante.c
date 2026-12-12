@@ -807,11 +807,12 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
         fields + used, sizeof(fields) - used,
         ",\"activity_blocks\":%llu,\"activity_branch_pairs\":%llu,\"activity_changes\":%llu,"
         "\"activity_divides\":%llu,\"activity_indirect\":%llu,\"activity_excess_x4\":%llu,"
-        "\"activity_addresses\":%llu,\"activity_regions\":%llu",
+        "\"activity_addresses\":%llu,\"activity_regions\":%llu,\"activity_pressure_x128\":%llu",
         (unsigned long long)sum.blocks, (unsigned long long)sum.branch_pairs,
         (unsigned long long)sum.changes, (unsigned long long)sum.divides,
         (unsigned long long)sum.indirect, (unsigned long long)sum.excess_x4,
-        (unsigned long long)sum.addresses, (unsigned long long)sum.regions);
+        (unsigned long long)sum.addresses, (unsigned long long)sum.regions,
+        (unsigned long long)sum.pressure_x128);
     if (added <= 0 || (size_t)added >= sizeof(fields) - used)
       fail("activity record size exceeded");
   }
@@ -1419,7 +1420,8 @@ SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t
 /* A sampled conditional block forces one more callback for its successor.
  * Only compare two observations of the same source PC in this thread.
  * Unrelated blocks may evict it, and skipped iterations do not contribute. */
-SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due) {
+SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due,
+                                    unsigned count) {
   activity_state_t *s = &d->activity;
   app_pc last = s->pending;
   s->pending = NULL;
@@ -1437,13 +1439,23 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (!due)
     return;
   ++s->sum.blocks;
+  /* Instruction-spaced sampling sees long blocks more often. Normalize
+   * one entry, two units per read and the loop excess by block length.
+   * The real count was checked by charge_block_state(). The cap also
+   * keeps this sum below the instructions limit at the shortest gap. */
+  unsigned excess = (desc >> ACT_EXCESS) & 127;
+  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+  uint64_t loads = slots[RAW_TLS_BOUNDARY_COUNT] >> 32;
+  uint64_t numerator = UINT64_C(128) * (1 + 2 * loads + excess);
+  uint64_t pressure = (numerator + count / 2) / count;
+  s->sum.pressure_x128 += pressure > PRESSURE_LIMIT ? PRESSURE_LIMIT : pressure;
   if (!desc)
     return;
   if (desc & ACT_BRANCH)
     s->pending = pc;
   s->sum.divides += (desc >> ACT_DIV) & 3;
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
-  s->sum.excess_x4 += (desc >> ACT_EXCESS) & 127;
+  s->sum.excess_x4 += excess;
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   if (base == DR_REG_RSP - DR_REG_RAX && index == base)
     return;
@@ -1524,7 +1536,7 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - 2 * LIVE_WORK_BATCH)
     return;
   if (tls_live && (base >= d->locality.next || d->activity.pending))
-    observe_activity(d, desc, first_pc, base >= d->locality.next);
+    observe_activity(d, desc, first_pc, base >= d->locality.next, (unsigned)count);
   /* Keep the sampling cadence independent of whether syscall/REP work
    * published early. A forced second observation must not advance it. */
   if (tls_live && (base >= d->locality.next || d->locality.pending_pc)) {
@@ -2019,7 +2031,9 @@ _Static_assert(ENTRY_IMMEDIATES + LATENCY_IMMEDIATES <= TEMPLATE_IMMEDIATES,
                "live latency entry immediates");
 
 /* Both TLS entries spill RCX before reaching this slow path. Their
- * templates patch the count/description in addition to the two PC halves. */
+ * templates patch the count, load count and two PC halves. */
+enum { TLS_IMMEDIATES = 2 + ENTRY_IMMEDIATES };
+_Static_assert((int)TLS_IMMEDIATES <= (int)TEMPLATE_IMMEDIATES, "TLS entry immediates");
 static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int count,
                                app_pc first_pc, instr_t **imm, const locality_site_t *site,
                                instr_t *end) {
@@ -2033,6 +2047,14 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
   INSERT(message);
   if (imm)
     *imm++ = message;
+  uint32_t loads = site ? site->loads : 0;
+  if (!imm && !site)
+    (void)activity_tag(ctx, bb, count, first_pc, &loads);
+  opnd_set_disp(&arg, opnd_get_disp(arg) + 4);
+  instr_t *read_count = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32((int)loads));
+  INSERT(read_count);
+  if (imm)
+    *imm++ = read_count;
   for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
     arg = raw_slot(RAW_TLS_BOUNDARY_PC);
     opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
@@ -2055,6 +2077,7 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
  *   movzx ecx, byte gs:WRITE+3    countdown sign, before this entry
  *   jecxz fast
  *   mov dword gs:BOUNDARY_COUNT, count
+ *   mov dword gs:BOUNDARY_COUNT+4, reads
  *   mov dword gs:BOUNDARY_PC, pc low / high
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
@@ -2199,6 +2222,7 @@ static bool entry_flags_dead(instrlist_t *bb) {
  *   jns fast
  *   mov gs:SPILL_RCX, rcx         slow path only
  *   mov dword gs:BOUNDARY_COUNT, count
+ *   mov dword gs:BOUNDARY_COUNT+4, reads
  *   mov dword gs:BOUNDARY_PC, pc low / high
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
@@ -2245,18 +2269,20 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   const patched_template_t *t = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
   if (!t) {
     instrlist_t *ilist = instrlist_create(ctx);
-    instr_t *imm[1 + ENTRY_IMMEDIATES];
+    instr_t *imm[TLS_IMMEDIATES];
     if (flags_dead)
       emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
     else
       emit_tls_live_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
-    t = publish_template(ctx, slot, ilist, imm, 1 + ENTRY_IMMEDIATES,
+    t = publish_template(ctx, slot, ilist, imm, TLS_IMMEDIATES,
                          "cannot lay out the live entry");
   }
-  const uint32_t value[1 + ENTRY_IMMEDIATES] = {
-      activity_tag(ctx, bb, count, first_pc),
+  uint32_t loads;
+  uint32_t desc = activity_tag(ctx, bb, count, first_pc, &loads);
+  const uint32_t value[TLS_IMMEDIATES] = {
+      desc, loads,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
-  insert_patched(ctx, bb, where, t, value, 1 + ENTRY_IMMEDIATES);
+  insert_patched(ctx, bb, where, t, value, TLS_IMMEDIATES);
 }
 
 static bool is_raw_slot_at(opnd_t opnd, uint slot, int displacement) {

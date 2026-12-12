@@ -7442,7 +7442,8 @@
             "activity_indirect": 1,
             "activity_excess_x4": 1,
             "activity_addresses": 1,
-            "activity_regions": 1
+            "activity_regions": 1,
+            "activity_pressure_x128": 2049
           },
           {
             "schema": 1,
@@ -7489,7 +7490,8 @@
             "activity_indirect": 3,
             "activity_excess_x4": 63,
             "activity_addresses": 5,
-            "activity_regions": 3
+            "activity_regions": 3,
+            "activity_pressure_x128": 731
           }
         ],
         "process-2.jsonl": [
@@ -7543,7 +7545,8 @@
             "activity_indirect": 6,
             "activity_excess_x4": 254,
             "activity_addresses": 1,
-            "activity_regions": 1
+            "activity_regions": 1,
+            "activity_pressure_x128": 4096
           },
           {
             "schema": 1,
@@ -7595,7 +7598,8 @@
             "activity_indirect": 0,
             "activity_excess_x4": 31,
             "activity_addresses": 8,
-            "activity_regions": 0
+            "activity_regions": 0,
+            "activity_pressure_x128": 0
           }
         ]
       },
@@ -7641,7 +7645,8 @@
               "indirect": 3,
               "excess_x4": 63,
               "addresses": 5,
-              "regions": 3
+              "regions": 3,
+              "pressure_x128": 731
             }
           },
           {
@@ -7671,7 +7676,8 @@
               "indirect": 6,
               "excess_x4": 285,
               "addresses": 9,
-              "regions": 1
+              "regions": 1,
+              "pressure_x128": 4096
             }
           }
         ],
@@ -7702,7 +7708,8 @@
               "indirect": 3,
               "excess_x4": 63,
               "addresses": 5,
-              "regions": 3
+              "regions": 3,
+              "pressure_x128": 731
             }
           },
           {
@@ -7731,7 +7738,8 @@
               "indirect": 6,
               "excess_x4": 254,
               "addresses": 1,
-              "regions": 1
+              "regions": 1,
+              "pressure_x128": 4096
             }
           },
           {
@@ -7760,7 +7768,8 @@
               "indirect": 0,
               "excess_x4": 31,
               "addresses": 8,
-              "regions": 0
+              "regions": 0,
+              "pressure_x128": 0
             }
           }
         ],
@@ -7773,7 +7782,8 @@
           "indirect": 9,
           "excess_x4": 348,
           "addresses": 14,
-          "regions": 4
+          "regions": 4,
+          "pressure_x128": 4827
         }
       }
     },
@@ -7828,6 +7838,7 @@
             "activity_blocks": 2,
             "activity_branch_pairs": 1,
             "activity_changes": 0,
+            "activity_divides": 6,
             "activity_indirect": 6,
             "activity_excess_x4": 254,
             "activity_addresses": 1,
@@ -7893,7 +7904,71 @@
             "activity_indirect": 6,
             "activity_excess_x4": 254,
             "activity_addresses": 1,
-            "activity_regions": 1
+            "activity_regions": 1,
+            "activity_pressure_x128": 0
+          }
+        ]
+      },
+      "valid": false,
+      "expected_reason": "invalid activity counts"
+    },
+    {
+      "name": "activity-pressure-limit",
+      "root_pid": 1,
+      "files": {
+        "process-1.jsonl": [
+          {
+            "schema": 1,
+            "client_version": 1,
+            "authority": "diagnostic_only",
+            "metric": "bb_entry_app_instructions",
+            "pid": 1,
+            "segment": "1-1",
+            "seq": 1,
+            "event": "start",
+            "origin": "initial",
+            "parent_pid": 0,
+            "parent_segment": "",
+            "rep_bytes_enabled": false,
+            "sdk_version": "11.3.0",
+            "activity_version": 1,
+            "locality_version": 1
+          },
+          {
+            "schema": 1,
+            "client_version": 1,
+            "authority": "diagnostic_only",
+            "metric": "bb_entry_app_instructions",
+            "pid": 1,
+            "segment": "1-1",
+            "seq": 2,
+            "event": "end",
+            "instructions": 100,
+            "rep_bytes": 0,
+            "rep_entries": 0,
+            "unsupported_rep_entries": 0,
+            "signals_observed": 0,
+            "threads_started": 1,
+            "threads_finished": 1,
+            "threads_complete": true,
+            "accounting_error": false,
+            "app_exit_seen": true,
+            "app_exit_code": 0,
+            "valid": true,
+            "quality": "uninterrupted",
+            "locality_serial_pairs": 0,
+            "locality_serial_far": 0,
+            "locality_parallel_pairs": 0,
+            "locality_parallel_far": 0,
+            "activity_blocks": 2,
+            "activity_branch_pairs": 1,
+            "activity_changes": 0,
+            "activity_divides": 6,
+            "activity_indirect": 6,
+            "activity_excess_x4": 254,
+            "activity_addresses": 1,
+            "activity_regions": 1,
+            "activity_pressure_x128": 4097
           }
         ]
       },
@@ -7950,7 +8025,8 @@
             "activity_indirect": 6,
             "activity_excess_x4": 254,
             "activity_addresses": 1,
-            "activity_regions": 1
+            "activity_regions": 1,
+            "activity_pressure_x128": 0
           }
         ]
       },
