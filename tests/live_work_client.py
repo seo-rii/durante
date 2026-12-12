@@ -123,12 +123,13 @@ def client_addresses(client):
         kind, _, file_offset, address, _, file_size = struct.unpack_from("<IIQQQQ", image, offset + index * size)
         if kind == 1:  # PT_LOAD
             loads.append((address, file_offset, file_size))
-    found = symbols(client, ("charge_boundary_state", "boundary_routine", "observe_rep"))
+    rep = "observe_rep" if "-latency_bound" in CLIENT_OPTIONS else "observe_rep_tls"
+    found = symbols(client, ("charge_boundary_state", "boundary_routine", rep))
     callback = found["charge_boundary_state"]
     address, file_offset, _ = next(load for load in loads if load[0] <= callback < load[0] + load[2])
     start = file_offset + callback - address
     return {"BASE": min(load[0] for load in loads) & ~0xfff, "CALLBACK": callback,
-            "ROUTINE": found["boundary_routine"], "REP": found["observe_rep"]}, image[start:start + 16]
+            "ROUTINE": found["boundary_routine"], "REP": found[rep]}, image[start:start + 16]
 
 
 BOUNDARY_POINTS = ("entry", "switched", "call", "callback", "returned", "resume")

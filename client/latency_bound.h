@@ -33,9 +33,9 @@
 #define DURANTE_LATENCY_BOUND_VERSION 1
 #define DURANTE_LATENCY_SLOTS 1024
 #define DURANTE_LATENCY_FLAGS_SLOT (DURANTE_LATENCY_SLOTS - 1)
-enum { INTEGER_DIVIDE_CYCLES = 20 };
+enum { ACT_DIVIDE_CYCLES = 10, ACT_DIVIDE_INTERVAL = 5 };
 
-static inline int durante_latency_cycles(instr_t *ins) {
+static inline int durante_latency_cycles(instr_t *ins, bool activity) {
   switch (instr_get_opcode(ins)) {
   case OP_imul:
   case OP_mul:
@@ -43,7 +43,7 @@ static inline int durante_latency_cycles(instr_t *ins) {
     return 3;
   case OP_div:
   case OP_idiv:
-    return INTEGER_DIVIDE_CYCLES;
+    return activity ? ACT_DIVIDE_CYCLES : 20;
   case OP_divsd:
   case OP_divss:
   case OP_sqrtsd:
@@ -159,7 +159,7 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bo
     uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready, bytes);
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
-    uint32_t done = start + (uint32_t)durante_latency_cycles(ins);
+    uint32_t done = start + (uint32_t)durante_latency_cycles(ins, activity);
     for (int i = 0; i < instr_num_dsts(ins); ++i) {
       opnd_t o = instr_get_dst(ins, i);
       if (opnd_is_reg(o)) {

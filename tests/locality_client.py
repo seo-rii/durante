@@ -76,12 +76,14 @@ table:
     """)
 
 
-def report_for(args, name, binary, live, *, profile=False, latency=False):
+def report_for(args, name, binary, live, *, profile=False, latency=False, rep=True):
     with tempfile.TemporaryDirectory() as tmp:
         records = Path(tmp) / "records"
         records.mkdir()
         page = Path(tmp) / "page"
-        cmd = [args.drrun, *ENGINE, "-c", args.client, "-outdir", records, "-rep_bytes"]
+        cmd = [args.drrun, *ENGINE, "-c", args.client, "-outdir", records]
+        if rep:
+            cmd.append("-rep_bytes")
         if profile:
             cmd.extend(["-cpuid_profile", "x86-64-v2"])
         if latency:
@@ -109,16 +111,115 @@ def report_for(args, name, binary, live, *, profile=False, latency=False):
         return report
 
 
+def sample_positions(instructions):
+    # All of the single-thread assembly fixtures use blocks shorter
+    # than one gap. Their targets therefore depend only on exact work.
+    target, state = 0, 1
+    while target < instructions:
+        yield target
+        if not target:
+            target = 4096
+            continue
+        state ^= (state << 13) & 0xffffffff
+        state ^= state >> 17
+        state ^= (state << 5) & 0xffffffff
+        target += 3584 + (state >> 22)
+
+
 def check_modes(args, name, binary, instructions, *, profile=False):
     plain, live = [report_for(args, name, binary, clock, profile=profile) for clock in (False, True)]
-    for field in ("instructions", "locality", "activity"):
+    for field in ("instructions", "locality", "activity", "rep_locality"):
         if plain[field] != live[field]:
             raise ValueError(f"{name}: live page changed {field}: {plain[field]} vs {live[field]}")
     if plain["instructions"] != instructions:
         raise ValueError(f"{name}: {plain['instructions']} instructions, expected {instructions}")
-    if plain["activity"]["version"] != 1 or not plain["activity"]["blocks"]:
-        raise ValueError(f"{name}: missing activity samples")
+    expected = sum(1 for _ in sample_positions(instructions))
+    if plain["activity"]["version"] != 1 or plain["activity"]["blocks"] != expected:
+        raise ValueError(f"{name}: expected {expected} samples, got {plain['activity']['blocks']}")
     return plain
+
+
+def check_rep_motion(args, root):
+    # 32-bit addresses ignore the high halves. A zero-count operation
+    # does not move either span. STOS ignores the source of the last copy.
+    name = "rep-motion"
+    binary = assemble(root, name, """
+    .text
+    .global _start
+_start:
+    cld
+    movabs $source+0x100000000, %rsi
+    movabs $target+0x200000000, %rdi
+    mov $16, %ecx
+    addr32 rep movsb
+    lea source(%rip), %rsi
+    lea target(%rip), %rdi
+    mov $16, %ecx
+    rep movsb
+    xor %ecx, %ecx
+    xor %esi, %esi
+    rep movsb
+    lea source+1048576(%rip), %rsi
+    lea target(%rip), %rdi
+    mov $3, %ecx
+    rep movsq
+    lea source+16777216(%rip), %rsi
+    lea target(%rip), %rdi
+    mov $7, %ecx
+    rep movsb
+    lea target(%rip), %rdi
+    mov $8, %ecx
+    mov $1, %eax
+    rep stosw
+    lea target+16777216(%rip), %rdi
+    mov $2, %ecx
+    rep stosq
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+source: .skip 16777280
+target: .skip 16777280
+""")
+    result = check_modes(args, name, binary, 30)
+    expected = dict(version=1, movs_wide_bytes=31, movs_stream_bytes=7,
+                    stos_wide_bytes=16, stos_stream_bytes=16)
+    if result["rep_locality"] != expected or result["rep_bytes"] != 95:
+        raise ValueError(f"wrong REP observations {result}")
+    for kwargs in (dict(rep=False), dict(latency=True)):
+        if "rep_locality" in report_for(args, name, binary, False, **kwargs):
+            raise ValueError(f"unexpected REP observations with {kwargs}")
+
+
+def check_rep_registers(args, root):
+    # The raw REP callback saves only general registers. Keep different
+    # live values in all 16 XMM registers, an x87 value and status flags.
+    ops = [f"movdqa values+{16*i}(%rip), %xmm{i}" for i in range(16)]
+    ops.extend([
+        "fld1", "xor %eax, %eax", "movabs $0x123456789abcdef0, %rax",
+        "lea output+8(%rip), %rdi", "mov $2, %ecx", "std", "stc", "rep stosq",
+        "lea output+8(%rip), %rsi", "lea output+24(%rip), %rdi", "mov $2, %ecx",
+        "rep movsq", "pushfq", "pop %r11", "cld", "and $0xcc5, %r11d",
+        "cmp $0x445, %r11d", "jne failed", "test %rcx, %rcx", "jnz failed",
+        "lea output-8(%rip), %rdx", "cmp %rdx, %rsi", "jne failed",
+        "add $16, %rdx", "cmp %rdx, %rdi", "jne failed",
+        "cmp %rax, output+16(%rip)", "jne failed", "cmp %rax, output+24(%rip)", "jne failed",
+        "fistpq output(%rip)", "cmpq $1, output(%rip)", "jne failed",
+    ])
+    for i in range(16):
+        ops.extend([f"pcmpeqb values+{16*i}(%rip), %xmm{i}", f"pmovmskb %xmm{i}, %eax",
+                    "cmp $65535, %eax", "jne failed"])
+    ops.extend(["xor %edi, %edi", "mov $60, %eax", "syscall"])
+    constants = [f".quad {i+1}, {-i-1}" for i in range(16)]
+    name = "rep-registers"
+    binary = assemble(root, name, "\n".join([
+        ".text", ".global _start", "_start:", *ops, "failed:", "ud2",
+        ".bss", "output: .skip 32", ".section .rodata", ".balign 16", "values:", *constants, "",
+    ]))
+    subprocess.run([binary], check=True, timeout=10)
+    sample = check_modes(args, name, binary, len(ops))
+    if sample["rep_bytes"] != 32 or sample["rep_entries"] != 2:
+        raise ValueError(f"{name}: wrong REP counts")
 
 
 def check_register_flow(args, root):
@@ -202,6 +303,11 @@ table:
     print("register flow", len(forms), "equivalent,", len(excluded), "excluded", observed)
 
 
+def loop_samples(prefix, count, rounds, window):
+    return sum((pos - prefix) % count < window for pos in sample_positions(prefix + count * rounds)
+               if pos >= prefix)
+
+
 def check_divider(args, root):
     # Register clearing by XOR, SUB or MOV produces the same dividend.
     # A partial clear does not define the entire register. Keep a real
@@ -246,11 +352,13 @@ again:
                 or legacy.get("latency_bound") != {"version": 1, "cycles_x16": cycles_x16}):
             raise ValueError(f"{name}: changed latency bound {legacy.get('latency_bound')}")
     free = samples["mov"]
-    # At most four overlapping operations of 20 cycles. In quarter
+    # At most two overlapping operations of ten cycles. In quarter
     # cycles each independent divide has 20 units minus five for issue.
+    residual = loop_samples(4, 5, rounds, 4)
     if (free != samples["xor"] or free != samples["sub"] or free["divides"] < 500
-            or free["excess_x4"] != 15 * free["divides"]
-            or any(samples[key]["excess_x4"] != 75 * free["divides"]
+            or free["divides"] != loop_samples(4, 5, rounds, 8)
+            or free["excess_x4"] != 15 * residual
+            or any(samples[key]["excess_x4"] != 35 * residual
                    for key in ("partial-mov", "low-byte", "high-byte"))
             or any(samples[key]["excess_x4"] <= free["excess_x4"] for key in ("serial", "partial"))):
         raise ValueError(f"inconsistent divider pressure {samples}")
@@ -258,7 +366,7 @@ again:
 
     # Four independent DIVs contribute to the cost even though the
     # per-block observation stores a maximum of three. A 14-instruction
-    # loop adds 4*20 - 14 = 66 excess quarter cycles per sample.
+    # loop adds 4*20 - 14 = 66 excess quarter cycles per early sample.
     binary = assemble(root, "four-divides", f"""
     .text
     .global _start
@@ -281,9 +389,10 @@ again:
     syscall
 """)
     four = check_modes(args, "four-divides", binary, 8 + 14 * rounds)["activity"]
-    loops, rest = divmod(four["divides"], 3)
-    if (rest or not four["blocks"] - 2 <= loops <= four["blocks"] or loops < 1000
-            or four["excess_x4"] != loops * 66
+    loops = loop_samples(3, 14, rounds, 14)
+    if (not four["blocks"] - 2 <= loops <= four["blocks"] or loops < 1000
+            or four["divides"] != 3 * loop_samples(3, 14, rounds, 8)
+            or four["excess_x4"] != loop_samples(3, 14, rounds, 4) * 66
             or not 0 <= four["pressure_x128"] - loops * 613 <= 128 * (four["blocks"] - loops)):
         raise ValueError(f"divider count capped before computing cost {four}")
 
@@ -331,11 +440,12 @@ again:
     syscall
 """)
         sample = check_modes(args, name, binary, 9 + 7 * rounds)["activity"]
-        # One independent DIV every five cycles, or a 21-cycle path
+        # One independent DIV every five cycles, or an 11-cycle path
         # (previous remainder, MOVZX, DIV). The issue cost is seven.
         serial = name in ("other-byte", "other-high", "whole-word", "partial-word")
-        excess = 4 * (21 if serial else 5) - 7
-        if sample["divides"] < 300 or sample["excess_x4"] != excess * sample["divides"]:
+        excess = 4 * (11 if serial else 5) - 7
+        if (sample["divides"] != loop_samples(4, 7, rounds, 8)
+                or sample["excess_x4"] != excess * loop_samples(4, 7, rounds, 4)):
             raise ValueError(f"{name}: expected {excess} quarter cycles per sample, got {sample}")
         # The opt-in v1 bound still shares one slot among all GPR aliases.
         # A self XOR/SUB adds a dependency there, while SETcc replaces it.
@@ -503,9 +613,166 @@ table:
         addresses, regions = sample["addresses"], sample["regions"]
         expected = regions == pages if pages <= 4 else 0.35 * addresses < regions < 0.65 * addresses
         if (addresses < 700 or not expected or
-                any(abs(sample[k] - addresses) > 2 for k in ("blocks", "divides", "indirect"))):
+                abs(sample["divides"] - loop_samples(6, 9, rounds, 8)) > 2 or
+                any(abs(sample[k] - addresses) > 2 for k in ("blocks", "indirect"))):
             raise ValueError(f"{name}: unexpected memory sample {sample}")
         print(name, "region replacements", regions, "/", addresses)
+
+
+def check_sample_phase(args, root):
+    # The 12- and 3-instruction blocks alternate. Exactly one reads memory.
+    # If a sample is attributed to the next block, the fractions swap.
+    errors = {}
+    for name, long_src, short_src, expected in (
+        ("read-long", "(%rbx)", "$1", 12 / 15),
+        ("read-short", "$1", "(%rbx)", 3 / 15),
+    ):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea value(%rip), %rbx
+    mov ${ROUNDS}, %ecx
+    xor %eax, %eax
+    jmp long_block
+long_block:
+    add {long_src}, %eax
+    .rept 9
+    nop
+    .endr
+    test %ecx, %ecx
+    jnz short_block
+    ud2
+short_block:
+    add {short_src}, %eax
+    dec %ecx
+    jnz long_block
+    cmp ${3 * ROUNDS}, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+value:
+    .long 2
+""")
+        sample = check_modes(args, name, binary, 9 + 15 * ROUNDS)["activity"]
+        blocks, reads = sample["blocks"], sample["addresses"]
+        print(name, "address samples", reads, "/", blocks, "expected fraction", expected)
+        positions = (i - 4 for i in sample_positions(9 + 15 * ROUNDS) if 4 <= i < 4 + 15 * ROUNDS)
+        observed = sum((i % 15 < 12) == (name == "read-long") for i in positions)
+        if reads != observed or blocks < 4096 or abs(reads / blocks - expected) > 0.03:
+            errors[name] = (reads, observed, blocks)
+    if errors:
+        raise ValueError(f"biased or missing block samples: {errors}")
+
+
+def check_exit_chain(args, root):
+    # The conditional edge is never taken. A successor that still uses
+    # the chain as its address consumes exactly one hop per outer round.
+    rounds = 1 << 20
+    for name, padding, target, consumer, matched in (
+        ("padded", ".byte 0x66,0x90", "inner", "mov (%rbx,%rcx,4), %ecx", True),
+        ("direct", "nop", "prefix", "mov (%rbx,%rcx,4), %eax", True),
+        ("no-read", "nop", "prefix", "mov %ecx, %eax", False),
+        ("prefetch", "nop", "prefix", "prefetcht0 (%rbx,%rcx,4)", False),
+        ("prefetch-only-match", "nop", "prefix",
+         "prefetcht0 (%rbx,%rcx,4); mov (%r10,%rcx,4), %eax", False),
+        ("read-after-prefetch", "nop", "prefix",
+         "prefetcht0 (%r10,%rcx,4); mov (%rbx,%rcx,4), %eax", True),
+        ("write-only", "nop", "prefix", "movl $0, (%rbx,%rcx,4)", False),
+        ("changed-base", "nop", "prefix", "mov (%r10,%rcx,4), %eax", False),
+        ("changed-scale", "nop", "prefix", "mov (%rbx,%rcx,8), %eax", False),
+        ("side-effect", "inc %r9d", "inner", "mov (%rbx,%rcx,4), %eax", False),
+    ):
+        binary = assemble(root, "exit-" + name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    mov %rbx, %r10
+    xor %ecx, %ecx
+    xor %r11d, %r11d
+    mov ${rounds}, %edx
+    jmp prefix
+prefix:
+    {padding}
+inner:
+    mov (%rbx,%rcx,4), %ecx
+    test %r11d, %r11d
+    jnz {target}
+    {consumer}
+    dec %edx
+    jnz prefix
+    mov $60, %eax
+    xor %edi, %edi
+    syscall
+    .section .data
+table:
+    .long 32
+    .zero 256
+""")
+        length = 7 + consumer.count(";")
+        loc = check_modes(args, "exit-" + name, binary, 9 + length * rounds)["locality"]
+        pairs = loop_samples(6, length, rounds, 4) if matched else 0
+        if loc["serial_pairs"] != pairs or loc["serial_far"] != pairs or loc["parallel_pairs"]:
+            raise ValueError(f"exit-{name}: expected {pairs} serial far hops, got {loc}")
+        print("exit-" + name, pairs)
+
+
+def check_updates(args, root):
+    # Only the store displacement changes within a pair. Split the loop
+    # after the store to check that updates need no direct self-edge.
+    rounds = 1 << 19
+    errors = {}
+    for layout, edge in (("single", "nop"), ("split", "jnz tail\n    ud2")):
+        for kind, move, reg, add in (("scalar", "mov", "%eax", "add $1, %eax"),
+                                     ("simd", "movd", "%xmm0", "paddd %xmm1, %xmm0")):
+            controls, pressure = [], []
+            for offset, expected in ((64, 1), (0, rounds)):
+                name = f"update-{layout}-{kind}-{offset}"
+                binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea cells(%rip), %rdi
+    mov ${rounds}, %ecx
+    mov $1, %eax
+    movd %eax, %xmm1
+    jmp again
+again:
+    {move} (%rdi), {reg}
+    {add}
+    {move} {reg}, {offset}(%rdi)
+    test %ecx, %ecx
+    {edge}
+tail:
+    dec %ecx
+    jnz again
+    cmpl ${expected}, {offset}(%rdi)
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 64
+cells:
+    .skip 68
+""")
+                report = check_modes(args, name, binary, 10 + 7 * rounds)
+                sample = report["activity"].copy()
+                if sample["addresses"] < 256:
+                    raise ValueError(f"{name}: missing update samples {sample}")
+                pressure.append(sample.pop("pressure_x128"))
+                controls.append((report["locality"], sample))
+            if controls[0] != controls[1]:
+                raise ValueError(f"{layout} {kind}: unequal counter controls {controls}")
+            before, after = pressure
+            print(layout, kind, "separate and in-place pressure", before, after)
+            if not (after > before if kind == "simd" else after == before):
+                errors[layout, kind] = (before, after)
+    if errors:
+        raise ValueError(f"unexpected update pressure: {errors}")
 
 
 def check_streams(args, root):
@@ -515,11 +782,18 @@ def check_streams(args, root):
     # falsely charge both the contiguous walk and the small ring.
     rounds = 1 << 17
     for kind, access in (("load", "mov (%rbx,%r10,4), %eax"),
-                         ("store", "mov %eax, (%rbx,%r10,4)")):
+                         ("store", "mov %eax, (%rbx,%r10,4)"),
+                         ("direct", "mov (%rbx,%rcx,4), %eax")):
         samples = []
+        high = 0 if kind == "direct" else 1 << 32
         for label, words, step in (("contiguous", 1 << 20, 1),
                                    ("small", 1 << 12, 257),
-                                   ("large", 1 << 20, 257)):
+                                   ("large", 1 << 20, 257),
+                                   ("fixed", 1 << 20, 0),
+                                   ("half-line", 1 << 21, 8),
+                                   ("over-half", 1 << 21, 9),
+                                   ("one-line", 1 << 22, 16),
+                                   ("over-line", 1 << 22, 17)):
             name = f"stream-{kind}-{label}"
             binary = assemble(root, name, f"""
     .text
@@ -527,7 +801,7 @@ def check_streams(args, root):
 _start:
     lea table(%rip), %rbx
     xor %ecx, %ecx
-    movabs ${(1 << 32) + step}, %r8
+    movabs ${high + step}, %r8
     movabs ${words - 1 - (1 << 32)}, %r9
     mov ${rounds}, %edx
     xor %eax, %eax
@@ -553,10 +827,133 @@ table:
         for field in ("blocks", "branch_pairs", "excess_x4"):
             if len({s[field] for s in samples}) != 1:
                 raise ValueError(f"{kind}: different {field} at equal work: {samples}")
-        contiguous, small, large = [s["pressure_x128"] for s in samples]
+        contiguous, small, large = [s["pressure_x128"] for s in samples[:3]]
         if not contiguous == small < large:
             raise ValueError(f"{kind}: unexpected stream pressure {contiguous}, {small}, {large}")
+        # A direct read always supplies the address, even for a fixed
+        # location. Without one, only steps in [1, 64] qualify. The
+        # callback observes at most one address for each regular sample.
+        for sample, dense in zip(samples, (True, False, False, False, True, True, True, False), strict=True):
+            if kind == "direct" or dense:
+                if not sample["blocks"] - 1 <= sample["addresses"] <= sample["blocks"]:
+                    raise ValueError(f"{kind}: missing or duplicate address {sample}")
+                if dense and sample["regions"] < sample["blocks"] // 3:
+                    raise ValueError(f"{kind}: missing sequential regions {sample}")
+            elif sample["addresses"] or sample["regions"]:
+                raise ValueError(f"{kind}: unexpected address {sample}")
         print(kind, "stream pressure", contiguous, small, large)
+
+    # Mirror two 1,028-byte walks so even ring wraps occur at identical
+    # iterations. The r+r and 2*r forms of one walk must leave the second
+    # descriptor available for a different address in the third load.
+    forward = "table(%rcx,%rcx)"
+    alias = "table(,%rcx,2)"
+    reverse = "table(,%rsi,2)"
+    half = 1 << 21
+    pressure = {}
+    controls = set()
+    for name, first, second, third in (("forward", forward, forward, forward),
+                                       ("reverse", reverse, reverse, reverse),
+                                       ("alias", forward, alias, forward),
+                                       ("both", forward, alias, reverse)):
+        binary = assemble(root, "stream-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %edx
+    xor %ecx, %ecx
+    mov ${half - 2}, %esi
+    jmp again
+again:
+    mov {first}, %eax
+    mov {second}, %ebx
+    mov {third}, %edi
+    add $514, %ecx
+    and ${half - 1}, %ecx
+    sub $514, %esi
+    and ${half - 1}, %esi
+    dec %edx
+    jnz again
+    add %ecx, %esi
+    cmp ${half - 2}, %esi
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {2 * half}
+""")
+        sample = check_modes(args, name, binary, 10 + 9 * rounds)["activity"]
+        controls.add((sample["blocks"], sample["branch_pairs"], sample["excess_x4"]))
+        pressure[name] = sample["pressure_x128"]
+    if len(controls) != 1:
+        raise ValueError(f"unequal work in mirrored stream controls {controls}")
+    if not pressure["forward"] == pressure["reverse"] == pressure["alias"] < pressure["both"]:
+        raise ValueError(f"unexpected distinct stream pressure {pressure}")
+    print("distinct stream pressure", pressure)
+
+
+def check_store_pages(args, root):
+    rounds = 1 << 21
+    instructions = 7 + 7 * rounds
+    for pages in (1, 128, 4096):
+        name = f"write-pages-{pages}"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    xor %ecx, %ecx
+    mov ${rounds}, %edx
+    jmp again
+again:
+    add $4096, %ecx
+    and ${4096*pages-1}, %ecx
+    test %edx, %edx
+    jnz write
+    ud2
+write:
+    movb $1, (%rbx,%rcx)
+    dec %edx
+    jnz again
+    mov $60, %eax
+    xor %edi, %edi
+    syscall
+    .bss
+    .balign 4096
+table:
+    .zero {4096*pages}
+""")
+        sample = check_modes(args, name, exe, instructions)["activity"]
+        # The absolute base shifts all sets by the same amount. Only a
+        # second consecutive insertion at this PC can raise pressure.
+        recent = [[] for _ in range(256)]
+        previous, pressure, raised = None, 0, 0
+        for tick, pos in enumerate(sample_positions(instructions)):
+            step, offset = divmod(pos - 4, 7)
+            if step < rounds and (step < 0 or offset < 4):
+                pressure += 32
+                continue
+            pressure += 43
+            if step >= rounds:
+                continue
+            page = (step + 1) % pages
+            group = recent[page % len(recent)]
+            if page in group:
+                group.remove(page)
+                previous = None
+            else:
+                if previous is not None and tick - previous <= 8:
+                    pressure += 2048 - 43
+                    raised += 1
+                previous = tick
+            group.insert(0, page)
+            del group[4:]
+        if sample["addresses"] or sample["regions"] or sample["pressure_x128"] != pressure:
+            raise ValueError(f"{name}: expected {pressure} pressure and no reads, got {sample}")
+        print(name, raised, "repeated insertions")
 
 
 def check_tree(args, root):
@@ -623,11 +1020,17 @@ def main():
     ]
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
+        check_rep_motion(args, Path(tmp))
+        check_rep_registers(args, Path(tmp))
         check_register_flow(args, Path(tmp))
         check_divider(args, Path(tmp))
         check_divider_lanes(args, Path(tmp))
         check_activity(args, Path(tmp))
+        check_sample_phase(args, Path(tmp))
+        check_exit_chain(args, Path(tmp))
+        check_updates(args, Path(tmp))
         check_streams(args, Path(tmp))
+        check_store_pages(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))
         sample = check_modes(args, "emulated", binary, 8 + 6 * 65536, profile=True)["locality"]

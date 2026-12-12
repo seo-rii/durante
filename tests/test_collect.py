@@ -31,6 +31,23 @@ def fork_tree():
 
 
 class CollectorTests(unittest.TestCase):
+ def test_protection_receipt_cannot_be_silently_treated_as_plain(self):
+  tree=fork_tree()
+  tree[1][0]['meter_protection_version']=1
+  with self.assertRaises(m.Invalid):
+   m.aggregate(tree,1)
+  tree[2][0]['meter_protection_version']=1
+  report=m.aggregate(tree,1)
+  self.assertEqual(report['meter_protection'],{'version':1})
+  self.assertIs(report['integrity_verified'],False)
+  self.assertEqual(report['authority'],'diagnostic_only')
+  for index,key,value in ((0,'meter_protection_version',True),(0,'meter_protection_version',2),
+                          (1,'meter_protection_version',1),(1,'vector','abc'),(0,'vector',None)):
+   rows=[start(1),end(1)]
+   rows[index][key]=value
+   with self.subTest(field=key,index=index,value=value),self.assertRaises(m.Invalid):
+    m.aggregate({1:rows},1)
+
  def test_claimed_trust_and_coverage_are_not_copied_from_records(self):
   for enabled,unsupported,expected in [(False,0,'disabled'),(True,0,'movs_stos_only'),(True,3,'partial')]:
    rows=[start(1),end(1)]
@@ -304,6 +321,126 @@ def set_rep_breakdown(row, value):
     row.update(raw_rep_breakdown(value))
     row['rep_bytes'] = value['movs_bytes'] + value['stos_bytes']
     row['rep_entries'] = value['movs_entries'] + value['stos_entries']
+
+
+def rep_locality(movs_wide=0, movs_stream=0, stos_wide=0, stos_stream=0):
+    return dict(version=1, movs_wide_bytes=movs_wide, movs_stream_bytes=movs_stream,
+                stos_wide_bytes=stos_wide, stos_stream_bytes=stos_stream)
+
+
+def set_rep_locality(row, counts):
+    row.update({'rep_locality_' + k: v for k, v in counts.items() if k != 'version'})
+
+
+def advertise_rep_locality(streams):
+    streams = advertise_breakdown(streams)
+    for records in streams.values():
+        for row in records:
+            if row['event'] == 'start':
+                row.update(locality_version=1, activity_version=1, rep_locality_version=1)
+            elif row['event'] in ('end', 'exec_attempt'):
+                row.update({'locality_' + k: 0 for k in m.LOCALITY_FIELDS})
+                row.update({'activity_' + k: 0 for k in m.ACTIVITY_FIELDS})
+                set_rep_locality(row, rep_locality())
+    return streams
+
+
+class REPLocalityTests(unittest.TestCase):
+    def test_optional_group_is_distinct_from_observed_zero(self):
+        streams = advertise_rep_locality({1: [start(1), end(1)]})
+        for advertised in (True, False):
+            if not advertised:
+                del streams[1][0]['rep_locality_version']
+                for key in m.REP_LOCALITY_FIELDS:
+                    del streams[1][1]['rep_locality_' + key]
+            report = m.aggregate(streams, 1)
+            for row in [report, *report['processes'], *report['segments']]:
+                self.assertEqual(row['activity']['version'], 1)
+                if advertised:
+                    self.assertEqual(row['rep_locality'], rep_locality())
+                else:
+                    self.assertNotIn('rep_locality', row)
+
+    def test_fork_and_exec_sum_nonoverlapping_images(self):
+        streams = fork_tree()
+        streams[1][2:] = [end(1, seq=3, kind='exec_attempt'), start(1, 2), end(1, 2)]
+        streams = advertise_rep_locality(streams)
+        images = [rep_locality(8, 4), rep_locality(0, 0, 6, 3), rep_locality(3, 3, 5, 0)]
+        for row, counts in zip((streams[1][2], streams[1][-1], streams[2][-1]), images):
+            set_rep_breakdown(row, rep_breakdown(8, 6, 1, 1))
+            set_rep_locality(row, counts)
+        report = m.aggregate(streams, 1)
+        self.assertEqual([r['rep_locality'] for r in report['segments']], images)
+        self.assertEqual([r['rep_locality'] for r in report['processes']],
+                         [rep_locality(8, 4, 6, 3), images[-1]])
+        self.assertEqual(report['rep_locality'], rep_locality(11, 7, 11, 3))
+        # A complete legacy image cannot be combined with a newer one.
+        for pid, index, last in ((1, 0, 2), (1, 3, 4), (2, 0, 1)):
+            bad = copy.deepcopy(streams)
+            del bad[pid][index]['rep_locality_version']
+            for key in m.REP_LOCALITY_FIELDS:
+                del bad[pid][last]['rep_locality_' + key]
+            with self.subTest(pid=pid, index=index), self.assertRaisesRegex(m.Invalid, 'mixed rep_locality'):
+                m.aggregate(bad, 1)
+
+    def test_start_prerequisites_and_version(self):
+        for missing in ('rep_breakdown_version', 'locality_version', 'activity_version', 'rep_bytes_enabled'):
+            streams = advertise_rep_locality({1: [start(1), end(1)]})
+            del streams[1][0][missing]
+            with self.subTest(missing=missing), self.assertRaises(m.Invalid):
+                m.aggregate(streams, 1)
+        for index, field, value in ((0, 'rep_bytes_enabled', False), (0, 'rep_locality_version', True),
+                                    (0, 'rep_locality_version', 2), (0, 'rep_locality_version', 1.0),
+                                    (1, 'rep_locality_version', 1)):
+            streams = advertise_rep_locality({1: [start(1), end(1)]})
+            streams[1][index][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(m.Invalid):
+                m.aggregate(streams, 1)
+
+    def test_exact_terminal_fields_and_types(self):
+        for key in m.REP_LOCALITY_FIELDS:
+            raw = 'rep_locality_' + key
+            for change in ('missing', 'undeclared', 'start', 'spawn', None, False, 0.0, -1, 1 << 64):
+                streams = advertise_rep_locality(fork_tree())
+                if change == 'missing':
+                    del streams[1][-1][raw]
+                elif change == 'undeclared':
+                    streams = {1: [start(1), end(1)]}
+                    streams[1][-1][raw] = 0
+                elif change in ('start', 'spawn'):
+                    streams[1][int(change == 'spawn')][raw] = 0
+                else:
+                    streams[1][-1][raw] = change
+                with self.subTest(field=raw, change=change), self.assertRaises(m.Invalid):
+                    m.aggregate(streams, 1)
+
+    def test_per_operation_bounds_and_tree_overflow(self):
+        for counts in (rep_locality(9, 0), rep_locality(7, 8),
+                       rep_locality(0, 0, 7, 0), rep_locality(0, 0, 5, 6)):
+            streams = advertise_rep_locality(fork_tree())
+            for rows in streams.values():
+                set_rep_breakdown(rows[-1], rep_breakdown(8, 6, 1, 1))
+            set_rep_locality(streams[1][-1], counts)
+            with self.subTest(counts=counts), self.assertRaisesRegex(m.Invalid, 'REP locality counts'):
+                m.aggregate(streams, 1)
+        streams = advertise_rep_locality(fork_tree())
+        set_rep_breakdown(streams[1][-1], rep_breakdown(m.U64_MAX, 0, 1, 0))
+        limit = rep_locality(m.U64_MAX, m.U64_MAX)
+        set_rep_locality(streams[1][-1], limit)
+        self.assertEqual(m.aggregate(streams, 1)['rep_locality'], limit)
+        set_rep_breakdown(streams[2][-1], rep_breakdown(1, 0, 1, 0))
+        set_rep_locality(streams[2][-1], rep_locality(1, 1))
+        with self.assertRaisesRegex(m.Invalid, 'overflow'):
+            m.aggregate(streams, 1)
+
+    def test_discarded_exec_checkpoint_is_typed_but_does_not_count(self):
+        streams = advertise_rep_locality({1: [start(1), end(1, kind='exec_attempt'),
+            event(1, 1, 3, 'exec_failed', syscall=59, result=-2), end(1, seq=4)]})
+        streams[1][1]['rep_locality_movs_stream_bytes'] = 10
+        self.assertEqual(m.aggregate(streams, 1)['rep_locality'], rep_locality())
+        streams[1][1]['rep_locality_movs_stream_bytes'] = False
+        with self.assertRaises(m.Invalid):
+            m.aggregate(streams, 1)
 
 
 class REPBreakdownTests(unittest.TestCase):

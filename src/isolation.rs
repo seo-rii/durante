@@ -1,6 +1,6 @@
 //! Opt-in kernel namespace execution. Counters remain application-mutable.
 use crate::{output, runner, work_budget};
-use durante::collect::ACTIVITY_COUNT;
+use durante::collect::{ACTIVITY_COUNT, REP_LOCALITY_COUNT};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -632,6 +632,7 @@ fn valid_budget_stop(inner: &Value, limit: u64) -> bool {
             && measurement.get("instructions").is_none()
             && measurement.get("locality").is_none()
             && measurement.get("activity").is_none()
+            && measurement.get("rep_locality").is_none()
     }
 }
 
@@ -682,13 +683,21 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     }
     let locality = measurement.get("locality").is_some();
     let activity = measurement.get("activity").is_some();
+    let rep_locality = measurement.get("rep_locality").is_some();
+    let Some(rep) = measurement["rep_bytes_enabled"].as_bool() else {
+        return false;
+    };
+    let detailed = measurement.get("rep_breakdown").is_some();
     let protected = measurement.get("meter_protection").is_some()
         || value.get("meter_protection").is_some()
         || value.get("meter_protection_requested").is_some();
-    if (locality && (latency || protected)) || (activity && !locality) {
+    if (locality && (latency || protected))
+        || (activity && !locality)
+        || (rep_locality && (!activity || !rep || !detailed))
+    {
         return false;
     }
-    const COUNTER_COUNT: usize = 7 + 4 + ACTIVITY_COUNT;
+    const COUNTER_COUNT: usize = 7 + 4 + ACTIVITY_COUNT + REP_LOCALITY_COUNT;
     let read_counters = |row: &Value| {
         // Keep legacy reports absent at every level. The zeroes are only
         // internal accumulators for the existing checked-sum validation.
@@ -715,6 +724,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
             Some(sample) if activity => durante::collect::activity_from_report(sample)?,
             _ => return None,
         };
+        let rep_locality = match row.get("rep_locality") {
+            None if !rep_locality => [0; REP_LOCALITY_COUNT],
+            Some(_) if rep_locality => durante::collect::rep_locality_from_report(row)?,
+            _ => return None,
+        };
         let base = [
             row["instructions"].as_u64()?,
             row["rep_bytes"].as_u64()?,
@@ -730,13 +744,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         ];
         let mut counters = [0; COUNTER_COUNT];
         counters[..base.len()].copy_from_slice(&base);
-        counters[base.len()..].copy_from_slice(&activity);
+        let (activity_out, rep_out) = counters[base.len()..].split_at_mut(ACTIVITY_COUNT);
+        activity_out.copy_from_slice(&activity);
+        rep_out.copy_from_slice(&rep_locality);
         Some(counters)
     };
-    let Some(rep) = measurement["rep_bytes_enabled"].as_bool() else {
-        return false;
-    };
-    let detailed = measurement.get("rep_breakdown").is_some();
     let read_breakdown = |row: &Value| {
         if !detailed {
             // A zero local accumulator is not an asserted legacy breakdown.
@@ -1844,6 +1856,12 @@ mod tests {
             .remove("locality");
         inner["measurement"]["activity"] = inner_activity(1);
         assert!(!valid_budget_stop(&inner, 1));
+        inner["measurement"]
+            .as_object_mut()
+            .unwrap()
+            .remove("activity");
+        inner["measurement"]["rep_locality"] = inner_rep_locality(0);
+        assert!(!valid_budget_stop(&inner, 1));
     }
 
     const SAMPLE_LEVELS: [(&str, u64); 5] = [
@@ -2021,6 +2039,85 @@ mod tests {
             large["measurement"]["activity"][field] = json!(0);
             assert!(!valid_inner(&large));
         }
+    }
+
+    fn inner_rep_locality(n: u64) -> Value {
+        json!({"version": 1, "movs_wide_bytes": n, "movs_stream_bytes": n,
+               "stos_wide_bytes": 2 * n, "stos_stream_bytes": n})
+    }
+
+    #[test]
+    fn inner_rep_locality_requires_exact_objects_bounds_and_per_process_sums() {
+        let mut inner = inner_locality_fixture();
+        for (level, n) in SAMPLE_LEVELS {
+            let row = inner.pointer_mut(level).unwrap();
+            row["activity"] = inner_activity(n);
+            row["rep_locality"] = inner_rep_locality(n);
+        }
+        assert!(valid_inner(&inner));
+        for (level, _) in SAMPLE_LEVELS {
+            let mut missing = inner.clone();
+            missing
+                .pointer_mut(level)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("rep_locality");
+            assert!(!valid_inner(&missing), "missing {level}");
+            for (field, value) in [
+                ("version", json!(2)),
+                ("extra", json!(0)),
+                ("movs_wide_bytes", json!(true)),
+                ("movs_stream_bytes", json!(-1)),
+                ("stos_wide_bytes", json!(1.0)),
+                ("stos_stream_bytes", json!(0)),
+            ] {
+                let mut wrong = inner.clone();
+                wrong.pointer_mut(level).unwrap()["rep_locality"][field] = value;
+                assert!(!valid_inner(&wrong), "{field} at {level}");
+            }
+        }
+        // The overall sum can be right even when two processes' samples were swapped.
+        let mut regrouped = inner.clone();
+        regrouped["measurement"]["segments"][0]["rep_locality"] = inner_rep_locality(2);
+        regrouped["measurement"]["segments"][1]["rep_locality"] = inner_rep_locality(1);
+        assert!(!valid_inner(&regrouped));
+        // Keep the sums consistent and overrun just one operation in the second process.
+        for (field, factor) in [
+            ("movs_wide_bytes", 2),
+            ("stos_wide_bytes", 3),
+            ("movs_stream_bytes", 2),
+            ("stos_stream_bytes", 3),
+        ] {
+            let mut wrong = inner.clone();
+            for (level, n) in SAMPLE_LEVELS {
+                wrong.pointer_mut(level).unwrap()["rep_locality"][field] = json!(n * factor);
+            }
+            assert!(!valid_inner(&wrong), "{field}");
+        }
+        for field in ["rep_breakdown", "activity"] {
+            let mut missing = inner.clone();
+            for (level, _) in SAMPLE_LEVELS {
+                missing
+                    .pointer_mut(level)
+                    .unwrap()
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(field);
+            }
+            assert!(!valid_inner(&missing), "{field}");
+        }
+        for (level, _) in SAMPLE_LEVELS {
+            let row = inner.pointer_mut(level).unwrap();
+            row["rep_bytes"] = json!(0);
+            row["rep_entries"] = json!(0);
+            row["rep_breakdown"] = json!(durante::report::RepBreakdown::default());
+            row["rep_locality"] = inner_rep_locality(0);
+        }
+        assert!(valid_inner(&inner));
+        inner["measurement"]["rep_bytes_enabled"] = json!(false);
+        inner["measurement"]["rep_telemetry_status"] = json!("disabled");
+        assert!(!valid_inner(&inner));
     }
 
     #[test]

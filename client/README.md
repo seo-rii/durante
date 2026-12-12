@@ -88,9 +88,11 @@ routine or the callback, as it does inside a clean call. The prepared runtime
 finds the block from the first address the entry stores and unlinks it for a
 deferred signal, so the signal is delivered when the thread leaves the block.
 Publication therefore
-happens at the same block entries as on the callback path. Replay, REP
-and new threads reset the countdown so the next entry takes the callback, and the
-callback recomputes it. The prefix saves the pre-entry countdown before choosing the
+happens at the same block entries as on the callback path. New threads
+and replay force a callback at the next entry. An ordinary MOVS or STOS
+keeps the instruction deadline until that operation's unpublished bytes
+reach 4,096 with a live page. It never cancels an earlier request for a
+callback. The prefix saves the pre-entry countdown before choosing the
 callback or inline charge, and the callback marks an entry it has charged. If
 relocation will re-enter an unfinished entry, the restore-state handler takes
 that entry's charge back and re-arms a pending REP retry. Work
@@ -100,32 +102,34 @@ The plain counter (no `-latency_bound`, operand bytes or `-protect_meter`)
 uses raw TLS with or without `-live_work_v1`. An entry addresses its whole
 state through the segment register and needs neither R11 nor the state
 pointer. A single 64-bit slot holds the signed countdown in the low half
-and the checkpoint in the high half. The countdown starts below 2²⁴ so
-its top byte is zero. An inline block subtracts at most 2³¹−1 from a
-nonnegative countdown, so the result always fits in 32 bits.
+and the checkpoint in the high half. Each entry subtracts the block's
+instruction count before testing the result. The countdown starts in
+[−1, 2²⁴−1] and each block subtracts at most 2³¹−1. The result fits in
+32 signed bits, with a zero top byte precisely when nonnegative.
 
-The fast path takes seven flag-free instructions. It spills RCX, reads the
-countdown's top byte with MOVZX and branches on zero. A 32-bit load and
-LEA in ECX compute the new countdown and zero the upper half of RCX.
-One 64-bit store therefore charges the block and clears the old checkpoint.
-The entry then restores RCX. Application write checkpoints replace only
-the high half. A negative countdown stores the block's count and first address
-in their slots and jumps through the routine slot with the block's end in
-RCX; the routine charges the block through the same callback, reloads RCX
-and returns directly to the application code, so no instruction of the
-fragment runs after a callback charge. The callback still runs at the entries
-that find the countdown negative before charging, as on the other entries.
-Relocation inside an entry restores RCX while it is spilled and, between the
-countdown store and the final reload, returns the count the entry subtracted
-once, however often the same stop is restored. Fork and new threads reset the
-slot with the rest of the thread state.
+The fast path takes eight flag-free instructions. It spills RCX, loads
+the countdown into ECX and subtracts the block length with LEA. The
+zero-extended 64-bit store also clears the old checkpoint. BSWAP and
+MOVZX move the top byte to ECX for JECXZ. The fast path restores RCX.
+Application write checkpoints replace only the high half of the slot.
+
+A negative result sends the count and first address to the boundary
+routine. It returns this provisional charge before publishing earlier
+work. It then charges the block through the checked callback, restores
+RCX and jumps directly to the application code. Relocation inside an
+entry restores RCX while it is spilled and returns the provisional charge
+once, however often the same stop is restored. Fork and new threads reset
+the slot with the rest of the thread state.
 
 The plain raw TLS counter also collects [locality](../docs/PROTOCOL.md#load-chain-locality).
-The first entry is eligible. The first gap is 4,096 charged instructions.
+A target is a zero-based instruction position. The client starts at zero
+and selects the block containing the target. Add each gap to the last
+target so block lengths cannot shift later samples. The first gap is
+4,096 instructions.
 Subsequent gaps vary from 3,584 to 4,607 using a per-thread xorshift32
-sequence seeded with 1. The first entry at or beyond each threshold can
-start a pair. This avoids sampling only one phase of a periodic loop.
-Live publication keeps its own deadline.
+sequence seeded with 1. This avoids locking onto one phase of a periodic
+loop. The client takes at most one regular sample per block. Publication
+keeps its own deadline.
 
 A candidate self-loop contains a scalar load through its own destination
 register, or a single read that reaches the next iteration's address
@@ -140,7 +144,11 @@ the address register from its saved frame or
 the RCX spill, recovers the original count before charging and forces
 just the following entry through the callback.
 If both entries match, the fixed base and displacement cancel in the scaled
-register difference. For an unrolled chain, one additional TLS store before
+register difference. The first trip may start with NOP padding before
+the target. A single serial load can also supply a pointer to the next
+block on exit. Require that block to describe a read with the same base,
+index and scale. The inferred distance ignores any displacement change.
+For an unrolled chain, one additional TLS store before
 the second load preserves the intermediate index. This measures the first
 hop even when a round trip ends at the original address. Both fast entries
 keep the same instruction count. The sampler reads no target
@@ -153,8 +161,10 @@ with the top two bits `11` describe load chains. For other blocks with up
 to 255 instructions, a tag with top bits `10` packs the count in the low
 byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
-loop cost accounts for independent register clears and a limit of four
-overlapping 20-cycle integer divisions. When a loop writes a byte or word,
+loop cost accounts for independent register clears and two overlapping
+ten-cycle integer divisions. The target's offset limits how much longer
+blocks contribute to divide and excess totals. Pressure uses the complete
+capped loop cost at every regular sample. When a loop writes a byte or word,
 its register reads wait for just the parts they use. These assumptions
 apply only to the [ordinary sampler](../docs/PROTOCOL.md#block-activity). The
 plain entry template patches that immediate, the read word and the two
@@ -168,8 +178,40 @@ read or write operands. Each holds two register numbers, two zero-extension
 bits and a scale. The client resolves the operands from the saved registers
 on two regular samples and their forced successors. A repeated stride over
 a sufficiently large area can increase `pressure_x128` within its existing
-cap. No new callback, TLS slot or fast-path instruction is needed.
+cap. When no ordinary read supplies the region sample, a step of 1 to 64
+bytes in the first expression can supply it from the earlier iteration.
+This covers stores and reads through register copies without counting a
+second address.
+
+For each confirmed step over 32 bytes, look up the second sample's
+page in a four-way history of 1,024 pages per expression position. On a miss, raise
+that sample's pressure to the cap once. This distinguishes a recurring
+stride within a few pages from a longer sweep. Keep both expressions
+current even when the first misses. The extra history never increments
+the ordinary address or region counters.
+
+If no moving expression is encoded, a second descriptor without a first
+can instead mark a SIMD read whose value reaches a store back to the
+same operand. A thread keeps the PC and effective register sum of the last
+such sample. Nearby repetitions can increase pressure, including across
+blocks in the same loop. This uses no new callback, raw TLS slot or
+fast-path instruction.
+Another reserved descriptor identifies a store in the final block of a
+multi-block loop with no reads in that block. Repeated insertions in a
+separate page table at the same PC can increase pressure. They never
+contribute read addresses or regions.
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
+
+With `-rep_bytes`, the same ordinary counter also reports
+[REP locality](../docs/PROTOCOL.md#rep-locality). The existing REP callback
+tracks the spread of MOVS and STOS operand registers and the requested
+length at two scales per thread. The client reports only aggregate byte
+counts. No new instrumentation runs at a normal block entry or per byte.
+The x86-64 raw TLS path passes RDI, RSI and RCX in place, together with
+the PC, thread state and an immediate describing width, operation and
+address size. The callback and its callees use only general registers.
+The disassembly check also covers this path, which omits vector saves.
+The compatibility callback retains the standard clean-call saves.
 
 For a chain of 2 to 32 instructions, the magnitude of the negative
 tag retains the same operation counts, loop cost, registers and scale
@@ -182,7 +224,8 @@ observations without counting a second block sample.
 
 The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps
-256 source and successor pairs and 4,096 region tags (36 KiB in total).
+256 source and successor pairs, 4,096 ordinary region tags, two tables
+of 1,024 stride tags and 1,024 store tags (60 KiB in total).
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts
 the oldest tag if needed. Two hot regions whose addresses differ by a
@@ -192,10 +235,10 @@ path, without advancing the sampling deadline. Fork clears the inherited
 tables. Neither the PC nor any register value appears in a report.
 
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
-shorter entry that may write them. It compares the low 32 bits with zero,
-branches with `jns`, subtracts the count in the low half and clears the
-high half. It uses the same slow path after the
-branch. A block qualifies when one of its first four instructions overwrites
+three-instruction fast path that may write them. It subtracts the count
+from the low half, branches with `jns` and clears the high half on the
+fast path. A negative result takes the same slow path as above. A block
+qualifies when one of its first four instructions overwrites
 all six arithmetic flags (ADD, SUB, CMP, NEG, AND, OR, XOR or TEST on
 registers and immediates) and every instruction before it is a register or
 immediate move, LEA or integer operation that reads no flag. None of those

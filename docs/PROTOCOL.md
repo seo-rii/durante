@@ -127,10 +127,19 @@ at least one bit from the load. Other register masks must be invariant
 through the loop and can still be zero at runtime. Partial writes, a second
 address component that changes and unrelated definitions break the
 corresponding path. Blocks containing emulation regions are excluded because
-the emulated instruction can overwrite the address register. The sampler
-requires two consecutive entries to the same loop at
-[deterministically varied intervals](../client/README.md).
-It compares successive uses of the first chain. When unrolled, it samples
+the emulated instruction can overwrite the address register. The first
+trip may include alignment NOPs before the branch target. At
+[deterministically varied intervals](../client/README.md) the sampler
+compares successive uses of the first chain. It normally requires two
+consecutive entries to the same loop. A single serial chain can also
+pair with the immediate exit block if that block carries an ordinary
+address descriptor with identical base, index and scale, and at least
+one counted read. This excludes stack addresses, a successor carrying
+another chain tag, and blocks with only prefetches or stores. The
+distance still uses the change in the scaled register. The static
+displacement may differ and the read may belong to an unexecuted suffix.
+No successor can extend the observation by a third block.
+When unrolled, the sampler measures
 the first hop within the iteration. Later hops may have different strides.
 It emits neither addresses nor instruction locations. The byte-distance
 test can miss cache-line crossings, and a large stride can still hit in
@@ -154,10 +163,10 @@ before adding its counts to the process and tree with checked arithmetic.
 | `activity_blocks` | Samples at the same deadlines as load-chain locality, including entries without a short block description |
 | `activity_branch_pairs` | Sampled conditional successors for which the previous successor of the same block is still present |
 | `activity_changes` | Pairs with different successor PCs |
-| `activity_divides` | Integer DIV or IDIV instructions, capped at three per sampled block |
+| `activity_divides` | Integer DIV or IDIV instructions, capped at three per sample within the divide window |
 | `activity_indirect` | Read operands addressed through an earlier memory-reading instruction's GPR result in the same block, capped at three |
-| `activity_excess_x4` | Estimated self-loop cost above the four-wide issue cost, in quarter cycles, capped at 127 per block |
-| `activity_addresses` | Samples with an eligible register-based read address |
+| `activity_excess_x4` | Self-loop cost above four-wide issue, in quarter cycles, capped at 127 per sample within the residual window |
+| `activity_addresses` | Samples with an eligible register-based address, at most one per block sample |
 | `activity_regions` | Table insertions or replacements for those samples |
 | `activity_pressure_x128` | Sum of the length-normalized block costs below, capped at 2,048 per sample |
 
@@ -174,18 +183,33 @@ low byte, the next byte and the remaining bits separately. A read waits
 for the parts it consumes. For example, MOVZX from DL after SETcc to DL
 can ignore the old high bits of EDX, while DIV by a 32-bit operand still
 needs the rest of EDX. A 32-bit write defines the entire register.
-The model lets at most four integer divides overlap at a nominal latency
-of 20 cycles. For `n` instructions and `d` DIV or IDIV operations, take
+The model allows a new integer divide every five cycles with a nominal
+latency of ten cycles. For `n` instructions and `d` DIV or IDIV operations, take
 the maximum of `n`, `20*d` and the recurrence, all in quarter cycles.
 Subtract `n` and cap at 127. This uses the full static divide count before
 the cap of three in `activity_divides`. The independent optional
 `-latency_bound` counter keeps its original version-1 calculation.
 
-Longer blocks are more likely to contain an instruction sampling deadline.
+The first sampling target is instruction zero. Each regular sample
+selects the block containing the target. Each gap advances the target
+by the same varied interval as locality, independently of block length.
+An oversized block consumes all targets it spans in one observation.
+A forced successor check alone does not
+advance the target. Live publication has a separate deadline.
+
+Longer blocks are more likely to contain an instruction sampling target.
+Bound the influence of their length on per-entry counts using the
+zero-based position of the target in the sampled block. Count excess
+when the position is below 4. Count integer divides when the position
+is below 8 if the loop has positive excess or below 16 otherwise.
+These cutoffs correspond to one, two and four cycles at four-wide issue.
+Pressure uses the full capped excess at **every** regular sample.
+The position windows do not affect indirect reads, branches or locality.
+
 For each sampled block, let `n` be its charged instruction count, `r` the
 number of application instructions that read memory (including implicit
 reads, excluding prefetch hints, at most once per instruction), and `e`
-the block's capped contribution to `excess_x4`. The initial contribution is
+the block's capped excess before applying the window. The initial contribution is
 `min(2048, (128 * (1 + 2*r + e) + n//2) // n)` to `pressure_x128`.
 Integer division rounds the scaled cost to nearest, with ties up. One
 unit for entry and two per read are fixed proxy weights, not measured
@@ -212,12 +236,47 @@ use the shorter arc on the 64-bit address ring.
 
 For each qualifying step, let `s` be the byte distance clamped to
 `[32, 4096]`. Sum `16 * (min(s, 128) - 32) + (s - 32) // 2` over
-the expressions to get `t`. Add `(t + n//2) // n` to the second
-sample's initial contribution, keeping the total at most 2,048. This
+the expressions to get `t`. For each contributing expression with a
+step over 32 bytes, look up the 4 KiB page of the second regular
+sample in a separate table for that expression position. Use the region
+insertion rule below with 256 four-way sets per position indexed by
+the low eight tag bits. Process
+both expressions in order, independently of `addresses` and `regions`.
+If either page is inserted, raise that sample's contribution to 2,048.
+Otherwise add `(t + n//2) // n` to its initial contribution, keeping
+the total at most 2,048. This
 proxy ignores steps up to half a 64-byte line, rises more slowly past
 two lines and saturates at a page. A large step can still be contiguous
 in an unrolled loop. Neither the step nor the separation of samples
 measures cache occupancy or latency.
+
+For short blocks without a recorded stream or load chain the client also
+checks for a possible memory dependency between SIMD updates. The first
+eligible direct read must feed a vector register, then a store to the
+same address with the same width in that block. Address registers must
+remain unchanged between the accesses. The check follows XMM, YMM and
+ZMM register dependencies through the block, treating a two-source
+self-XOR as a clear. It skips emulation regions, prefetches and stores
+with multiple sources. Register dependencies can overstate overlap
+between individual lanes.
+
+Keep the previous such sample per thread until replay or signal delivery.
+If the PC matches and the register sums differ by at most 64 bytes in
+either direction, use a nominal ten-cycle bound for the current sample.
+Add `(128 * max(0, 40 - n - e) + n//2) // n` and cap the total at 2,048.
+This permits intervening samples of other block types. It cannot prove
+that two dynamic accesses use the same byte.
+
+For a conditional branch to an earlier block, a sampled block with zero
+counted reads and no eligible read address may describe its first eligible
+store. Use the same restrictions on register components and earlier
+definitions as for reads. Exclude emulation regions. Check the 4 KiB page
+of the register sum in a third table with 256 four-way sets. The store
+does not increment `addresses` or `regions`. If both the current and the
+previous eligible store sample inserted a page, their block PCs agree
+and at most eight regular sampling intervals elapsed, raise the current
+contribution to 2,048. A hit, a signal or a code replay breaks the pair.
+This proxy cannot distinguish first-touch stores from recurring eviction.
 
 Eligible blocks describe static instructions at
 entry, including those sampled for locality. A replay or signal can
@@ -228,12 +287,21 @@ and indirect-read sampling, DynamoRIO's `instr_reads_memory` includes
 prefetch hints. An indirect read can use an earlier read's GPR result
 directly or through 32- or 64-bit register MOV copies. Other register-only
 writes to the tracked value end this within-block check. It does not
-trace address arithmetic. For `addresses` and `regions` only the first
-eligible near read address with unchanged
-64-bit base and/or index registers is sampled. A load chain uses only
-its first chain address. A stack base
-disables region sampling for that block and leaves the distance test
-intact. RSP and segment overrides are excluded. The client adds the
+trace address arithmetic.
+
+For `addresses` and `regions` take the first eligible near read with
+unchanged 64-bit base and/or index registers. A prefetch can supply this
+address only in a block with no counted read. A load chain uses only its
+first chain address. A stack base disables region sampling for that
+chain and leaves the distance test intact. When a direct self-loop has
+no eligible read and its initial pressure is below 2,048, the first
+moving expression above can supply the address. Its immediate successor
+must confirm the same loop and a step of 1 to 64 bytes in either
+direction. Use the earlier address once, including for a store or an
+address through a register copy. This requires just one pair. Larger
+steps have the separate pressure test above.
+
+RSP and segment overrides are excluded. The client adds the
 base and scaled index modulo 2⁶⁴, ignores the fixed displacement, and
 divides by 4,096. The tag is that region number plus one. Each of the
 1,024 sets, indexed by the low ten tag bits, keeps its four most recently
@@ -243,6 +311,37 @@ including when the set is empty. The client reads no application
 data and reports no addresses. Mapping, alignment and thread scheduling
 can affect the counts. Neither table models actual hardware misses.
 Activity is a terminal diagnostic and never enters live work.
+
+### REP locality
+
+The ordinary counter with raw TLS and requested REP bytes also advertises
+`rep_locality_version` 1. This requires activity, the version 1 REP
+breakdown and enabled REP bytes throughout the tree. A terminal record
+then includes all four unsigned 64-bit fields
+`rep_locality_movs_wide_bytes`, `rep_locality_movs_stream_bytes`,
+`rep_locality_stos_wide_bytes` and `rep_locality_stos_stream_bytes`.
+Collect them as `rep_locality` with `version` 1 and the prefix removed.
+Each operation must satisfy `stream_bytes ≤ wide_bytes ≤ requested bytes`
+in each segment and in checked process and tree sums. Older records can
+omit this capability and its fields together.
+
+The existing REP callback reads the starting destination and, for MOVS,
+source registers with the instruction's address width. Keep separate
+histories per operation and thread. Ignore empty requests and restarts
+already charged. For each threshold (1 MiB and 16 MiB), track the minimum
+and maximum start of each operand since the last crossing. If the current
+request size plus either operand's spread exceeds the threshold, restart
+both ranges at the current starts. Count the next threshold's worth of
+requested bytes, starting with this operation. Count a single request
+larger than the threshold in full. A new crossing restarts the allowance.
+Charge the 16 MiB count to `stream_bytes` and the larger of the two
+counts for this request to `wide_bytes`.
+
+These are motion indicators. Distant short transfers can qualify, and
+repeated access to the same region can follow a crossing. Neither count
+certifies a cache miss or an actual transfer of the requested length.
+There are no per-byte callbacks, addresses in the report or new live
+clock fields.
 
 ### CPU feature violations
 

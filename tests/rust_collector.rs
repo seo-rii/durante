@@ -68,6 +68,7 @@ fn assert_invalid(result: &Value) {
         "memory_operand_bytes",
         "locality",
         "activity",
+        "rep_locality",
         "processes",
         "segments",
     ] {
@@ -795,6 +796,209 @@ fn detailed_end(pid: u32, image: u64, seq: u64, count: u64, parts: [u64; 4]) -> 
     row["rep_entries"] = json!(parts[2].checked_add(parts[3]).unwrap());
     insert_raw_breakdown(&mut row, parts);
     row
+}
+
+fn rep_locality_start(pid: u32, image: u64) -> Value {
+    let mut row = activity_start(pid, image);
+    row["rep_bytes_enabled"] = json!(true);
+    row["rep_breakdown_version"] = json!(1);
+    row["rep_locality_version"] = json!(1);
+    row
+}
+
+fn rep_locality([mw, ms, sw, ss]: [u64; 4]) -> Value {
+    json!({"version":1, "movs_wide_bytes":mw, "movs_stream_bytes":ms,
+        "stos_wide_bytes":sw, "stos_stream_bytes":ss})
+}
+
+fn rep_locality_end(pid: u32, image: u64, seq: u64, counts: [u64; 4]) -> Value {
+    let mut row = activity_end(pid, image, seq, [1; ACTIVITY_COUNT]);
+    let [movs, _, stos, _] = counts;
+    let m = u64::from(movs != 0);
+    let s = u64::from(stos != 0);
+    row["rep_bytes"] = json!(movs + stos);
+    row["rep_entries"] = json!(m + s);
+    insert_raw_breakdown(&mut row, [movs, stos, m, s]);
+    for (key, value) in rep_locality(counts).as_object().unwrap() {
+        if key != "version" {
+            row[format!("rep_locality_{key}")] = value.clone();
+        }
+    }
+    row
+}
+
+#[test]
+fn rep_locality_requires_an_explicit_complete_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |rows: &[Value]| {
+        write_rows(dir.path(), 1, rows);
+        collect(dir.path(), 1)
+    };
+    let mut rows = [rep_locality_start(1, 1), rep_locality_end(1, 1, 2, [0; 4])];
+    let result = run(&rows);
+    for row in [&result, &result["processes"][0], &result["segments"][0]] {
+        assert_eq!(row["rep_locality"], rep_locality([0; 4]));
+    }
+    for key in [
+        "rep_locality_version",
+        "locality_version",
+        "activity_version",
+        "rep_breakdown_version",
+    ] {
+        let mut wrong = rows.clone();
+        wrong[0].as_object_mut().unwrap().remove(key);
+        if key == "rep_breakdown_version" {
+            for field in RAW_REP_FIELDS {
+                wrong[1].as_object_mut().unwrap().remove(field);
+            }
+        } else if key == "activity_version" {
+            wrong[1]
+                .as_object_mut()
+                .unwrap()
+                .retain(|k, _| !k.starts_with("activity_"));
+        }
+        assert_invalid(&run(&wrong));
+    }
+    for key in rows[1]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|key| key.starts_with("rep_locality_"))
+    {
+        let mut missing = rows.clone();
+        missing[1].as_object_mut().unwrap().remove(key);
+        assert_invalid(&run(&missing));
+    }
+    for (i, field, value) in [
+        (0, "rep_bytes_enabled", json!(false)),
+        (0, "rep_locality_version", json!(2)),
+        (0, "rep_locality_version", json!(true)),
+        (0, "rep_locality_movs_wide_bytes", json!(0)),
+        (1, "rep_locality_version", json!(1)),
+        (1, "rep_locality_movs_wide_bytes", json!(-1)),
+        (1, "rep_locality_movs_stream_bytes", json!(false)),
+        (1, "rep_locality_stos_wide_bytes", json!(1.0)),
+        (1, "rep_locality_stos_stream_bytes", Value::Null),
+    ] {
+        let mut wrong = rows.clone();
+        wrong[i][field] = value;
+        assert_invalid(&run(&wrong));
+    }
+    for row in &mut rows {
+        row.as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("rep_locality_"));
+    }
+    let legacy = run(&rows);
+    assert_eq!(legacy["valid"], true);
+    for row in [&legacy, &legacy["processes"][0], &legacy["segments"][0]] {
+        assert!(row.get("rep_locality").is_none());
+        assert_eq!(row["activity"], activity([1; ACTIVITY_COUNT]));
+    }
+}
+
+#[test]
+fn rep_locality_checks_each_operation_and_discards_failed_exec_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut attempt = event(1, 1, 2, "exec_attempt");
+    attempt["rep_locality_movs_stream_bytes"] = json!(u64::MAX);
+    let mut failed = event(1, 1, 3, "exec_failed");
+    failed["syscall"] = json!(59);
+    failed["result"] = json!(-2);
+    let mut rows = [
+        rep_locality_start(1, 1),
+        attempt,
+        failed,
+        rep_locality_end(1, 1, 4, [7, 1, 5, 4]),
+    ];
+    // Unknown scalar fields retain the same forward compatibility as activity.
+    rows[3]["rep_locality_future"] = json!(42);
+    write_rows(dir.path(), 1, &rows);
+    assert_eq!(
+        collect(dir.path(), 1)["rep_locality"],
+        rep_locality([7, 1, 5, 4])
+    );
+    for (i, field, value) in [
+        (1, "rep_locality_movs_stream_bytes", json!(false)),
+        (2, "rep_locality_stos_wide_bytes", json!(0)),
+        (3, "rep_locality_movs_wide_bytes", json!(8)),
+        (3, "rep_locality_stos_wide_bytes", json!(6)),
+        (3, "rep_locality_movs_stream_bytes", json!(8)),
+        (3, "rep_locality_stos_stream_bytes", json!(6)),
+    ] {
+        let mut wrong = rows.clone();
+        wrong[i][field] = value;
+        write_rows(dir.path(), 1, &wrong);
+        assert_invalid(&collect(dir.path(), 1));
+    }
+}
+
+#[test]
+fn rep_locality_sums_selected_exec_and_fork_images_with_checked_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spawn = event(1, 1, 2, "spawn");
+    spawn["child_pid"] = json!(2);
+    spawn["syscall"] = json!(57);
+    spawn["supported"] = json!(true);
+    let mut checkpoint = rep_locality_end(1, 1, 3, [7, 2, 5, 1]);
+    checkpoint["event"] = json!("exec_attempt");
+    checkpoint["app_exit_seen"] = json!(false);
+    let root = [
+        rep_locality_start(1, 1),
+        spawn,
+        checkpoint,
+        rep_locality_start(1, 2),
+        rep_locality_end(1, 2, 2, [4, 3, 2, 2]),
+    ];
+    let mut child = rep_locality_start(2, 1);
+    child["origin"] = json!("fork");
+    child["parent_pid"] = json!(1);
+    child["parent_segment"] = json!("1-1");
+    let children = [child, rep_locality_end(2, 1, 2, [1, 0, 8, 7])];
+    let run = |a: &[Value], b: &[Value]| {
+        write_rows(dir.path(), 1, a);
+        write_rows(dir.path(), 2, b);
+        collect(dir.path(), 1)
+    };
+    let result = run(&root, &children);
+    assert_eq!(
+        result["segments"][0]["rep_locality"],
+        rep_locality([7, 2, 5, 1])
+    );
+    assert_eq!(
+        result["processes"][0]["rep_locality"],
+        rep_locality([11, 5, 7, 3])
+    );
+    assert_eq!(
+        result["processes"][1]["rep_locality"],
+        rep_locality([1, 0, 8, 7])
+    );
+    assert_eq!(result["rep_locality"], rep_locality([12, 5, 15, 10]));
+    for is_child in [true, false] {
+        let mut a = root.clone();
+        let mut b = children.clone();
+        let rows = if is_child { &mut b[..] } else { &mut a[3..] };
+        for row in rows {
+            row.as_object_mut()
+                .unwrap()
+                .retain(|k, _| !k.starts_with("rep_locality_"));
+        }
+        assert_invalid(&run(&a, &b));
+    }
+    let mut invalid = root.clone();
+    invalid[2]["rep_locality_movs_stream_bytes"] = json!(8);
+    assert_invalid(&run(&invalid, &children));
+    let mut large = root;
+    large[4] = rep_locality_end(1, 2, 2, [u64::MAX, u64::MAX, 0, 0]);
+    assert_invalid(&run(&large, &children));
+    let max = u64::MAX - 21;
+    large[4] = rep_locality_end(1, 2, 2, [max, max, 0, 0]);
+    let result = run(&large, &children);
+    assert_eq!(result["rep_bytes"], u64::MAX);
+    assert_eq!(
+        result["rep_locality"],
+        rep_locality([max + 8, max + 2, 13, 8])
+    );
 }
 
 #[test]

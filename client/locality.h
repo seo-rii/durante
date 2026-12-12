@@ -233,10 +233,23 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
     return false;
   instr_t *first = instrlist_first_app(bb);
   opnd_t target = instr_get_target(last);
-  if (!opnd_is_pc(target) || first != instrlist_first(bb) || !instr_get_app_pc(first) ||
-      opnd_get_pc(target) != instr_get_app_pc(first))
+  if (!opnd_is_pc(target) || !opnd_get_pc(target) || first != instrlist_first(bb) ||
+      !instr_get_app_pc(first))
     return false;
-  instr_t *sampled = direct_chains(first, site);
+  /* The first trip can enter through alignment padding before the
+   * branch target. Only skip padding that leaves all entry state intact. */
+  instr_t *head = first;
+  while (instr_get_app_pc(head) != opnd_get_pc(target)) {
+    int op = instr_get_opcode(head);
+    if ((op != OP_nop && op != OP_nop_modrm && op != OP_xchg) ||
+        !instr_is_nop(head) || !instr_is_app(head) ||
+        (op == OP_xchg && opnd_get_size(instr_get_dst(head, 0)) == OPSZ_4))
+      return false;
+    head = instr_get_next(head);
+    if (!head)
+      return false;
+  }
+  instr_t *sampled = direct_chains(head, site);
   if (!sampled)
     sampled = transferred_chain(bb, site);
   if (!sampled)

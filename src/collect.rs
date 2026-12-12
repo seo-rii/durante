@@ -52,6 +52,13 @@ const ACTIVITY_FIELDS: [&str; 9] = [
 ];
 /// Number of counters in the complete activity v1 report, excluding its version.
 pub const ACTIVITY_COUNT: usize = ACTIVITY_FIELDS.len();
+const REP_LOCALITY_FIELDS: [&str; 4] = [
+    "rep_locality_movs_wide_bytes",
+    "rep_locality_movs_stream_bytes",
+    "rep_locality_stos_wide_bytes",
+    "rep_locality_stos_stream_bytes",
+];
+pub const REP_LOCALITY_COUNT: usize = REP_LOCALITY_FIELDS.len();
 type Error = &'static str;
 type Event = Map<String, Value>;
 type Streams = Vec<(u32, Vec<Event>)>;
@@ -493,9 +500,25 @@ fn validate_field_types(event: &Event) -> Result<(), Error> {
             "activity requires locality",
         )?;
     }
+    if event.contains_key("rep_locality_version") {
+        require(
+            text(event, "event")? == "start" && uint(event, "rep_locality_version")? == 1,
+            "invalid REP locality capability",
+        )?;
+        require(
+            event.contains_key("activity_version")
+                && boolean(event, "rep_bytes_enabled")?
+                && event.contains_key("rep_breakdown_version"),
+            "REP locality requires activity and enabled REP breakdown",
+        )?;
+    }
     for (fields, reason) in [
         (LOCALITY_FIELDS.as_slice(), "locality outside terminal"),
         (ACTIVITY_FIELDS.as_slice(), "activity outside terminal"),
+        (
+            REP_LOCALITY_FIELDS.as_slice(),
+            "REP locality outside terminal",
+        ),
     ] {
         for &field in fields {
             if event.contains_key(field) {
@@ -645,6 +668,7 @@ fn cpuid_profile(event: &Event) -> Result<&str, Error> {
 struct SampleCapabilities {
     locality: bool,
     activity: bool,
+    rep_locality: bool,
 }
 
 fn sampled_counts<const N: usize>(
@@ -692,6 +716,7 @@ struct Terminal {
     memory_operand_bytes: Option<u64>,
     locality: Option<[u64; 4]>,
     activity: Option<[u64; ACTIVITY_COUNT]>,
+    rep_locality: Option<[u64; REP_LOCALITY_COUNT]>,
     threads: u64,
     exit_code: Option<u8>,
 }
@@ -815,6 +840,12 @@ fn terminal(
     if let Some(counts) = activity {
         require(valid_activity(counts), "invalid activity counts")?;
     }
+    let rep_locality = sampled_counts(
+        event,
+        samples.rep_locality,
+        REP_LOCALITY_FIELDS,
+        "REP locality capability mismatch",
+    )?;
     let code =
         u8::try_from(uint(event, "app_exit_code")?).map_err(|_| "invalid application exit code")?;
     if !is_exec {
@@ -827,6 +858,7 @@ fn terminal(
         memory_operand_bytes,
         locality,
         activity,
+        rep_locality,
         threads,
         exit_code: if is_exec { None } else { Some(code) },
     })
@@ -841,24 +873,63 @@ fn locality_json([serial_pairs, serial_far, parallel_pairs, parallel_far]: [u64;
     json!({"version": 1, "serial_pairs": serial_pairs, "serial_far": serial_far,
            "parallel_pairs": parallel_pairs, "parallel_far": parallel_far})
 }
-fn activity_json(counts: [u64; ACTIVITY_COUNT]) -> Value {
+fn sample_json<const N: usize>(prefix: &str, fields: [&str; N], counts: [u64; N]) -> Value {
     let mut value = json!({"version": 1});
-    for (field, count) in ACTIVITY_FIELDS.into_iter().zip(counts) {
-        value[field.trim_start_matches("activity_")] = json!(count);
+    for (field, count) in fields.into_iter().zip(counts) {
+        value[field.trim_start_matches(prefix)] = json!(count);
     }
     value
 }
 
-/// Recheck a complete activity object at the isolation boundary.
-pub fn activity_from_report(value: &Value) -> Option<[u64; ACTIVITY_COUNT]> {
-    if value.as_object()?.len() != ACTIVITY_FIELDS.len() + 1 || value["version"].as_u64()? != 1 {
+fn read_sample<const N: usize>(value: &Value, prefix: &str, fields: [&str; N]) -> Option<[u64; N]> {
+    if value.as_object()?.len() != N + 1 || value["version"].as_u64()? != 1 {
         return None;
     }
-    let mut counts = [0; ACTIVITY_COUNT];
-    for (slot, field) in counts.iter_mut().zip(ACTIVITY_FIELDS) {
-        *slot = value[field.trim_start_matches("activity_")].as_u64()?;
+    let mut counts = [0; N];
+    for (slot, field) in counts.iter_mut().zip(fields) {
+        *slot = value[field.trim_start_matches(prefix)].as_u64()?;
     }
+    Some(counts)
+}
+
+/// Recheck a complete activity object at the isolation boundary.
+pub fn activity_from_report(value: &Value) -> Option<[u64; ACTIVITY_COUNT]> {
+    let counts = read_sample(value, "activity_", ACTIVITY_FIELDS)?;
     valid_activity(counts).then_some(counts)
+}
+
+fn valid_rep_locality(
+    [movs_wide, movs_stream, stos_wide, stos_stream]: [u64; REP_LOCALITY_COUNT],
+    breakdown: &Value,
+) -> bool {
+    movs_stream <= movs_wide
+        && stos_stream <= stos_wide
+        && breakdown["movs_bytes"]
+            .as_u64()
+            .is_some_and(|n| movs_wide <= n)
+        && breakdown["stos_bytes"]
+            .as_u64()
+            .is_some_and(|n| stos_wide <= n)
+}
+
+/// Check the partition at each selected segment and both aggregate levels.
+fn insert_rep_locality(row: &mut Value, counts: [u64; REP_LOCALITY_COUNT]) -> Result<(), Error> {
+    require(
+        valid_rep_locality(counts, &row["rep_breakdown"]),
+        "invalid REP locality counts",
+    )?;
+    row["rep_locality"] = sample_json("rep_locality_", REP_LOCALITY_FIELDS, counts);
+    Ok(())
+}
+
+/// Recheck the complete untrusted object against its own row's REP totals.
+pub fn rep_locality_from_report(row: &Value) -> Option<[u64; REP_LOCALITY_COUNT]> {
+    let counts = read_sample(
+        row.get("rep_locality")?,
+        "rep_locality_",
+        REP_LOCALITY_FIELDS,
+    )?;
+    valid_rep_locality(counts, row.get("rep_breakdown")?).then_some(counts)
 }
 
 fn add_counters<const N: usize>(target: &mut [u64; N], source: &[u64; N]) -> Result<(), Error> {
@@ -928,6 +999,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     let mut sample_mode: Option<SampleCapabilities> = None;
     let mut locality_total = [0u64; 4];
     let mut activity_total = [0u64; ACTIVITY_COUNT];
+    let mut rep_locality_total = [0u64; REP_LOCALITY_COUNT];
     let mut totals = [0u64; 5];
     let mut breakdown_totals = RepBreakdown::default();
     let mut all_segments = Vec::new();
@@ -995,6 +1067,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                 let samples = SampleCapabilities {
                     locality: record.contains_key("locality_version"),
                     activity: record.contains_key("activity_version"),
+                    rep_locality: record.contains_key("rep_locality_version"),
                 };
                 if let Some(previous) = sample_mode {
                     require(
@@ -1004,6 +1077,10 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                     require(
                         previous.activity == samples.activity,
                         "mixed activity capabilities",
+                    )?;
+                    require(
+                        previous.rep_locality == samples.rep_locality,
+                        "mixed REP locality capabilities",
                     )?;
                 }
                 sample_mode = Some(samples);
@@ -1135,6 +1212,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         let mut process_operand_bytes = 0u64;
         let mut process_locality = [0u64; 4];
         let mut process_activity = [0u64; ACTIVITY_COUNT];
+        let mut process_rep_locality = [0u64; REP_LOCALITY_COUNT];
         let exit_code = selected.last().ok_or("missing terminal image")?.1.exit_code;
         let images = selected.len();
         for (segment, values) in selected {
@@ -1176,7 +1254,12 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
             if let Some(counts) = values.activity {
                 add_counters(&mut activity_total, &counts)?;
                 add_counters(&mut process_activity, &counts)?;
-                row["activity"] = activity_json(counts);
+                row["activity"] = sample_json("activity_", ACTIVITY_FIELDS, counts);
+            }
+            if let Some(counts) = values.rep_locality {
+                insert_rep_locality(&mut row, counts)?;
+                add_counters(&mut rep_locality_total, &counts)?;
+                add_counters(&mut process_rep_locality, &counts)?;
             }
             all_segments.push(row);
         }
@@ -1195,7 +1278,10 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
             row["locality"] = locality_json(process_locality);
         }
         if sample_mode.is_some_and(|mode| mode.activity) {
-            row["activity"] = activity_json(process_activity);
+            row["activity"] = sample_json("activity_", ACTIVITY_FIELDS, process_activity);
+        }
+        if sample_mode.is_some_and(|mode| mode.rep_locality) {
+            insert_rep_locality(&mut row, process_rep_locality)?;
         }
         processes.insert(process, row);
     }
@@ -1255,7 +1341,10 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         result["locality"] = locality_json(locality_total);
     }
     if sample_mode.is_some_and(|mode| mode.activity) {
-        result["activity"] = activity_json(activity_total);
+        result["activity"] = sample_json("activity_", ACTIVITY_FIELDS, activity_total);
+    }
+    if sample_mode.is_some_and(|mode| mode.rep_locality) {
+        insert_rep_locality(&mut result, rep_locality_total)?;
     }
     if !policy.is_empty() {
         result["disallowed_cpu_features"] = json!(policy.split(',').collect::<Vec<_>>());

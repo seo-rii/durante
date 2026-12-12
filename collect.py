@@ -26,7 +26,8 @@ REP_BREAKDOWN_RAW_FIELDS = tuple('rep_' + field for field in REP_BREAKDOWN_FIELD
 LOCALITY_FIELDS = ('serial_pairs', 'serial_far', 'parallel_pairs', 'parallel_far')
 ACTIVITY_FIELDS = ('blocks', 'branch_pairs', 'changes', 'divides', 'indirect', 'excess_x4',
                    'addresses', 'regions', 'pressure_x128')
-SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_FIELDS}
+REP_LOCALITY_FIELDS = ('movs_wide_bytes', 'movs_stream_bytes', 'stos_wide_bytes', 'stos_stream_bytes')
+SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_FIELDS, 'rep_locality': REP_LOCALITY_FIELDS}
 SAMPLE_FIELDS = {group + '_' + field: group for group, keys in SAMPLES.items() for field in keys}
 
 
@@ -83,9 +84,9 @@ UINT_FIELDS = ('schema', 'client_version', 'pid', 'seq', 'parent_pid', 'child_pi
                'rep_breakdown_version', 'cpu_policy_version', 'cpuid_profile_version',
                'latency_bound_version', 'latency_bound_x16', 'memory_operand_bytes_version',
                'memory_operand_bytes', *REP_BREAKDOWN_RAW_FIELDS, 'locality_version',
-               'activity_version', *SAMPLE_FIELDS)
+               'activity_version', 'rep_locality_version', 'meter_protection_version', *SAMPLE_FIELDS)
 TEXT_FIELDS = ('authority', 'metric', 'segment', 'event', 'origin', 'parent_segment',
-               'sdk_version', 'quality', 'cpu_policy', 'cpuid_profile', 'feature')
+               'sdk_version', 'quality', 'cpu_policy', 'cpuid_profile', 'feature', 'vector')
 BOOL_FIELDS = ('rep_bytes_enabled', 'supported', 'valid', 'accounting_error',
                'threads_complete', 'app_exit_seen')
 
@@ -104,6 +105,8 @@ def validate_field_types(record):
             uint(value, key)
             if key == 'rep_breakdown_version':
                 require(value == 1, 'unsupported REP breakdown capability')
+            elif key == 'meter_protection_version':
+                require(value == 1 and record.get('event') == 'start', 'invalid meter protection capability')
             elif key == 'latency_bound_version':
                 require(value == 1, 'unsupported latency bound capability')
             elif key == 'memory_operand_bytes_version':
@@ -117,6 +120,11 @@ def validate_field_types(record):
                 require(value == 1, 'unsupported activity capability')
                 require(record.get('event') == 'start', 'activity capability outside start')
                 require('locality_version' in record, 'activity requires locality')
+            elif key == 'rep_locality_version':
+                require(value == 1, 'unsupported REP locality capability')
+                require(record.get('event') == 'start', 'REP locality capability outside start')
+                require('activity_version' in record and record.get('rep_bytes_enabled') is True
+                        and 'rep_breakdown_version' in record, 'REP locality requires activity and REP breakdown')
             elif key in SAMPLE_FIELDS:
                 require(record.get('event') in ('end', 'exec_attempt'), SAMPLE_FIELDS[key] + ' outside terminal')
         elif key in TEXT_FIELDS:
@@ -134,6 +142,8 @@ def validate_field_types(record):
         cpuid_profile(record)
     if 'feature' in record:
         require(record.get('event') == 'cpu_feature_violation', 'CPU feature outside violation')
+    if 'vector' in record:
+        require(record.get('event') == 'integrity_violation', 'integrity vector outside violation')
     if 'latency_bound_version' in record:
         require(record.get('event') == 'start', 'latency bound capability outside start')
     if 'latency_bound_x16' in record:
@@ -241,6 +251,14 @@ def load_records(directory):
         os.close(root)
 
 
+def validate_rep_locality(summary):
+    if 'rep_locality' in summary:
+        counts = summary['rep_locality']
+        for kind in ('movs', 'stos'):
+            require(counts[kind + '_stream_bytes'] <= counts[kind + '_wide_bytes']
+                    <= summary['rep_breakdown'][kind + '_bytes'], 'invalid REP locality counts')
+
+
 def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_version=None,
              operand_bytes_enabled=False, samples=()):
     values = {key: uint(record.get(key), key) for key in FIELDS}
@@ -309,6 +327,7 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
                 max(activity['divides'], activity['indirect']) <= 3 * blocks and
                 activity['excess_x4'] <= 127 * blocks and
                 activity['pressure_x128'] <= 2048 * blocks, 'invalid activity counts')
+    validate_rep_locality(result)
     return result
 
 
@@ -338,10 +357,14 @@ def aggregate(streams, root_pid):
     # unavailable result: a violating stream must not hide mixed policies.
     policy = None
     cpuid = None
+    protected = None
     for records in streams.values():
         for record in records:
             validate_field_types(record)
             if record.get('event') == 'start':
+                current = 'meter_protection_version' in record
+                require(protected is None or protected == current, 'mixed meter protection')
+                protected = current
                 current = cpu_policy(record)
                 require(policy is None or policy == current, 'mixed CPU policies')
                 policy = current
@@ -482,6 +505,7 @@ def aggregate(streams, root_pid):
         if operand_bytes_enabled:
             processes[process]['memory_operand_bytes'] = {'version': 1, 'bytes': process_operand_bytes}
         processes[process].update(process_samples)
+        validate_rep_locality(processes[process])
     require(set(spawn_edges) == set(processes) - {root_pid}, 'missing or unannounced child process')
     for child, (parent, parent_segment) in spawn_edges.items():
         require(parent in processes and processes[child]['parent_pid'] == parent and
@@ -508,6 +532,9 @@ def aggregate(streams, root_pid):
     if operand_bytes_enabled:
         result['memory_operand_bytes'] = {'version': 1, 'bytes': total_operand_bytes}
     result.update(sample_totals)
+    validate_rep_locality(result)
+    if protected:
+        result['meter_protection'] = {'version': 1}
     if policy:
         result['disallowed_cpu_features'] = policy.split(',')
     if cpuid:

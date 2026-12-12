@@ -97,7 +97,7 @@ typedef struct {
    * entries without a live clock, and by the live boundary callback), and its
    * value just after a RETRY rollback. */
   uint64_t entry_base, restart_base;
-  uint64_t fast_until; /* Exclusive pre-charge threshold; zero forces the callback. */
+  uint64_t fast_until; /* The raw TLS entry tests after subtracting. Zero forces a callback. */
   int64_t room_settled;
   byte *raw_tls_base; /* This thread's runtime segment base, for state restoration. */
   bool pending_stdin_read, received_stdin;
@@ -416,8 +416,8 @@ enum { LIVE_WORK_BATCH = 4096 };
 #define ENTRY_ROOM_CHARGED INT64_MIN
 
 /* In tls_live only, the low 32 bits count down and the high 32 hold a
- * checkpoint. A fast entry subtracts at most INT32_MAX from a nonnegative
- * value. The negative result still fits, and forces the next callback. */
+ * checkpoint. An entry subtracts at most INT32_MAX from a value of at
+ * least -1. A negative result fits and takes the callback immediately. */
 SCALAR static inline uint64_t *raw_write_slot(thread_data_t *d) {
   return (uint64_t *)(d->raw_tls_base + raw_tls_offset) + RAW_TLS_WRITE;
 }
@@ -533,7 +533,7 @@ SCALAR static void publish_live_work(thread_data_t *d, bool flush) {
  * least one instruction). Call before reading restart state. A non-REP retry
  * needs no first-block check for its counts: its unexecuted suffix was already
  * returned and the resumed block charges itself. */
-static void settle_restart(thread_data_t *d) {
+SCALAR static void settle_restart(thread_data_t *d) {
   if (!flat_inline || !d->restart_pc || d->instructions == d->restart_base)
     return;
   bool one_entry = d->entry_base == d->restart_base;
@@ -657,12 +657,13 @@ static void start_record(thread_data_t *d, const char *origin,
               ",\"origin\":\"%s\",\"parent_pid\":%d,"
               "\"parent_segment\":\"%s\",\"rep_bytes_enabled\":%s,"
               "\"rep_breakdown_version\":1,\"sdk_"
-              "version\":\"11.3.0\"%s%s%s%s%s%s",
+              "version\":\"11.3.0\"%s%s%s%s%s%s%s",
               origin, (int)parent, parent_segment,
               rep_bytes_enabled ? "true" : "false", policy_fields, cpuid_fields,
               latency_fields, memory_operand_bytes_enabled ? ",\"memory_operand_bytes_version\":1" : "",
               protect_meter ? ",\"meter_protection_version\":1" : "",
-              tls_live ? ",\"locality_version\":1,\"activity_version\":1" : "");
+              tls_live ? ",\"locality_version\":1,\"activity_version\":1" : "",
+              tls_live && rep_bytes_enabled ? ",\"rep_locality_version\":1" : "");
   route_event(d, "start", fields);
 }
 static void open_stream(const char *origin, process_id_t parent,
@@ -825,6 +826,17 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
         (unsigned long long)sum.pressure_x128);
     if (added <= 0 || (size_t)added >= sizeof(fields) - used)
       fail("activity record size exceeded");
+    if (rep_bytes_enabled) {
+      used += (size_t)added;
+      added = dr_snprintf(
+          fields + used, sizeof(fields) - used,
+          ",\"rep_locality_movs_wide_bytes\":%llu,\"rep_locality_movs_stream_bytes\":%llu,"
+          "\"rep_locality_stos_wide_bytes\":%llu,\"rep_locality_stos_stream_bytes\":%llu",
+          (unsigned long long)sum.movs_wide_bytes, (unsigned long long)sum.movs_stream_bytes,
+          (unsigned long long)sum.stos_wide_bytes, (unsigned long long)sum.stos_stream_bytes);
+      if (added <= 0 || (size_t)added >= sizeof(fields) - used)
+        fail("REP locality record size exceeded");
+    }
   }
   route_event(d, kind, fields);
 }
@@ -979,7 +991,7 @@ SCALAR static inline uint64_t *write_word(thread_data_t *d) {
 /* Settle a packed word stored by the write at expect_pc, or by the write that
  * ends at expect_next when expect_pc is NULL. A word stored by any other write
  * leaves no checkpoint, as a block entry after it does. */
-static void settle_write_checkpoint(thread_data_t *d, app_pc expect_pc, app_pc expect_next) {
+SCALAR static void settle_write_checkpoint(thread_data_t *d, app_pc expect_pc, app_pc expect_next) {
   uint64_t *word = write_word(d);
   if (!word || packed_checkpoint(word) == WRITE_WORD_SETTLED)
     return;
@@ -1214,16 +1226,70 @@ static uint32_t suffix_memory_bytes(instr_t *start) {
   return bytes < UINT32_MAX ? (uint32_t)bytes : UINT32_MAX;
 }
 
-/* Optional byte demand is deliberately separate from instruction count.  A
- * clean call only at REP MOVS/STOS observes the architectural repeat register
- * at that instruction, after any application instructions earlier in the BB.
- * Signals mark quality explicitly; requested bytes are not completed memory
- * transfers. CMPS/SCAS can stop early and
- * are counted as unsupported entries instead of charging their initial RCX.
- */
-static void observe_rep(app_pc pc, int opcode, int bytes, int count_reg) {
-  void *drcontext = dr_get_current_drcontext();
-  thread_data_t *data = thread_state(drcontext);
+/* A single long REP and many short REPs can move the same data. Compare
+ * the spread of start addresses plus the current request with a byte
+ * limit. Crossing it starts a new span and marks up to one span of work,
+ * including this operation. A larger request qualifies in full. This is
+ * an O(1) motion proxy, independent of direction and instruction width. */
+SCALAR static inline uint64_t rep_span_bytes(rep_span_t *s, uint64_t limit, uint64_t from,
+                                      uint64_t to, uint64_t bytes) {
+  if (!s->initialized) {
+    s->from_min = s->from_max = from;
+    s->to_min = s->to_max = to;
+    s->initialized = true;
+  } else {
+    if (from < s->from_min)
+      s->from_min = from;
+    if (from > s->from_max)
+      s->from_max = from;
+    if (to < s->to_min)
+      s->to_min = to;
+    if (to > s->to_max)
+      s->to_max = to;
+  }
+  if (bytes > limit || s->from_max - s->from_min > limit - bytes ||
+      s->to_max - s->to_min > limit - bytes) {
+    s->from_min = s->from_max = from;
+    s->to_min = s->to_max = to;
+    s->remaining = bytes > limit ? bytes : limit;
+  }
+  uint64_t counted = bytes < s->remaining ? bytes : s->remaining;
+  s->remaining -= counted;
+  return counted;
+}
+
+SCALAR static inline void observe_rep_span(activity_state_t *a, bool copy, uint64_t from, uint64_t to,
+                                    uint64_t bytes) {
+  if (!bytes)
+    return;
+  rep_history_t *h = copy ? &a->movs : &a->stos;
+  if (!copy)
+    from = 0;
+  uint64_t wide = rep_span_bytes(&h->wide, 1u << 20, from, to, bytes);
+  uint64_t stream = rep_span_bytes(&h->stream, 16u << 20, from, to, bytes);
+  /* The two spans can restart on different operations. Every byte in
+   * the larger class must also be in the smaller class. The enclosing
+   * operation counter was checked for overflow before this call. */
+  if (wide < stream)
+    wide = stream;
+  if (copy) {
+    a->sum.movs_wide_bytes += wide;
+    a->sum.movs_stream_bytes += stream;
+  } else {
+    a->sum.stos_wide_bytes += wide;
+    a->sum.stos_stream_bytes += stream;
+  }
+}
+
+/* Read REP MOVS/STOS operands at that instruction, after any earlier
+ * application instructions in the block. The first, second and fourth
+ * arguments already occupy RDI, RSI and RCX on Linux x86-64. Passing
+ * them directly avoids fetching a full machine context per entry.
+ * Address-size override truncates all three, regardless of element width.
+ * Requested bytes can exceed the actual transfer. CMPS/SCAS can stop
+ * early, so they contribute only to the unsupported count. */
+SCALAR static void observe_rep_state(thread_data_t *data, reg_t to, reg_t from, app_pc pc,
+                                     reg_t repeats, int opcode, int bytes, int count_reg) {
   if (data == NULL)
     fail("REP observation without thread state");
   settle_restart(data);
@@ -1231,17 +1297,19 @@ static void observe_rep(app_pc pc, int opcode, int bytes, int count_reg) {
   note_checkpoint_identity(write_word(data), IDENTITY_REP);
 #endif
   settle_write_checkpoint(data, pc, NULL);
-  set_fast_until(data, 0);
-  uint64_t repeats = 0;
+  /* The caller settled this block. Keep its instruction deadline for
+   * ordinary transfers. A pending sample or another operation may already
+   * have disarmed it, in which case we must not re-arm it. */
+  if (!bytes || data->restart_pc)
+    set_settled_deadline(data, 0);
   if (bytes != 0) {
-    dr_mcontext_t mc = {0};
-    mc.size = sizeof(mc);
-    mc.flags = DR_MC_INTEGER;
-    if (count_reg == DR_REG_NULL || !dr_get_mcontext(drcontext, &mc)) {
-      counter_error(&data->rep_error);
-      return;
+    if (count_reg == DR_REG_ECX) {
+      repeats = (uint32_t)repeats;
+      from = (uint32_t)from;
+      to = (uint32_t)to;
+    } else if (count_reg != DR_REG_RCX) {
+      goto invalid;
     }
-    repeats = reg_get_value((reg_id_t)count_reg, &mc);
   }
   bool resumed = data->restart_pc != NULL;
   uint64_t request = repeats;
@@ -1281,8 +1349,7 @@ static void observe_rep(app_pc pc, int opcode, int bytes, int count_reg) {
   if ((opcode != OP_rep_movs && opcode != OP_rep_stos) ||
       (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) ||
       repeats > UINT64_MAX / (unsigned)bytes) {
-    counter_error(&data->rep_error);
-    return;
+    goto invalid;
   }
   uint64_t requested_bytes = repeats * (unsigned)bytes;
   uint64_t *kind_bytes =
@@ -1295,14 +1362,46 @@ static void observe_rep(app_pc pc, int opcode, int bytes, int count_reg) {
       data->rep_entries == UINT64_MAX ||
       UINT64_MAX - *kind_bytes < requested_bytes ||
       *kind_entries == UINT64_MAX) {
-    counter_error(&data->rep_error);
-    return;
+    goto invalid;
   }
   data->rep_bytes += requested_bytes;
   ++data->rep_entries;
   *kind_bytes += requested_bytes;
   ++*kind_entries;
+  /* Only the changed byte total can newly require publication. As for
+   * instruction batches, publish the completed block at the next entry. */
+  if (live_work) {
+    uint64_t last = opcode == OP_rep_movs ? data->published_movs : data->published_stos;
+    if (*kind_bytes - last >= LIVE_WORK_BATCH)
+      set_settled_deadline(data, 0);
+  }
+  if (tls_live)
+    observe_rep_span(&data->activity, opcode == OP_rep_movs, from, to, requested_bytes);
+  return;
+invalid:
+  counter_error(&data->rep_error);
+  set_settled_deadline(data, 0);
 }
+
+static void observe_rep(reg_t to, reg_t from, app_pc pc, reg_t repeats, int opcode, int bytes,
+                        int count_reg) {
+  observe_rep_state(thread_state(dr_get_current_drcontext()), to, from, pc, repeats,
+                    opcode, bytes, count_reg);
+}
+
+#ifndef DURANTE_TEST_CHECKPOINT_IDENTITY
+/* The ordinary path gets the thread state directly from the raw TLS
+ * slot. One immediate for the three static operands keeps all arguments
+ * in registers. This callback and its callees must stay scalar. */
+enum { REP_WIDTH = 15, REP_STORE = 16, REP_ADDR32 = 32 };
+SCALAR static void observe_rep_tls(reg_t to, reg_t from, app_pc pc, reg_t repeats,
+                                  thread_data_t *data, unsigned spec) {
+  if (data)
+    settle_live_count(data);
+  observe_rep_state(data, to, from, pc, repeats, spec & REP_STORE ? OP_rep_stos : OP_rep_movs,
+                    spec & REP_WIDTH, spec & REP_ADDR32 ? DR_REG_ECX : DR_REG_RCX);
+}
+#endif
 
 /* A shared-VM child must take DR's ordinary syscall-exit path so its suspended
  * parent keeps the correct runtime state. Only our exit syscall may run after
@@ -1411,9 +1510,10 @@ SCALAR static reg_t sampled_reg(const thread_data_t *d, unsigned reg) {
 /* Direct mapping can repeatedly evict two hot regions whose virtual
  * addresses happen to collide. Keep four tags per set, most recent first.
  * Zero marks unused entries. A 52-bit page number plus one always fits. */
-SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t value) {
+SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned sets,
+                                        uint64_t value) {
   uint64_t tag = (value >> 12) + 1;
-  uint64_t *set = tables->tags[tag % REGION_SETS];
+  uint64_t *set = tags[tag % sets];
   if (set[0] == tag)
     return false;
   uint64_t carry = tag;
@@ -1427,6 +1527,10 @@ SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t
     carry = old;
   }
   return true;
+}
+
+SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t value) {
+  return insert_region(tables->tags, REGION_SETS, value);
 }
 
 SCALAR static reg_t stream_component(const thread_data_t *d, unsigned code) {
@@ -1469,16 +1573,29 @@ SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsi
 SCALAR static void finish_stream(thread_data_t *d) {
   activity_state_t *s = &d->activity;
   unsigned extra = 0;
+  bool cold = false;
   for (unsigned i = 0, stream = s->stream_word >> 8; stream; ++i, stream >>= 12) {
     uint64_t step = stream_address(d, stream) - s->stream_base[i];
     uint64_t old_step = s->stream_step[i];
     s->stream_step[i] = step;
+    uint64_t delta = stream_distance(step, 0);
+    /* A store or an address formed through a register copy can be the
+     * only access in a dense loop. Fill the earlier sample's empty slot
+     * once for a nonzero step of at most one cache line. */
+    if (i == 0 && s->stream_needs_address && delta && delta <= 64) {
+      ++s->sum.addresses;
+      s->sum.regions += region_replacement(s->tables, s->stream_base[0]);
+    }
     if (!(s->stream_active & (1u << i)) || step != old_step)
       continue;
-    uint64_t delta = stream_distance(step, 0);
     /* Ignore steps up to half a line. Price separation up to two lines
      * and a page, using a gentler slope above 128. */
     if (delta > 32) {
+      /* A short recurring ring can have the same step as a much
+       * larger traversal. Give each stream position its own history
+       * so a mirrored second stream cannot warm the first one.
+       * Observe both even if the first is cold. */
+      cold |= insert_region(s->tables->strided[i], STRIDE_SETS, s->stream_base[i]);
       unsigned span = delta > 4096 ? 4096 : (unsigned)delta;
       extra += 16 * ((span < 128 ? span : 128) - 32) + (span - 32) / 2;
     }
@@ -1486,8 +1603,13 @@ SCALAR static void finish_stream(thread_data_t *d) {
   s->stream_finished = true;
   if (extra) {
     extra = (extra + s->stream_count / 2) / s->stream_count;
-    s->sum.pressure_x128 += extra < s->stream_room ? extra : s->stream_room;
+    s->sum.pressure_x128 += cold || extra > s->stream_room ? s->stream_room : extra;
   }
+}
+
+SCALAR static inline uint32_t boundary_reads(const thread_data_t *d) {
+  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+  return (uint32_t)(slots[RAW_TLS_BOUNDARY_COUNT] >> 32);
 }
 
 /* A sampled conditional block forces one more callback for its successor.
@@ -1512,8 +1634,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
   if (!due && !same)
     return;
-  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
-  uint32_t word = (uint32_t)(slots[RAW_TLS_BOUNDARY_COUNT] >> 32);
+  uint32_t word = boundary_reads(d);
+  bool update = count <= 255 && (word & ~255u) == ACT_SIMD_UPDATE;
+  bool store = count <= 255 && word == ACT_LOOP_STORE;
+  if (store || update)
+    word &= 255;
   if (same && pc == s->stream_pc && word == s->stream_word && count == s->stream_count)
     finish_stream(d);
   if (!due)
@@ -1530,39 +1655,85 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
   s->sum.pressure_x128 += pressure;
-  if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH) && pressure < PRESSURE_LIMIT)
+  unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
+  bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
+  if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH) && pressure < PRESSURE_LIMIT) {
     start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure);
-  else
+    s->stream_needs_address = no_address;
+  } else {
     s->stream_word = 0;
+  }
   if (!desc)
     return;
   if (desc & ACT_BRANCH)
     s->pending = pc;
-  s->sum.divides += (desc >> ACT_DIV) & 3;
+  /* A long block contains more targets even if it has just one DIV.
+   * Bound the weight of a per-entry cost by the position of the target.
+   * Pressure already includes the normalized recurrence for every sample.
+   * Count its residual over one issue cycle. Give divisions two cycles
+   * where a recurrence contributed and four where none was available. */
+  uint64_t before = d->instructions - count;
+  uint64_t offset = d->locality.next > before ? d->locality.next - before : 0;
+  if (offset < (excess ? 8u : 16u))
+    s->sum.divides += (desc >> ACT_DIV) & 3;
+  if (offset < 4)
+    s->sum.excess_x4 += excess;
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
-  s->sum.excess_x4 += excess;
-  unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
-  if (base == DR_REG_RSP - DR_REG_RAX && index == base)
+  if (no_address)
     return;
   unsigned shift = (desc >> ACT_SCALE) & 3;
   uint64_t value = sampled_reg(d, base) + (sampled_reg(d, index) << shift);
+  if (store) {
+    /* Require two successive page insertions at the same store in
+     * eight sample intervals. A hit interrupts the run. Keep this
+     * separate from read addresses and both self-loop histories. */
+    bool cold = insert_region(s->tables->stores, STRIDE_SETS, value);
+    if (cold && pc == s->store_pc && s->sum.blocks - s->store_tick <= 8)
+      s->sum.pressure_x128 += PRESSURE_LIMIT - pressure;
+    s->store_pc = cold ? pc : NULL;
+    s->store_tick = s->sum.blocks;
+    return;
+  }
   ++s->sum.addresses;
   s->sum.regions += region_replacement(s->tables, value);
+  if (update) {
+    /* A repeated narrow range of vector updates can serialize through
+     * memory even across a multi-block loop. Bring the larger of issue
+     * and register recurrence up to a nominal ten cycles, once. */
+    unsigned bound = count + excess;
+    if (bound < 40 && pc == s->update_pc && stream_distance(value, s->update_at) <= 64) {
+      unsigned extra = (128 * (40 - bound) + count / 2) / count;
+      unsigned room = PRESSURE_LIMIT - pressure;
+      s->sum.pressure_x128 += extra < room ? extra : room;
+    }
+    s->update_pc = pc;
+    s->update_at = value;
+  }
 }
 
 /* Use the sampled register only while on the private boundary stack. A
  * fixed base and displacement cancel, so no application address is exposed
  * or dereferenced. Compare the byte distance on the 64-bit address ring. */
-SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
+SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_t desc) {
   locality_state_t *s = &d->locality;
   app_pc pending = s->pending_pc;
   s->pending_pc = NULL;
-  if (tag >= 0 || d->restart_pc || invalid_thread_work(d))
+  if (d->restart_pc || invalid_thread_work(d))
     return false;
-  /* A different successor discards the pair. Never extend a sampling
-   * window into a run of slow callbacks on alternating loop exits. */
-  if (pending && (pc != pending || s->pending_tag != tag))
+  if (tag >= 0) {
+    /* A one-trip loop can consume its last pointer just after the
+     * branch. Require a read using the same entry base, index and scale.
+     * Never extend the window beyond the immediate successor. */
+    if (!pending || !pc || pc == pending || !desc || !(boundary_reads(d) & 255u))
+      return false;
+    uint32_t prev = 0u - (uint32_t)s->pending_tag;
+    if ((prev & (LOCALITY_STACK | LOCALITY_PARALLEL | LOCALITY_UNROLLED)) ||
+        ((prev ^ desc) & ACT_ADDRESS_MASK))
+      return false;
+    tag = s->pending_tag;
+  } else if (pending && (pc != pending || s->pending_tag != tag)) {
     return false;
+  }
   uint32_t payload = 0u - (uint32_t)tag;
   bool scaled = (payload & LOCALITY_INDEX) != 0;
   unsigned reg = (payload >> (scaled ? ACT_INDEX : ACT_BASE)) & 15;
@@ -1592,9 +1763,9 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
 }
 
 /* Up to the next publication, an ordinary BB only clears the write checkpoint
- * and charges its count. REP can introduce a publishable byte delta, and replay
- * can roll back instructions or require a restart. Both callbacks disarm the
- * window. A syscall flush publishes early and can only move the boundary later. */
+ * and charges its count. REP disarms the window when a byte delta is due,
+ * replay when instructions can roll back or restart. A syscall flush
+ * publishes early and can only move the boundary later. */
 SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc first_pc) {
   /* Recover the actual count before any work, replay or clock accounting. */
   uint32_t desc = tls_live && ((unsigned)count >> 30) == 2 ? (unsigned)count : 0;
@@ -1607,8 +1778,14 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
     desc = ACT_TAG | ACT_BRANCH | (unsigned)count | (payload & LOCALITY_OPS) |
            (payload & LOCALITY_STACK ? ACT_NO_ADDRESS : (payload >> ACT_BASE) << ACT_BASE);
   }
-  if (d)
+  if (d) {
+    /* Raw TLS tested the countdown after subtracting this block. Return
+     * its provisional charge so that only earlier work can be published.
+     * charge_block_state handles this entry once, including any restart. */
+    if (tls_live)
+      store_live_room(d, live_room(d) + count);
     settle_live_count(d);
+  }
   uint64_t base = d ? d->instructions : 0;
   d = charge_block_state(d, count, first_pc);
   if (!d)
@@ -1620,36 +1797,45 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   /* No application entry runs inside this callback. Set the deadline once. */
   if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - 2 * LIVE_WORK_BATCH)
     goto blocked;
-  if (tls_live && (base >= d->locality.next || d->activity.pending))
-    observe_activity(d, desc, first_pc, base >= d->locality.next, (unsigned)count);
+  /* A target is a zero-based instruction position. Sampling the entry
+   * after a crossing weights blocks by their predecessors' lengths. */
+  bool sample = tls_live && d->instructions > d->locality.next;
+  if (tls_live && (sample || d->activity.pending))
+    observe_activity(d, desc, first_pc, sample, (unsigned)count);
   /* Keep the sampling cadence independent of whether syscall/REP work
    * published early. A forced second observation must not advance it. */
-  if (tls_live && (base >= d->locality.next || d->locality.pending_pc)) {
-    if (base >= d->locality.next) {
+  if (tls_live && (sample || d->locality.pending_pc)) {
+    if (sample) {
       /* A fixed period can sample just one phase of a periodic chain.
        * Vary the gap around a batch with a deterministic per-thread
        * xorshift32 stream. Never move a publication deadline. */
-      unsigned gap = LIVE_WORK_BATCH;
+      /* Advance from the target. Rounding down to the containing block
+       * on every step would sample more often in longer blocks. Consume
+       * any additional targets in a single oversized block only once. */
+      uint64_t next = d->locality.next < base ? base : d->locality.next;
       uint32_t x = d->locality.phase;
-      if (x) {
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        gap = LIVE_WORK_BATCH - 512 + (x >> 22);
-      } else {
-        x = 1;
-      }
+      do {
+        if (x) {
+          x ^= x << 13;
+          x ^= x >> 17;
+          x ^= x << 5;
+          next += LIVE_WORK_BATCH - 512 + (x >> 22);
+        } else {
+          x = 1;
+          next += LIVE_WORK_BATCH;
+        }
+      } while (next < d->instructions);
       d->locality.phase = x;
-      d->locality.next = base + gap;
+      d->locality.next = next;
     }
-    if (locality_sample(d, tag, first_pc))
+    if (locality_sample(d, tag, first_pc, desc))
       goto blocked;
   }
   if (tls_live && d->activity.pending)
     goto blocked;
   /* A permanently invalid thread can no longer publish. Other threads sharing
    * its page still publish their own deltas. Reserve room for the largest BB. */
-  uint64_t until = tls_live ? d->locality.next : UINT64_MAX - INT32_MAX;
+  uint64_t until = tls_live ? d->locality.next + 1 : UINT64_MAX - INT32_MAX;
   if (live_work && !invalid_thread_work(d)) {
     if (d->published_instructions > d->instructions)
       goto blocked;
@@ -2162,7 +2348,11 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
  * stores of the slow path never touch the slots restore_state() follows:
  *
  *   mov gs:SPILL_RCX, rcx         spilled
- *   movzx ecx, byte gs:WRITE+3    countdown sign, before this entry
+ *   mov ecx, dword gs:WRITE
+ *   lea ecx, [rcx - count]        zeroes the high 32 bits
+ *   mov qword gs:WRITE, rcx       charged and checkpoint cleared
+ *   bswap ecx
+ *   movzx ecx, cl                 top byte, zero iff nonnegative
  *   jecxz fast
  *   mov dword gs:BOUNDARY_COUNT, count
  *   mov dword gs:BOUNDARY_COUNT+4, reads
@@ -2170,14 +2360,11 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
  * fast:
- *   mov ecx, dword gs:WRITE
- *   lea ecx, [rcx - count]        zeroes the high 32 bits
- *   mov qword gs:WRITE, rcx       charged and checkpoint cleared
  *   mov rcx, gs:SPILL_RCX         complete
  * end:
  *
- * The callback runs at the same entries as for the other live entries: those
- * that find the countdown negative before they charge. */
+ * The callback takes back the provisional charge before accounting for
+ * the block. The sign check uses only registers and preserves the flags. */
 static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
                                 app_pc first_pc, instr_t **imm, const locality_site_t *site) {
 #define INSERT(i) \
@@ -2185,18 +2372,16 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
   instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
   opnd_t ecx = opnd_create_reg(DR_REG_ECX);
-  opnd_t sign = raw_slot(RAW_TLS_WRITE);
-  opnd_set_disp(&sign, opnd_get_disp(sign) + 3);
-  opnd_set_size(&sign, OPSZ_1);
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
-  INSERT(INSTR_CREATE_movzx(ctx, ecx, sign));
-  INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
-  emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
-  INSERT(fast);
   INSERT(INSTR_CREATE_mov_ld(ctx, ecx, raw_word_half(0)));
   INSERT(INSTR_CREATE_lea(ctx, ecx,
                           opnd_create_base_disp(DR_REG_RCX, DR_REG_NULL, 0, -count, OPSZ_lea)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), rcx));
+  INSERT(INSTR_CREATE_bswap(ctx, ecx));
+  INSERT(INSTR_CREATE_movzx(ctx, ecx, opnd_create_reg(DR_REG_CL)));
+  INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
+  emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
+  INSERT(fast);
   INSERT(INSTR_CREATE_mov_ld(ctx, rcx, raw_slot(RAW_TLS_SPILL_RCX)));
   INSERT(end);
 #undef INSERT
@@ -2306,7 +2491,7 @@ static bool entry_flags_dead(instrlist_t *bb) {
 
 /* The tls_live entry of a block whose flags are dead at entry:
  *
- *   cmp dword gs:WRITE, 0         countdown sign, before this entry
+ *   sub dword gs:WRITE, count     charged
  *   jns fast
  *   mov gs:SPILL_RCX, rcx         slow path only
  *   mov dword gs:BOUNDARY_COUNT, count
@@ -2315,7 +2500,6 @@ static bool entry_flags_dead(instrlist_t *bb) {
  *   lea rcx, [end]
  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
  * fast:
- *   sub dword gs:WRITE, count     charged
  *   mov dword gs:WRITE+4, 0       complete
  * end:
  *
@@ -2326,12 +2510,11 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
   instr_t *fast = INSTR_CREATE_label(ctx), *end = INSTR_CREATE_label(ctx);
-  INSERT(INSTR_CREATE_cmp(ctx, raw_word_half(0), OPND_CREATE_INT8(0)));
+  INSERT(INSTR_CREATE_sub(ctx, raw_word_half(0), OPND_CREATE_INT32(count)));
   INSERT(INSTR_CREATE_jcc(ctx, OP_jns_short, opnd_create_instr(fast)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
   emit_tls_slow_path(ctx, bb, where, count, first_pc, imm, site, end);
   INSERT(fast);
-  INSERT(INSTR_CREATE_sub(ctx, raw_word_half(0), OPND_CREATE_INT32(count)));
   INSERT(INSTR_CREATE_mov_st(ctx, raw_word_half(4), OPND_CREATE_INT32(0)));
   INSERT(end);
 #undef INSERT
@@ -2415,8 +2598,12 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
       opnd_t dst = instr_get_dst(&ins, 0), src = instr_get_src(&ins, 0);
       if (op == OP_mov_st && is_raw_slot(dst, RAW_TLS_SPILL_RCX) && is_reg(src, DR_REG_RCX)) {
         spilled = true;
-        charged = false;
-        count = 0;
+        /* The flag-dead entry spills only after the SUB on its slow
+         * path. Relocation there must undo both the charge and spill. */
+        if (!subtracted) {
+          charged = false;
+          count = 0;
+        }
       } else if (op == OP_lea && spilled && is_reg(dst, DR_REG_ECX) && opnd_is_base_disp(src) &&
                  opnd_get_base(src) == DR_REG_RCX && opnd_get_index(src) == DR_REG_NULL) {
         count = -(int64_t)opnd_get_disp(src);
@@ -2833,6 +3020,14 @@ static bool insert_write_checkpoint(void *ctx, instrlist_t *bb, instr_t *where,
   return true;
 }
 
+static void clear_pending_samples(thread_data_t *d) {
+  d->locality.pending_pc = NULL;
+  d->activity.pending = NULL;
+  d->activity.stream_word = 0;
+  d->activity.update_pc = NULL;
+  d->activity.store_pc = NULL;
+}
+
 static void code_replay(void *ctx, int reason, app_pc source_pc,
                         app_pc target_pc) {
 #ifdef DURANTE_L1D_PROBE
@@ -2845,9 +3040,7 @@ static void code_replay(void *ctx, int reason, app_pc source_pc,
     __atomic_store_n(&replay_without_tls, 1, __ATOMIC_RELAXED);
     return;
   }
-  d->locality.pending_pc = NULL;
-  d->activity.pending = NULL;
-  d->activity.stream_word = 0;
+  clear_pending_samples(d);
   check_flat_counter(d);
   settle_restart(d);
   /* A retry names the write; a completed write names where it continues. */
@@ -3155,18 +3348,32 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
       }
       if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8)
         fail("unknown REP MOVS/STOS element width");
-      dr_insert_clean_call_ex(drcontext, bb, where, (void *)observe_rep,
-                              DR_CLEANCALL_READS_APP_CONTEXT, 4,
-                              OPND_CREATE_INTPTR(instr_get_app_pc(where)),
-                              OPND_CREATE_INT32(op),
-                              OPND_CREATE_INT32(bytes),
-                              OPND_CREATE_INT32(count_reg));
+#ifndef DURANTE_TEST_CHECKPOINT_IDENTITY
+      if (tls_live && (count_reg == DR_REG_ECX || count_reg == DR_REG_RCX)) {
+        unsigned spec = (unsigned)bytes | (op == OP_rep_stos ? REP_STORE : 0) |
+                        (count_reg == DR_REG_ECX ? REP_ADDR32 : 0);
+        dr_insert_clean_call_ex(drcontext, bb, where, (void *)observe_rep_tls,
+                                DR_CLEANCALL_READS_APP_CONTEXT | DR_CLEANCALL_NOSAVE_XMM, 6,
+                                opnd_create_reg(DR_REG_RDI), opnd_create_reg(DR_REG_RSI),
+                                OPND_CREATE_INTPTR(instr_get_app_pc(where)), opnd_create_reg(DR_REG_RCX),
+                                raw_slot(RAW_TLS_STATE), OPND_CREATE_INT32(spec));
+      } else
+#endif
+      {
+        dr_insert_clean_call_ex(drcontext, bb, where, (void *)observe_rep,
+                                DR_CLEANCALL_READS_APP_CONTEXT, 7,
+                                opnd_create_reg(DR_REG_RDI), opnd_create_reg(DR_REG_RSI),
+                                OPND_CREATE_INTPTR(instr_get_app_pc(where)), opnd_create_reg(DR_REG_RCX),
+                                OPND_CREATE_INT32(op), OPND_CREATE_INT32(bytes),
+                                OPND_CREATE_INT32(count_reg));
+      }
     } else if (op == OP_rep_cmps || op == OP_repne_cmps || op == OP_rep_scas ||
                op == OP_repne_scas || op == OP_rep_lods || op == OP_rep_ins ||
                op == OP_rep_outs) {
       dr_insert_clean_call_ex(drcontext, bb, where, (void *)observe_rep,
-                              DR_CLEANCALL_READS_APP_CONTEXT, 4,
-                              OPND_CREATE_INTPTR(instr_get_app_pc(where)),
+                              DR_CLEANCALL_READS_APP_CONTEXT, 7,
+                              OPND_CREATE_INT32(0), OPND_CREATE_INT32(0),
+                              OPND_CREATE_INTPTR(instr_get_app_pc(where)), OPND_CREATE_INT32(0),
                               OPND_CREATE_INT32(op),
                               OPND_CREATE_INT32(0),
                               OPND_CREATE_INT32(DR_REG_NULL));
@@ -3433,9 +3640,7 @@ static dr_signal_action_t signal_event(void *ctx, dr_siginfo_t *info) {
     protect_signal(ctx, d, info);
   if (!d || d->signals == UINT64_MAX)
     fail("signal accounting overflow");
-  d->locality.pending_pc = NULL;
-  d->activity.pending = NULL;
-  d->activity.stream_word = 0;
+  clear_pending_samples(d);
   ++d->signals;
   return DR_SIGNAL_DELIVER;
 }

@@ -8,6 +8,7 @@ preserved as a bounded bundle of raw records, collector outputs and identities.
 Replay uses current collectors; paths and commands in saved metadata are never run.
 """
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -44,11 +45,92 @@ FIELDS = ('extra', 'result', 'parent_pid', 'instructions', 'seq', 'schema', 'val
           'locality_parallel_pairs', 'locality_parallel_far',
           'activity_version', 'activity_blocks', 'activity_branch_pairs', 'activity_changes',
           'activity_divides', 'activity_indirect', 'activity_excess_x4', 'activity_addresses',
-          'activity_regions', 'activity_pressure_x128')
+          'activity_regions', 'activity_pressure_x128', 'rep_locality_version',
+          *('rep_locality_' + k for k in reference.REP_LOCALITY_FIELDS))
 
 
 def encode(rows):
     return b''.join(json.dumps(row, separators=(',', ':')).encode() + b'\n' for row in rows)
+
+
+def boundary_cases(vectors):
+    """Exercise distinctions that random single-field edits seldom reach."""
+    by_name = {v['name']: v for v in vectors}
+    for name in ('failed-exec', 'fork-exec'):
+        case = by_name[name]
+        for stream, rows in case['files'].items():
+            for i, row in enumerate(rows):
+                if row['event'] != 'exec_attempt':
+                    continue
+                for field in (*reference.FIELDS, 'valid', 'accounting_error', 'threads_started',
+                              'threads_finished', 'threads_complete', 'quality', 'app_exit_code'):
+                    for action in ('omit', 'null'):
+                        edited = dict(row)
+                        if action == 'omit':
+                            del edited[field]
+                        else:
+                            edited[field] = None
+                        files = {k: encode(v) for k, v in case['files'].items()}
+                        files[stream] = encode([*rows[:i], edited, *rows[i+1:]])
+                        yield case, files, action + '-' + field
+
+    case = by_name['single']
+    (stream, rows), = case['files'].items()
+    for operation, index, extra in (
+        ('protected', 0, '"meter_protection_version":1'),
+        ('unknown-protection', 0, '"meter_protection_version":2'),
+        ('terminal-protection', 1, '"meter_protection_version":1'),
+        ('terminal-vector', 1, '"vector":"abc"'),
+        ('long-overflow', 0, '"extra":1' + '0' * 800 + 'e-491'),
+        ('long-finite', 0, '"extra":1' + '0' * 800 + 'e-492'),
+    ):
+        lines = encode(rows).splitlines()
+        lines[index] = lines[index][:-1] + b',' + extra.encode() + b'}'
+        yield case, {stream: b'\n'.join(lines) + b'\n'}, operation
+
+
+def rep_locality_cases(vectors):
+    """Exercise the optional REP group with a fork and both exec outcomes."""
+    case = next(v for v in vectors if v['name'] == 'activity-fork-exec')
+    streams = {name: [dict(row) for row in rows] for name, rows in case['files'].items()}
+    for rows in streams.values():
+        for row in rows:
+            if row['event'] == 'start':
+                row.update(rep_bytes_enabled=True, rep_breakdown_version=1, rep_locality_version=1)
+            elif row['event'] in ('end', 'exec_attempt'):
+                row.update(rep_bytes=24, rep_entries=2, rep_movs_entries=1, rep_stos_entries=1,
+                           rep_movs_bytes=8, rep_stos_bytes=16,
+                           rep_locality_movs_wide_bytes=7, rep_locality_movs_stream_bytes=4,
+                           rep_locality_stos_wide_bytes=16, rep_locality_stos_stream_bytes=10)
+    files = {name: encode(rows) for name, rows in streams.items()}
+    yield case, files, 'rep-locality'
+
+    # Single-field random mutations rarely reach a complete declaration
+    # with otherwise correct counters. Keep every other row intact.
+    edits = [
+        (1, 0, 'rep_locality_version', 2),
+        (1, 0, 'rep_bytes_enabled', False),
+        (1, 0, 'activity_version', None),
+        (1, 0, 'rep_breakdown_version', None),
+        (2, 2, 'rep_locality_version', None),
+        (1, 1, 'rep_locality_stos_stream_bytes', 0),
+        (1, 2, 'rep_locality_movs_stream_bytes', False),  # Discarded checkpoint stays typed.
+        (2, 1, 'rep_locality_movs_wide_bytes', 9),
+        (2, 1, 'rep_locality_movs_stream_bytes', 8),
+        (2, -1, 'rep_locality_stos_wide_bytes', 17),
+        (1, -1, 'rep_locality_stos_stream_bytes', 17),
+    ]
+    for key in reference.REP_LOCALITY_FIELDS:
+        edits.extend([(2, 1, 'rep_locality_' + key, None), (1, -1, 'rep_locality_' + key, 1 << 64)])
+    for pid, index, field, value in edits:
+        name = f'process-{pid}.jsonl'
+        rows = list(streams[name])
+        rows[index] = dict(rows[index])
+        if value is None:
+            del rows[index][field]
+        else:
+            rows[index][field] = value
+        yield case, {**files, name: encode(rows)}, f'rep-locality-{pid}-{index}-{field}'
 
 
 def mutate(case, index, rng):
@@ -123,7 +205,7 @@ def no_partial_totals(result):
             raise AssertionError('invalid result was marked complete')
         if any(key in result for key in ('instructions', 'rep_bytes', 'rep_entries',
                'unsupported_rep_entries', 'signals_observed', 'rep_breakdown', 'latency_bound', 'memory_operand_bytes',
-               'locality', 'activity', 'processes', 'segments')):
+               'locality', 'activity', 'rep_locality', 'meter_protection', 'processes', 'segments')):
             raise AssertionError('invalid result exposed partial totals')
 
 
@@ -143,7 +225,7 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def tool_identities(binary):
+def tool_identities(binary, timeout=3):
     tools = {}
     for name, path in (('native', binary), ('reference', ROOT / 'collect.py'),
                        ('python', Path(sys.executable).resolve()),
@@ -155,7 +237,7 @@ def tool_identities(binary):
     tools['python']['version'] = sys.version
     # Metadata only. A binary hash does not attest which source built it.
     revision = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'],
-                              capture_output=True, text=True, timeout=3, check=False)
+                              capture_output=True, text=True, timeout=timeout, check=False)
     tools['source_revision'] = revision.stdout.strip() if revision.returncode == 0 else None
     return tools
 
@@ -266,7 +348,7 @@ def valid_inputs(files, root_pid):
         raise ValueError('record total exceeds bundle byte bound')
 
 
-def inspect_case(binary, files, root_pid):
+def inspect_case(binary, files, root_pid, timeout=3):
     valid_inputs(files, root_pid)
     # Replay copies validated bytes to an owned directory. Collectors never open
     # paths in the supplied bundle, even if it changes after validation.
@@ -276,9 +358,9 @@ def inspect_case(binary, files, root_pid):
             (directory / name).write_bytes(data)
         arguments = ['--dir', str(directory), '--root-pid', str(root_pid)]
         observations = {
-            'native': run_collector([str(binary), 'collect', *arguments]),
+            'native': run_collector([str(binary), 'collect', *arguments], timeout=timeout),
             'reference': run_collector([sys.executable, '-I', '-B', str(ROOT / 'collect.py'),
-                                        *arguments]),
+                                        *arguments], timeout=timeout),
         }
     return compare(observations), observations
 
@@ -442,17 +524,25 @@ def load_bundle(path):
         os.close(directory)
 
 
-def run_and_preserve(binary, files, root_pid, context, failure_dir, before):
-    result, observations = inspect_case(binary, files, root_pid)
+def run_and_preserve(binary, files, root_pid, context, failure_dir, before, export=None, *, timeout=3):
+    result, observations = inspect_case(binary, files, root_pid, timeout=timeout)
     try:
-        after = tool_identities(binary)
+        after = tool_identities(binary, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as error:
         after = {'error': str(error)[:500]}
     if before != after:
-        result = {'passed': False, 'valid': None, 'reason': 'collector or harness inputs changed'}
+        reason = ('cannot verify collector or harness inputs' if 'error' in after
+                  else 'collector or harness inputs changed')
+        result = {'passed': False, 'valid': None, 'reason': reason}
     if not result['passed']:
         save_bundle(failure_dir, files, root_pid, context, result, observations, before, after)
         result['bundle'] = str(failure_dir)
+    elif export is not None:
+        # Preserve invalid UTF-8, duplicates and framing exactly for other collectors.
+        row = {**context, 'root_pid': root_pid,
+               'files': {name: base64.b64encode(data).decode('ascii') for name, data in files.items()},
+               'report': json.loads(observations['reference']['stdout'])}
+        print(json.dumps(row, allow_nan=False, separators=(',', ':')), file=export)
     return result
 
 
@@ -461,33 +551,54 @@ def main(argv=None):
     parser.add_argument('--collector-bin', type=Path, required=True)
     parser.add_argument('--cases', type=int, default=512)
     parser.add_argument('--seed', type=int, default=20261111)
+    parser.add_argument('--timeout-seconds', type=int, default=120,
+                        help='campaign time limit (per-collector bounds still apply)')
+    parser.add_argument('--process-timeout-seconds', type=int, default=3,
+                        help='time limit for each collector or revision query on a shared host (1..60)')
     parser.add_argument('--failure-dir', type=Path, default=Path('.results/differential-failure'),
                         help='new private directory, created only on a failed comparison')
-    parser.add_argument('--replay', type=Path, help='replay saved raw records with current collectors')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--replay', type=Path, help='replay saved raw records with current collectors')
+    mode.add_argument('--export-passed', type=Path,
+                      help='new private JSONL file for cross-project tests, consume only after success')
     args = parser.parse_args(argv)
     if not 1 <= args.cases <= 10000:
         parser.error('cases must be between 1 and 10000')
+    if not 1 <= args.timeout_seconds <= 3600:
+        parser.error('timeout must be between 1 and 3600 seconds')
+    if not 1 <= args.process_timeout_seconds <= 60:
+        parser.error('process timeout must be between 1 and 60 seconds')
     if os.path.lexists(args.failure_dir):
         parser.error('--failure-dir must not already exist')
+    if args.export_passed is not None and args.export_passed.resolve() == args.failure_dir.resolve():
+        parser.error('export and failure paths must be separate')
+    export = None
     try:
         binary = args.collector_bin.resolve(strict=True)
-        before = tool_identities(binary)
+        before = tool_identities(binary, timeout=args.process_timeout_seconds)
         if args.replay is not None:
             original, files = load_bundle(args.replay)
             context = {'replay_of': str(args.replay), 'original_context': original['context']}
             result = run_and_preserve(binary, files, original['root_pid'], context,
-                                      args.failure_dir, before)
+                                      args.failure_dir, before, timeout=args.process_timeout_seconds)
             result.update(replay=True, original_failure=original['failure'],
                           original_tools=original['tools_before'], current_tools=before)
             print(json.dumps(result, allow_nan=False))
             return 0 if result['passed'] else 1
         vectors = json.loads((ROOT / 'tests/protocol_vectors.json').read_text())['cases']
+        boundaries = list(boundary_cases(vectors))
+        boundaries.extend(rep_locality_cases(vectors))
+        if args.export_passed is not None:
+            fd = os.open(args.export_passed, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            export = os.fdopen(fd, 'w', encoding='utf-8')
+            print(json.dumps({'schema': 1, 'cases': args.cases, 'seed': args.seed,
+                              'vectors_sha256': before['vectors']['sha256']}), file=export)
         rng = random.Random(args.seed)
         started = time.monotonic()
         accepted = rejected = 0
         for index in range(args.cases):
-            if time.monotonic() - started > 120:
-                raise RuntimeError('differential campaign exceeded 120 seconds')
+            if time.monotonic() - started > args.timeout_seconds:
+                raise RuntimeError(f'differential campaign exceeded {args.timeout_seconds} seconds')
             # Visit every fixed contract before mutation. Coupling vector and
             # mutation indices can otherwise mutate a valid capability case on
             # every visit and never compare its successful aggregate.
@@ -495,19 +606,23 @@ def main(argv=None):
                 case = vectors[index]
                 files = {name: encode(rows) for name, rows in case['files'].items()}
                 operation = 'unmodified-vector'
+            elif index < len(vectors) + len(boundaries):
+                case, files, operation = boundaries[index - len(vectors)]
             else:
-                mutation = index - len(vectors)
+                mutation = index - len(vectors) - len(boundaries)
                 case = vectors[0] if mutation % 16 in (1, 2, 3, 4, 5) else vectors[mutation % len(vectors)]
                 files, operation = mutate(case, mutation, rng)
             context = {'seed': args.seed, 'case_index': index, 'baseline': case['name'],
                        'operation': operation}
             result = run_and_preserve(binary, files, case['root_pid'], context,
-                                      args.failure_dir, before)
+                                      args.failure_dir, before, export, timeout=args.process_timeout_seconds)
             if not result['passed']:
                 print(json.dumps({**context, **result}, allow_nan=False))
                 return 1
             accepted += result['valid']
             rejected += not result['valid']
+        if export is not None:
+            export.flush()
         print(json.dumps({'passed': True, 'seed': args.seed, 'cases': args.cases,
                           'accepted': accepted, 'rejected': rejected,
                           'elapsed_seconds': round(time.monotonic() - started, 3),
@@ -517,6 +632,9 @@ def main(argv=None):
             subprocess.SubprocessError) as error:
         print(json.dumps({'passed': False, 'reason': str(error)[:500]}, allow_nan=False))
         return 2
+    finally:
+        if export is not None:
+            export.close()
 
 
 if __name__ == '__main__':

@@ -1,7 +1,8 @@
-"""The live boundary callback must not need a saved vector or x87 state.
+"""The live boundary and raw REP callbacks require only general registers.
 
 Live block entries reach the callback through a routine that saves only the
-general registers the ABI lets a callee change. That is correct only while no
+general registers the ABI lets a callee change. The REP clean call also
+skips the vector register saves. That is correct only while no
 instruction the callback can reach touches any other register, so this reads
 the built client: everything reachable from the callback is general-register
 code, and it leaves the client only on the path that ends the process.
@@ -58,7 +59,7 @@ def violations(functions, entry=CALLBACK, fatal=FATAL):
             if not (mnemonic.startswith("call") or mnemonic.startswith("j")):
                 continue
             target = TARGET.search(operands)
-            if not target:
+            if not target or operands.lstrip().startswith("*"):
                 # An indirect transfer could reach anything.
                 found.append(where)
             elif target.group(1) in fatal:
@@ -87,6 +88,7 @@ class BoundaryCallbackTests(unittest.TestCase):
                                   ("helper", ("kmovw", "%k1,%eax")),
                                   ("entry.cold", ("call", "5000 <memcpy@plt>")),
                                   ("entry.cold", ("call", "*%rax")),
+                                  ("entry.cold", ("call", "*0x8(%rip) # 1010 <helper+0x10>")),
                                   ("helper", ("jmp", "6000 <unknown>"))):
             changed = dict(functions, **{name: [instruction, *functions[name]]})
             self.assertEqual(len(violations(changed, "entry")), 1, instruction)
@@ -103,8 +105,10 @@ class BoundaryCallbackTests(unittest.TestCase):
                 self.fail(f"cannot disassemble the client at {client}")
             self.skipTest("build the client or set DURANTE_TEST_CLIENT to check its callback")
         functions = disassemble(client)
-        self.assertGreater(len(functions.get(CALLBACK, [])), 10)
-        self.assertEqual(violations(functions), [])
+        for callback in (CALLBACK, "observe_rep_tls"):
+            with self.subTest(callback=callback):
+                self.assertGreater(len(functions.get(callback, [])), 10)
+                self.assertEqual(violations(functions, callback), [])
 
 
 if __name__ == "__main__":

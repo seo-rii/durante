@@ -1,4 +1,5 @@
 """Exercise real bounded collector subprocesses and untrusted replay bundles."""
+import base64
 import contextlib
 import io
 import json
@@ -15,6 +16,43 @@ import differential_collect as differential
 
 
 class DifferentialReplayTests(unittest.TestCase):
+    def test_rep_locality_cases_cover_groups_and_selected_checkpoints(self):
+        vectors = json.loads((differential.ROOT / 'tests/protocol_vectors.json').read_bytes())['cases']
+        cases = list(differential.rep_locality_cases(vectors))
+        self.assertEqual(len(cases), 20)
+        for case, files, operation in cases:
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as tmp:
+                for name, data in files.items():
+                    (Path(tmp) / name).write_bytes(data)
+                report = differential.reference.collect(Path(tmp), case['root_pid'])
+                self.assertIs(report['valid'], operation == 'rep-locality')
+                differential.no_partial_totals(report)
+                if report['valid']:
+                    self.assertEqual(report['rep_locality'], dict(
+                        version=1, movs_wide_bytes=21, movs_stream_bytes=12,
+                        stos_wide_bytes=48, stos_stream_bytes=30))
+                else:
+                    with self.assertRaisesRegex(AssertionError, 'partial totals'):
+                        differential.no_partial_totals(dict(report, rep_locality={}))
+
+    def test_boundary_cases_select_only_successful_exec_checkpoints(self):
+        vectors = json.loads((differential.ROOT / 'tests/protocol_vectors.json').read_bytes())['cases']
+        cases = list(differential.boundary_cases(vectors))
+        self.assertEqual(len(cases), 54)
+        for case, files, operation in cases:
+            with self.subTest(case=case['name'], operation=operation), tempfile.TemporaryDirectory() as tmp:
+                for name, data in files.items():
+                    (Path(tmp) / name).write_bytes(data)
+                report = differential.reference.collect(Path(tmp), case['root_pid'])
+                valid = ((case['name'] == 'failed-exec' and operation.startswith('omit-'))
+                         or operation in ('protected', 'long-finite'))
+                self.assertIs(report['valid'], valid)
+                differential.no_partial_totals(report)
+                if operation == 'protected':
+                    self.assertEqual(report['meter_protection'], {'version': 1})
+                if valid and case['name'] == 'failed-exec':
+                    self.assertEqual(report['instructions'], 125)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='durante-replay-test-')
         self.addCleanup(self.temporary.cleanup)
@@ -58,6 +96,62 @@ class DifferentialReplayTests(unittest.TestCase):
         data = json.loads(file.read_text())
         edit(data)
         file.write_text(json.dumps(data))
+
+    def test_export_contains_only_compared_records_and_cannot_overwrite(self):
+        export = self.root / 'passed.jsonl'
+        args = ('--cases', '1', '--seed', '7', '--export-passed', str(export))
+        code, result = self.invoke(self.current, self.root / 'failure', *args)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(stat.S_IMODE(export.stat().st_mode), 0o600)
+        header, row = map(json.loads, export.read_text().splitlines())
+        self.assertEqual(header, {'schema': 1, 'cases': 1, 'seed': 7, 'vectors_sha256':
+                                  result['tools']['vectors']['sha256']})
+        self.assertEqual((row['case_index'], row['root_pid'], row['report']),
+                         (0, self.root_pid, self.good))
+        self.assertEqual({k: base64.b64decode(v) for k, v in row['files'].items()}, self.files)
+        original = export.read_bytes()
+        self.assertEqual(self.invoke(self.current, self.root / 'failure', *args)[0], 2)
+        self.assertEqual(export.read_bytes(), original)
+        export.unlink()
+        self.assertEqual(self.invoke(self.original, self.root / 'failure', *args)[0], 1)
+        self.assertEqual(len(export.read_text().splitlines()), 1)
+
+    def test_process_bound_covers_each_collector_and_revision_query(self):
+        with patch.object(differential, 'tool_identities', wraps=differential.tool_identities) as queries, \
+             patch.object(differential, 'run_collector', wraps=differential.run_collector) as collectors:
+            code, result = self.invoke(self.current, self.root / 'failure', '--cases', '1',
+                                       '--process-timeout-seconds', '17')
+        self.assertEqual(code, 0, result)
+        for calls in (queries, collectors):
+            self.assertEqual([c.kwargs['timeout'] for c in calls.call_args_list], [17, 17])
+        for invalid in ('0', '61'):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.invoke(self.current, self.root / 'failure', '--process-timeout-seconds', invalid)
+
+    def test_failed_revision_query_stops_the_export(self):
+        export = self.root / 'incomplete.jsonl'
+        before = differential.tool_identities(self.current)
+        with patch.object(differential, 'tool_identities', side_effect=[before, OSError('unavailable')]):
+            code, result = self.invoke(self.current, self.root / 'failure', '--cases', '1',
+                                       '--export-passed', str(export))
+        self.assertEqual(code, 1)
+        self.assertIn('cannot verify', result['reason'])
+        self.assertEqual(len(export.read_bytes().splitlines()), 1)
+
+    def test_export_preserves_rejected_raw_bytes(self):
+        files = {next(iter(self.files)): b'\xff\x00\r\n{}'}
+        output = io.StringIO()
+        # Both invocations use the real filesystem collector for this malformed stream.
+        binary = self.collector('reference', 'import os,sys\nos.execv(sys.executable, '
+                                '[sys.executable, ' + repr(str(differential.ROOT / 'collect.py')) +
+                                ', *sys.argv[2:]])\n')
+        result = differential.run_and_preserve(
+            binary, files, self.root_pid, {'case_index': 0}, self.root / 'failure',
+            differential.tool_identities(binary), output)
+        self.assertTrue(result['passed'], result)
+        row = json.loads(output.getvalue())
+        self.assertFalse(row['report']['valid'])
+        self.assertEqual({k: base64.b64decode(v) for k, v in row['files'].items()}, files)
 
     def test_failure_bundle_preserves_inputs_both_outputs_and_identities(self):
         path = self.bundle()

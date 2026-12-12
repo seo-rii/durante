@@ -7,6 +7,7 @@
 enum {
   ACT_BRANCH = 1u << 8, ACT_DIV = 9, ACT_INDIRECT = 11, ACT_EXCESS = 13,
   ACT_BASE = 20, ACT_INDEX = 24, ACT_SCALE = 28, ACT_TAG = 0x80000000u,
+  ACT_ADDRESS_MASK = (1u << (ACT_SCALE + 2)) - (1u << ACT_BASE),
   ACT_NO_ADDRESS = ((DR_REG_RSP - DR_REG_RAX) << ACT_BASE) |
                    ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX)
 };
@@ -27,6 +28,17 @@ static unsigned gpr_bit(opnd_t op) {
  * measures the motion of address registers, not an actual page miss. */
 static unsigned address_reg(reg_id_t r) {
   return (r == DR_REG_NULL ? DR_REG_RSP : r) - DR_REG_RAX;
+}
+
+static unsigned address_bits(opnd_t a) {
+  if (!opnd_is_near_base_disp(a) || opnd_is_disp_short_addr(a) ||
+      opnd_get_segment(a) != DR_REG_NULL)
+    return 0;
+  reg_id_t b = opnd_get_base(a), x = opnd_get_index(a);
+  if ((b != DR_REG_NULL && (b < DR_REG_RAX || b > DR_REG_R15)) ||
+      (x != DR_REG_NULL && (x < DR_REG_RAX || x > DR_REG_R15)))
+    return 0;
+  return activity_reg_bit(b) | activity_reg_bit(x);
 }
 
 static uint32_t activity_address(opnd_t a) {
@@ -125,9 +137,50 @@ static unsigned stream_operands(instrlist_t *bb, unsigned modified) {
   return first;
 }
 
+static unsigned vector_bit(opnd_t op) {
+  if (!opnd_is_reg(op))
+    return 0;
+  reg_id_t r = opnd_get_reg(op);
+  if (r >= DR_REG_XMM0 && r <= DR_REG_XMM31)
+    return 1u << (r - DR_REG_XMM0);
+  if (r >= DR_REG_YMM0 && r <= DR_REG_YMM31)
+    return 1u << (r - DR_REG_YMM0);
+  if (r >= DR_REG_ZMM0 && r <= DR_REG_ZMM31)
+    return 1u << (r - DR_REG_ZMM0);
+  return 0;
+}
+
+/* Only trace a matching read and write. Follow register dependencies
+ * through copies and arithmetic, without claiming to resolve individual
+ * vector lanes. A self-XOR breaks the dependency. */
+static bool vector_update(instr_t *read, instr_t *write) {
+  unsigned live = vector_bit(instr_get_dst(read, 0));
+  for (instr_t *in = instr_get_next(read); in != write && live; in = instr_get_next(in)) {
+    unsigned dst = 0;
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      dst |= vector_bit(instr_get_dst(in, j));
+    if (!dst)
+      continue;
+    unsigned src = 0;
+    for (int j = 0; j < instr_num_srcs(in); ++j)
+      src |= vector_bit(instr_get_src(in, j));
+    int op = instr_get_opcode(in);
+    if ((op == OP_pxor || op == OP_xorps || op == OP_xorpd || op == OP_vpxor ||
+         op == OP_vxorps || op == OP_vxorpd || op == OP_vpxord || op == OP_vpxorq) &&
+        instr_num_srcs(in) == 2 && opnd_same(instr_get_src(in, 0), instr_get_src(in, 1)))
+      src = 0;
+    live = (live & ~dst) | (live & src ? dst : 0);
+  }
+  return (live & vector_bit(instr_get_src(write, 0))) != 0;
+}
+
+/* A second stream without a first is reserved for special samples.
+ * Compare the entire upper 24 bits. A single bit can occur in a real
+ * second stream, and long blocks use all 32 bits for the read count. */
+enum { ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21 };
+
 /* The low byte of a short block's read word holds the number of reads.
- * Two 12-bit stream descriptors fit above it. Longer blocks use all 32
- * bits for the count.
+ * Two 12-bit stream descriptors fit above it.
  * Count app instructions with at least one read, including implicit reads,
  * once each. Prefetch hints affect the address proxy but add no read cost. */
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
@@ -139,9 +192,18 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
    * intra-block uses of a memory instruction's result as an address. */
   unsigned divs = 0, indirect = 0, modified = 0, loaded = 0;
   bool partial = false;
-  uint32_t address = ACT_NO_ADDRESS;
+  uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
+  uint32_t hint = ACT_NO_ADDRESS;
+  instr_t *vector_read = NULL;
+  opnd_t selected = opnd_create_null();
+  unsigned vector_address = 0;
+  bool update = false;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
+  bool backedge = streams && conditional && opnd_is_pc(instr_get_target(last)) &&
+                  opnd_get_pc(instr_get_target(last)) &&
+                  (ptr_uint_t)opnd_get_pc(instr_get_target(last)) < (ptr_uint_t)first_pc;
+  const unsigned stack_bit = activity_reg_bit(DR_REG_RSP);
   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
     if (!instr_is_app(in)) {
       /* An emulation region can redefine registers in a clean call.
@@ -151,7 +213,8 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       continue;
     }
     bool reads = instr_reads_memory(in);
-    *loads += reads && !instr_is_prefetch(in);
+    bool prefetch = reads && instr_is_prefetch(in);
+    *loads += reads && !prefetch;
     if (count > 255)
       continue;
     int op = instr_get_opcode(in);
@@ -159,22 +222,37 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     if (reads) {
       for (int j = 0; j < instr_num_srcs(in); ++j) {
         opnd_t a = instr_get_src(in, j);
-        if (!opnd_is_near_base_disp(a) || opnd_is_disp_short_addr(a) ||
-            opnd_get_segment(a) != DR_REG_NULL)
-          continue;
-        reg_id_t b = opnd_get_base(a), x = opnd_get_index(a);
-        if ((b != DR_REG_NULL && (b < DR_REG_RAX || b > DR_REG_R15)) ||
-            (x != DR_REG_NULL && (x < DR_REG_RAX || x > DR_REG_R15)))
-          continue;
-        unsigned bits = activity_reg_bit(b) | activity_reg_bit(x);
+        unsigned bits = address_bits(a);
         indirect += (loaded & bits) != 0;
-        if (address == ACT_NO_ADDRESS && bits && !(bits & modified) &&
-            b != DR_REG_RSP && x != DR_REG_RSP)
+        if (address == ACT_NO_ADDRESS && bits && !(bits & (modified | stack_bit))) {
+          if (prefetch) {
+            if (hint == ACT_NO_ADDRESS)
+              hint = activity_address(a);
+            continue;
+          }
           address = activity_address(a);
+          if (streams && instr_num_dsts(in) == 1 && vector_bit(instr_get_dst(in, 0))) {
+            vector_read = in;
+            selected = a;
+            vector_address = bits;
+          }
+        }
       }
     }
     for (int j = 0; j < instr_num_dsts(in); ++j) {
       opnd_t dst = instr_get_dst(in, j);
+      if (backedge && store == ACT_NO_ADDRESS && address == ACT_NO_ADDRESS &&
+          opnd_is_memory_reference(dst) && instr_writes_memory(in)) {
+        unsigned bits = address_bits(dst);
+        if (bits && !(bits & (modified | stack_bit)))
+          store = activity_address(dst);
+      }
+      if (vector_read && vector_read != in && !update && !(vector_address & modified) &&
+          opnd_is_near_base_disp(dst) && !opnd_is_disp_short_addr(dst) &&
+          opnd_get_segment(dst) == DR_REG_NULL && instr_writes_memory(in) &&
+          instr_num_srcs(in) == 1 && opnd_get_size(selected) == opnd_get_size(dst) &&
+          opnd_same_address(selected, dst) && vector_update(vector_read, in))
+        update = true;
       unsigned bit = gpr_bit(dst);
       if (!bit)
         continue;
@@ -191,6 +269,10 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       loaded = (loaded & ~bit) | (from_load ? bit : 0);
     }
   }
+  /* A prefetch can describe motion only in a block without a real
+   * read. Otherwise it could falsely confirm an earlier chain hop. */
+  if (!*loads && address == ACT_NO_ADDRESS)
+    address = hint;
   if (count > 255 || (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS))
     return (uint32_t)count;
   uint32_t excess = 0;
@@ -200,17 +282,25 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
      * already account for their own motion in the locality counters. */
     if (streams && modified && modified != UINT32_MAX)
       *loads |= stream_operands(bb, modified) << 8;
-    /* The four-wide proxy also limits overlap to four integer divides
-     * in flight. Use all divides before capping their reported count.
+    /* The four-wide proxy allows a new integer divide every five
+     * cycles. Use all divides before capping their reported count.
      * Both bounds below are in sixteenths of a cycle. */
     uint32_t issue = (uint32_t)count * 4;
-    uint32_t divider = divs * INTEGER_DIVIDE_CYCLES * 4;
+    uint32_t divider = divs * ACT_DIVIDE_INTERVAL * 16;
     durante_gpr_bytes_t bytes[DR_REG_R15 - DR_REG_RAX + 1] = {0};
     uint32_t value = durante_self_loop_bound_x16(ctx, bb, divider > issue ? divider : issue,
                                                  true, partial ? bytes : NULL);
     if (value != UINT32_MAX)
       excess = (value - issue) / 4;
   }
+  /* A store at the end of a multi-block loop has no immediate
+   * successor stride. Only specialize blocks without reads. */
+  if (store != ACT_NO_ADDRESS && address == ACT_NO_ADDRESS && !*loads && modified != UINT32_MAX) {
+    address = store;
+    *loads = ACT_LOOP_STORE;
+  }
+  if (update && *loads <= 255 && modified != UINT32_MAX)
+    *loads |= ACT_SIMD_UPDATE;
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;
