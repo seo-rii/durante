@@ -243,7 +243,7 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
     return false;
   /* Keep the first chain's registers even if its stack base excludes
    * the address from activity. The distance still needs its index. */
-  site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first), &site->loads) & LOCALITY_OPS) |
+  site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first), false, &site->loads) & LOCALITY_OPS) |
                    activity_address(instr_get_src(sampled, 0));
   return true;
 }

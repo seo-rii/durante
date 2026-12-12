@@ -157,10 +157,19 @@ loop cost accounts for independent register clears and a limit of four
 overlapping 20-cycle integer divisions. When a loop writes a byte or word,
 its register reads wait for just the parts they use. These assumptions
 apply only to the [ordinary sampler](../docs/PROTOCOL.md#block-activity). The
-plain entry template patches that immediate, the number of instructions
-that read memory and the two halves of the PC. The high word of the
-slow callback's count slot carries the read count even for long blocks.
-The fast path still subtracts the original count.
+plain entry template patches that immediate, the read word and the two
+halves of the PC. The fast path still subtracts the original count.
+
+The upper 32 bits of the slow callback's count slot carry the number
+of instructions that read memory. For a block of at most 255 instructions
+the count fits in the low byte. A direct self-loop outside the load-chain
+path can use the remaining bits for two 12-bit descriptions of moving
+read or write operands. Each holds two register numbers, two zero-extension
+bits and a scale. The client resolves the operands from the saved registers
+on two regular samples and their forced successors. A repeated stride over
+a sufficiently large area can increase `pressure_x128` within its existing
+cap. No new callback, TLS slot or fast-path instruction is needed.
+The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 For a chain of 2 to 32 instructions, the magnitude of the negative
 tag retains the same operation counts, loop cost, registers and scale

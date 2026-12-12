@@ -2173,7 +2173,7 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(pc + 16)));
         assert(entry_flags_dead(bb) == dead);
         uint32_t reads;
-        uint32_t desc = activity_tag(ctx, bb, 5, pc, &reads);
+        uint32_t desc = activity_tag(ctx, bb, 5, pc, true, &reads);
         assert(reads == 2);
         assert((desc >> 30) == 2 && (desc & 255) == 5);
         insert_flat_live_charge(ctx, bb, first, 5, pc, dead);
@@ -2213,6 +2213,129 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
     }
 }
 
+/* A short self-loop can use two slots in the read count's high bits.
+ * Check register provenance and the actual decoding of each slot. */
+static void check_stream_tags(void *ctx, byte *routine) {
+    thread_data_t d = {0};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    tls_slots_for(slots, &d, 0, routine);
+    reg_t *saved = (reg_t *)d.boundary_stack_top;
+    slots[RAW_TLS_SPILL_RCX] = UINT64_C(0xf123456700000011);
+    saved[-11] = 64; /* RBX */
+    saved[-16] = 29; /* R15 */
+    instrlist_t *bb = instrlist_create(ctx);
+    opnd_t eax = opnd_create_reg(DR_REG_EAX), ecx = opnd_create_reg(DR_REG_ECX);
+    opnd_t rdx = opnd_create_reg(DR_REG_RDX), edx = opnd_create_reg(DR_REG_EDX);
+    opnd_t addr = opnd_create_base_disp(DR_REG_RBX, DR_REG_RDX, 1, 17, OPSZ_4);
+    instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, edx, ecx));
+    /* Copy again at full width, and overwrite the original. */
+    instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rdx, rdx));
+    instrlist_append(bb, INSTR_CREATE_inc(ctx, ecx));
+    instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax, addr));
+    /* Same expression, different displacement, order and access type. */
+    addr = opnd_create_base_disp(DR_REG_RDX, DR_REG_RBX, 1, 123, OPSZ_4);
+    instrlist_append(bb, INSTR_CREATE_mov_st(ctx, addr, eax));
+    addr = opnd_create_base_disp(DR_REG_RBX, DR_REG_R15, 8, 0, OPSZ_4);
+    instrlist_append(bb, INSTR_CREATE_mov_st(ctx, addr, eax));
+    instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_R15)));
+    instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+    instr_set_translation(instrlist_first(bb), ENTRY_PC);
+    uint32_t word;
+    uint32_t tag = activity_tag(ctx, bb, 8, ENTRY_PC, true, &word);
+    assert((tag & ACT_BRANCH) && (word & 255) == 1 && (word >> 31));
+    assert(stream_address(&d, word >> 8) == 64 + 17);
+    assert(stream_address(&d, word >> 20) == 64 + 8 * 29);
+    assert(activity_tag(ctx, bb, 8, ENTRY_PC, false, &word) == tag && word == 1);
+    activity_tag(ctx, bb, 8, ENTRY_PC + 1, true, &word);
+    assert(word == 1);
+    instrlist_meta_preinsert(bb, instrlist_first(bb), INSTR_CREATE_nop(ctx));
+    activity_tag(ctx, bb, 8, ENTRY_PC, true, &word);
+    assert(word == 1);
+    instrlist_clear_and_destroy(ctx, bb);
+
+    /* A write to any part of the index before the access prevents
+     * reconstructing that address from the entry register. */
+    const reg_id_t partial[] = {DR_REG_DL, DR_REG_DH, DR_REG_DX, DR_REG_EDX, DR_REG_RDX};
+    for (unsigned i = 0; i < sizeof(partial) / sizeof(partial[0]); ++i) {
+        bb = instrlist_create(ctx);
+        instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(partial[i])));
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax, OPND_CREATE_MEM32(DR_REG_RDX, 0)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        activity_tag(ctx, bb, 3, ENTRY_PC, true, &word);
+        assert(word == 1);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+
+    byte origins[16];
+    for (unsigned i = 0; i < 16; ++i)
+        origins[i] = i;
+    unsigned rcx = activity_reg_bit(DR_REG_RCX);
+    addr = opnd_create_base_disp(DR_REG_RCX, DR_REG_RCX, 1, 0, OPSZ_4);
+    opnd_t twice = opnd_create_base_disp(DR_REG_NULL, DR_REG_RCX, 2, 20, OPSZ_4);
+    assert(stream_expression(addr, origins, rcx) == stream_expression(twice, origins, rcx));
+    assert(!stream_expression(addr, origins, 0));
+    addr = opnd_create_base_disp(DR_REG_RSP, DR_REG_RCX, 4, 0, OPSZ_4);
+    assert(!stream_expression(addr, origins, rcx));
+    addr = opnd_create_far_base_disp(DR_SEG_FS, DR_REG_RCX, DR_REG_NULL, 0, 0, OPSZ_4);
+    assert(!stream_expression(addr, origins, rcx));
+    addr = opnd_create_base_disp(DR_REG_ECX, DR_REG_NULL, 0, 0, OPSZ_4);
+    assert(!stream_expression(addr, origins, rcx));
+}
+
+static void check_stream_samples(byte *routine) {
+    /* One read through RCX in a four-instruction self-loop. First
+     * confirm the stride on two separate, sufficiently distant pairs. */
+    const uint32_t tag = ACT_TAG | ACT_NO_ADDRESS | ACT_BRANCH | 4;
+    const unsigned rcx = (DR_REG_RCX - DR_REG_RAX) ^ STREAM_NULL;
+    const uint32_t reads = 1 | (rcx << 8);
+    const struct { uint64_t gap, first, second, price; } tests[] = {
+        {32767, 128, 128, 0}, {32768, 128, 128, 396}, {32768, 128, -128, 0},
+        {65536, 32, 32, 0}, {65536, 33, 33, 4}, {65536, -128, -128, 396},
+        {65536, 4096, 4096, 892}, {65536, 65536, 65536, 892},
+    };
+    for (unsigned i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)reads << 32;
+        uint64_t start = UINT64_MAX - 15;
+        slots[RAW_TLS_SPILL_RCX] = start;
+        observe_activity(&d, tag, ENTRY_PC, true, 4);
+        slots[RAW_TLS_SPILL_RCX] += tests[i].first;
+        observe_activity(&d, tag, ENTRY_PC, false, 4);
+        assert(d.activity.sum.pressure_x128 == 96);
+        slots[RAW_TLS_SPILL_RCX] = start + tests[i].gap;
+        observe_activity(&d, tag, ENTRY_PC, true, 4);
+        slots[RAW_TLS_SPILL_RCX] += tests[i].second;
+        observe_activity(&d, tag, ENTRY_PC, false, 4);
+        assert(d.activity.sum.blocks == 2 && d.activity.sum.branch_pairs == 1);
+        assert(d.activity.sum.pressure_x128 == 192 + tests[i].price);
+    }
+    /* A missing successor, changed PC, changed operand or changed length
+     * breaks the chain. A saturated sample must leave no room to charge. */
+    for (int i = 0; i < 6; ++i) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)reads << 32;
+        observe_activity(&d, tag, ENTRY_PC, true, 4);
+        slots[RAW_TLS_SPILL_RCX] = 4096;
+        observe_activity(&d, tag, ENTRY_PC, false, 4);
+        slots[RAW_TLS_SPILL_RCX] = 32768;
+        observe_activity(&d, tag | ((i == 4 ? 127u : 56u) << ACT_EXCESS), ENTRY_PC, true, 4);
+        if (i == 0)
+            d.activity.pending = NULL;
+        if (i == 1)
+            slots[RAW_TLS_BOUNDARY_COUNT] ^= UINT64_C(1) << 40;
+        slots[RAW_TLS_SPILL_RCX] += 4096;
+        observe_activity(&d, tag, ENTRY_PC + (i == 2), false, i == 3 ? 5 : 4);
+        assert(d.activity.sum.pressure_x128 == 96 + (i >= 4 ? 2048 : 1888));
+    }
+}
+
 static void check_activity_regions(void) {
     activity_tables_t tables = {0};
     const uint64_t stride = (uint64_t)REGION_SETS << 12;
@@ -2241,18 +2364,18 @@ static void check_activity_counts(void *ctx, byte *routine) {
     instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 16)));
     instr_set_translation(instrlist_first(bb), ENTRY_PC);
     uint32_t reads;
-    uint32_t desc = activity_tag(ctx, bb, 255, ENTRY_PC, &reads);
+    uint32_t desc = activity_tag(ctx, bb, 255, ENTRY_PC, true, &reads);
     assert(reads == 0);
     assert((desc >> 30) == 2 && (desc & 255) == 255);
-    assert(activity_tag(ctx, bb, 255, NULL, &reads) == 255 && !reads);
+    assert(activity_tag(ctx, bb, 255, NULL, true, &reads) == 255 && !reads);
     /* Long blocks still contribute to pressure. Prefetch hints may supply
      * an address but only the load and RET count as reads here. */
     instrlist_prepend(bb, INSTR_CREATE_prefetcht0(ctx, OPND_CREATE_MEM8(DR_REG_RAX, 0)));
-    assert(activity_tag(ctx, bb, 256, ENTRY_PC, &reads) == 256 && !reads);
+    assert(activity_tag(ctx, bb, 256, ENTRY_PC, true, &reads) == 256 && !reads);
     instrlist_prepend(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_EAX),
                                              OPND_CREATE_MEM32(DR_REG_RDX, 0)));
     instrlist_append(bb, INSTR_CREATE_ret(ctx));
-    assert(activity_tag(ctx, bb, 258, ENTRY_PC, &reads) == 258 && reads == 2);
+    assert(activity_tag(ctx, bb, 258, ENTRY_PC, true, &reads) == 258 && reads == 2);
     instrlist_clear_and_destroy(ctx, bb);
     thread_data_t d = {0};
     activity_tables_t tables = {0};
@@ -2280,7 +2403,7 @@ static void check_activity_counts(void *ctx, byte *routine) {
     instrlist_append(bb, INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_RAX), OPND_CREATE_INT8(1)));
     instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
     instr_set_translation(instrlist_first(bb), ENTRY_PC);
-    desc = activity_tag(ctx, bb, 2, ENTRY_PC, &reads);
+    desc = activity_tag(ctx, bb, 2, ENTRY_PC, true, &reads);
     assert(!reads);
     instrlist_clear_and_destroy(ctx, bb);
     d.locality.next = 0;
@@ -2552,6 +2675,8 @@ static void check_tls_live_entries(void *ctx) {
     check_locality_sites(ctx);
     check_locality_entries(ctx, routine, copy);
     check_activity_entries(ctx, routine, copy);
+    check_stream_tags(ctx, routine);
+    check_stream_samples(routine);
     check_activity_regions();
     check_activity_counts(ctx, routine);
     assert(munmap(tls_page, TLS_PAGES * page) == 0);

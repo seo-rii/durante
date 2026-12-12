@@ -18,6 +18,14 @@ typedef struct {
 typedef struct {
   activity_counts_t sum;
   app_pc pending;
+  /* The previous regular sample and its immediate successor. Never
+   * serialize register values, PCs or derived addresses. */
+  app_pc stream_pc;
+  uint64_t stream_base[2], stream_step[2];
+  uint32_t stream_word;
+  uint16_t stream_room;
+  uint8_t stream_count, stream_active;
+  bool stream_finished;
   activity_tables_t *tables;
 } activity_state_t;
 

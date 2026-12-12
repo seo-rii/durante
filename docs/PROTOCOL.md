@@ -185,12 +185,39 @@ Longer blocks are more likely to contain an instruction sampling deadline.
 For each sampled block, let `n` be its charged instruction count, `r` the
 number of application instructions that read memory (including implicit
 reads, excluding prefetch hints, at most once per instruction), and `e`
-the block's capped contribution to `excess_x4`. Add
+the block's capped contribution to `excess_x4`. The initial contribution is
 `min(2048, (128 * (1 + 2*r + e) + n//2) // n)` to `pressure_x128`.
 Integer division rounds the scaled cost to nearest, with ties up. One
 unit for entry and two per read are fixed proxy weights, not measured
 cycle costs. Blocks longer than 255 instructions contribute to `blocks`
 and `pressure_x128` with zero excess.
+
+A direct conditional branch back to the start of a block with at most
+255 instructions can add a stride cost. Blocks measured as self-fed
+load chains already have their own distance counters and skip this step.
+The client considers the first two distinct moving base/index expressions
+for memory reads or writes, excluding prefetch hints. It follows 32- and
+64-bit register MOV copies to their block-entry values, including zero
+extension. Other writes end tracking of that register. It excludes RSP,
+segment overrides, short addresses and blocks containing meta instructions.
+Fixed displacements cancel in the differences.
+
+Each regular sample of this loop and its immediate successor must see
+the same block. Compare two consecutive such pairs at the same PC with
+the same length, read count and operand descriptions. For each expression,
+require that the first addresses of the pairs are at least 32 KiB apart
+and that both pairs have the same directed step modulo 2⁶⁴. This suppresses
+short-lived changes and large strides within small tables. All distances
+use the shorter arc on the 64-bit address ring.
+
+For each qualifying step, let `s` be the byte distance clamped to
+`[32, 4096]`. Sum `16 * (min(s, 128) - 32) + (s - 32) // 2` over
+the expressions to get `t`. Add `(t + n//2) // n` to the second
+sample's initial contribution, keeping the total at most 2,048. This
+proxy ignores steps up to half a 64-byte line, rises more slowly past
+two lines and saturates at a page. A large step can still be contiguous
+in an unrolled loop. Neither the step nor the separation of samples
+measures cache occupancy or latency.
 
 Eligible blocks describe static instructions at
 entry, including those sampled for locality. A replay or signal can
@@ -201,7 +228,8 @@ and indirect-read sampling, DynamoRIO's `instr_reads_memory` includes
 prefetch hints. An indirect read can use an earlier read's GPR result
 directly or through 32- or 64-bit register MOV copies. Other register-only
 writes to the tracked value end this within-block check. It does not
-trace address arithmetic. Only the first eligible near read address with unchanged
+trace address arithmetic. For `addresses` and `regions` only the first
+eligible near read address with unchanged
 64-bit base and/or index registers is sampled. A load chain uses only
 its first chain address. A stack base
 disables region sampling for that block and leaves the distance test

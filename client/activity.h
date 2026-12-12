@@ -36,11 +36,102 @@ static uint32_t activity_address(opnd_t a) {
          (address_reg(opnd_get_index(a)) << ACT_INDEX) | (shift << ACT_SCALE);
 }
 
-/* The read count occupies a separate word and also covers long blocks.
+/* For a loop with a direct back edge, keep two distinct base/index
+ * expressions for the next iteration. Differences cancel the displacement.
+ * Track full GPR copies back to their values at block entry, preserving
+ * 32-bit truncation. Exclude RSP and unknown definitions. Each field
+ * uses four bits for the GPR and one bit for zero extension. */
+enum { STREAM_NULL = DR_REG_RSP - DR_REG_RAX, STREAM_NARROW = 16, STREAM_UNKNOWN = 32 };
+
+static unsigned stream_operand(reg_id_t reg, const byte origins[16]) {
+  if (reg == DR_REG_NULL)
+    return STREAM_NULL;
+  if (reg < DR_REG_RAX || reg > DR_REG_R15 || reg == DR_REG_RSP)
+    return STREAM_UNKNOWN;
+  return origins[reg - DR_REG_RAX];
+}
+
+static unsigned stream_expression(opnd_t op, const byte origins[16], unsigned modified) {
+  if (!opnd_is_near_base_disp(op) || opnd_is_disp_short_addr(op) ||
+      opnd_get_segment(op) != DR_REG_NULL)
+    return 0;
+  unsigned base = stream_operand(opnd_get_base(op), origins);
+  unsigned index = stream_operand(opnd_get_index(op), origins);
+  if (base == STREAM_UNKNOWN || index == STREAM_UNKNOWN)
+    return 0;
+  /* Constant address components alone cannot move between iterations. */
+  unsigned sources = (1u << (base & 15)) | (1u << (index & 15));
+  if (!(sources & modified & ~(1u << STREAM_NULL)))
+    return 0;
+  int scale = opnd_get_scale(op);
+  unsigned shift = scale == 8 ? 3 : scale == 4 ? 2 : scale == 2 ? 1 : 0;
+  /* With scale one, (%base,%index) and (%index,%base) are equal,
+   * including a missing component. Keep only one ordering. */
+  if (!shift && base == index) {
+    base = STREAM_NULL; /* r+r and 2*r */
+    shift = 1;
+  } else if (!shift && base > index) {
+    unsigned swap = base;
+    base = index;
+    index = swap;
+  }
+  /* Two null components encode zero. */
+  return (base ^ STREAM_NULL) | ((index ^ STREAM_NULL) << 5) | (shift << 10);
+}
+
+static unsigned stream_operands(instrlist_t *bb, unsigned modified) {
+  byte origins[16];
+  for (unsigned i = 0; i < 16; ++i)
+    origins[i] = i;
+  unsigned first = 0;
+  for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
+    for (unsigned store = 0; store < 2; ++store) {
+      bool access = store ? instr_writes_memory(in) : instr_reads_memory(in) && !instr_is_prefetch(in);
+      if (!access)
+        continue;
+      int n = store ? instr_num_dsts(in) : instr_num_srcs(in);
+      for (int j = 0; j < n; ++j) {
+        opnd_t op = store ? instr_get_dst(in, j) : instr_get_src(in, j);
+        unsigned desc = stream_expression(op, origins, modified);
+        if (!desc || desc == first)
+          continue;
+        if (first)
+          return first | (desc << 12);
+        first = desc;
+      }
+    }
+    /* Read the source before invalidating the destination. A partial
+     * register write or any other definition invalidates the whole origin. */
+    unsigned from = STREAM_UNKNOWN;
+    int op = instr_get_opcode(in);
+    if ((op == OP_mov_ld || op == OP_mov_st) && instr_num_srcs(in) == 1 &&
+        instr_num_dsts(in) == 1) {
+      opnd_t src = instr_get_src(in, 0);
+      if (gpr_bit(src) && !durante_partial_gpr(opnd_get_reg(src))) {
+        reg_id_t parent = reg_resize_to_opsz(opnd_get_reg(src), OPSZ_8);
+        from = stream_operand(parent, origins);
+        if (from != STREAM_UNKNOWN && opnd_get_size(src) == OPSZ_4)
+          from |= STREAM_NARROW;
+      }
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      opnd_t dst = instr_get_dst(in, j);
+      if (gpr_bit(dst)) {
+        reg_id_t reg = reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8);
+        origins[reg - DR_REG_RAX] = from;
+      }
+    }
+  }
+  return first;
+}
+
+/* The low byte of a short block's read word holds the number of reads.
+ * Two 12-bit stream descriptors fit above it. Longer blocks use all 32
+ * bits for the count.
  * Count app instructions with at least one read, including implicit reads,
  * once each. Prefetch hints affect the address proxy but add no read cost. */
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
-                             uint32_t *loads) {
+                             bool streams, uint32_t *loads) {
   *loads = 0;
   if (!first_pc || count <= 0)
     return (uint32_t)count;
@@ -105,6 +196,10 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   uint32_t excess = 0;
   if (conditional && opnd_is_pc(instr_get_target(last)) &&
       opnd_get_pc(instr_get_target(last)) == first_pc) {
+    /* Meta instructions can change register values invisibly. Chains
+     * already account for their own motion in the locality counters. */
+    if (streams && modified && modified != UINT32_MAX)
+      *loads |= stream_operands(bb, modified) << 8;
     /* The four-wide proxy also limits overlap to four integer divides
      * in flight. Use all divides before capping their reported count.
      * Both bounds below are in sixteenths of a cycle. */

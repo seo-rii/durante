@@ -1429,6 +1429,67 @@ SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t
   return true;
 }
 
+SCALAR static reg_t stream_component(const thread_data_t *d, unsigned code) {
+  reg_t value = sampled_reg(d, (code & 15) ^ STREAM_NULL);
+  return code & STREAM_NARROW ? (uint32_t)value : value;
+}
+
+SCALAR static uint64_t stream_address(const thread_data_t *d, unsigned stream) {
+  return stream_component(d, stream) +
+         (stream_component(d, stream >> 5) << ((stream >> 10) & 3));
+}
+
+SCALAR static uint64_t stream_distance(uint64_t a, uint64_t b) {
+  return a - b < b - a ? a - b : b - a;
+}
+
+/* Compare two regular samples, typically about 4096 instructions apart.
+ * A large stride in a small ring need not leave the hot working set. */
+SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsigned count,
+                                unsigned room) {
+  activity_state_t *s = &d->activity;
+  bool previous = s->stream_finished && pc == s->stream_pc && word == s->stream_word &&
+                  count == s->stream_count;
+  s->stream_finished = false;
+  s->stream_active = 0;
+  for (unsigned i = 0, stream = word >> 8; stream; ++i, stream >>= 12) {
+    uint64_t now = stream_address(d, stream);
+    if (previous && stream_distance(now, s->stream_base[i]) >= 32768)
+      s->stream_active |= 1u << i;
+    s->stream_base[i] = now;
+  }
+  s->stream_pc = pc;
+  s->stream_word = word;
+  s->stream_count = count;
+  s->stream_room = room;
+}
+
+/* The conditional successor callback observes the very next iteration.
+ * Both measurements use only saved registers. Charge the earlier sample. */
+SCALAR static void finish_stream(thread_data_t *d) {
+  activity_state_t *s = &d->activity;
+  unsigned extra = 0;
+  for (unsigned i = 0, stream = s->stream_word >> 8; stream; ++i, stream >>= 12) {
+    uint64_t step = stream_address(d, stream) - s->stream_base[i];
+    uint64_t old_step = s->stream_step[i];
+    s->stream_step[i] = step;
+    if (!(s->stream_active & (1u << i)) || step != old_step)
+      continue;
+    uint64_t delta = stream_distance(step, 0);
+    /* Ignore steps up to half a line. Price separation up to two lines
+     * and a page, using a gentler slope above 128. */
+    if (delta > 32) {
+      unsigned span = delta > 4096 ? 4096 : (unsigned)delta;
+      extra += 16 * ((span < 128 ? span : 128) - 32) + (span - 32) / 2;
+    }
+  }
+  s->stream_finished = true;
+  if (extra) {
+    extra = (extra + s->stream_count / 2) / s->stream_count;
+    s->sum.pressure_x128 += extra < s->stream_room ? extra : s->stream_room;
+  }
+}
+
 /* A sampled conditional block forces one more callback for its successor.
  * Only compare two observations of the same source PC in this thread.
  * Unrelated blocks may evict it, and skipped iterations do not contribute. */
@@ -1448,6 +1509,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     s->tables->history[i].from = last;
     s->tables->history[i].to = pc;
   }
+  bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
+  if (!due && !same)
+    return;
+  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+  uint32_t word = (uint32_t)(slots[RAW_TLS_BOUNDARY_COUNT] >> 32);
+  if (same && pc == s->stream_pc && word == s->stream_word && count == s->stream_count)
+    finish_stream(d);
   if (!due)
     return;
   ++s->sum.blocks;
@@ -1456,11 +1524,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * The real count was checked by charge_block_state(). The cap also
    * keeps this sum below the instructions limit at the shortest gap. */
   unsigned excess = (desc >> ACT_EXCESS) & 127;
-  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
-  uint64_t loads = slots[RAW_TLS_BOUNDARY_COUNT] >> 32;
+  uint64_t loads = count <= 255 ? (word & 255) : word;
   uint64_t numerator = UINT64_C(128) * (1 + 2 * loads + excess);
   uint64_t pressure = (numerator + count / 2) / count;
-  s->sum.pressure_x128 += pressure > PRESSURE_LIMIT ? PRESSURE_LIMIT : pressure;
+  if (pressure > PRESSURE_LIMIT)
+    pressure = PRESSURE_LIMIT;
+  s->sum.pressure_x128 += pressure;
+  if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH) && pressure < PRESSURE_LIMIT)
+    start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure);
+  else
+    s->stream_word = 0;
   if (!desc)
     return;
   if (desc & ACT_BRANCH)
@@ -2064,7 +2137,7 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
     *imm++ = message;
   uint32_t loads = site ? site->loads : 0;
   if (!imm && !site)
-    (void)activity_tag(ctx, bb, count, first_pc, &loads);
+    (void)activity_tag(ctx, bb, count, first_pc, true, &loads);
   opnd_set_disp(&arg, opnd_get_disp(arg) + 4);
   instr_t *read_count = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32((int)loads));
   INSERT(read_count);
@@ -2293,7 +2366,7 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
                          "cannot lay out the live entry");
   }
   uint32_t loads;
-  uint32_t desc = activity_tag(ctx, bb, count, first_pc, &loads);
+  uint32_t desc = activity_tag(ctx, bb, count, first_pc, true, &loads);
   const uint32_t value[TLS_IMMEDIATES] = {
       desc, loads,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
@@ -2774,6 +2847,7 @@ static void code_replay(void *ctx, int reason, app_pc source_pc,
   }
   d->locality.pending_pc = NULL;
   d->activity.pending = NULL;
+  d->activity.stream_word = 0;
   check_flat_counter(d);
   settle_restart(d);
   /* A retry names the write; a completed write names where it continues. */
@@ -3361,6 +3435,7 @@ static dr_signal_action_t signal_event(void *ctx, dr_siginfo_t *info) {
     fail("signal accounting overflow");
   d->locality.pending_pc = NULL;
   d->activity.pending = NULL;
+  d->activity.stream_word = 0;
   ++d->signals;
   return DR_SIGNAL_DELIVER;
 }

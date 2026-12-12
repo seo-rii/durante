@@ -508,6 +508,57 @@ table:
         print(name, "region replacements", regions, "/", addresses)
 
 
+def check_streams(args, root):
+    # A 257-word step visits every element of either power-of-two ring.
+    # The upper half of RCX changes on every iteration, but MOV to R10D
+    # discards it before the scaled access. Following the full RCX would
+    # falsely charge both the contiguous walk and the small ring.
+    rounds = 1 << 17
+    for kind, access in (("load", "mov (%rbx,%r10,4), %eax"),
+                         ("store", "mov %eax, (%rbx,%r10,4)")):
+        samples = []
+        for label, words, step in (("contiguous", 1 << 20, 1),
+                                   ("small", 1 << 12, 257),
+                                   ("large", 1 << 20, 257)):
+            name = f"stream-{kind}-{label}"
+            binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rbx
+    xor %ecx, %ecx
+    movabs ${(1 << 32) + step}, %r8
+    movabs ${words - 1 - (1 << 32)}, %r9
+    mov ${rounds}, %edx
+    xor %eax, %eax
+    jmp again
+again:
+    mov %ecx, %r10d
+    {access}
+    add %r8, %rcx
+    and %r9, %rcx
+    dec %edx
+    jnz again
+    cmp ${rounds * step % words}, %ecx
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {4 * words}
+""")
+            samples.append(check_modes(args, name, binary, 12 + 6 * rounds)["activity"])
+        for field in ("blocks", "branch_pairs", "excess_x4"):
+            if len({s[field] for s in samples}) != 1:
+                raise ValueError(f"{kind}: different {field} at equal work: {samples}")
+        contiguous, small, large = [s["pressure_x128"] for s in samples]
+        if not contiguous == small < large:
+            raise ValueError(f"{kind}: unexpected stream pressure {contiguous}, {small}, {large}")
+        print(kind, "stream pressure", contiguous, small, large)
+
+
 def check_tree(args, root):
     exe = root / "tree"
     rounds = 1 << 20
@@ -576,6 +627,7 @@ def main():
         check_divider(args, Path(tmp))
         check_divider_lanes(args, Path(tmp))
         check_activity(args, Path(tmp))
+        check_streams(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))
         sample = check_modes(args, "emulated", binary, 8 + 6 * 65536, profile=True)["locality"]
