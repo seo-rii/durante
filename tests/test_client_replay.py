@@ -2310,7 +2310,8 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         assert(entry_flags_dead(bb) == dead);
         uint32_t reads;
         uint32_t desc = activity_tag(ctx, bb, 5, pc, true, &reads);
-        assert(reads == 2);
+        uint32_t expected_reads = ACT_EXIT | ACT_COMPUTE | (STREAM_NULL << ACT_INDEX) | 2;
+        assert(reads == expected_reads);
         assert((desc >> 30) == 2 && (desc & 255) == 5);
         insert_flat_live_charge(ctx, bb, first, 5, pc, dead);
         assert(instr_get_next(instrlist_first(bb)) == first);
@@ -2339,9 +2340,12 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
         assert(!memcmp(in.gpr, out.gpr, sizeof(in.gpr)) && out.rsp == (reg_t)(stack + sizeof(stack)));
         assert(!((out.flags ^ in.flags) & (dead ? 0x40400 : MACHINE_FLAGS))); /* DF, AC always live. */
-        assert(slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(2) << 32 | desc));
-        assert(slots[RAW_TLS_BOUNDARY_PC] == (reg_t)pc && d.activity.sum.pressure_x128 == 128);
+        assert(slots[RAW_TLS_BOUNDARY_COUNT] == ((uint64_t)expected_reads << 32 | desc));
+        assert(slots[RAW_TLS_BOUNDARY_PC] == (reg_t)pc && d.activity.sum.pressure_x128 == 77);
         assert(d.instructions == 5 && d.activity.pending == pc && live_room(&d) < 0);
+        assert(d.activity.successor_pressure == 51 && d.activity.exit_word == expected_reads);
+        observe_activity(&d, 0, pc + 16, false, 1);
+        assert(d.activity.sum.pressure_x128 == 128 && !d.activity.pending);
         activity_counts_t s = d.activity.sum;
         assert(s.blocks == 1 && s.indirect == 1 && s.addresses == 1 && s.regions == 1);
         uint64_t region = ((in.gpr[i] + 4 * in.gpr[2]) >> 12) + 1; /* No displacement. */
@@ -2558,6 +2562,113 @@ static void check_update_samples(void *ctx, byte *routine) {
     assert(!d.activity.update_pc && !d.activity.stream_word && d.activity.sum.pressure_x128 == 256);
 }
 
+static void check_compute_tags(void *ctx, byte *routine) {
+    opnd_t eax = opnd_create_reg(DR_REG_EAX), edx = opnd_create_reg(DR_REG_EDX);
+    opnd_t ebx = opnd_create_reg(DR_REG_EBX), esi = opnd_create_reg(DR_REG_ESI);
+    opnd_t target = opnd_create_pc(ENTRY_PC + 64);
+    enum { LIVE_IN, NEW_VALUE, QUOTIENT, COPY, CLOBBER, PARTIAL, NOT_FLAGS,
+           BYTE_DIV, READ, META, BOTH, MULTIPLY, PAIR };
+    for (int mode = LIVE_IN; mode <= PAIR; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        instrlist_append(bb, mode == NEW_VALUE ? INSTR_CREATE_mov_ld(ctx, eax, ebx)
+                                               : INSTR_CREATE_nop(ctx));
+        if (mode == MULTIPLY || mode == PAIR)
+            instrlist_append(bb, INSTR_CREATE_imul(ctx, esi, ebx));
+        else if (mode == BYTE_DIV)
+            instrlist_append(bb, INSTR_CREATE_div_1(ctx, opnd_create_reg(DR_REG_BL)));
+        else if (mode == READ)
+            instrlist_append(bb, INSTR_CREATE_div_4(ctx, OPND_CREATE_MEM32(DR_REG_RCX, 0)));
+        else
+            instrlist_append(bb, INSTR_CREATE_idiv_4(ctx, ebx));
+        if (mode == META)
+            instrlist_meta_preinsert(bb, instrlist_last(bb), INSTR_CREATE_nop(ctx));
+        instrlist_append(bb, mode == BOTH || mode == PAIR ? INSTR_CREATE_bsf(ctx, esi, ebx)
+                                                          : INSTR_CREATE_nop(ctx));
+        if (mode == COPY)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, esi, edx));
+        else if (mode == CLOBBER)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, edx, esi));
+        else if (mode == PARTIAL)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_DL),
+                                                     opnd_create_reg(DR_REG_BL)));
+        else if (mode == BOTH)
+            instrlist_append(bb, INSTR_CREATE_imul(ctx, esi, ebx));
+        else
+            instrlist_append(bb, INSTR_CREATE_nop(ctx));
+        opnd_t reg = mode == COPY ? esi : mode == QUOTIENT ? eax : edx;
+        instrlist_append(bb, INSTR_CREATE_test(ctx, reg, reg));
+        instrlist_append(bb, mode == NOT_FLAGS ? INSTR_CREATE_jecxz(ctx, target)
+                                               : INSTR_CREATE_jcc(ctx, OP_jne, target));
+        uint32_t word;
+        activity_tag(ctx, bb, 6, ENTRY_PC, false, &word);
+        assert(word == (mode == READ));
+        uint32_t desc = activity_tag(ctx, bb, 6, ENTRY_PC, true, &word);
+        unsigned extra = mode == PAIR ? 171 : mode == NEW_VALUE ? 214 :
+                         (mode == LIVE_IN || mode == QUOTIENT || mode == COPY || mode == BOTH)
+                         ? 427 : 0;
+        assert(word == (extra ? (ACT_COMPUTE | (extra << ACT_BASE)) : (unsigned)(mode == READ)));
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        observe_activity(&d, desc, ENTRY_PC, true, 6);
+        assert(!d.activity.stream_word && !d.activity.exit_word);
+        assert(d.activity.sum.pressure_x128 == (mode == READ ? 64 : 21) + extra);
+        if (mode == PAIR || mode == LIVE_IN) {
+            for (int n = 7; n <= 256; ++n) {
+                instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
+                uint32_t tag = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+                if (n == 256)
+                    assert(tag == 256 && !word);
+                else if (mode == LIVE_IN && n >= 12)
+                    assert(!word);
+                else {
+                    unsigned cost = mode == PAIR ? (1024 + n/2) / n : (5120 + n/2) / n - 426;
+                    assert(word == (ACT_COMPUTE | (cost << ACT_BASE)));
+                }
+            }
+        }
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+static void check_changed_reads(byte *routine) {
+    activity_tables_t tables = {0};
+    uint32_t tag = ACT_TAG | ACT_BRANCH | ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
+                   ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX);
+    /* A real second stream can set the cost bit. A long block uses all
+     * 32 bits as a read count. Neither one carries a static charge. */
+    const struct { uint32_t word; unsigned n, excess, base, change; } tests[] = {
+        {1, 2, 0, 192, 1856}, {1, 3, 0, 128, 1536}, {1, 11, 0, 35, 47},
+        {1, 12, 0, 32, 0}, {1, 4, 1, 128, 0}, {2, 4, 0, 160, 0},
+        {ACT_COMPUTE | 0x0a000501, 4, 0, 96, 0}, /* RCX and 2 * RCX */
+        {ACT_COMPUTE, ACT_COMPUTE, 0, 256, 0}
+    };
+    for (unsigned i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
+        memset(&tables, 0, sizeof(tables));
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)tests[i].word << 32;
+        unsigned n = tests[i].n;
+        uint32_t desc = n > 255 ? 0 : tag | n | (tests[i].excess << ACT_EXCESS);
+        for (unsigned j = 0; j < 3; ++j) {
+            observe_activity(&d, desc, ENTRY_PC, true, n);
+            assert(d.activity.sum.pressure_x128 == (j + 1) * tests[i].base);
+            if (tests[i].word == (ACT_COMPUTE | 0x0a000501))
+                assert(d.activity.stream_word == tests[i].word);
+            observe_activity(&d, 0, ENTRY_PC + (j == 2 ? 8 : 4), false, 1);
+        }
+        assert(d.activity.sum.pressure_x128 == 3 * tests[i].base + tests[i].change);
+        assert(d.activity.sum.changes == (n <= 255));
+        observe_activity(&d, desc, ENTRY_PC, true, n);
+        clear_pending_samples(&d);
+        observe_activity(&d, 0, ENTRY_PC + 4, false, 1);
+        assert(d.activity.sum.pressure_x128 == 4 * tests[i].base + tests[i].change);
+    }
+}
+
 static void check_exit_samples(byte *routine) {
     /* Use every history slot. The Linux SDK may typedef bool as char,
      * so narrowing a high bit of an unsigned mask would erase it. */
@@ -2595,7 +2706,26 @@ static void check_exit_samples(byte *routine) {
             observe_activity(&d, 0, pc + 4, false, 1);
         }
         assert(d.activity.sum.pressure_x128 == total + 3 * 160);
-        assert(!d.activity.exit_word && !d.activity.exit_seen && !d.activity.exit_far);
+        assert(!d.activity.exit_word && !d.activity.exit_seen && !d.activity.exit_step);
+        /* The combined marker defers one read. Only two uninterrupted
+         * short moves can hide it, even when the position wraps. */
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(word | ACT_COMPUTE) << 32;
+        const uint64_t steps[] = {UINT64_MAX, 32766, 65533, 98301, 98301, 98301};
+        total = d.activity.sum.pressure_x128;
+        for (unsigned i = 0; i < 6; ++i) {
+            observe_activity(&d, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8, pc, true, 8);
+            total += 48;
+            assert(!d.activity.stream_word && d.activity.sum.pressure_x128 == total);
+            slots[RAW_TLS_SPILL_RCX] = steps[i];
+            observe_activity(&d, 0, pc + (i & 1 ? 4 : 8), false, 1);
+            if (i != 2 && i != 5)
+                total += 32;
+            assert(!d.activity.exit_word && d.activity.sum.pressure_x128 == total);
+        }
+        pc += 4 * EXIT_SLOTS;
+        observe_activity(&d, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8, pc, true, 8);
+        observe_activity(&d, 0, pc + 4, false, 1);
+        assert(d.activity.sum.pressure_x128 == total + 80);
     }
 }
 
@@ -3190,6 +3320,8 @@ static void check_tls_live_entries(void *ctx) {
     check_stream_tags(ctx, routine);
     check_update_tags(ctx);
     check_update_samples(ctx, routine);
+    check_compute_tags(ctx, routine);
+    check_changed_reads(routine);
     check_exit_samples(routine);
     check_store_samples(ctx, routine);
     check_tls_rep_deadline(routine);

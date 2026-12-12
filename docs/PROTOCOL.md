@@ -218,6 +218,32 @@ unit for entry and two per read are fixed proxy weights, not measured
 cycle costs. Blocks longer than 255 instructions contribute to `blocks`
 and `pressure_x128` with zero excess.
 
+Short conditional blocks (at most 255 instructions) can record a
+contribution for integer execution resources if they have no counted
+reads, emulation regions, other special descriptor, stream, load chain
+or positive excess. Let `u` count MUL, IMUL, MULX, POPCNT, BSF, BSR,
+TZCNT and LZCNT. With two or more such instructions the contribution
+is `(512*u + n//2) // n`, otherwise zero. This approximates one cycle per
+operation on the four-wide scale when there are several in a block.
+
+When `n < 12`, also check a flag-consuming branch immediately after
+TEST or CMP. Follow the tested GPRs backward through 32-bit or 64-bit
+MOV copies to the closest DIV or IDIV with a surviving result. Other
+writes to any part of a tracked register stop tracking that register.
+If a division qualifies, set `d` to five cycles when the block wrote
+any part of RAX before the division, or ten cycles otherwise. This
+approximates an issue interval for a locally supplied low dividend and
+a possible loop-carried latency for an incoming one. Use the larger of
+the contribution above and `(512*d + n//2) // n - (512*d) // 12`.
+Limit this extra cost to 1,023, add it to the initial contribution and
+retain the total cap of 2,048. The window spans three issue cycles.
+
+For a conditional block of fewer than 12 instructions with one direct
+read address, one counted read and no positive excess, stream, SIMD
+update or successor address, a change of successor at the same PC adds
+`(512*(12-n) + n//2) // n`, subject to the same total cap. A forced
+successor can settle the preceding sample without starting a new one.
+
 A direct conditional branch back to the start of a block with at most
 255 instructions can add a stride cost. Blocks measured as self-fed
 load chains already have their own distance counters and skip this step.
@@ -282,6 +308,18 @@ the four-wide scale. A smaller change breaks the run. This history
 is separate from `addresses` and `regions`. Replay, signal transfer
 or accounting relocation cancels pending checks and breaks both the
 stream and successor-address histories.
+
+The same history can detect repeated lookups in a small table. The
+block must have an entry address, at least two counted reads, zero
+excess, and an indirect read with its address registers still intact
+at the branch. No memory write may occur from that last indirect read
+through the branch. Apply the same operand and branch restrictions as
+for a matching write. Compute the initial pressure with `r-1` reads,
+and defer the difference from the independently rounded full amount.
+Charge the difference at the successor unless two successive moves at
+that PC were each **less than** 32 KiB. No calculation changes the
+count of indirect reads or the region history. Two nearby observations
+do not establish cache residency.
 
 For short blocks without a recorded stream or load chain the client also
 checks for a possible memory dependency between SIMD updates. The first

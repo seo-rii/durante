@@ -37,8 +37,8 @@ typedef struct {
 typedef struct {
   activity_counts_t sum;
   app_pc pending;
-  uint32_t exit_word, exit_seen, exit_far;
-  uint16_t exit_pressure;
+  uint32_t exit_word, exit_seen, exit_step;
+  uint16_t successor_pressure;
   /* The previous regular sample and its immediate successor. Never
    * serialize register values, PCs or derived addresses. */
   app_pc stream_pc;

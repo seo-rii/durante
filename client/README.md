@@ -208,6 +208,18 @@ One more descriptor can identify an address that is available only
 at the successor of a conditional block. A lone memory comparison or
 a dependent read with a matching write can qualify. The callback checks
 motion of the saved registers at the same PC. It never follows a pointer.
+If a dependent read instead ends a series of reads with no further
+writes, the callback can defer its cost. Two successive moves of less
+than 32 KiB at that PC suppress the deferred cost. The read and indirect
+counts still include that instruction.
+
+For short conditional blocks, a change of successor can raise the cost
+of an isolated direct read. Blocks with no reads can encode a fixed
+cost for multiple integer multiplies or bit scans, or for a branch that
+tests the quotient or remainder of a division. Static analysis distinguishes
+a dividend supplied by the current block from a possible dependency on
+the preceding iteration. These cases reuse the existing read word and
+the same per-sample pressure cap.
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 With `-rep_bytes`, the same ordinary counter also reports

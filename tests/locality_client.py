@@ -456,6 +456,94 @@ again:
     print("divider subregisters", len(variants), "cases")
 
 
+def check_split_arithmetic(args, root):
+    # A two-block loop keeps the division or multiply group out of the
+    # self-loop recurrence. Both division forms produce 7 with remainder
+    # 1. Reset EAX at the tail to make it available on the next entry.
+    rounds = 1 << 18
+    samples = {}
+    regular = loop_samples(4, 9, rounds, 6)
+    for name, prefix, body, check, extra in (
+        ("multiply", "mov $22, %eax", "imul %ebx, %eax", "test %eax, %eax", 0),
+        ("pair", "bsf %ebx, %esi", "imul %ebx, %eax", "test %eax, %eax", 171),
+        ("local", "mov $22, %eax", "div %ebx", "test %edx, %edx", 214),
+        ("carried", "nop", "div %ebx", "test %eax, %eax", 427),
+        ("copy", "nop", "div %ebx; mov %edx, %esi", "cmp $0, %esi", 427),
+        ("cleared", "nop", "div %ebx; mov $1, %edx", "test %edx, %edx", 0),
+        ("other", "nop", "div %ebx", "test %ebx, %ebx", 0),
+    ):
+        if ";" not in body:
+            body += "; nop"
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %ebx
+    mov $22, %eax
+    jmp head
+head:
+    {prefix}
+    xor %edx, %edx
+    {body}
+    {check}
+    jz fail
+    mov $22, %eax
+    dec %ecx
+    jnz head
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+""")
+        sample = check_modes(args, name, binary, 7 + 9 * rounds)["activity"]
+        samples[name] = sample
+        # The matched six-instruction heads differ only in integer
+        # pressure. Compare against a single independent multiply.
+        base = samples["multiply"]["pressure_x128"]
+        if (regular < 100 or sample["pressure_x128"] != base + regular * extra
+                or sample["divides"] != (regular if "div" in body else 0)):
+            raise ValueError(f"{name}: {regular} heads, expected {extra} extra per head, got {sample}")
+        print(name, "split arithmetic pressure", sample["pressure_x128"])
+
+    # Both arms run the same number of instructions. Vary the flags
+    # without changing the address, the target schedule or loop length.
+    seen = []
+    for mask in (0, 1):
+        name = f"read-branch-{mask}"
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea cell(%rip), %rbx
+    mov ${rounds}, %ecx
+    jmp head
+head:
+    mov (%rbx), %eax
+    test ${mask}, %ecx
+    jz zero
+    jmp tail
+zero:
+    jmp tail
+tail:
+    dec %ecx
+    jnz head
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+cell:
+    .long 13
+""")
+        seen.append(check_modes(args, name, binary, 6 + 6 * rounds)["activity"])
+    changes = seen[1].pop("changes") - seen[0].pop("changes")
+    pressure = seen[1].pop("pressure_x128") - seen[0].pop("pressure_x128")
+    if changes < 40 or pressure != 1536 * changes or seen[0] != seen[1]:
+        raise ValueError(f"read branch: {changes} changes, {pressure} pressure, {seen}")
+    print("read branch pressure", pressure)
+
+
 def check_activity(args, root):
     # The second address can consume a copy even after the original has
     # been overwritten. A constant index addresses the same element here
@@ -861,6 +949,8 @@ def check_exit_addresses(args, root):
         ("test", 5, "lea (%rbx,%rdx), %r10; testl $1, (%r10); jne fail", True),
         ("two-reads", 6, "lea pointer(%rip), %r11; mov (%r11), %r10; "
                          "cmpl $0, (%r10,%rdx); jne fail", False),
+        ("lookup", 6, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; test %eax, %eax; jnz fail", True),
+        ("lookup-lost", 6, "mov (%rdi), %r10; mov (%r10,%rdx), %r10d; test %r10d, %r10d; jnz fail", False),
         ("inc", 7, "mov (%rdi), %r10; incl (%r10,%rdx); nop; test %ecx,%ecx; jz fail", True),
         ("lost", 7, "mov (%rdi), %r10; incl (%r10,%rdx); xor %r10d,%r10d; test %ecx,%ecx; jz fail", False),
         ("write-back", 7, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; "
@@ -908,15 +998,20 @@ table:
             samples.append(check_modes(args, label, binary, instructions)["activity"])
         # Compute motion exactly at sampled iterations, including wraps
         # and intervening samples of the tail or of the entry block.
-        def moves(step):
+        def moves(step, *, near=False):
             seen = [((iteration + 1) * step) & mask
                     for pos in sample_positions(instructions) if 5 <= pos < instructions - 5
                     for iteration, offset in [divmod(pos - 5, length_with_tail)] if offset < length]
-            far = [abs(a - b) >= 32768 for a, b in zip(seen, seen[1:])]
-            return sum(a and b for a, b in zip(far, far[1:]))
+            qualifies = [(abs(a - b) < 32768) == near for a, b in zip(seen, seen[1:])]
+            return sum(a and b for a, b in zip(qualifies, qualifies[1:]))
 
         extra = (128 * 64 + length // 2) // length
         hits = moves(128) - moves(4)
+        if name.startswith("lookup"):
+            # Small steps can hide the last of the two reads. Round
+            # the two per-block totals before taking their difference.
+            extra = (128 * 5 + length // 2) // length - (128 * 3 + length // 2) // length
+            hits = moves(4, near=True) - moves(128, near=True)
         observed = samples[1].pop("pressure_x128") - samples[0].pop("pressure_x128")
         if hits < 100 or samples[0] != samples[1] or observed != (extra * hits if eligible else 0):
             raise ValueError(f"{name}: {hits} combinations, pressure difference {observed}, {samples}")
@@ -1173,6 +1268,7 @@ def main():
         check_register_flow(args, Path(tmp))
         check_divider(args, Path(tmp))
         check_divider_lanes(args, Path(tmp))
+        check_split_arithmetic(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_sample_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))

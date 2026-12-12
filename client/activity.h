@@ -191,18 +191,23 @@ static bool vector_update(instr_t *read, instr_t *write) {
 }
 
 /* A second stream without a first is reserved for special samples.
- * An exit address uses bits 20..29, plus a marker at bit 31. Testing
- * the marker alone would alias a real second stream or a long count. */
+ * Bits 20..29 hold an exit address (bit 31), a static pressure
+ * contribution (bit 30) or the address of a possible small table
+ * (both bits). A real second stream or a long read count can also
+ * have these bits set. */
 enum {
   ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_EXIT = 1u << 31,
-  ACT_FIRST_STREAM = 0xfffu << 8
+  ACT_COMPUTE = 1u << 30, ACT_COST_LIMIT = ACT_ADDRESS_MASK >> ACT_BASE,
+  ACT_TABLE = ACT_EXIT | ACT_COMPUTE, ACT_FIRST_STREAM = 0xfffu << 8,
+  ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
 };
 
 /* At the immediate successor we can still observe the address of a
- * lone memory compare feeding the branch, or of a dependent load written
- * back to the same location. Reject any intervening register change.
+ * lone memory compare feeding the branch or of the last dependent
+ * load. Distinguish a write back to the same operand from a lookup
+ * without a subsequent store. Reject any intervening register change.
  * activity_tag excludes emulation regions and blocks with streams. */
-static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read) {
+static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read, bool table) {
   instr_t *prev = instr_get_prev(branch);
   if (!prev || instr_num_dsts(branch))
     return 0;
@@ -225,6 +230,8 @@ static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read
       continue;
     bool stored = false;
     for (instr_t *in = dependent; in != branch; in = instr_get_next(in)) {
+      if (instr_writes_memory(in))
+        table = false;
       for (int j = 0; j < instr_num_dsts(in); ++j) {
         opnd_t dst = instr_get_dst(in, j);
         if (bits & gpr_bit(dst))
@@ -236,6 +243,42 @@ static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read
     }
     if (stored)
       return ACT_EXIT | activity_address(src);
+    if (table)
+      return ACT_TABLE | activity_address(src);
+  }
+  return 0;
+}
+
+/* A loop split across branches has no local recurrence bound. Walk
+ * back from a flags consumer to a tested quotient or remainder. Follow
+ * 32/64-bit copies only. An incoming low dividend may be loop carried.
+ * When the block supplies its own dividend use the issue interval. */
+static unsigned division_delay(instr_t *branch) {
+  instr_t *test = instr_get_prev(branch);
+  if (!test || (instr_get_opcode(test) != OP_test && instr_get_opcode(test) != OP_cmp) ||
+      !(instr_get_arith_flags(branch, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return 0;
+  unsigned live = 0;
+  for (int i = 0; i < instr_num_srcs(test); ++i)
+    live |= gpr_bit(instr_get_src(test, i));
+  for (instr_t *in = instr_get_prev(test); live && in; in = instr_get_prev(in)) {
+    unsigned written = 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      written |= gpr_bit(instr_get_dst(in, i));
+    if (!(written & live))
+      continue;
+    int op = instr_get_opcode(in);
+    if (op == OP_div || op == OP_idiv) {
+      for (instr_t *def = instr_get_prev(in); def; def = instr_get_prev(def))
+        for (int i = 0; i < instr_num_dsts(def); ++i)
+          if (gpr_bit(instr_get_dst(def, i)) == activity_reg_bit(DR_REG_RAX))
+            return ACT_DIVIDE_INTERVAL;
+      return ACT_DIVIDE_CYCLES;
+    }
+    live &= ~written;
+    if ((op == OP_mov_ld || op == OP_mov_st) && instr_num_srcs(in) == 1 &&
+        instr_num_dsts(in) == 1 && !durante_partial_gpr(opnd_get_reg(instr_get_dst(in, 0))))
+      live |= gpr_bit(instr_get_src(in, 0));
   }
   return 0;
 }
@@ -251,9 +294,8 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     return (uint32_t)count;
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
-  unsigned divs = 0, indirect = 0, modified = 0, loaded = 0;
-  bool partial = false;
-  bool stack_store = false;
+  unsigned divs = 0, units = 0, indirect = 0, modified = 0, loaded = 0;
+  bool partial = false, stack_store = false;
   uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
   uint32_t hint = ACT_NO_ADDRESS;
   instr_t *vector_read = NULL;
@@ -282,6 +324,8 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       continue;
     int op = instr_get_opcode(in);
     divs += op == OP_div || op == OP_idiv;
+    units += op == OP_imul || op == OP_mul || op == OP_mulx || op == OP_popcnt ||
+             op == OP_bsr || op == OP_bsf || op == OP_tzcnt || op == OP_lzcnt;
     if (reads) {
       for (int j = 0; j < instr_num_srcs(in); ++j) {
         opnd_t a = instr_get_src(in, j);
@@ -382,7 +426,25 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     *loads |= ACT_SIMD_UPDATE;
   if (streams && conditional && *loads && *loads <= 255 && modified != UINT32_MAX &&
       ((address == ACT_NO_ADDRESS && *loads == 1) || dependent))
-    *loads |= exit_address(last, dependent, *loads == 1);
+    *loads |= exit_address(last, dependent, *loads == 1,
+                           !excess && *loads >= 2 && address != ACT_NO_ADDRESS);
+  /* With no read, stream, special marker or recurrence, use the
+   * vacant address field for sustained integer pressure. A single
+   * multiply or bit scan can overlap the other instructions. For a
+   * tested division, taper the delay to zero over three issue cycles.
+   * Take the larger contribution, once, for this block. */
+  if (streams && conditional && !excess && !*loads && modified != UINT32_MAX &&
+      (units > 1 || (divs && count < ACT_BRANCH_WINDOW))) {
+    unsigned extra = units > 1 ? (128 * 4 * units + count / 2) / count : 0;
+    if (divs && count < ACT_BRANCH_WINDOW) {
+      unsigned delay = 128 * 4 * division_delay(last);
+      unsigned cost = (delay + count / 2) / count - delay / ACT_BRANCH_WINDOW;
+      if (cost > extra)
+        extra = cost;
+    }
+    if (extra)
+      *loads = ACT_COMPUTE | ((extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra) << ACT_BASE);
+  }
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;

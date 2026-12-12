@@ -1619,7 +1619,8 @@ SCALAR static inline uint32_t boundary_reads(const thread_data_t *d) {
 
 /* A calculated address can first become available at the next entry.
  * Keep it separate from the direct read history. Two successive long
- * moves at one site are needed before charging the earlier sample. */
+ * moves at one site incur the extra cost for an update or comparison.
+ * A lookup can hide one read only after two successive short moves. */
 SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
   activity_state_t *s = &d->activity;
   unsigned slot = ((ptr_uint_t)pc >> 2) % EXIT_SLOTS;
@@ -1627,12 +1628,14 @@ SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
   uint32_t word = s->exit_word;
   uint64_t value = sampled_reg(d, (word >> ACT_BASE) & 15) +
                    (sampled_reg(d, (word >> ACT_INDEX) & 15) << ((word >> ACT_SCALE) & 3));
-  bool far = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc &&
-             stream_distance(value, s->tables->exits[slot].address) >= 32768;
-  if (far && (s->exit_far & bit))
-    s->sum.pressure_x128 += s->exit_pressure;
+  bool table = (word & ACT_TABLE) == ACT_TABLE;
+  bool step = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc &&
+              ((stream_distance(value, s->tables->exits[slot].address) < 32768) == table);
+  bool pair = step && (s->exit_step & bit);
+  if (table ? !pair : pair)
+    s->sum.pressure_x128 += s->successor_pressure;
   s->exit_seen |= bit;
-  s->exit_far = (s->exit_far & ~bit) | (far ? bit : 0);
+  s->exit_step = (s->exit_step & ~bit) | (step ? bit : 0);
   s->tables->exits[slot].pc = pc;
   s->tables->exits[slot].address = value;
 }
@@ -1650,14 +1653,19 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (last) {
     if (s->exit_word)
       finish_exit_address(d, last);
-    s->exit_word = 0;
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     if (s->tables->history[i].from == last) {
       ++s->sum.branch_pairs;
-      s->sum.changes += s->tables->history[i].to != pc;
+      if (s->tables->history[i].to != pc) {
+        ++s->sum.changes;
+        if (!s->exit_word)
+          s->sum.pressure_x128 += s->successor_pressure;
+      }
     }
     s->tables->history[i].from = last;
     s->tables->history[i].to = pc;
+    s->exit_word = 0;
+    s->successor_pressure = 0;
   }
   bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
   if (!due && !same)
@@ -1665,8 +1673,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint32_t word = boundary_reads(d);
   bool update = count <= 255 && (word & ~255u) == ACT_SIMD_UPDATE;
   bool store = count <= 255 && word == ACT_LOOP_STORE;
-  uint32_t late = count <= 255 && (word & ACT_EXIT) && !(word & ACT_FIRST_STREAM) ? word : 0;
-  if (store || update || late)
+  bool special = count <= 255 && !(word & ACT_FIRST_STREAM);
+  uint32_t late = special && (word & ACT_EXIT) ? word : 0;
+  uint32_t compute = special && !late && (word & ACT_COMPUTE) ? word : 0;
+  if (store || update || late || compute)
     word &= 255;
   if (same && pc == s->stream_pc && word == s->stream_word && count == s->stream_count)
     finish_stream(d);
@@ -1681,18 +1691,36 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint64_t loads = count <= 255 ? (word & 255) : word;
   uint64_t numerator = UINT64_C(128) * (1 + 2 * loads + excess);
   uint64_t pressure = (numerator + count / 2) / count;
+  if (compute)
+    pressure += (compute & ACT_ADDRESS_MASK) >> ACT_BASE;
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
-  s->sum.pressure_x128 += pressure;
+
   s->exit_word = late;
-  if (late) {
+  s->successor_pressure = 0;
+  if ((late & ACT_TABLE) == ACT_TABLE && loads >= 2 && loads <= count && !excess) {
+    /* Defer one read, rounding each total independently. With no loop
+     * excess and at most n reads, neither total can reach the cap. */
+    unsigned reduced = (numerator - 2 * 128 + count / 2) / count;
+    s->successor_pressure = pressure - reduced;
+    pressure = reduced;
+  } else if (late) {
     /* A nominal 16 cycles, on the same four-wide scale as excess. */
     unsigned extra = (128 * 64 + count / 2) / count;
     unsigned room = PRESSURE_LIMIT - pressure;
-    s->exit_pressure = extra < room ? extra : room;
+    s->successor_pressure = extra < room ? extra : room;
   }
+  s->sum.pressure_x128 += pressure;
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
+  /* Only a change of successor adds this cost, and only for a
+   * short direct read with no separate update or stream charge. */
+  if ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
+      count < ACT_BRANCH_WINDOW && !late && !update && !(word >> 8)) {
+    unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - count) + count / 2) / count;
+    unsigned room = PRESSURE_LIMIT - pressure;
+    s->successor_pressure = extra < room ? extra : room;
+  }
   if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH) && pressure < PRESSURE_LIMIT) {
     start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure);
     s->stream_needs_address = no_address && loads;
@@ -2705,7 +2733,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.stream_word = 0;
   d->activity.completed_stream = 0;
   d->activity.exit_word = 0;
-  d->activity.exit_seen = d->activity.exit_far = 0;
+  d->activity.successor_pressure = 0;
+  d->activity.exit_seen = d->activity.exit_step = 0;
   d->activity.update_pc = NULL;
   d->activity.store_pc = NULL;
 }
