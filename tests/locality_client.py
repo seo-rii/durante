@@ -122,7 +122,7 @@ def check_modes(args, name, binary, instructions, *, profile=False):
 
 
 def check_register_flow(args, root):
-    # A 16 KiB hop through a copied index is still a dependency. Keep
+    # A far hop through a copied index is still a dependency. Keep
     # the block length constant so even its sampling phase must match.
     read = "mov (%rbx,%rcx,8), %r10d"
     copy = "mov %r10d, %ecx"
@@ -131,6 +131,11 @@ def check_register_flow(args, root):
         "direct": [direct],
         "immediate-mask": [direct, "and $2048, %ecx"],
         "copy": [read, copy],
+        "copy-word": [read, "movzwl %r10w, %ecx"],
+        "copy-word64": [read, "movzwq %r10w, %rcx"],
+        "copy-extended": [read, "movzwl %r10w, %r10d", copy],
+        "copy-byte": [read, "movzbl %r10b, %ecx"],
+        "copy-high": ["mov (%rbx,%rcx,8), %eax", "and $8192, %eax", "movzbl %ah, %ecx"],
         "masked-copy": [read, "and %r8d, %r10d", copy],
         "copy-mask": [read, "mov %r10, %rcx", "and %r8, %rcx"],
         "mask-dead-copy": [read, copy, "and %edx, %r10d"],
@@ -144,6 +149,9 @@ def check_register_flow(args, root):
         "disjoint-masks": [direct, "and $2048, %ecx", "and $1, %ecx"],
         "disjoint-copy": [read, "and $2048, %r10d", copy, "and $1, %ecx"],
         "discarded-byte": ["movzbl (%rbx,%rcx,8), %ecx", "and $2048, %ecx"],
+        "discarded-low": [read, "movzbl %r10b, %ecx", "and $2048, %ecx"],
+        "discarded-high": ["movzbl (%rbx,%rcx,8), %eax", "movzbl %ah, %ecx"],
+        "masked-high": ["mov (%rbx,%rcx,8), %eax", "and $255, %eax", "movzbl %ah, %ecx"],
         "partial": [read, "mov %r10w, %cx"],
         "modified-before": ["add $0, %ecx", read, copy],
         "modified-base": [read, copy, "add $0, %rbx"],
@@ -153,6 +161,9 @@ def check_register_flow(args, root):
     observed = None
     rounds = 1 << 19
     for name, sequence in {**forms, **excluded}.items():
+        # Use a 256-byte hop when the index must fit in a single byte.
+        stride = 32 if name in ("copy-byte", "copy-high") else 2048
+        entry = stride << 8 if name == "copy-high" else stride
         body = "\n    ".join(sequence + ["nop"] * (4 - len(sequence)))
         binary = assemble(root, name, f"""
     .text
@@ -175,8 +186,8 @@ again:
     .section .rodata
     .balign 4096
 table:
-    .quad 2048
-    .zero 16376
+    .quad {entry}
+    .zero {8 * stride - 8}
     .quad 0
 """)
         sample = check_modes(args, name, binary, 10 + 6 * rounds)["locality"]
@@ -277,7 +288,105 @@ again:
         raise ValueError(f"divider count capped before computing cost {four}")
 
 
+def check_divider_lanes(args, root):
+    # The dividend and result are identical throughout. Reading a freshly
+    # defined byte or word does not consume any other part of the previous
+    # remainder. An overlapping read can still need the old bits.
+    rounds = 1 << 18
+    variants = {
+        "separate": ("setz %r11b", "movzbl %r11b, %edx"),
+        "low": ("setz %dl", "movzbl %dl, %edx"),
+        "high": ("setz %dh", "movzbl %dh, %edx"),
+        "word": ("mov $0, %dx", "movzwl %dx, %edx"),
+        "xor-low": ("xor %dl, %dl", "movzbl %dl, %edx"),
+        "sub-high": ("sub %dh, %dh", "movzbl %dh, %edx"),
+        "word-low": ("mov $0, %dx", "movzbl %dl, %edx"),
+        "word-high": ("mov $0, %dx", "movzbl %dh, %edx"),
+        "other-byte": ("setz %dl", "movzbl %dh, %edx"),
+        "other-high": ("setz %dh", "movzbl %dl, %edx"),
+        "whole-word": ("setz %dl", "movzwl %dx, %edx"),
+        "partial-word": ("setz %dh", "movzwl %dx, %edx"),
+    }
+    for name, (write, extend) in variants.items():
+        binary = assemble(root, "lanes-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %r10d
+    xor %edx, %edx
+    jmp again
+again:
+    test %ecx, %ecx
+    {write}
+    {extend}
+    mov $21, %eax
+    div %r10d
+    sub $1, %ecx
+    jnz again
+    cmp $7, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+""")
+        sample = check_modes(args, name, binary, 9 + 7 * rounds)["activity"]
+        # One independent DIV every five cycles, or a 21-cycle path
+        # (previous remainder, MOVZX, DIV). The issue cost is seven.
+        serial = name in ("other-byte", "other-high", "whole-word", "partial-word")
+        excess = 4 * (21 if serial else 5) - 7
+        if sample["divides"] < 300 or sample["excess_x4"] != excess * sample["divides"]:
+            raise ValueError(f"{name}: expected {excess} quarter cycles per sample, got {sample}")
+        # The opt-in v1 bound still shares one slot among all GPR aliases.
+        # A self XOR/SUB adds a dependency there, while SETcc replaces it.
+        legacy = report_for(args, name, binary, False, latency=True)["latency_bound"]
+        prior = 22 * 16 if name in ("xor-low", "sub-high") else 7 * 4
+        if legacy != {"version": 1, "cycles_x16": 9 * 4 + rounds * prior}:
+            raise ValueError(f"{name}: changed legacy latency {legacy}")
+    print("divider subregisters", len(variants), "cases")
+
+
 def check_activity(args, root):
+    # The second address can consume a copy even after the original has
+    # been overwritten. A constant index addresses the same element here
+    # but is independent of the first read.
+    rounds = 1 << 18
+    for name, copy, final, linked in (
+        ("direct", "nop", "nop", True),
+        ("copy32", "mov %eax, %r10d", "mov $0, %eax", True),
+        ("copy64", "mov %rax, %r10", "mov $0, %eax", True),
+        ("two-copies", "mov %eax, %r11d", "mov %r11, %r10", True),
+        ("overwritten", "mov %eax, %r10d", "mov $0, %r10d", False),
+        ("independent", "mov $0, %eax", "mov %eax, %r10d", False),
+    ):
+        index = "%rax" if name == "direct" else "%r10"
+        binary = assemble(root, "indirect-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    lea table(%rip), %rbx
+    jmp again
+again:
+    mov (%rbx), %eax
+    {copy}
+    {final}
+    mov 4(%rbx,{index},4), %edx
+    sub $1, %ecx
+    jnz again
+    cmp $7, %edx
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+table:
+    .long 0, 7
+""")
+        sample = check_modes(args, name, binary, 8 + 6 * rounds)["activity"]
+        if sample["addresses"] < 300 or sample["indirect"] != (sample["addresses"] if linked else 0):
+            raise ValueError(f"{name}: unexpected indirect read count {sample}")
+
     # Change one immediate move into a memory read. The two variants have
     # identical instruction counts, loop-carried work and branch outcomes.
     # Each loop has 3 instructions and 1 quarter-cycle of excess. The extra
@@ -465,6 +574,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         check_register_flow(args, Path(tmp))
         check_divider(args, Path(tmp))
+        check_divider_lanes(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))

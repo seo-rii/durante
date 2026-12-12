@@ -129,8 +129,8 @@ Live publication keeps its own deadline.
 
 A candidate self-loop contains a scalar load through its own destination
 register, or a single read that reaches the next iteration's address
-through copies and invariant bit masks. The latter case requires whole
-register definitions (including zero-extending 32-bit writes), an unchanged
+through copies, zero extensions and invariant bit masks. The latter case
+requires whole register definitions (including 32-bit writes), an unchanged
 second address component and no writes to memory. Trace the next address
 back through its copies so that later changes to a discarded copy have
 no effect. Combined immediate masks and zero extensions must preserve
@@ -153,10 +153,10 @@ with the top two bits `11` describe load chains. For other blocks with up
 to 255 instructions, a tag with top bits `10` packs the count in the low
 byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
-loop cost accounts for independent register clears, partial writes that
-keep the upper bits and a limit of four overlapping 20-cycle integer
-divisions. These assumptions apply only to
-the [ordinary sampler](../docs/PROTOCOL.md#block-activity). The
+loop cost accounts for independent register clears and a limit of four
+overlapping 20-cycle integer divisions. When a loop writes a byte or word,
+its register reads wait for just the parts they use. These assumptions
+apply only to the [ordinary sampler](../docs/PROTOCOL.md#block-activity). The
 plain entry template patches that immediate, the number of instructions
 that read memory and the two halves of the PC. The high word of the
 slow callback's count slot carries the read count even for long blocks.

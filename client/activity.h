@@ -15,6 +15,13 @@ static unsigned activity_reg_bit(reg_id_t r) {
   return r == DR_REG_NULL ? 0 : 1u << (r - DR_REG_RAX);
 }
 
+static unsigned gpr_bit(opnd_t op) {
+  if (!opnd_is_reg(op) || !reg_is_gpr(opnd_get_reg(op)))
+    return 0;
+  reg_id_t r = reg_resize_to_opsz(opnd_get_reg(op), OPSZ_8);
+  return r >= DR_REG_RAX && r <= DR_REG_R15 ? activity_reg_bit(r) : 0;
+}
+
 /* RSP is deliberately excluded. Its code denotes an absent component.
  * No application memory is read. The displacement-independent region
  * measures the motion of address registers, not an actual page miss. */
@@ -40,6 +47,7 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
   unsigned divs = 0, indirect = 0, modified = 0, loaded = 0;
+  bool partial = false;
   uint32_t address = ACT_NO_ADDRESS;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
@@ -76,14 +84,20 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     }
     for (int j = 0; j < instr_num_dsts(in); ++j) {
       opnd_t dst = instr_get_dst(in, j);
-      if (!opnd_is_reg(dst) || !reg_is_gpr(opnd_get_reg(dst)))
+      unsigned bit = gpr_bit(dst);
+      if (!bit)
         continue;
-      reg_id_t r = reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8);
-      if (r < DR_REG_RAX || r > DR_REG_R15)
-        continue;
-      unsigned bit = activity_reg_bit(r);
+      bool narrow = durante_partial_gpr(opnd_get_reg(dst));
+      partial |= narrow;
       modified |= bit;
-      loaded = (loaded & ~bit) | (reads ? bit : 0);
+      /* A full register copy can carry a load to the next address.
+       * Query the source before replacing the destination, including
+       * when they alias. Other register-only writes end the chain. */
+      bool from_load = reads;
+      if (!reads && loaded && !narrow && (op == OP_mov_ld || op == OP_mov_st) &&
+          instr_num_srcs(in) == 1)
+        from_load = (loaded & gpr_bit(instr_get_src(in, 0))) != 0;
+      loaded = (loaded & ~bit) | (from_load ? bit : 0);
     }
   }
   if (count > 255 || (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS))
@@ -96,7 +110,9 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
      * Both bounds below are in sixteenths of a cycle. */
     uint32_t issue = (uint32_t)count * 4;
     uint32_t divider = divs * INTEGER_DIVIDE_CYCLES * 4;
-    uint32_t value = durante_self_loop_bound_x16(ctx, bb, divider > issue ? divider : issue, true);
+    durante_gpr_bytes_t bytes[DR_REG_R15 - DR_REG_RAX + 1] = {0};
+    uint32_t value = durante_self_loop_bound_x16(ctx, bb, divider > issue ? divider : issue,
+                                                 true, partial ? bytes : NULL);
     if (value != UINT32_MAX)
       excess = (value - issue) / 4;
   }

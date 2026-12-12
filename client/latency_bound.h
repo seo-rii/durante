@@ -68,7 +68,38 @@ static inline int durante_latency_slot(reg_id_t reg) {
   return reg < DURANTE_LATENCY_FLAGS_SLOT ? (int)reg : -1;
 }
 
-static inline uint32_t durante_latency_start(instr_t *ins, const uint32_t *ready) {
+/* When a self-loop contains partial GPR writes, track bits 0..7 and
+ * 8..15 separately. The ordinary slot then holds the remaining bits.
+ * DynamoRIO groups the 16-bit ids from AX to R15W, followed by the
+ * byte ids from AL to DIL. Only AH..BH denote the second byte. */
+typedef struct {
+  uint32_t low, high;
+} durante_gpr_bytes_t;
+
+static inline bool durante_partial_gpr(reg_id_t reg) {
+  return reg >= DR_REG_AX && reg <= DR_REG_DIL;
+}
+
+static inline bool durante_high_byte(reg_id_t reg) {
+  return reg >= DR_REG_AH && reg <= DR_REG_BH;
+}
+
+static inline uint32_t durante_latency_read(reg_id_t reg, const uint32_t *ready,
+                                            const durante_gpr_bytes_t *bytes) {
+  int s = durante_latency_slot(reg);
+  if (s < 0)
+    return 0;
+  if (!bytes || s < DR_REG_RAX || s > DR_REG_R15)
+    return ready[s];
+  const durante_gpr_bytes_t *pair = &bytes[s - DR_REG_RAX];
+  if (reg >= DR_REG_AL && reg <= DR_REG_DIL)
+    return durante_high_byte(reg) ? pair->high : pair->low;
+  uint32_t word = pair->low > pair->high ? pair->low : pair->high;
+  return durante_partial_gpr(reg) || word > ready[s] ? word : ready[s];
+}
+
+static inline uint32_t durante_latency_start(instr_t *ins, const uint32_t *ready,
+                                             const durante_gpr_bytes_t *bytes) {
   uint32_t start = 0;
   int op = instr_get_opcode(ins);
   for (int i = 0; i < instr_num_srcs(ins); ++i) {
@@ -76,14 +107,12 @@ static inline uint32_t durante_latency_start(instr_t *ins, const uint32_t *ready
     bool memory = opnd_is_memory_reference(o);
     uint32_t address = 0;
     for (int r = 0; r < opnd_num_regs_used(o); ++r) {
-      int s = durante_latency_slot(opnd_get_reg_used(o, r));
-      if (s < 0)
-        continue;
+      uint32_t value = durante_latency_read(opnd_get_reg_used(o, r), ready, bytes);
       if (memory) {
-        if (ready[s] > address)
-          address = ready[s];
-      } else if (ready[s] > start) {
-        start = ready[s];
+        if (value > address)
+          address = value;
+      } else if (value > start) {
+        start = value;
       }
     }
     if (memory && op != OP_nop_modrm) {
@@ -99,16 +128,16 @@ static inline uint32_t durante_latency_start(instr_t *ins, const uint32_t *ready
     if (!opnd_is_memory_reference(o))
       continue;
     for (int r = 0; r < opnd_num_regs_used(o); ++r) {
-      int s = durante_latency_slot(opnd_get_reg_used(o, r));
-      if (s >= 0 && ready[s] > start)
-        start = ready[s];
+      uint32_t value = durante_latency_read(opnd_get_reg_used(o, r), ready, bytes);
+      if (value > start)
+        start = value;
     }
   }
   return start;
 }
 
-/* A full-width self XOR or SUB defines the register independently of
- * its old contents. An 8- or 16-bit write preserves the upper bits.
+/* A self XOR or SUB defines the written bits independently of
+ * their old contents. An 8- or 16-bit write preserves the other bits.
  * Apply this only to ordinary activity. The separate version-1 latency
  * counter retains its original dependency rules. */
 static inline bool durante_clears_gpr(instr_t *ins) {
@@ -117,32 +146,40 @@ static inline bool durante_clears_gpr(instr_t *ins) {
     return false;
   opnd_t a = instr_get_src(ins, 0), b = instr_get_src(ins, 1);
   return opnd_is_reg(a) && opnd_is_reg(b) && reg_is_gpr(opnd_get_reg(a)) &&
-         opnd_get_reg(a) == opnd_get_reg(b) &&
-         (opnd_get_size(a) == OPSZ_4 || opnd_get_size(a) == OPSZ_8);
+         opnd_get_reg(a) == opnd_get_reg(b);
 }
 
 /* One pass over the block's application instructions with persistent ready
  * times. Returns the latest finish time. */
-static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bool activity) {
+static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bool activity,
+                                            durante_gpr_bytes_t *bytes) {
   uint32_t finish = 0;
   for (instr_t *ins = instrlist_first_app(bb); ins; ins = instr_get_next_app(ins)) {
     uint flags = instr_get_eflags(ins, DR_QUERY_DEFAULT);
-    uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready);
+    uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready, bytes);
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
     uint32_t done = start + (uint32_t)durante_latency_cycles(ins);
     for (int i = 0; i < instr_num_dsts(ins); ++i) {
       opnd_t o = instr_get_dst(ins, i);
       if (opnd_is_reg(o)) {
-        int s = durante_latency_slot(opnd_get_reg(o));
+        reg_id_t reg = opnd_get_reg(o);
+        int s = durante_latency_slot(reg);
         if (s < 0)
           continue;
-        /* The untouched upper bits still have their old ready time.
-         * A partial MOV can produce the low bits independently. Wait for
-         * both parts without adding a cycle to the old dependency. */
-        if (activity && ready[s] > done && reg_is_gpr(opnd_get_reg(o)) &&
-            (opnd_get_size(o) == OPSZ_1 || opnd_get_size(o) == OPSZ_2))
-          continue;
+        if (bytes && s >= DR_REG_RAX && s <= DR_REG_R15) {
+          durante_gpr_bytes_t *pair = &bytes[s - DR_REG_RAX];
+          if (reg >= DR_REG_AL && reg <= DR_REG_DIL) {
+            if (durante_high_byte(reg))
+              pair->high = done;
+            else
+              pair->low = done;
+            continue;
+          }
+          pair->low = pair->high = done;
+          if (durante_partial_gpr(reg))
+            continue;
+        }
         ready[s] = done;
       }
     }
@@ -158,14 +195,15 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bo
  * The optional full bound requires a real DynamoRIO tag. The plain counter
  * has already resolved its application PC. */
 static inline uint32_t durante_self_loop_bound_x16(void *drcontext, instrlist_t *bb,
-                                                   uint32_t issue, bool activity) {
+                                                   uint32_t issue, bool activity,
+                                                   durante_gpr_bytes_t *bytes) {
   uint32_t *ready = dr_thread_alloc(drcontext, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
   if (!ready)
     return UINT32_MAX;
   memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
   uint32_t t4 = 0, t8 = 0;
   for (int i = 0; i < 8; ++i) {
-    uint32_t t = durante_latency_pass(bb, ready, activity);
+    uint32_t t = durante_latency_pass(bb, ready, activity, bytes);
     if (i == 3)
       t4 = t;
     else if (i == 7)
@@ -190,7 +228,7 @@ static inline uint32_t durante_latency_bound_x16(void *drcontext, void *tag,
   instr_t *last = instrlist_last_app(bb);
   if (last && instr_is_cbr(last) && opnd_is_pc(instr_get_target(last)) &&
       opnd_get_pc(instr_get_target(last)) == dr_fragment_app_pc(tag))
-    return durante_self_loop_bound_x16(drcontext, bb, issue, false);
+    return durante_self_loop_bound_x16(drcontext, bb, issue, false, NULL);
   return issue;
 }
 

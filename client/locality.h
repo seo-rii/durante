@@ -80,16 +80,6 @@ _Static_assert((LOCALITY_MAX_BLOCK << LOCALITY_COUNT_SHIFT) == LOCALITY_STACK,
 
 static bool entry_window_instruction(instr_t *in);
 
-/* One scalar read can feed the next iteration's address through copies
- * or masks. Track whole-register definitions only. A second read would
- * require distinguishing the two origins and their degree of overlap. */
-static unsigned gpr_bit(opnd_t op) {
-  if (!opnd_is_reg(op) || !reg_is_gpr(opnd_get_reg(op)))
-    return 0;
-  reg_id_t r = reg_resize_to_opsz(opnd_get_reg(op), OPSZ_8);
-  return r >= DR_REG_RAX && r <= DR_REG_R15 ? activity_reg_bit(r) : 0;
-}
-
 /* Follow the final address back to the load. Only masks on that path
  * matter: after a copy, changing the old register cannot change the copy.
  * Keep the bits that can still reach the address through immediate masks
@@ -110,10 +100,17 @@ static bool reaches_address(instrlist_t *bb, instr_t *read, unsigned written,
       else if (opnd_get_size(dest) != OPSZ_8)
         return false;
       int op = instr_get_opcode(in);
-      if ((op == OP_mov_st || op == OP_mov_ld) && instr_num_srcs(in) == 1) {
-        needed = gpr_bit(instr_get_src(in, 0));
+      if ((op == OP_mov_st || op == OP_mov_ld || op == OP_movzx) && instr_num_srcs(in) == 1) {
+        opnd_t src = instr_get_src(in, 0);
+        needed = gpr_bit(src);
         if (!needed)
           return false;
+        if (op == OP_movzx) {
+          /* Map surviving output bits back to their source positions. */
+          bits &= opnd_get_size(src) == OPSZ_1 ? UINT8_MAX : UINT16_MAX;
+          if (durante_high_byte(opnd_get_reg(src)))
+            bits <<= 8;
+        }
       } else if (op == OP_and && instr_num_srcs(in) == 2) {
         opnd_t mask = instr_get_src(in, 0);
         if (gpr_bit(mask) == needed)
@@ -142,6 +139,9 @@ static bool reaches_address(instrlist_t *bb, instr_t *read, unsigned written,
   return bits != 0;
 }
 
+/* One scalar read can feed the next iteration's address through copies
+ * or masks. Track whole-register definitions only. A second read would
+ * require distinguishing the two origins and their degree of overlap. */
 static instr_t *transferred_chain(instrlist_t *bb, locality_site_t *site) {
   instr_t *read = NULL;
   unsigned written = 0;

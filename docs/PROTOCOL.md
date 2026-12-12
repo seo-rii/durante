@@ -118,8 +118,10 @@ In a single-block conditional loop of at most 32 instructions, a scalar
 load can feed its own base or scaled index. Repeated loads using that
 register count as one chain. A separate self-fed register indicates
 potential overlap. In a loop with exactly one memory read and no stores,
-the result can also reach the next address through 32- or 64-bit MOVs and
-ANDs. Trace only the definitions reaching the next address. A self-AND
+the result can also reach the next address through MOV, MOVZX and AND
+with 32- or 64-bit destinations. A byte or word MOVZX maps surviving
+output bits back to the source, including bits 8–15 for AH through BH.
+Trace only the definitions reaching the next address. A self-AND
 keeps the operand's bits. Immediate masks and zero extensions must leave
 at least one bit from the load. Other register masks must be invariant
 through the loop and can still be zero at runtime. Partial writes, a second
@@ -165,10 +167,13 @@ four totals must fit their respective per-block caps. An advertised zero
 is an observation. Absence means the capability was unavailable.
 
 The ordinary self-loop estimate uses the recurrence calculation from the
-[latency bound](LATENCY_BOUND.md) with two changes. A 32- or 64-bit
-general-purpose register cleared by XOR or SUB with itself has no input
-dependency on its prior value. For a byte or word write the whole register
-becomes ready at the later of the write and the untouched upper bits.
+[latency bound](LATENCY_BOUND.md) with the following changes. XOR or SUB of
+a general-purpose register with itself defines the written bits independently
+of their previous value. In loops with partial writes the model tracks the
+low byte, the next byte and the remaining bits separately. A read waits
+for the parts it consumes. For example, MOVZX from DL after SETcc to DL
+can ignore the old high bits of EDX, while DIV by a 32-bit operand still
+needs the rest of EDX. A 32-bit write defines the entire register.
 The model lets at most four integer divides overlap at a nominal latency
 of 20 cycles. For `n` instructions and `d` DIV or IDIV operations, take
 the maximum of `n`, `20*d` and the recurrence, all in quarter cycles.
@@ -193,7 +198,10 @@ prevent a suffix from executing and cancels any pending successor check.
 Successors are compared only across samples in the same thread. An
 intervening entry can evict the pair from its 256-slot table. For address
 and indirect-read sampling, DynamoRIO's `instr_reads_memory` includes
-prefetch hints. Only the first eligible near read address with unchanged
+prefetch hints. An indirect read can use an earlier read's GPR result
+directly or through 32- or 64-bit register MOV copies. Other register-only
+writes to the tracked value end this within-block check. It does not
+trace address arithmetic. Only the first eligible near read address with unchanged
 64-bit base and/or index registers is sampled. A load chain uses only
 its first chain address. A stack base
 disables region sampling for that block and leaves the distance test
