@@ -111,7 +111,8 @@ def validate_field_types(record):
             elif key == 'locality_version':
                 require(value == 1, 'unsupported locality capability')
                 require(record.get('event') == 'start', 'locality capability outside start')
-                require('latency_bound_version' not in record, 'locality requires plain mode')
+                require('latency_bound_version' not in record and 'meter_protection_version' not in record,
+                        'locality requires plain mode')
             elif key == 'activity_version':
                 require(value == 1, 'unsupported activity capability')
                 require(record.get('event') == 'start', 'activity capability outside start')

@@ -681,7 +681,10 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     }
     let locality = measurement.get("locality").is_some();
     let activity = measurement.get("activity").is_some();
-    if (locality && latency) || (activity && !locality) {
+    let protected = measurement.get("meter_protection").is_some()
+        || value.get("meter_protection").is_some()
+        || value.get("meter_protection_requested").is_some();
+    if (locality && (latency || protected)) || (activity && !locality) {
         return false;
     }
     const COUNTER_COUNT: usize = 7 + 4 + 8;
@@ -1865,6 +1868,19 @@ mod tests {
         let legacy = inner_rep_breakdown_fixture();
         let inner = inner_locality_fixture();
         assert!(valid_inner(&inner));
+        for (level, key) in [
+            ("/measurement", "meter_protection"),
+            ("", "meter_protection"),
+            ("", "meter_protection_requested"),
+        ] {
+            let mut invalid = inner.clone();
+            invalid.pointer_mut(level).unwrap()[key] = if key == "meter_protection_requested" {
+                json!(true)
+            } else {
+                json!({"version": 1})
+            };
+            assert!(!valid_inner(&invalid));
+        }
         for (level, _) in SAMPLE_LEVELS {
             let mut missing = inner.clone();
             missing

@@ -471,7 +471,8 @@ fn validate_field_types(event: &Event) -> Result<(), Error> {
             "locality capability outside start",
         )?;
         require(
-            !event.contains_key("latency_bound_version"),
+            !event.contains_key("latency_bound_version")
+                && !event.contains_key("meter_protection_version"),
             "locality requires plain mode",
         )?;
     }

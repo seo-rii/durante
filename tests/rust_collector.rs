@@ -224,6 +224,10 @@ fn locality_requires_advertisement_and_plain_mode() {
     write_rows(dir.path(), 1, &rows);
     assert_invalid(&collect(dir.path(), 1));
     rows[0]["locality_version"] = json!(1);
+    let mut protected = rows.clone();
+    protected[0]["meter_protection_version"] = json!(1);
+    write_rows(dir.path(), 1, &protected);
+    assert_invalid(&collect(dir.path(), 1));
     rows[0]["latency_bound_version"] = json!(1);
     rows[1]["latency_bound_x16"] = json!(400);
     write_rows(dir.path(), 1, &rows);

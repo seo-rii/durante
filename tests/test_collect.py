@@ -90,6 +90,9 @@ class CollectorTests(unittest.TestCase):
   first,last=start(1),end(1)
   last.update(locality_serial_pairs=0,locality_serial_far=0,locality_parallel_pairs=0,locality_parallel_far=0)
   with self.assertRaises(m.Invalid):m.aggregate({1:[first,last]},1)
+  for version in [1,None]:
+   with self.assertRaises(m.Invalid):
+    m.aggregate({1:[dict(first,locality_version=1,meter_protection_version=version),last]},1)
   first.update(locality_version=1,latency_bound_version=1)
   last['latency_bound_x16']=400
   with self.assertRaises(m.Invalid):m.aggregate({1:[first,last]},1)
