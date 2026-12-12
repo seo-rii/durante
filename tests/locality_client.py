@@ -38,12 +38,49 @@ def fixture(root, cycle, start, *, lanes=1, unroll=1, padding=0, prefix=None):
     return exe, 9 + len(body) * ROUNDS
 
 
-def run(args, name, binary, live):
+def emulated_fixture(root):
+    # XGETBV writes EDX even when its emulation contains only an app NOP.
+    # Neither the entry value nor the value after the previous iteration
+    # can stand for the first index. The loop is ineligible for sampling.
+    binary = root / "emulated"
+    source = b"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rsi
+    mov $1024, %edx
+    mov $65536, %r8d
+again:
+    xor %ecx, %ecx
+    xgetbv
+    mov (%rsi,%rdx,8), %edx
+    mov (%rsi,%rdx,8), %edx
+    dec %r8d
+    jnz again
+    cmp $1024, %edx
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+table:
+    .quad 1024
+    .zero 8184
+    .quad 1024
+    """
+    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", "-x", "assembler", "-", "-o", binary],
+                   input=source, check=True, timeout=30)
+    return binary
+
+
+def run(args, name, binary, live, *, profile=False):
     with tempfile.TemporaryDirectory() as tmp:
         records = Path(tmp) / "records"
         records.mkdir()
         page = Path(tmp) / "page"
         cmd = [args.drrun, *ENGINE, "-c", args.client, "-outdir", records, "-rep_bytes"]
+        if profile:
+            cmd.extend(["-cpuid_profile", "x86-64-v2"])
         if live:
             page.write_bytes(bytes(PAGE.size))
             cmd.extend(["-live_work_v1", page, "-live_work_require_eligible"])
@@ -81,6 +118,11 @@ def main():
     ]
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
+        binary = emulated_fixture(Path(tmp))
+        for live in (False, True):
+            count, sample = run(args, "emulated", binary, live, profile=True)
+            if count != 8 + 6 * 65536 or sample["serial_pairs"] or sample["parallel_pairs"]:
+                raise ValueError(f"emulated operand clobber: {count}, {sample}")
         for name, cycle, start, options, expected in fixtures:
             binary, instructions = fixture(Path(tmp), cycle, start, **options)
             observation = run(args, name, binary, False)

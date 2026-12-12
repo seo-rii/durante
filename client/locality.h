@@ -83,7 +83,11 @@ static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
 
   instr_t *sampled = NULL;
   unsigned chains = 0, modified = 0, invariant = 0;
-  for (instr_t *in = first; in; in = instr_get_next_app(in)) {
+  for (instr_t *in = first; in; in = instr_get_next(in)) {
+    /* CPUID and XGETBV emulation can write address registers in a
+     * clean call. The sole app instruction in that region is a NOP. */
+    if (!instr_is_app(in))
+      return false;
     reg_id_t other;
     int scale;
     reg_id_t reg = chain_load(in, &other, &scale);

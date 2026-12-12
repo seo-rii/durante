@@ -117,7 +117,9 @@ unavailable. Counters belong only to completed diagnostics.
 In a single-block conditional loop of at most 32 instructions, a scalar
 load can feed its own base or scaled index. Repeated loads using that
 register count as one chain. A separate self-fed register indicates
-potential overlap. The sampler requires two consecutive entries to the
+potential overlap. Blocks containing emulation regions are excluded because
+the emulated instruction can overwrite the address register. The sampler
+requires two consecutive entries to the
 same loop at [deterministically varied intervals](../client/README.md).
 It compares successive uses of the first chain. When unrolled, it samples
 the first hop within the iteration. Later hops may have different strides.

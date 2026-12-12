@@ -1917,7 +1917,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
 /* Check real DynamoRIO operands, including a partial-register clobber and
  * a second apparent chain whose base changes in the same iteration. */
 static void check_locality_sites(void *ctx) {
-    enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, OTHER_ADDRESS, NO_LOOP };
+    enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, OTHER_ADDRESS, META, NO_LOOP };
     for (int shape = SERIAL; shape <= NO_LOOP; ++shape) {
         instrlist_t *bb = instrlist_create(ctx);
         opnd_t src = opnd_create_base_disp(DR_REG_RBX, DR_REG_RCX, 4, 16, OPSZ_4);
@@ -1925,7 +1925,9 @@ static void check_locality_sites(void *ctx) {
             shape == ORDINARY ? DR_REG_EAX : DR_REG_ECX), src);
         instr_set_translation(first, ENTRY_PC);
         instrlist_append(bb, first);
-        bool repeated = shape == SERIAL || shape == OTHER_ADDRESS;
+        if (shape == META)
+            instrlist_meta_append(bb, INSTR_CREATE_label(ctx));
+        bool repeated = shape == SERIAL || shape == OTHER_ADDRESS || shape == META;
         reg_id_t index = repeated ? DR_REG_RCX : DR_REG_R11;
         src = opnd_create_base_disp(shape == COUPLED ? DR_REG_RCX : DR_REG_RBX, index, 4,
                                     shape == OTHER_ADDRESS ? 32 : 16, OPSZ_4);
