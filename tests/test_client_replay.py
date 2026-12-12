@@ -1793,6 +1793,42 @@ static void check_tls_targets(byte *entry, byte *routine) {
     assert(d.published_instructions == page.instructions && d.instructions == LIVE_WORK_BATCH + 7);
     assert(d.activity.sum.blocks == 1 && d.locality.next == 2 * LIVE_WORK_BATCH);
     assert(!d.counter_overflows && !d.replay_error);
+    /* Keep exact equality inline. One instruction either side must
+     * produce the same publication as checking at every block entry. */
+    for (int delta = -1; delta <= 1; ++delta) {
+        uint64_t end = LIVE_WORK_BATCH + delta;
+        d = (thread_data_t){.activity.tables = &tables, .instructions = end - 10,
+                            .locality.next = LIVE_WORK_BATCH + 30};
+        page = (live_work_t){.ready = 1};
+        tls_slots_for(slots, &d, -1, routine);
+        tls_callback(&d, 5, 5, ENTRY_PC);
+        run_with_slots(entry, slots);
+        assert(!page.instructions && !d.published_instructions);
+        if (delta <= 0) {
+            assert(d.instructions == end - 5 && live_room(&d) == -delta);
+            assert(slots[RAW_TLS_WRITE] == (uint64_t)-delta);
+        } else
+            assert(d.instructions == end && live_room(&d) < 0);
+        run_with_slots(entry, slots);
+        if (delta < 0) {
+            assert(!page.instructions && d.instructions == end + 5);
+            run_with_slots(entry, slots);
+            end += 5;
+        }
+        assert(d.instructions == end + 5 && page.instructions == end);
+        assert(d.published_instructions == end && !page.invalid && !d.activity.sum.blocks);
+    }
+    /* A sampling deadline overrides the optimization even at equality. */
+    page = (live_work_t){.ready = 1};
+    d = (thread_data_t){.activity.tables = &tables, .instructions = LIVE_WORK_BATCH - 10,
+                        .locality.next = LIVE_WORK_BATCH - 1};
+    tls_slots_for(slots, &d, -1, routine);
+    tls_callback(&d, 5, 5, ENTRY_PC);
+    run_with_slots(entry, slots);
+    assert(d.instructions == LIVE_WORK_BATCH && d.activity.sum.blocks == 1);
+    assert(!page.instructions && !live_room(&d));
+    run_with_slots(entry, slots);
+    assert(page.instructions == LIVE_WORK_BATCH && !page.invalid && d.activity.sum.blocks == 1);
     live_work = NULL;
 }
 
@@ -2796,7 +2832,7 @@ static void check_activity_counts(void *ctx, byte *routine) {
     uint32_t phase = d.locality.phase;
     tls_callback(&d, 1, 1, ENTRY_PC + 16);
     assert(page.instructions == 4096 && d.published_instructions == 4096 && !page.invalid);
-    assert(d.instructions == 4097 && d.fast_until == 8192 && live_room(&d) == 4094);
+    assert(d.instructions == 4097 && d.fast_until == 8193 && live_room(&d) == 4095);
     assert(!d.activity.pending && d.activity.sum.blocks == 1);
     assert(d.locality.next == 8446 && d.locality.phase == phase);
     live_work = NULL;
@@ -3013,7 +3049,7 @@ static void check_tls_live_entries(void *ctx) {
         if (slow) {
             assert((slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED);
             assert(slots[RAW_TLS_BOUNDARY_COUNT] == (UINT64_C(1) << 32 | 5) && slots[RAW_TLS_BOUNDARY_PC] == (reg_t)ENTRY_PC);
-            assert((int32_t)slots[RAW_TLS_WRITE] == 4100 + LIVE_WORK_BATCH - 4105 - 1);
+            assert((int32_t)slots[RAW_TLS_WRITE] == 4100 + LIVE_WORK_BATCH - 4105);
         } else {
             assert(slots[RAW_TLS_WRITE] == 4);
             assert(slots[RAW_TLS_BOUNDARY_COUNT] == 0 && slots[RAW_TLS_BOUNDARY_PC] == 0);

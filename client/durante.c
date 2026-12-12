@@ -1844,7 +1844,11 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   if (live_work && !invalid_thread_work(d)) {
     if (d->published_instructions > d->instructions)
       goto blocked;
-    uint64_t publish = d->published_instructions + LIVE_WORK_BATCH;
+    /* TLS tests the room after subtraction. A block ending exactly
+     * at the boundary cannot publish itself. Leave zero room so the
+     * next positive charge publishes it at that entry. The non-TLS
+     * entry tests before subtraction and keeps its original deadline. */
+    uint64_t publish = d->published_instructions + LIVE_WORK_BATCH + (tls_live ? 1 : 0);
     if (publish < until)
       until = publish;
   }

@@ -88,7 +88,10 @@ routine or the callback, as it does inside a clean call. The prepared runtime
 finds the block from the first address the entry stores and unlinks it for a
 deferred signal, so the signal is delivered when the thread leaves the block.
 Publication therefore
-happens at the same block entries as on the callback path. New threads
+happens at the same block entries as on the callback path. In raw TLS,
+a block ending exactly at the publication threshold can remain inline.
+It leaves zero room, so the next entry publishes the completed work.
+An earlier sampling or replay deadline still takes precedence. New threads
 and replay force a callback at the next entry. An ordinary MOVS or STOS
 keeps the instruction deadline until that operation's unpublished bytes
 reach 4,096 with a live page. It never cancels an earlier request for a
