@@ -218,8 +218,10 @@ of an isolated direct read. Blocks with no reads can encode a fixed
 cost for multiple integer multiplies or bit scans, or for a branch that
 tests the quotient or remainder of a division. Static analysis distinguishes
 a dividend supplied by the current block from a possible dependency on
-the preceding iteration. These cases reuse the existing read word and
-the same per-sample pressure cap.
+the preceding iteration. In blocks without a conditional branch,
+multiple shifts and rotates can add pressure even when a load or a RET
+also reads memory. These cases reuse the existing read word and the
+same per-sample pressure cap.
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 With `-rep_bytes`, the same ordinary counter also reports

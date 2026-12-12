@@ -507,6 +507,37 @@ fail:
             raise ValueError(f"{name}: {regular} heads, expected {extra} extra per head, got {sample}")
         print(name, "split arithmetic pressure", sample["pressure_x128"])
 
+    # RET reads the return address. Both callees keep that read and
+    # return seven. Only the second contains two shifts or rotates.
+    heads = loop_samples(3, 7, rounds, 4)
+    shifted = []
+    for name, finish in (("single", "mov $7, %eax"), ("opposite", "rol $3, %eax")):
+        binary = assemble(root, "rotate-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    call rotate
+    dec %ecx
+    jnz again
+    sub $7, %eax
+    mov %eax, %edi
+    mov $60, %eax
+    syscall
+rotate:
+    mov $7, %eax
+    ror $3, %eax
+    {finish}
+    ret
+""")
+        shifted.append(check_modes(args, name, binary, 6 + 7 * rounds)["activity"])
+    increase = shifted[1].pop("pressure_x128") - shifted[0].pop("pressure_x128")
+    if heads < 100 or increase != heads * 256 or shifted[0] != shifted[1]:
+        raise ValueError(f"rotates: {heads} calls, {increase} extra pressure, {shifted}")
+    print("rotate pair pressure", increase)
+
     # Both arms run the same number of instructions. Vary the flags
     # without changing the address, the target schedule or loop length.
     seen = []

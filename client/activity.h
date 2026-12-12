@@ -294,7 +294,7 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     return (uint32_t)count;
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
-  unsigned divs = 0, units = 0, indirect = 0, modified = 0, loaded = 0;
+  unsigned divs = 0, units = 0, shifts = 0, indirect = 0, modified = 0, loaded = 0;
   bool partial = false, stack_store = false;
   uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
   uint32_t hint = ACT_NO_ADDRESS;
@@ -326,6 +326,9 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     divs += op == OP_div || op == OP_idiv;
     units += op == OP_imul || op == OP_mul || op == OP_mulx || op == OP_popcnt ||
              op == OP_bsr || op == OP_bsf || op == OP_tzcnt || op == OP_lzcnt;
+    if (!conditional)
+      shifts += op == OP_rol || op == OP_ror || op == OP_rorx || op == OP_shl ||
+                op == OP_shr || op == OP_sar || op == OP_shlx || op == OP_shrx || op == OP_sarx;
     if (reads) {
       for (int j = 0; j < instr_num_srcs(in); ++j) {
         opnd_t a = instr_get_src(in, j);
@@ -396,7 +399,11 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
    * read. Otherwise it could falsely confirm an earlier chain hop. */
   if (!*loads && address == ACT_NO_ADDRESS)
     address = hint;
-  if (count > 255 || (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS))
+  /* A straight-line block without a conditional transfer has no
+   * recurrence or successor-change cost. Repeated shifts and rotates
+   * can still serialize. Preserve the read count in the low byte. */
+  bool shifting = streams && shifts > 1 && modified != UINT32_MAX;
+  if (count > 255 || (!conditional && !divs && !indirect && !shifting && address == ACT_NO_ADDRESS))
     return (uint32_t)count;
   uint32_t excess = 0;
   if (conditional && opnd_is_pc(instr_get_target(last)) &&
@@ -428,22 +435,25 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       ((address == ACT_NO_ADDRESS && *loads == 1) || dependent))
     *loads |= exit_address(last, dependent, *loads == 1,
                            !excess && *loads >= 2 && address != ACT_NO_ADDRESS);
-  /* With no read, stream, special marker or recurrence, use the
-   * vacant address field for sustained integer pressure. A single
+  /* Use the vacant stream field for sustained integer pressure. Shift
+   * blocks cannot have streams, exit addresses or self-loop cost and
+   * may contain reads. The other case requires no reads. A single
    * multiply or bit scan can overlap the other instructions. For a
    * tested division, taper the delay to zero over three issue cycles.
    * Take the larger contribution, once, for this block. */
-  if (streams && conditional && !excess && !*loads && modified != UINT32_MAX &&
-      (units > 1 || (divs && count < ACT_BRANCH_WINDOW))) {
-    unsigned extra = units > 1 ? (128 * 4 * units + count / 2) / count : 0;
-    if (divs && count < ACT_BRANCH_WINDOW) {
+  if ((shifting && *loads <= 255) ||
+      (streams && conditional && !excess && !*loads && modified != UINT32_MAX &&
+       (units > 1 || (divs && count < ACT_BRANCH_WINDOW)))) {
+    unsigned ops = shifting ? shifts : units;
+    unsigned extra = ops > 1 ? (128 * 4 * ops + count / 2) / count : 0;
+    if (!shifting && divs && count < ACT_BRANCH_WINDOW) {
       unsigned delay = 128 * 4 * division_delay(last);
       unsigned cost = (delay + count / 2) / count - delay / ACT_BRANCH_WINDOW;
       if (cost > extra)
         extra = cost;
     }
     if (extra)
-      *loads = ACT_COMPUTE | ((extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra) << ACT_BASE);
+      *loads |= ACT_COMPUTE | ((extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra) << ACT_BASE);
   }
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |

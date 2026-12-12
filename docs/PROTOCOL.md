@@ -238,6 +238,14 @@ the contribution above and `(512*d + n//2) // n - (512*d) // 12`.
 Limit this extra cost to 1,023, add it to the initial contribution and
 retain the total cap of 2,048. The window spans three issue cycles.
 
+A block of at most 255 instructions ending without a conditional
+branch has no successor-change or self-loop cost. Count its SHL, SHR,
+SAR, SHLX, SHRX, SARX, ROL, ROR and RORX instructions as a group.
+When there are at least two, apply the same `(512*u + n//2) // n` cost
+with this group size as `u`. Exclude emulation regions and blocks with
+a SIMD update descriptor. Memory reads, including the implicit one in
+RET, retain their usual contribution. The total cap remains 2,048.
+
 For a conditional block of fewer than 12 instructions with one direct
 read address, one counted read and no positive excess, stream, SIMD
 update or successor address, a change of successor at the same PC adds

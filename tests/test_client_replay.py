@@ -2633,6 +2633,62 @@ static void check_compute_tags(void *ctx, byte *routine) {
     }
 }
 
+static void check_shift_tags(void *ctx, byte *routine) {
+    opnd_t dst = opnd_create_reg(DR_REG_EAX), src = opnd_create_reg(DR_REG_EDX);
+    opnd_t amount = OPND_CREATE_INT8(5), target = opnd_create_pc(ENTRY_PC + 64);
+    enum { ONE, PAIR, READ, META, BRANCH, ALL };
+    for (int mode = ONE; mode <= ALL; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        instrlist_append(bb, INSTR_CREATE_rol(ctx, dst, amount));
+        if (mode != ONE)
+            instrlist_append(bb, INSTR_CREATE_shr(ctx, dst, amount));
+        if (mode == ALL) {
+            instrlist_append(bb, INSTR_CREATE_shl(ctx, dst, amount));
+            instrlist_append(bb, INSTR_CREATE_sar(ctx, dst, amount));
+            instrlist_append(bb, INSTR_CREATE_ror(ctx, dst, amount));
+            instrlist_append(bb, INSTR_CREATE_shlx(ctx, dst, dst, src));
+            instrlist_append(bb, INSTR_CREATE_shrx(ctx, dst, dst, src));
+            instrlist_append(bb, INSTR_CREATE_sarx(ctx, dst, dst, src));
+            instrlist_append(bb, INSTR_CREATE_rorx(ctx, dst, dst, amount));
+        }
+        if (mode == META)
+            instrlist_meta_preinsert(bb, instrlist_last(bb), INSTR_CREATE_nop(ctx));
+        if (mode == READ)
+            instrlist_append(bb, INSTR_CREATE_ret(ctx));
+        else
+            instrlist_append(bb, mode == BRANCH ? INSTR_CREATE_jcc(ctx, OP_jne, target)
+                                                 : INSTR_CREATE_jmp(ctx, target));
+        unsigned n = mode == ONE ? 2 : mode == ALL ? 10 : 3;
+        uint32_t word;
+        activity_tag(ctx, bb, n, ENTRY_PC, false, &word);
+        assert(word == (mode == READ));
+        uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+        unsigned extra = mode == ALL ? 461 : mode == PAIR || mode == READ ? 341 : 0;
+        uint32_t expected = extra ? ACT_COMPUTE | (extra << ACT_BASE) : 0;
+        assert(word == (expected | (mode == READ)));
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        observe_activity(&d, desc, ENTRY_PC, true, n);
+        assert(d.activity.sum.pressure_x128 == (128 * (mode == READ ? 3 : 1) + n/2) / n + extra);
+        assert(!d.activity.stream_word && !d.activity.exit_word);
+        assert(!!d.activity.pending == (mode == BRANCH));
+        if (mode == READ) {
+            while (n < 255) {
+                instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
+                ++n;
+            }
+            activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+            assert(word == (ACT_COMPUTE | (4u << ACT_BASE) | 1));
+            instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
+            assert(activity_tag(ctx, bb, n + 1, ENTRY_PC, true, &word) == 256 && word == 1);
+        }
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 static void check_changed_reads(byte *routine) {
     activity_tables_t tables = {0};
     uint32_t tag = ACT_TAG | ACT_BRANCH | ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
@@ -3368,6 +3424,7 @@ static void check_tls_live_entries(void *ctx) {
     check_update_tags(ctx);
     check_update_samples(ctx, routine);
     check_compute_tags(ctx, routine);
+    check_shift_tags(ctx, routine);
     check_changed_reads(routine);
     check_exit_samples(routine);
     check_store_samples(ctx, routine);
