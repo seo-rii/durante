@@ -135,8 +135,15 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bo
       opnd_t o = instr_get_dst(ins, i);
       if (opnd_is_reg(o)) {
         int s = durante_latency_slot(opnd_get_reg(o));
-        if (s >= 0)
-          ready[s] = done;
+        if (s < 0)
+          continue;
+        /* The untouched upper bits still have their old ready time.
+         * A partial MOV can produce the low bits independently. Wait for
+         * both parts without adding a cycle to the old dependency. */
+        if (activity && ready[s] > done && reg_is_gpr(opnd_get_reg(o)) &&
+            (opnd_get_size(o) == OPSZ_1 || opnd_get_size(o) == OPSZ_2))
+          continue;
+        ready[s] = done;
       }
     }
     if (flags & EFLAGS_WRITE_ALL)

@@ -119,8 +119,10 @@ load can feed its own base or scaled index. Repeated loads using that
 register count as one chain. A separate self-fed register indicates
 potential overlap. In a loop with exactly one memory read and no stores,
 the result can also reach the next address through 32- or 64-bit MOVs and
-ANDs. A mask must be a nonzero immediate or an unchanged register. A
-register mask can still be zero at runtime. Partial writes, a second
+ANDs. Trace only the definitions reaching the next address. A self-AND
+keeps the operand's bits. Immediate masks and zero extensions must leave
+at least one bit from the load. Other register masks must be invariant
+through the loop and can still be zero at runtime. Partial writes, a second
 address component that changes and unrelated definitions break the
 corresponding path. Blocks containing emulation regions are excluded because
 the emulated instruction can overwrite the address register. The sampler
@@ -165,7 +167,8 @@ is an observation. Absence means the capability was unavailable.
 The ordinary self-loop estimate uses the recurrence calculation from the
 [latency bound](LATENCY_BOUND.md) with two changes. A 32- or 64-bit
 general-purpose register cleared by XOR or SUB with itself has no input
-dependency on its prior value. Partial writes retain the dependency.
+dependency on its prior value. For a byte or word write the whole register
+becomes ready at the later of the write and the untouched upper bits.
 The model lets at most four integer divides overlap at a nominal latency
 of 20 cycles. For `n` instructions and `d` DIV or IDIV operations, take
 the maximum of `n`, `20*d` and the recurrence, all in quarter cycles.

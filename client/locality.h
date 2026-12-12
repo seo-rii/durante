@@ -90,64 +90,82 @@ static unsigned gpr_bit(opnd_t op) {
   return r >= DR_REG_RAX && r <= DR_REG_R15 ? activity_reg_bit(r) : 0;
 }
 
-static bool propagates_load(instr_t *in, opnd_t dest, unsigned loaded, unsigned *masks) {
-  if (instr_num_dsts(in) != 1 || (opnd_get_size(dest) != OPSZ_4 && opnd_get_size(dest) != OPSZ_8))
+/* Follow the final address back to the load. Only masks on that path
+ * matter: after a copy, changing the old register cannot change the copy.
+ * Keep the bits that can still reach the address through immediate masks
+ * and zero extensions. An invariant register mask may be zero at runtime. */
+static bool reaches_address(instrlist_t *bb, instr_t *read, unsigned written,
+                            reg_id_t dependent) {
+  unsigned needed = activity_reg_bit(dependent);
+  uint64_t bits = UINT64_MAX;
+  for (instr_t *in = instrlist_last(bb); in != read; in = instr_get_prev(in)) {
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dest = instr_get_dst(in, i);
+      if (gpr_bit(dest) != needed)
+        continue;
+      if (instr_num_dsts(in) != 1)
+        return false;
+      if (opnd_get_size(dest) == OPSZ_4)
+        bits &= UINT32_MAX;
+      else if (opnd_get_size(dest) != OPSZ_8)
+        return false;
+      int op = instr_get_opcode(in);
+      if ((op == OP_mov_st || op == OP_mov_ld) && instr_num_srcs(in) == 1) {
+        needed = gpr_bit(instr_get_src(in, 0));
+        if (!needed)
+          return false;
+      } else if (op == OP_and && instr_num_srcs(in) == 2) {
+        opnd_t mask = instr_get_src(in, 0);
+        if (gpr_bit(mask) == needed)
+          mask = instr_get_src(in, 1);
+        if (opnd_is_immed_int(mask)) {
+          bits &= (uint64_t)opnd_get_immed_int(mask);
+        } else {
+          unsigned reg = gpr_bit(mask);
+          if (!reg || (reg != needed && (reg & written)))
+            return false;
+        }
+      } else {
+        return false;
+      }
+    }
+  }
+  if (gpr_bit(instr_get_dst(read, 0)) != needed)
     return false;
-  int op = instr_get_opcode(in);
-  if ((op == OP_mov_st || op == OP_mov_ld) && instr_num_srcs(in) == 1)
-    return (gpr_bit(instr_get_src(in, 0)) & loaded) != 0;
-  unsigned d = gpr_bit(dest);
-  if (op != OP_and || !(loaded & d) || instr_num_srcs(in) != 2)
-    return false;
-  opnd_t mask = instr_get_src(in, 0);
-  if (gpr_bit(mask) == d)
-    mask = instr_get_src(in, 1);
-  if (opnd_is_immed_int(mask))
-    return opnd_get_immed_int(mask) != 0;
-  unsigned bit = gpr_bit(mask);
-  if (!bit || bit == d)
-    return false;
-  *masks |= bit;
-  return true;
+  if (opnd_get_size(instr_get_dst(read, 0)) == OPSZ_4)
+    bits &= UINT32_MAX;
+  if (instr_get_opcode(read) == OP_movzx) {
+    unsigned bytes = opnd_size_in_bytes(opnd_get_size(instr_get_src(read, 0)));
+    if (bytes < 8)
+      bits &= (UINT64_C(1) << (bytes * 8)) - 1;
+  }
+  return bits != 0;
 }
 
 static instr_t *transferred_chain(instrlist_t *bb, locality_site_t *site) {
   instr_t *read = NULL;
-  unsigned written = 0, loaded = 0, masks = 0;
+  unsigned written = 0;
   reg_id_t base = DR_REG_NULL, index = DR_REG_NULL;
   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
     if (!instr_is_app(in) || instr_writes_memory(in))
       return NULL;
     if (instr_reads_memory(in)) {
-      reg_id_t dest = scalar_load(in, &base, &index);
-      if (read || dest == DR_REG_NULL || base == index ||
+      if (read || scalar_load(in, &base, &index) == DR_REG_NULL || base == index ||
           ((activity_reg_bit(base) | activity_reg_bit(index)) & written))
         return NULL;
       read = in;
-      loaded = activity_reg_bit(dest);
-      written |= loaded;
-      continue;
-    }
-    if (!read && !entry_window_instruction(in))
+    } else if (!read && !entry_window_instruction(in)) {
       return NULL;
-    for (int i = 0; i < instr_num_dsts(in); ++i) {
-      opnd_t dest = instr_get_dst(in, i);
-      unsigned bit = gpr_bit(dest);
-      if (!bit)
-        continue;
-      if (read && propagates_load(in, dest, loaded, &masks))
-        loaded |= bit;
-      else
-        loaded &= ~bit;
-      written |= bit;
     }
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      written |= gpr_bit(instr_get_dst(in, i));
   }
-  if (!read || (masks & written))
+  if (!read)
     return NULL;
-  bool scaled = (loaded & activity_reg_bit(index)) != 0;
+  bool scaled = (written & activity_reg_bit(index)) != 0;
   reg_id_t dependent = scaled ? index : base, other = scaled ? base : index;
-  if (!(loaded & activity_reg_bit(dependent)) || dependent == DR_REG_RSP ||
-      (written & activity_reg_bit(other)))
+  if (!(written & activity_reg_bit(dependent)) || dependent == DR_REG_RSP ||
+      (written & activity_reg_bit(other)) || !reaches_address(bb, read, written, dependent))
     return NULL;
   site->reg = dependent;
   site->parallel = false;

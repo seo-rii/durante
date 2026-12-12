@@ -133,11 +133,17 @@ def check_register_flow(args, root):
         "copy": [read, copy],
         "masked-copy": [read, "and %r8d, %r10d", copy],
         "copy-mask": [read, "mov %r10, %rcx", "and %r8, %rcx"],
+        "mask-dead-copy": [read, copy, "and %edx, %r10d"],
+        "self-and": [direct, "and %ecx, %ecx"],
+        "negative-mask": [direct, "and $-2048, %ecx", "and $2048, %ecx"],
         "through-rax": [read, "mov %r10d, %eax", "mov %rax, %rcx"],
     }
     excluded = {
         "reset": [read, "mov $0, %ecx"],
         "zero-mask": [direct, "and $0, %ecx"],
+        "disjoint-masks": [direct, "and $2048, %ecx", "and $1, %ecx"],
+        "disjoint-copy": [read, "and $2048, %r10d", copy, "and $1, %ecx"],
+        "discarded-byte": ["movzbl (%rbx,%rcx,8), %ecx", "and $2048, %ecx"],
         "partial": [read, "mov %r10w, %cx"],
         "modified-before": ["add $0, %ecx", read, copy],
         "modified-base": [read, copy, "add $0, %rbx"],
@@ -195,6 +201,9 @@ def check_divider(args, root):
                                ("xor", "$21", "xor %edx, %edx"),
                                ("sub", "$21", "sub %rdx, %rdx"),
                                ("partial", "$21", "xor %dx, %dx"),
+                               ("partial-mov", "$21", "mov $0, %dx"),
+                               ("low-byte", "$21", "mov $0, %dl"),
+                               ("high-byte", "$21", "mov $0, %dh"),
                                ("serial", "%edx", "xor %edx, %edx")):
         binary = assemble(root, "divide-" + name, f"""
     .text
@@ -221,7 +230,7 @@ again:
         # and four-wide issue bound. Only the ordinary sampler models clearing
         # and finite divider overlap.
         legacy = report_for(args, name, binary, False, latency=True)
-        cycles_x16 = 9 * 4 + rounds * (5 * 4 if name == "mov" else 21 * 16)
+        cycles_x16 = 9 * 4 + rounds * (5 * 4 if clear.startswith("mov ") else 21 * 16)
         if ("locality" in legacy or "activity" in legacy
                 or legacy.get("latency_bound") != {"version": 1, "cycles_x16": cycles_x16}):
             raise ValueError(f"{name}: changed latency bound {legacy.get('latency_bound')}")
@@ -230,9 +239,42 @@ again:
     # cycles each independent divide has 20 units minus five for issue.
     if (free != samples["xor"] or free != samples["sub"] or free["divides"] < 500
             or free["excess_x4"] != 15 * free["divides"]
+            or any(samples[key]["excess_x4"] != 75 * free["divides"]
+                   for key in ("partial-mov", "low-byte", "high-byte"))
             or any(samples[key]["excess_x4"] <= free["excess_x4"] for key in ("serial", "partial"))):
         raise ValueError(f"inconsistent divider pressure {samples}")
     print("divider", free["divides"], "samples,", free["excess_x4"], "independent quarter cycles")
+
+    # Four independent DIVs contribute to the cost even though the
+    # per-block observation stores a maximum of three. A 14-instruction
+    # loop adds 4*20 - 14 = 66 excess quarter cycles per sample.
+    binary = assemble(root, "four-divides", f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %r10d
+    jmp again
+again:
+    .rept 4
+    mov $21, %eax
+    xor %edx, %edx
+    div %r10d
+    .endr
+    sub $1, %ecx
+    jnz again
+    cmp $7, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+""")
+    four = check_modes(args, "four-divides", binary, 8 + 14 * rounds)["activity"]
+    loops, rest = divmod(four["divides"], 3)
+    if (rest or not four["blocks"] - 2 <= loops <= four["blocks"] or loops < 1000
+            or four["excess_x4"] != loops * 66
+            or not 0 <= four["pressure_x128"] - loops * 613 <= 128 * (four["blocks"] - loops)):
+        raise ValueError(f"divider count capped before computing cost {four}")
 
 
 def check_activity(args, root):
