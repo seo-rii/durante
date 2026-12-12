@@ -129,10 +129,9 @@ Live publication keeps its own deadline.
 
 A candidate self-loop contains a scalar load through its own destination
 register. Register-only instructions can precede it if the address stays
-unchanged. Its slow entry saves that register in a spare TLS slot or reuses
-the RCX spill. A negative slow-path count encodes the address scale, spill
-choice, unrolling and chain class. The callback recovers the original count
-before charging and forces just the following entry through the callback.
+unchanged. The slow callback gets the register from its saved frame or
+the RCX spill, recovers the original count before charging and forces
+just the following entry through the callback.
 If both entries match, the fixed base and displacement cancel in the scaled
 register difference. For an unrolled chain, one additional TLS store before
 the second load preserves the intermediate index. This measures the first
@@ -149,6 +148,15 @@ byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
 plain entry template patches that immediate along with the two halves
 of the PC. The fast path still subtracts the original count.
+
+For a chain of 2 to 32 instructions, the magnitude of the negative
+tag retains the same operation counts, loop cost, registers and scale
+in bits 9 to 29. The low three bits record potential parallelism,
+unrolling and whether the chain register is the scaled index. Bits 3
+to 7 hold the count minus one. The branch is always conditional, so
+bit 8 marks a stack-based address to omit from region sampling. Its
+index can still supply a distance. The forced successor resolves both
+observations without counting a second block sample.
 
 The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps

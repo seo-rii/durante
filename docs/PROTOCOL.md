@@ -119,8 +119,8 @@ load can feed its own base or scaled index. Repeated loads using that
 register count as one chain. A separate self-fed register indicates
 potential overlap. Blocks containing emulation regions are excluded because
 the emulated instruction can overwrite the address register. The sampler
-requires two consecutive entries to the
-same loop at [deterministically varied intervals](../client/README.md).
+requires two consecutive entries to the same loop at
+[deterministically varied intervals](../client/README.md).
 It compares successive uses of the first chain. When unrolled, it samples
 the first hop within the iteration. Later hops may have different strides.
 It emits neither addresses nor instruction locations. The byte-distance
@@ -156,15 +156,19 @@ cannot exceed addresses, and addresses cannot exceed blocks. The other
 three totals must fit their respective per-block caps. An advertised zero
 is an observation. Absence means the capability was unavailable.
 
-Blocks with a locality tag or more than 255 instructions contribute only
-to `blocks` on their own deadline. Other eligible blocks describe static
-instructions at entry. A replay or signal can prevent a suffix from
-executing and cancels any pending successor check. Successors are compared
+Blocks with more than 255 instructions contribute only to `blocks` on
+their own deadline. Eligible blocks describe static instructions at
+entry, including those sampled for locality. A replay or signal can
+prevent a suffix from executing and cancels any pending successor check.
+Successors are compared
 only across samples in the same thread. An intervening entry can evict the
 pair from its 256-slot table. Only the first eligible near read address
-with unchanged 64-bit base and/or index registers is sampled. RSP and
-segment overrides are excluded. The client adds the base and scaled
-index modulo 2⁶⁴, ignores the fixed displacement, and divides by 4,096.
+with unchanged 64-bit base and/or index registers is sampled. For a
+load chain only its first chain address is considered. A stack base
+disables region sampling for that block and leaves the distance test
+intact. RSP and segment overrides are excluded. The client adds the
+base and scaled index modulo 2⁶⁴, ignores the fixed displacement, and
+divides by 4,096.
 The tag is that region number plus one. Each of the 1,024 sets, indexed
 by the low ten tag bits, keeps its four most recently used tags. Hits
 promote a tag without incrementing `regions`. A miss increments it once,

@@ -196,8 +196,8 @@ enum {
   RAW_TLS_ROUTINE,
   RAW_TLS_LIVE_SLOTS
 };
-/* tls_live excludes both the operand-byte and protected layouts. */
-enum { RAW_TLS_CHAIN_INDEX = RAW_TLS_WRITE_BYTES, RAW_TLS_SECOND_INDEX = RAW_TLS_VIOLATION };
+/* tls_live excludes the protected layout. */
+enum { RAW_TLS_SECOND_INDEX = RAW_TLS_VIOLATION };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
 _Static_assert((int)RAW_TLS_BOUNDARY_COUNT >= (int)RAW_TLS_IDENTITY_SLOTS,
                "live slots follow the identity slot");
@@ -1462,26 +1462,29 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
   s->pending_pc = NULL;
   if (tag >= 0 || d->restart_pc || invalid_thread_work(d))
     return false;
-  unsigned flags = (0u - (unsigned)tag) % LOCALITY_TAG_RADIX;
-  reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
-  uint64_t index = slots[flags & 2 ? RAW_TLS_SPILL_RCX : RAW_TLS_CHAIN_INDEX];
   /* A different successor discards the pair. Never extend a sampling
    * window into a run of slow callbacks on alternating loop exits. */
   if (pending && (pc != pending || s->pending_tag != tag))
     return false;
+  uint32_t payload = 0u - (uint32_t)tag;
+  bool scaled = (payload & LOCALITY_INDEX) != 0;
+  unsigned reg = (payload >> (scaled ? ACT_INDEX : ACT_BASE)) & 15;
   if (!pending) {
     s->pending_pc = pc;
     s->pending_tag = tag;
-    s->pending_index = index;
+    s->pending_index = sampled_reg(d, reg);
     return true;
   }
   /* A loop unrolled by an even factor can return to its starting index,
    * hiding all the intervening long hops. Use the first hop in that case. */
-  if (flags & LOCALITY_UNROLLED)
-    index = slots[RAW_TLS_SECOND_INDEX];
-  uint64_t delta = (index - s->pending_index) * ((flags & (LOCALITY_UNROLLED - 1)) >> 2);
+  uint64_t index = payload & LOCALITY_UNROLLED
+                       ? ((reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX]
+                       : sampled_reg(d, reg);
+  /* Only the index is scaled, even when the base is the chain. */
+  unsigned shift = scaled ? (payload >> ACT_SCALE) & 3 : 0;
+  uint64_t delta = (index - s->pending_index) << shift;
   bool far = delta > 64 && 0 - delta > 64;
-  if (flags & 1) {
+  if (payload & LOCALITY_PARALLEL) {
     ++s->counts.parallel_pairs;
     s->counts.parallel_far += far;
   } else {
@@ -1501,8 +1504,12 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   if (desc)
     count = desc & 255;
   int tag = count;
-  if (tag < 0 && tls_live)
-    count = (int)((0u - (unsigned)tag) / LOCALITY_TAG_RADIX);
+  if (tag < 0 && tls_live) {
+    uint32_t payload = 0u - (uint32_t)tag;
+    count = 1 + (int)((payload & 255) >> LOCALITY_COUNT_SHIFT);
+    desc = ACT_TAG | ACT_BRANCH | (unsigned)count | (payload & LOCALITY_OPS) |
+           (payload & LOCALITY_STACK ? ACT_NO_ADDRESS : (payload >> ACT_BASE) << ACT_BASE);
+  }
   if (d)
     settle_live_count(d);
   uint64_t base = d ? d->instructions : 0;
@@ -2019,8 +2026,6 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
 #define INSERT(i) \
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
-  if (site && site->reg != DR_REG_RCX)
-    INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_CHAIN_INDEX), opnd_create_reg(site->reg)));
   opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
   opnd_set_size(&arg, OPSZ_4);
   int slow_count = site ? locality_tag(count, site) : count;
@@ -2949,7 +2954,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
     else if (flat_inline && (live_work || tls_live)) {
       app_pc pc = first ? instr_get_app_pc(first) : NULL;
       locality_site_t site;
-      if (tls_live && pc && locality_site(bb, count, &site)) {
+      if (tls_live && pc && locality_site(drcontext, bb, count, &site)) {
         if (flags_dead)
           emit_tls_dead_entry(drcontext, bb, where, count, pc, NULL, &site);
         else

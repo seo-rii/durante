@@ -1,12 +1,14 @@
 #ifndef DURANTE_ACTIVITY_H
 #define DURANTE_ACTIVITY_H
 
-/* Ordinary entry counts are positive. The low-magnitude negative tags
+/* Ordinary entry counts are positive. The smaller negative magnitudes
  * belong to self-fed load chains (top two bits 11). A short block can
  * carry a static description in the existing immediate (top bits 10). */
 enum {
   ACT_BRANCH = 1u << 8, ACT_DIV = 9, ACT_INDIRECT = 11, ACT_EXCESS = 13,
-  ACT_BASE = 20, ACT_INDEX = 24, ACT_SCALE = 28, ACT_TAG = 0x80000000u
+  ACT_BASE = 20, ACT_INDEX = 24, ACT_SCALE = 28, ACT_TAG = 0x80000000u,
+  ACT_NO_ADDRESS = ((DR_REG_RSP - DR_REG_RAX) << ACT_BASE) |
+                   ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX)
 };
 
 static unsigned activity_reg_bit(reg_id_t r) {
@@ -20,14 +22,20 @@ static unsigned address_reg(reg_id_t r) {
   return (r == DR_REG_NULL ? DR_REG_RSP : r) - DR_REG_RAX;
 }
 
+static uint32_t activity_address(opnd_t a) {
+  int scale = opnd_get_scale(a);
+  unsigned shift = scale == 8 ? 3 : scale == 4 ? 2 : scale == 2 ? 1 : 0;
+  return (address_reg(opnd_get_base(a)) << ACT_BASE) |
+         (address_reg(opnd_get_index(a)) << ACT_INDEX) | (shift << ACT_SCALE);
+}
+
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc) {
   if (!first_pc || count <= 0 || count > 255)
     return (uint32_t)count;
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
   unsigned divs = 0, indirect = 0, modified = 0, loaded = 0;
-  unsigned base = address_reg(DR_REG_NULL), index = base, shift = 0;
-  bool address = false;
+  uint32_t address = ACT_NO_ADDRESS;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
   uint32_t excess = 0;
@@ -60,13 +68,9 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
           continue;
         unsigned bits = activity_reg_bit(b) | activity_reg_bit(x);
         indirect += (loaded & bits) != 0;
-        if (!address && bits && !(bits & modified) && b != DR_REG_RSP && x != DR_REG_RSP) {
-          base = address_reg(b);
-          index = address_reg(x);
-          int scale = opnd_get_scale(a);
-          shift = scale == 8 ? 3 : scale == 4 ? 2 : scale == 2 ? 1 : 0;
-          address = true;
-        }
+        if (address == ACT_NO_ADDRESS && bits && !(bits & modified) &&
+            b != DR_REG_RSP && x != DR_REG_RSP)
+          address = activity_address(a);
       }
     }
     for (int j = 0; j < instr_num_dsts(in); ++j) {
@@ -81,12 +85,11 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
       loaded = (loaded & ~bit) | (reads ? bit : 0);
     }
   }
-  if (!conditional && !divs && !indirect && !address)
+  if (!conditional && !divs && !indirect && address == ACT_NO_ADDRESS)
     return (uint32_t)count;
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
-         ((excess > 127 ? 127 : excess) << ACT_EXCESS) |
-         (base << ACT_BASE) | (index << ACT_INDEX) | (shift << ACT_SCALE);
+         ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;
 }
 
 #endif

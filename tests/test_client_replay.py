@@ -1717,7 +1717,8 @@ static void tls_slots_for(reg_t *slots, thread_data_t *d, int64_t room, byte *ro
  * nothing, every restore recovers RCX while it is spilled, and restoring the
  * same stop twice returns the charge once. */
 static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, byte *branch,
-                                 byte *fast, byte *jump, byte *routine, bool slow, byte *spill) {
+                                 byte *fast, byte *jump, byte *routine, bool slow, byte *spill,
+                                 int count) {
     const size_t length = (size_t)(end - code) + 1; /* with the ret */
     int stops = 0;
     for (byte *stop = code;; stop = decode_next_pc(ctx, stop)) {
@@ -1747,7 +1748,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             /* The last fast instruction reloads RCX or clears the upper half.
              * Only the latter can still have the previous write after charging. */
             if (!slow && stop < end && decode_next_pc(ctx, stop) == end) {
-                assert((int32_t)stopped_word == -5 && d.instructions == 4105);
+                assert((int32_t)stopped_word == -count && d.instructions == 4100u + count);
                 assert((stopped_word >> 32) == (spill == code ? 0 : before >> 32));
             }
             dr_mcontext_t raw = {.pc = copy + at}, app = {.xcx = 0x99};
@@ -1761,11 +1762,11 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             assert(app.xcx == (spilled ? 0x1111 : 0x99));
             for (int i = 0; i < 2; ++i)
                 assert(restore_state(ctx, true, &info));
-            assert(d.instructions == (stop < end ? 4100u : 4105u));
+            assert(d.instructions == (stop < end ? 4100u : 4100u + count));
             if (stop < end)
                 run_with_slots(code, slots); /* re-entry at the block's start */
             settle_live_count(&d);
-            assert(d.instructions == 4105);
+            assert(d.instructions == 4100u + count);
             assert(!d.counter_overflows && !d.replay_error && !page.invalid);
             assert((slots[RAW_TLS_WRITE] >> 32) == 0 || (slots[RAW_TLS_WRITE] >> 32) == WRITE_WORD_SETTLED);
             restoring = NULL;
@@ -1930,7 +1931,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
         live_work = NULL;
     }
     for (int slow = 0; slow < 2; ++slow)
-        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, spill);
+        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, spill, 5);
     flat_live_dead_entries[5] = NULL;
     assert(munmap(code, page) == 0);
 }
@@ -1959,19 +1960,31 @@ static void check_locality_sites(void *ctx) {
         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(
             shape == NO_LOOP ? ENTRY_PC + 1 : ENTRY_PC)));
         locality_site_t site;
-        assert(locality_site(bb, 4, &site) == (shape == SERIAL || shape == PARALLEL));
+        assert(locality_site(ctx, bb, 4, &site) == (shape == SERIAL || shape == PARALLEL));
         if (shape <= PARALLEL) {
-            assert(site.reg == DR_REG_RCX && site.scale == 4 && site.parallel == (shape == PARALLEL));
+            assert(site.reg == DR_REG_RCX && site.uses_index && (site.activity >> ACT_SCALE) == 2);
+            assert(site.parallel == (shape == PARALLEL) && !site.stack_address);
             assert((site.second != NULL) == (shape == SERIAL));
-            assert(!locality_site(bb, LOCALITY_MAX_BLOCK + 1, &site));
+            if (shape == SERIAL) {
+                /* A round trip returns to the same RCX but the first hop is 68 bytes. */
+                thread_data_t d = {0};
+                reg_t slots[RAW_TLS_LIVE_SLOTS];
+                tls_slots_for(slots, &d, -1, NULL);
+                int tag = locality_tag(4, &site);
+                slots[RAW_TLS_SPILL_RCX] = 19;
+                assert(locality_sample(&d, tag, ENTRY_PC));
+                slots[RAW_TLS_SECOND_INDEX] = 36;
+                assert(!locality_sample(&d, tag, ENTRY_PC));
+                assert(d.locality.counts.serial_pairs == 1 && d.locality.counts.serial_far == 1);
+            }
+            assert(!locality_site(ctx, bb, LOCALITY_MAX_BLOCK + 1, &site));
         }
         instrlist_clear_and_destroy(ctx, bb);
     }
 }
 
-/* Repeat the full relocation sweep on a tagged entry, including any extra
- * store between the branch and the callback. */
-static void sweep_tagged_entry(void *ctx, byte *code, byte *end, byte *routine) {
+/* Repeat the full relocation sweep on a tagged entry. */
+static void sweep_tagged_entry(void *ctx, byte *code, byte *end, byte *routine, int count) {
     byte *branch = NULL, *fast = NULL, *jump = NULL, *spill = NULL, *resume = NULL;
     for (byte *pc = code; pc < end;) {
         instr_t ins;
@@ -1998,24 +2011,55 @@ static void sweep_tagged_entry(void *ctx, byte *code, byte *end, byte *routine) 
     *resume = 0xc3;
     tls_executable(true);
     for (int slow = 0; slow <= 1; ++slow)
-        sweep_tls_relocation(ctx, code, resume, code + 512, branch, fast, jump, routine, slow, spill);
+        sweep_tls_relocation(ctx, code, resume, code + 512, branch, fast, jump, routine, slow, spill, count);
     tls_executable(false);
     *resume = saved;
     tls_executable(true);
 }
 
-/* A tagged slow entry must use the application's original register, including
- * RCX which the entry itself clobbers. Charge both blocks just once. */
+/* Classify real application instructions, then run just the generated entry.
+ * The 32-instruction block saturates the divide, indirect and recurrence
+ * fields. The two-instruction chains have a five-cycle load recurrence. */
 static void check_locality_entries(void *ctx, byte *routine, byte *code) {
-    for (int parallel = 0; parallel <= 1; ++parallel) {
-        locality_site_t site = {.reg = parallel ? DR_REG_R11 : DR_REG_RCX,
-                                .scale = 4, .parallel = parallel};
+    enum { INDEX_CHAIN, PARALLEL_CHAIN, BASE_CHAIN, STACK_CHAIN };
+    for (int shape = INDEX_CHAIN; shape <= STACK_CHAIN; ++shape) {
+        bool parallel = shape == PARALLEL_CHAIN;
+        bool base = shape == BASE_CHAIN, stack = shape == STACK_CHAIN;
+        int count = parallel ? 32 : 2;
+        reg_id_t reg = parallel ? DR_REG_R11 : DR_REG_RCX;
+        opnd_t src = opnd_create_base_disp(base ? DR_REG_RCX : stack ? DR_REG_RSP : DR_REG_NULL,
+                                           base ? DR_REG_R11 : reg, base ? 8 : 4, 4096, OPSZ_4);
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t eax = opnd_create_reg(DR_REG_EAX);
+        if (parallel)
+            instrlist_append(bb, INSTR_CREATE_test(ctx, eax, eax));
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(
+            parallel ? DR_REG_R11D : DR_REG_ECX), src));
+        if (parallel) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_ECX),
+                                                     OPND_CREATE_MEM32(DR_REG_RCX, 0)));
+            for (int i = 0; i < 14; ++i) {
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_ESI),
+                                                         OPND_CREATE_MEM32(DR_REG_R11, 0)));
+                instrlist_append(bb, INSTR_CREATE_div_4(ctx, opnd_create_reg(DR_REG_EBX)));
+            }
+        }
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        locality_site_t site;
+        assert(locality_site(ctx, bb, count, &site) && entry_flags_dead(bb) == parallel);
+        assert(site.reg == reg && site.uses_index == !base && site.stack_address == stack);
+        assert(site.parallel == parallel && !site.second);
+        int tag = locality_tag(count, &site);
+        assert(((uint32_t)tag >> 30) == 3);
+        instrlist_clear_and_destroy(ctx, bb);
+
         tls_executable(false);
         instrlist_t *list = instrlist_create(ctx);
         if (parallel)
-            emit_tls_dead_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
+            emit_tls_dead_entry(ctx, list, NULL, count, ENTRY_PC, NULL, &site);
         else
-            emit_tls_live_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
+            emit_tls_live_entry(ctx, list, NULL, count, ENTRY_PC, NULL, &site);
         instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RAX),
                                                    opnd_create_reg(DR_REG_RCX)));
         instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
@@ -2025,44 +2069,72 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
         assert(end && end - code < 512);
         instrlist_clear_and_destroy(ctx, list);
         tls_executable(true);
-        sweep_tagged_entry(ctx, code, end, routine);
-        for (int delta = -17; delta <= 17; ++delta) {
-            thread_data_t d = {0};
+        sweep_tagged_entry(ctx, code, end, routine, count);
+        int limit = base ? 64 : 16; /* RCX + R11*8 scales only the invariant index. */
+        for (int delta = -limit - 1; delta <= limit + 1; ++delta) {
+            activity_tables_t tables = {0};
+            unsigned h = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            tables.history[h].from = ENTRY_PC;
+            tables.history[h].to = ENTRY_PC + 16;
+            thread_data_t d = {.activity.tables = &tables};
             reg_t slots[RAW_TLS_LIVE_SLOTS], original, rcx, r11;
             tls_slots_for(slots, &d, -1, routine);
             assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
             assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
             for (int step = 0; step < 3; ++step) {
-                reg_t a = 123 + (parallel ? 0 : step * delta);
-                reg_t b = 456 + (parallel ? step * delta : 0);
+                reg_t a = 5123 + (parallel ? 0 : step * delta);
+                reg_t b = 8701 + (parallel ? step * delta : 0);
                 run_entry(code, a, b, &rcx, &r11);
                 assert(a == rcx && b == r11);
-                if (step == 0)
+                if (step == 0) {
+                    assert((uint32_t)slots[RAW_TLS_BOUNDARY_COUNT] == (uint32_t)tag);
+                    assert(d.activity.pending == ENTRY_PC && d.locality.pending_index == (parallel ? b : a));
                     assert(d.locality.pending_pc == ENTRY_PC && (int32_t)slots[RAW_TLS_WRITE] < 0);
+                }
             }
             assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
             settle_live_count(&d);
-            assert(d.instructions == 15 && !d.locality.pending_pc && !d.counter_overflows);
+            assert(d.instructions == 3u * count && !d.locality.pending_pc && !d.counter_overflows);
             assert(d.locality.next == LIVE_WORK_BATCH && d.fast_until == LIVE_WORK_BATCH);
+            activity_counts_t s = d.activity.sum;
+            assert(!d.activity.pending && s.blocks == 1 && s.branch_pairs == 1 && s.changes == 1);
+            assert(s.divides == (parallel ? 3u : 0u) && s.indirect == s.divides);
+            assert(s.excess_x4 == (parallel ? 127u : 18u));
+            assert(s.addresses == !stack && s.regions == !stack);
+            if (!stack) {
+                uint64_t value = base ? 5123 + 8701 * 8 : (parallel ? 8701 : 5123) * 4;
+                uint64_t region = (value >> 12) + 1; /* Exclude the 4096 displacement. */
+                assert(tables.tags[region % REGION_SETS][0] == region);
+            }
             locality_counts_t c = d.locality.counts;
-            bool far = delta < -16 || delta > 16;
+            bool far = delta < -limit || delta > limit;
             assert(c.serial_pairs == !parallel && c.serial_far == (!parallel && far));
             assert(c.parallel_pairs == (uint64_t)parallel && c.parallel_far == (parallel && far));
         }
     }
-    thread_data_t d = {0};
+    activity_tables_t tables = {0};
+    thread_data_t d = {.activity.tables = &tables};
     reg_t slots[RAW_TLS_LIVE_SLOTS];
     tls_slots_for(slots, &d, -1, routine);
-    locality_site_t site = {.reg = DR_REG_RAX, .scale = 1};
+    locality_site_t site = {.reg = DR_REG_RCX,
+                            .activity = activity_address(OPND_CREATE_MEMPTR(DR_REG_RCX, 0))};
     int tag = locality_tag(7, &site);
     charge_boundary_state(&d, tag, ENTRY_PC);
     charge_boundary_state(&d, tag, ENTRY_PC + 1);
     assert(d.instructions == 14 && !d.locality.pending_pc && d.fast_until == LIVE_WORK_BATCH);
     assert(!d.locality.counts.serial_pairs);
+    /* Same PC, count and address expression, but a different chain register. */
+    locality_site_t changed = site;
+    changed.activity = activity_address(opnd_create_base_disp(DR_REG_RCX, DR_REG_R11, 8, 0, OPSZ_8));
+    assert(locality_sample(&d, locality_tag(7, &changed), ENTRY_PC));
+    changed.reg = DR_REG_R11;
+    changed.uses_index = true;
+    assert(!locality_sample(&d, locality_tag(7, &changed), ENTRY_PC));
+    assert(!d.locality.pending_pc && !d.locality.counts.serial_pairs);
     /* Wraparound is a short distance in either direction. */
-    slots[RAW_TLS_CHAIN_INDEX] = UINT64_MAX - 31;
+    slots[RAW_TLS_SPILL_RCX] = UINT64_MAX - 31;
     assert(locality_sample(&d, tag, ENTRY_PC));
-    slots[RAW_TLS_CHAIN_INDEX] = 32;
+    slots[RAW_TLS_SPILL_RCX] = 32;
     assert(!locality_sample(&d, tag, ENTRY_PC));
     assert(d.locality.counts.serial_pairs == 1 && !d.locality.counts.serial_far);
     locality_counts_t total = {.serial_pairs = UINT64_MAX};
@@ -2109,7 +2181,7 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         instrlist_clear_and_destroy(ctx, bb);
         tls_executable(true);
         if (i < 2)
-            sweep_tagged_entry(ctx, code, end, routine);
+            sweep_tagged_entry(ctx, code, end, routine, 5);
 
         thread_data_t d = {0};
         activity_tables_t tables = {0};
@@ -2196,6 +2268,25 @@ static void check_activity_counts(void *ctx, byte *routine) {
     code_replay(ctx, DR_DURANTE_REPLAY_ENTRY, NULL, ENTRY_PC);
     restoring = NULL;
     assert(!d.activity.pending && !d.replay_error && d.instructions == 1026);
+
+    /* This sampled branch reaches 4096. Its forced successor publishes only
+     * the completed work and must arm the earlier of the next two deadlines. */
+    memset(&tables, 0, sizeof(tables));
+    d = (thread_data_t){.instructions = 4094, .activity.tables = &tables,
+                        .locality = {.next = 4094, .phase = UINT32_C(0xc0000000)}};
+    tls_slots_for(slots, &d, -1, routine);
+    live_work_t page = {.ready = 1};
+    live_work = &page;
+    charge_boundary_state(&d, (int)desc, ENTRY_PC);
+    assert(d.instructions == 4096 && !page.instructions && !d.published_instructions);
+    assert(d.activity.pending == ENTRY_PC && live_room(&d) < 0 && d.locality.next == 8446);
+    uint32_t phase = d.locality.phase;
+    charge_boundary_state(&d, 1, ENTRY_PC + 16);
+    assert(page.instructions == 4096 && d.published_instructions == 4096 && !page.invalid);
+    assert(d.instructions == 4097 && d.fast_until == 8192 && live_room(&d) == 4094);
+    assert(!d.activity.pending && d.activity.sum.blocks == 1);
+    assert(d.locality.next == 8446 && d.locality.phase == phase);
+    live_work = NULL;
 
     activity_counts_t total = {.blocks = UINT64_MAX / 2, .excess_x4 = UINT64_MAX}, before = total;
     activity_counts_t next = {.blocks = 1, .excess_x4 = 1};
@@ -2411,7 +2502,7 @@ static void check_tls_live_entries(void *ctx) {
         assert(d.instructions == 0 && !d.counter_overflows && slots[RAW_TLS_WRITE] == (UINT64_C(77) << 32));
     }
     for (int slow = 0; slow < 2; ++slow)
-        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, entry);
+        sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, entry, 5);
     check_tls_dead_entries(ctx, routine, copy);
     check_locality_sites(ctx);
     check_locality_entries(ctx, routine, copy);

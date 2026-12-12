@@ -31,15 +31,15 @@ static bool add_locality(locality_counts_t *to, const locality_counts_t *from) {
 
 typedef struct {
   reg_id_t reg;
-  int scale;
-  bool parallel;
+  bool parallel, uses_index, stack_address;
+  uint32_t activity;
   instr_t *second;
 } locality_site_t;
 
 /* Only register-width addresses. A chain load must leave a full address
  * register (32-bit writes zero extend), and use that very register again as
  * the base or scaled index. Any other address component must stay invariant. */
-static reg_id_t chain_load(instr_t *in, reg_id_t *other, int *scale) {
+static reg_id_t chain_load(instr_t *in, reg_id_t *other) {
   int op = instr_get_opcode(in);
   if ((op != OP_mov_ld && op != OP_movzx && op != OP_movsx && op != OP_movsxd) ||
       instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1)
@@ -58,18 +58,26 @@ static reg_id_t chain_load(instr_t *in, reg_id_t *other, int *scale) {
       (index != DR_REG_NULL && (index < DR_REG_RAX || index > DR_REG_R15)))
     return DR_REG_NULL;
   *other = index == reg ? base : index;
-  *scale = index == reg ? opnd_get_scale(src) : 1;
   return reg;
 }
 
-enum { LOCALITY_MAX_BLOCK = 32, LOCALITY_UNROLLED = 64, LOCALITY_TAG_RADIX = 128 };
+/* Every recognized chain ends in a conditional branch. The magnitude of
+ * its negative tag keeps the ordinary activity fields in bits 9..29 and
+ * uses the branch bit to exclude a stack address from region sampling. */
+enum {
+  LOCALITY_PARALLEL = 1, LOCALITY_UNROLLED = 2, LOCALITY_INDEX = 4,
+  LOCALITY_COUNT_SHIFT = 3, LOCALITY_MAX_BLOCK = 32, LOCALITY_STACK = ACT_BRANCH,
+  LOCALITY_OPS = (1u << ACT_BASE) - (1u << ACT_DIV)
+};
+_Static_assert((LOCALITY_MAX_BLOCK << LOCALITY_COUNT_SHIFT) == LOCALITY_STACK,
+               "the chain count minus one fits below the stack bit");
 
 static bool entry_window_instruction(instr_t *in);
 
 /* A register-only prefix may precede the load if the register and address
  * components still have their entry values. Distinct self-fed destinations
  * with no other definitions witness independent recurrences. */
-static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
+static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t *site) {
   if (count < 2 || count > LOCALITY_MAX_BLOCK)
     return false;
   instr_t *last = instrlist_last_app(bb);
@@ -89,13 +97,13 @@ static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
     if (!instr_is_app(in))
       return false;
     reg_id_t other;
-    int scale;
-    reg_id_t reg = chain_load(in, &other, &scale);
+    reg_id_t reg = chain_load(in, &other);
     if (reg != DR_REG_NULL) {
       if (!sampled) {
         sampled = in;
         site->reg = reg;
-        site->scale = scale;
+        site->uses_index = opnd_get_index(instr_get_src(in, 0)) == reg;
+        site->stack_address = other == DR_REG_RSP;
         site->second = NULL;
       } else if (reg == site->reg && !site->second) {
         /* Only an identical address expression lets us cancel the fixed
@@ -124,15 +132,21 @@ static bool locality_site(instrlist_t *bb, int count, locality_site_t *site) {
   if (!sampled || (chains & modified) || ((chains | modified) & invariant))
     return false;
   site->parallel = (chains & (chains - 1)) != 0;
+  /* Keep the first chain's registers even if its stack base excludes
+   * the address from activity. The distance still needs its index. */
+  site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first)) & LOCALITY_OPS) |
+                   activity_address(instr_get_src(sampled, 0));
   return true;
 }
 
-/* The ordinary count is positive. Reserve negative slow-path immediates
- * for these short blocks. The low seven bits of the magnitude encode
- * unrolling, scale (1/2/4/8), the RCX spill and the parallel bucket. */
+/* Counts 2..32 give a nonzero magnitude below 2^30, so chain tags start
+ * with 11 and cannot alias the ordinary activity tags starting with 10. */
 static int locality_tag(int count, const locality_site_t *site) {
-  return -(count * LOCALITY_TAG_RADIX + (site->second ? LOCALITY_UNROLLED : 0) + site->scale * 4 +
-           (site->reg == DR_REG_RCX ? 2 : 0) + site->parallel);
+  return -(int)(site->activity | ((unsigned)(count - 1) << LOCALITY_COUNT_SHIFT) |
+                (site->stack_address ? LOCALITY_STACK : 0) |
+                (site->uses_index ? LOCALITY_INDEX : 0) |
+                (site->second ? LOCALITY_UNROLLED : 0) |
+                (site->parallel ? LOCALITY_PARALLEL : 0));
 }
 
 #endif
