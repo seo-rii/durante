@@ -60,6 +60,37 @@ class CollectorTests(unittest.TestCase):
     if 'expected_reason' in case:self.assertEqual(str(caught.exception),case['expected_reason'],case['name'])
  def test_one_process(self):
   a=m.aggregate({1:[start(1),end(1)]},1);self.assertEqual(a['instructions'],100)
+  for row in (a,*a['processes'],*a['segments']):self.assertNotIn('locality',row)
+
+ def test_locality_requires_complete_consistent_unsigned_counters(self):
+  vectors=json.loads((ROOT/'tests/protocol_vectors.json').read_text())['cases']
+  sample=next(v['files'] for v in vectors if v['name']=='locality-fork-exec')
+  streams={int(name[8:-6]):rows for name,rows in sample.items()}
+  for pid,index,field,value in [
+   (1,0,'locality_version',True),(1,0,'locality_version',2),
+   (1,0,'locality_serial_pairs',0),(1,1,'locality_parallel_far',0),
+   (1,2,'locality_parallel_far',False), # Even a discarded checkpoint stays typed.
+   (1,-1,'locality_version',1),(1,-1,'locality_serial_pairs',-1),
+   (1,-1,'locality_serial_far',3),(1,-1,'locality_parallel_far',5),
+   (1,-1,'locality_parallel_pairs',1.0),(1,-1,'locality_parallel_pairs',1<<64),
+   (1,-1,'locality_serial_pairs',m.U64_MAX),(2,1,'locality_parallel_pairs',m.U64_MAX),
+  ]:
+   with self.subTest(pid=pid,index=index,field=field,value=value):
+    bad=copy.deepcopy(streams)
+    bad[pid][index][field]=value
+    with self.assertRaises(m.Invalid):m.aggregate(bad,1)
+  for pid,index in [(1,0),(2,0),(2,1),(2,2),(2,-1)]:
+   for field in streams[pid][index]:
+    if field.startswith('locality_'):
+     bad=copy.deepcopy(streams)
+     del bad[pid][index][field]
+     with self.assertRaises(m.Invalid):m.aggregate(bad,1)
+  first,last=start(1),end(1)
+  last.update(locality_serial_pairs=0,locality_serial_far=0,locality_parallel_pairs=0,locality_parallel_far=0)
+  with self.assertRaises(m.Invalid):m.aggregate({1:[first,last]},1)
+  first.update(locality_version=1,latency_bound_version=1)
+  last['latency_bound_x16']=400
+  with self.assertRaises(m.Invalid):m.aggregate({1:[first,last]},1)
  def test_fork_sums_once(self):
   a=m.aggregate(fork_tree(),1);self.assertEqual(a['instructions'],130);self.assertEqual(a['process_count'],2)
  def test_successful_exec_sums_segments(self):

@@ -23,6 +23,8 @@ U64_MAX = (1 << 64) - 1
 FIELDS = ('instructions', 'rep_bytes', 'rep_entries', 'unsupported_rep_entries', 'signals_observed')
 REP_BREAKDOWN_FIELDS = ('movs_bytes', 'stos_bytes', 'movs_entries', 'stos_entries')
 REP_BREAKDOWN_RAW_FIELDS = tuple('rep_' + field for field in REP_BREAKDOWN_FIELDS)
+LOCALITY_FIELDS = ('serial_pairs', 'serial_far', 'parallel_pairs', 'parallel_far')
+LOCALITY_RAW_FIELDS = tuple('locality_' + field for field in LOCALITY_FIELDS)
 
 
 def measurement_contract():
@@ -77,7 +79,7 @@ UINT_FIELDS = ('schema', 'client_version', 'pid', 'seq', 'parent_pid', 'child_pi
                'syscall', *FIELDS, 'threads_started', 'threads_finished', 'app_exit_code',
                'rep_breakdown_version', 'cpu_policy_version', 'cpuid_profile_version',
                'latency_bound_version', 'latency_bound_x16', 'memory_operand_bytes_version',
-               'memory_operand_bytes', *REP_BREAKDOWN_RAW_FIELDS)
+               'memory_operand_bytes', *REP_BREAKDOWN_RAW_FIELDS, 'locality_version', *LOCALITY_RAW_FIELDS)
 TEXT_FIELDS = ('authority', 'metric', 'segment', 'event', 'origin', 'parent_segment',
                'sdk_version', 'quality', 'cpu_policy', 'cpuid_profile', 'feature')
 BOOL_FIELDS = ('rep_bytes_enabled', 'supported', 'valid', 'accounting_error',
@@ -102,6 +104,12 @@ def validate_field_types(record):
                 require(value == 1, 'unsupported latency bound capability')
             elif key == 'memory_operand_bytes_version':
                 require(value == 1, 'unsupported memory operand bytes capability')
+            elif key == 'locality_version':
+                require(value == 1, 'unsupported locality capability')
+                require(record.get('event') == 'start', 'locality capability outside start')
+                require('latency_bound_version' not in record, 'locality requires plain mode')
+            elif key in LOCALITY_RAW_FIELDS:
+                require(record.get('event') in ('end', 'exec_attempt'), 'locality outside terminal')
         elif key in TEXT_FIELDS:
             require(type(value) is str, 'invalid string field')
         elif key in BOOL_FIELDS:
@@ -225,7 +233,7 @@ def load_records(directory):
 
 
 def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_version=None,
-             operand_bytes_enabled=False):
+             operand_bytes_enabled=False, locality_enabled=False):
     values = {key: uint(record.get(key), key) for key in FIELDS}
     require(record.get('valid') is True and record.get('accounting_error') is False,
             'invalid terminal accounting')
@@ -274,6 +282,14 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
         require(values['signals_observed'] == 0, 'memory operand bytes interrupted by signal')
         result['memory_operand_bytes'] = {
             'version': 1, 'bytes': uint(record['memory_operand_bytes'], 'memory_operand_bytes')}
+    require(all((key in record) == locality_enabled for key in LOCALITY_RAW_FIELDS),
+            'locality capability mismatch')
+    if locality_enabled:
+        locality = {'version': 1, **{field: uint(record[key], key)
+                                   for field, key in zip(LOCALITY_FIELDS, LOCALITY_RAW_FIELDS)}}
+        for kind in ('serial', 'parallel'):
+            require(locality[kind + '_far'] <= locality[kind + '_pairs'], 'locality far exceeds pairs')
+        result['locality'] = locality
     return result
 
 
@@ -318,6 +334,8 @@ def aggregate(streams, root_pid):
     total_latency = {'version': 1, 'cycles_x16': 0}
     operand_bytes_enabled = None
     total_operand_bytes = 0
+    locality_enabled = None
+    total_locality = {'version': 1, **dict.fromkeys(LOCALITY_FIELDS, 0)}
     total = {field: 0 for field in FIELDS}; images = 0; all_segments = []
     for process, records in streams.items():
         require(pid(process) and 0 < len(records) <= MAX_EVENTS, 'invalid process stream')
@@ -351,6 +369,9 @@ def aggregate(streams, root_pid):
                 require(operand_bytes_enabled is None or operand_bytes_enabled == operand_bytes,
                         'mixed memory operand bytes capabilities')
                 operand_bytes_enabled = operand_bytes
+                locality = 'locality_version' in record
+                require(locality_enabled is None or locality_enabled == locality, 'mixed locality capabilities')
+                locality_enabled = locality
                 origin = record.get('origin'); parent = record.get('parent_pid'); parent_segment = record.get('parent_segment')
                 if state is None:
                     first = record
@@ -362,7 +383,8 @@ def aggregate(streams, root_pid):
                     require(pending_exec is not None, 'exec image without checkpoint')
                     require(origin == 'initial' and type(parent) is int and parent == 0 and parent_segment == '', 'invalid exec origin')
                     summaries.append((state, terminal(pending_exec, True, rep_mode, rep_breakdown_version,
-                                                      latency_bound_version, operand_bytes_enabled)))
+                                                      latency_bound_version, operand_bytes_enabled,
+                                                      locality_enabled)))
                 state = segment; segments.add(segment); sequence = 1; pending_exec = None
                 continue
             require(state is not None and not ended and segment == state, 'event outside live segment')
@@ -390,7 +412,8 @@ def aggregate(streams, root_pid):
             elif event == 'end':
                 require(pending_exec is None, 'exec outcome missing')
                 summaries.append((state, terminal(record, False, rep_mode, rep_breakdown_version,
-                                                  latency_bound_version, operand_bytes_enabled)))
+                                                  latency_bound_version, operand_bytes_enabled,
+                                                  locality_enabled)))
                 ended = True
             else:
                 raise Invalid('unsupported or interrupted lifecycle event')
@@ -399,6 +422,7 @@ def aggregate(streams, root_pid):
         process_breakdown = empty_rep_breakdown()
         process_latency = {'version': 1, 'cycles_x16': 0}
         process_operand_bytes = 0
+        process_locality = {'version': 1, **dict.fromkeys(LOCALITY_FIELDS, 0)}
         for segment, values in summaries:
             images += 1
             for field in FIELDS:
@@ -415,6 +439,12 @@ def aggregate(streams, root_pid):
                 require(total_operand_bytes <= U64_MAX - count, 'memory operand bytes aggregate overflow')
                 total_operand_bytes += count
                 process_operand_bytes += count
+            if locality_enabled:
+                for field in LOCALITY_FIELDS:
+                    count = values['locality'][field]
+                    require(total_locality[field] <= U64_MAX - count, 'locality aggregate overflow')
+                    total_locality[field] += count
+                    process_locality[field] += count
             all_segments.append({'pid': process, 'segment': segment, **values})
         processes[process] = {'pid': process, 'parent_pid': first['parent_pid'],
             'parent_segment': first['parent_segment'], 'images': len(summaries),
@@ -425,6 +455,8 @@ def aggregate(streams, root_pid):
             processes[process]['latency_bound'] = process_latency
         if operand_bytes_enabled:
             processes[process]['memory_operand_bytes'] = {'version': 1, 'bytes': process_operand_bytes}
+        if locality_enabled:
+            processes[process]['locality'] = process_locality
     require(set(spawn_edges) == set(processes) - {root_pid}, 'missing or unannounced child process')
     for child, (parent, parent_segment) in spawn_edges.items():
         require(parent in processes and processes[child]['parent_pid'] == parent and
@@ -450,6 +482,8 @@ def aggregate(streams, root_pid):
         result['latency_bound'] = total_latency
     if operand_bytes_enabled:
         result['memory_operand_bytes'] = {'version': 1, 'bytes': total_operand_bytes}
+    if locality_enabled:
+        result['locality'] = total_locality
     if policy:
         result['disallowed_cpu_features'] = policy.split(',')
     if cpuid:

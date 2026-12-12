@@ -64,6 +64,7 @@ fn assert_invalid(result: &Value) {
         "rep_breakdown",
         "latency_bound",
         "memory_operand_bytes",
+        "locality",
         "processes",
         "segments",
     ] {
@@ -152,6 +153,80 @@ fn shared_protocol_vectors() {
             }
         }
     }
+}
+
+#[test]
+fn locality_rejects_partial_mixed_untyped_or_overflowing_counts() {
+    let vectors: Value = serde_json::from_str(include_str!("protocol_vectors.json")).unwrap();
+    let files = &vectors["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "locality-fork-exec")
+        .unwrap()["files"];
+    let records = [
+        files["process-1.jsonl"].as_array().unwrap(),
+        files["process-2.jsonl"].as_array().unwrap(),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let reject = |stream: usize, index: usize, key: &str, value: Option<Value>| {
+        for (i, rows) in records.into_iter().enumerate() {
+            let mut rows = rows.clone();
+            if i == stream {
+                if let Some(replacement) = &value {
+                    rows[index][key] = replacement.clone();
+                } else {
+                    rows[index].as_object_mut().unwrap().remove(key).unwrap();
+                }
+            }
+            write_rows(dir.path(), i as u32 + 1, &rows);
+        }
+        assert_invalid(&collect(dir.path(), 1));
+    };
+    for (stream, index, key, value) in [
+        (0, 0, "locality_version", json!(true)),
+        (0, 0, "locality_version", json!(2)),
+        (0, 0, "locality_serial_pairs", json!(0)),
+        (0, 1, "locality_parallel_far", json!(0)),
+        (0, 2, "locality_parallel_far", json!(false)), // Discarded checkpoint stays typed.
+        (0, 4, "locality_version", json!(1)),
+        (0, 4, "locality_serial_pairs", json!(-1)),
+        (0, 4, "locality_serial_far", json!(3)),
+        (0, 4, "locality_parallel_far", json!(5)),
+        (0, 4, "locality_parallel_pairs", json!(1.0)),
+        (0, 4, "locality_serial_pairs", json!(u64::MAX)),
+        (1, 1, "locality_parallel_pairs", json!(u64::MAX)),
+    ] {
+        reject(stream, index, key, Some(value));
+    }
+    for (stream, index) in [(0, 0), (1, 0), (1, 1), (1, 2), (1, 3)] {
+        for key in records[stream][index].as_object().unwrap().keys() {
+            if key.starts_with("locality_") {
+                reject(stream, index, key, None);
+            }
+        }
+    }
+}
+
+#[test]
+fn locality_requires_advertisement_and_plain_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rows = [start(1, 1), end(1, 1, 2, 100)];
+    for key in [
+        "locality_serial_pairs",
+        "locality_serial_far",
+        "locality_parallel_pairs",
+        "locality_parallel_far",
+    ] {
+        rows[1][key] = json!(0);
+    }
+    write_rows(dir.path(), 1, &rows);
+    assert_invalid(&collect(dir.path(), 1));
+    rows[0]["locality_version"] = json!(1);
+    rows[0]["latency_bound_version"] = json!(1);
+    rows[1]["latency_bound_x16"] = json!(400);
+    write_rows(dir.path(), 1, &rows);
+    assert_invalid(&collect(dir.path(), 1));
 }
 
 #[test]

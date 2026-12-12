@@ -92,6 +92,40 @@ and a checked sum at each level. A successful measurement includes
 process and each selected image segment. The option and the resulting
 field are additive to schema 1. [Counter semantics](LATENCY_BOUND.md#memory-operand-bytes)
 
+### Load-chain locality
+
+The ordinary raw TLS counter automatically adds `locality_version: 1` to
+each start. The latency, operand-byte, protection and cache-probe modes
+and fallback counters omit this extension. All images must agree. A
+selected end or successful exec checkpoint requires four unsigned 64-bit
+fields when advertised and none otherwise. Failed exec attempts are
+discarded after checking field placement and types.
+
+| Raw field | Collected field | Counts |
+| --- | --- | --- |
+| `locality_serial_pairs` | `serial_pairs` | Sampled pairs in a loop with one recognized chain |
+| `locality_serial_far` | `serial_far` | Serial pairs whose byte displacement exceeds 64 in both directions |
+| `locality_parallel_pairs` | `parallel_pairs` | Sampled pairs in a loop with multiple independent chain registers |
+| `locality_parallel_far` | `parallel_far` | Parallel pairs passing the same distance test |
+
+Each far count must fit within its pair count. The `locality` object
+contains `version: 1` and the four fields at the selected segment, process
+and tree levels. Checked sums reject overflow. Explicit zeros mean that
+the counter ran and found no matching observations. Absence means it was
+unavailable. Counters belong only to completed diagnostics.
+
+For a short single-block conditional loop (at most 32 instructions), the
+first scalar load must feed its base or scaled index on the next iteration.
+Repeated loads using that register count as one chain. A separate self-fed
+register indicates potential overlap. The sampler compares the first
+chain across two successive entries at sparse intervals. It emits neither
+addresses nor instruction locations. The byte-distance test can miss
+cache-line crossings, and a large stride can still hit in cache. Other
+loop shapes, other chains' distances and the actual overlap of loads are
+unknown. These observations have no weight in the work clock.
+
+### CPU feature violations
+
 An executed forbidden instruction produces `cpu_feature_violation` with
 `feature: "avx"` or `"simd"` in its live image, with the normal next sequence
 number, before process exit 126. The feature must belong to the announced

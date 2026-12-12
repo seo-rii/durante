@@ -33,6 +33,12 @@ const REP_BREAKDOWN_FIELDS: [&str; 4] = [
     "rep_movs_entries",
     "rep_stos_entries",
 ];
+const LOCALITY_FIELDS: [&str; 4] = [
+    "locality_serial_pairs",
+    "locality_serial_far",
+    "locality_parallel_pairs",
+    "locality_parallel_far",
+];
 type Error = &'static str;
 type Event = Map<String, Value>;
 type Streams = Vec<(u32, Vec<Event>)>;
@@ -445,6 +451,29 @@ fn validate_field_types(event: &Event) -> Result<(), Error> {
             "memory operand bytes outside terminal",
         )?;
     }
+    if event.contains_key("locality_version") {
+        require(
+            uint(event, "locality_version")? == 1,
+            "unsupported locality capability",
+        )?;
+        require(
+            text(event, "event")? == "start",
+            "locality capability outside start",
+        )?;
+        require(
+            !event.contains_key("latency_bound_version"),
+            "locality requires plain mode",
+        )?;
+    }
+    for field in LOCALITY_FIELDS {
+        if event.contains_key(field) {
+            uint(event, field)?;
+            require(
+                matches!(text(event, "event")?, "end" | "exec_attempt"),
+                "locality outside terminal",
+            )?;
+        }
+    }
     for field in REP_BREAKDOWN_FIELDS {
         if event.contains_key(field) {
             uint(event, field)?;
@@ -584,6 +613,7 @@ struct Terminal {
     rep_breakdown: Option<RepBreakdown>,
     latency_bound_x16: Option<u64>,
     memory_operand_bytes: Option<u64>,
+    locality: Option<[u64; 4]>,
     threads: u64,
     exit_code: Option<u8>,
 }
@@ -594,6 +624,7 @@ fn terminal(
     breakdown_enabled: bool,
     latency_enabled: bool,
     operand_bytes_enabled: bool,
+    locality_enabled: bool,
 ) -> Result<Terminal, Error> {
     let mut counters = [0; 5];
     for (index, field) in FIELDS.iter().enumerate() {
@@ -685,6 +716,26 @@ fn terminal(
     } else {
         None
     };
+    require(
+        LOCALITY_FIELDS
+            .iter()
+            .all(|field| event.contains_key(*field) == locality_enabled),
+        "locality capability mismatch",
+    )?;
+    let locality = if locality_enabled {
+        let mut counts = [0; 4];
+        for (slot, field) in counts.iter_mut().zip(LOCALITY_FIELDS) {
+            *slot = uint(event, field)?;
+        }
+        let [serial_pairs, serial_far, parallel_pairs, parallel_far] = counts;
+        require(
+            serial_far <= serial_pairs && parallel_far <= parallel_pairs,
+            "locality far exceeds pairs",
+        )?;
+        Some(counts)
+    } else {
+        None
+    };
     let code =
         u8::try_from(uint(event, "app_exit_code")?).map_err(|_| "invalid application exit code")?;
     if !is_exec {
@@ -695,6 +746,7 @@ fn terminal(
         rep_breakdown,
         latency_bound_x16,
         memory_operand_bytes,
+        locality,
         threads,
         exit_code: if is_exec { None } else { Some(code) },
     })
@@ -705,7 +757,11 @@ fn latency_json(cycles_x16: u64) -> Value {
 fn operand_bytes_json(bytes: u64) -> Value {
     json!({"version": 1, "bytes": bytes})
 }
-fn add_counters(target: &mut [u64; 5], source: &[u64; 5]) -> Result<(), Error> {
+fn locality_json([serial_pairs, serial_far, parallel_pairs, parallel_far]: [u64; 4]) -> Value {
+    json!({"version": 1, "serial_pairs": serial_pairs, "serial_far": serial_far,
+           "parallel_pairs": parallel_pairs, "parallel_far": parallel_far})
+}
+fn add_counters<const N: usize>(target: &mut [u64; N], source: &[u64; N]) -> Result<(), Error> {
     for (a, b) in target.iter_mut().zip(source) {
         *a = a.checked_add(*b).ok_or("tree counter overflow")?;
     }
@@ -769,6 +825,8 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     let mut latency_total = 0u64;
     let mut operand_bytes_mode = None;
     let mut operand_bytes_total = 0u64;
+    let mut locality_mode = None;
+    let mut locality_total = [0u64; 4];
     let mut totals = [0u64; 5];
     let mut breakdown_totals = RepBreakdown::default();
     let mut all_segments = Vec::new();
@@ -833,6 +891,12 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                     "mixed memory operand bytes capabilities",
                 )?;
                 operand_bytes_mode = Some(operand_bytes);
+                let locality = record.contains_key("locality_version");
+                require(
+                    locality_mode.is_none_or(|previous| previous == locality),
+                    "mixed locality capabilities",
+                )?;
+                locality_mode = Some(locality);
                 let parent = uint(&record, "parent_pid")?;
                 let parent_segment = text(&record, "parent_segment")?;
                 let origin = text(&record, "origin")?;
@@ -844,7 +908,15 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                     )?;
                     selected.push((
                         previous_segment.clone(),
-                        terminal(&checkpoint, true, mode, detailed, latency, operand_bytes)?,
+                        terminal(
+                            &checkpoint,
+                            true,
+                            mode,
+                            detailed,
+                            latency,
+                            operand_bytes,
+                            locality,
+                        )?,
                     ));
                 } else {
                     if process == root_pid {
@@ -933,6 +1005,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                             breakdown_mode.ok_or("missing REP breakdown capability")?,
                             latency_mode.ok_or("missing latency bound capability")?,
                             operand_bytes_mode.ok_or("missing memory operand bytes capability")?,
+                            locality_mode.ok_or("missing locality capability")?,
                         )?,
                     ));
                     ended = true;
@@ -950,6 +1023,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         let mut process_breakdown = RepBreakdown::default();
         let mut process_latency = 0u64;
         let mut process_operand_bytes = 0u64;
+        let mut process_locality = [0u64; 4];
         let exit_code = selected.last().ok_or("missing terminal image")?.1.exit_code;
         let images = selected.len();
         for (segment, values) in selected {
@@ -983,6 +1057,11 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                 process_operand_bytes += bytes;
                 row["memory_operand_bytes"] = operand_bytes_json(bytes);
             }
+            if let Some(counts) = values.locality {
+                add_counters(&mut locality_total, &counts)?;
+                add_counters(&mut process_locality, &counts)?;
+                row["locality"] = locality_json(counts);
+            }
             all_segments.push(row);
         }
         let mut row = json!({"pid": process, "parent_pid": parent_pid, "parent_segment": parent_segment, "images": images, "exit_code": exit_code});
@@ -995,6 +1074,9 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         }
         if operand_bytes_mode == Some(true) {
             row["memory_operand_bytes"] = operand_bytes_json(process_operand_bytes);
+        }
+        if locality_mode == Some(true) {
+            row["locality"] = locality_json(process_locality);
         }
         processes.insert(process, row);
     }
@@ -1049,6 +1131,9 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     }
     if operand_bytes_mode == Some(true) {
         result["memory_operand_bytes"] = operand_bytes_json(operand_bytes_total);
+    }
+    if locality_mode == Some(true) {
+        result["locality"] = locality_json(locality_total);
     }
     if !policy.is_empty() {
         result["disallowed_cpu_features"] = json!(policy.split(',').collect::<Vec<_>>());

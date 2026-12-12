@@ -1914,6 +1914,96 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
     assert(munmap(code, page) == 0);
 }
 
+/* Check real DynamoRIO operands, including a partial-register clobber and
+ * a second apparent chain whose base changes in the same iteration. */
+static void check_locality_sites(void *ctx) {
+    enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, NO_LOOP };
+    for (int shape = SERIAL; shape <= NO_LOOP; ++shape) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t src = opnd_create_base_disp(DR_REG_RBX, DR_REG_RCX, 4, 16, OPSZ_4);
+        instr_t *first = INSTR_CREATE_mov_ld(ctx, opnd_create_reg(
+            shape == ORDINARY ? DR_REG_EAX : DR_REG_ECX), src);
+        instr_set_translation(first, ENTRY_PC);
+        instrlist_append(bb, first);
+        reg_id_t index = shape == SERIAL ? DR_REG_RCX : DR_REG_R11;
+        src = opnd_create_base_disp(shape == COUPLED ? DR_REG_RCX : DR_REG_RBX, index, 4, 0, OPSZ_4);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(
+            shape == SERIAL ? DR_REG_ECX : DR_REG_R11D), src));
+        reg_id_t changed = shape == CLOBBER ? DR_REG_CL : shape == MOVING_BASE ? DR_REG_EBX : DR_REG_EDX;
+        instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(changed)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(
+            shape == NO_LOOP ? ENTRY_PC + 1 : ENTRY_PC)));
+        locality_site_t site;
+        assert(locality_site(bb, 4, &site) == (shape == SERIAL || shape == PARALLEL));
+        if (shape <= PARALLEL) {
+            assert(site.reg == DR_REG_RCX && site.scale == 4 && site.parallel == (shape == PARALLEL));
+            assert(!locality_site(bb, LOCALITY_MAX_BLOCK + 1, &site));
+        }
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+/* A tagged slow entry must use the application's original register, including
+ * RCX which the entry itself clobbers. Charge both blocks just once. */
+static void check_locality_entries(void *ctx, byte *routine, byte *code) {
+    for (int parallel = 0; parallel <= 1; ++parallel) {
+        locality_site_t site = {.reg = parallel ? DR_REG_R11 : DR_REG_RCX,
+                                .scale = 4, .parallel = parallel};
+        tls_executable(false);
+        instrlist_t *list = instrlist_create(ctx);
+        emit_tls_live_entry(ctx, list, NULL, 5, ENTRY_PC, NULL, &site);
+        instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RAX),
+                                                   opnd_create_reg(DR_REG_RCX)));
+        instrlist_append(list, XINST_CREATE_move(ctx, opnd_create_reg(DR_REG_RDX),
+                                                   opnd_create_reg(DR_REG_R11)));
+        instrlist_append(list, INSTR_CREATE_ret(ctx));
+        byte *end = instrlist_encode(ctx, list, code, true);
+        assert(end && end - code < 512);
+        instrlist_clear_and_destroy(ctx, list);
+        tls_executable(true);
+        for (int delta = -17; delta <= 17; ++delta) {
+            thread_data_t d = {0};
+            reg_t slots[RAW_TLS_LIVE_SLOTS], original, rcx, r11;
+            tls_slots_for(slots, &d, -1, routine);
+            assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
+            assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
+            for (int step = 0; step < 3; ++step) {
+                reg_t a = 123 + (parallel ? 0 : step * delta);
+                reg_t b = 456 + (parallel ? step * delta : 0);
+                run_entry(code, a, b, &rcx, &r11);
+                assert(a == rcx && b == r11);
+                if (step == 0)
+                    assert(d.locality.pending_pc == ENTRY_PC && (int64_t)slots[RAW_TLS_ROOM] < 0);
+            }
+            assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
+            settle_live_count(&d);
+            assert(d.instructions == 15 && !d.locality.pending_pc && !d.counter_overflows);
+            assert(d.locality.next == LIVE_WORK_BATCH && d.fast_until == LIVE_WORK_BATCH);
+            locality_counts_t c = d.locality.counts;
+            bool far = delta < -16 || delta > 16;
+            assert(c.serial_pairs == !parallel && c.serial_far == (!parallel && far));
+            assert(c.parallel_pairs == (uint64_t)parallel && c.parallel_far == (parallel && far));
+        }
+    }
+    thread_data_t d = {0};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    tls_slots_for(slots, &d, -1, routine);
+    locality_site_t site = {.reg = DR_REG_RAX, .scale = 1};
+    int tag = locality_tag(7, &site);
+    charge_boundary_state(&d, tag, ENTRY_PC);
+    charge_boundary_state(&d, tag, ENTRY_PC + 1);
+    assert(d.instructions == 14 && !d.locality.pending_pc && d.fast_until == LIVE_WORK_BATCH);
+    assert(!d.locality.counts.serial_pairs);
+    /* Wraparound is a short distance in either direction. */
+    slots[RAW_TLS_CHAIN_INDEX] = UINT64_MAX - 31;
+    assert(locality_sample(&d, tag, ENTRY_PC));
+    slots[RAW_TLS_CHAIN_INDEX] = 32;
+    assert(!locality_sample(&d, tag, ENTRY_PC));
+    assert(d.locality.counts.serial_pairs == 1 && !d.locality.counts.serial_far);
+    locality_counts_t total = {.serial_pairs = UINT64_MAX};
+    assert(!add_locality(&total, &d.locality.counts) && total.serial_pairs == UINT64_MAX);
+}
+
 static void check_tls_live_entries(void *ctx) {
     const bool saved_flat = flat_inline, saved_raw = raw_tls_enabled, saved_tls = tls_live;
     flat_inline = raw_tls_enabled = tls_live = true;
@@ -2066,6 +2156,8 @@ static void check_tls_live_entries(void *ctx) {
     for (int slow = 0; slow < 2; ++slow)
         sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, slow, entry);
     check_tls_dead_entries(ctx, routine, copy);
+    check_locality_sites(ctx);
+    check_locality_entries(ctx, routine, copy);
     assert(munmap(tls_page, TLS_PAGES * page) == 0);
     flat_live_entries[5] = NULL;
     flat_inline = saved_flat;
@@ -2590,7 +2682,7 @@ class ClientReplayStateTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="durante-client-replay-")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.directory = Path(cls.temporary.name)
-        cls.sources = [ROOT / "client/durante.c", ROOT / "client/durante_runtime.h"]
+        cls.sources = [ROOT / "client/durante.c", ROOT / "client/durante_runtime.h", ROOT / "client/locality.h"]
         cls.source_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in cls.sources}
         libc, previous = own_subreaper()
         cls.addClassCleanup(libc.prctl, 36, previous, 0, 0, 0)

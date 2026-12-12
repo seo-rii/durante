@@ -34,6 +34,7 @@
 #include "cpu_policy.h"
 #include "cpuid_emulation.h"
 #include "latency_bound.h"
+#include "locality.h"
 #ifdef DURANTE_TEST_BLOCK_LATENCY_BOUND
 /* The state-function harness stubs only IR accessors and supplies bounds. */
 static uint32_t DURANTE_TEST_BLOCK_LATENCY_BOUND(void *drcontext, void *tag, instrlist_t *bb,
@@ -147,6 +148,7 @@ typedef struct {
   byte *undo_stop;
   uint64_t undo_instructions;
   int64_t undo_room;
+  locality_state_t locality;
 } thread_data_t;
 /* Flat and live entries address these fields with 8-bit displacements. */
 _Static_assert(offsetof(thread_data_t, entry_base) + 8 <= 128 &&
@@ -191,6 +193,7 @@ enum {
   RAW_TLS_SAVED_RSP,
   RAW_TLS_STACK_TOP,
   RAW_TLS_ROUTINE,
+  RAW_TLS_CHAIN_INDEX,
   RAW_TLS_LIVE_SLOTS
 };
 #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
@@ -199,9 +202,10 @@ _Static_assert((int)RAW_TLS_ROOM >= (int)RAW_TLS_IDENTITY_SLOTS, "live slots fol
 /* The plain counter (no latency bound, operand bytes, meter protection or
  * cache probe), with or without -live_work_v1, charges blocks through the
  * segment-relative countdown entry; other flat modes keep their state in
- * thread_data_t. Without a live page the countdown starts at the callback's
- * largest room, so the callback runs only after replay, REP or a new thread. */
+ * thread_data_t. With or without a live page the countdown also selects
+ * sparse locality samples on plain entries. */
 static bool tls_live;
+static locality_counts_t total_locality;
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
  * generated code. Restart validation moves from block entry to the callbacks
@@ -623,11 +627,12 @@ static void start_record(thread_data_t *d, const char *origin,
               ",\"origin\":\"%s\",\"parent_pid\":%d,"
               "\"parent_segment\":\"%s\",\"rep_bytes_enabled\":%s,"
               "\"rep_breakdown_version\":1,\"sdk_"
-              "version\":\"11.3.0\"%s%s%s%s%s",
+              "version\":\"11.3.0\"%s%s%s%s%s%s",
               origin, (int)parent, parent_segment,
               rep_bytes_enabled ? "true" : "false", policy_fields, cpuid_fields,
               latency_fields, memory_operand_bytes_enabled ? ",\"memory_operand_bytes_version\":1" : "",
-              protect_meter ? ",\"meter_protection_version\":1" : "");
+              protect_meter ? ",\"meter_protection_version\":1" : "",
+              tls_live ? ",\"locality_version\":1" : "");
   route_event(d, "start", fields);
 }
 static void open_stream(const char *origin, process_id_t parent,
@@ -655,7 +660,8 @@ static bool add_thread(thread_data_t *d) {
       UINT64_MAX - total_rep_stos_bytes < d->rep_stos_bytes ||
       UINT64_MAX - total_rep_movs_entries < d->rep_movs_entries ||
       UINT64_MAX - total_rep_stos_entries < d->rep_stos_entries ||
-      UINT64_MAX - total_unsupported_rep_entries < d->unsupported_rep_entries)
+      UINT64_MAX - total_unsupported_rep_entries < d->unsupported_rep_entries ||
+      (tls_live && !add_locality(&total_locality, &d->locality.counts)))
     return false;
   total_instructions += d->instructions;
   total_latency_bound_x16 += d->latency_bound_x16;
@@ -678,6 +684,7 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
     check_flat_counter(d);
   }
   bool child = d && d->child_pid;
+  locality_counts_t locality = child ? (locality_counts_t){0} : total_locality;
   uint64_t instructions = child ? 0 : total_instructions,
            latency = child ? 0 : total_latency_bound_x16,
            operand_bytes = child ? 0 : total_memory_operand_bytes,
@@ -708,7 +715,8 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
           UINT64_MAX - stos_bytes < d->rep_stos_bytes ||
           UINT64_MAX - movs_entries < d->rep_movs_entries ||
           UINT64_MAX - stos_entries < d->rep_stos_entries ||
-          UINT64_MAX - unsupported < d->unsupported_rep_entries)
+          UINT64_MAX - unsupported < d->unsupported_rep_entries ||
+          (tls_live && !add_locality(&locality, &d->locality.counts)))
         error = true;
       else {
         instructions += d->instructions;
@@ -763,6 +771,14 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
     size_t used = strlen(fields);
     dr_snprintf(fields + used, sizeof(fields) - used, ",\"memory_operand_bytes\":%llu",
                 (unsigned long long)operand_bytes);
+  }
+  if (tls_live) {
+    size_t used = strlen(fields);
+    dr_snprintf(fields + used, sizeof(fields) - used,
+                ",\"locality_serial_pairs\":%llu,\"locality_serial_far\":%llu,"
+                "\"locality_parallel_pairs\":%llu,\"locality_parallel_far\":%llu",
+                (unsigned long long)locality.serial_pairs, (unsigned long long)locality.serial_far,
+                (unsigned long long)locality.parallel_pairs, (unsigned long long)locality.parallel_far);
   }
   route_event(d, kind, fields);
 }
@@ -1319,11 +1335,48 @@ static void count_block(int instructions, app_pc first_pc) {
   charge_block(instructions, first_pc);
 }
 
+/* Use the sampled register only while on the private boundary stack. A
+ * fixed base and displacement cancel, so no application address is exposed
+ * or dereferenced. Compare the byte distance on the 64-bit address ring. */
+SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
+  locality_state_t *s = &d->locality;
+  app_pc pending = s->pending_pc;
+  s->pending_pc = NULL;
+  if (tag >= 0 || d->restart_pc || invalid_thread_work(d))
+    return false;
+  unsigned flags = (0u - (unsigned)tag) % LOCALITY_TAG_RADIX;
+  reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
+  uint64_t index = slots[flags & 2 ? RAW_TLS_SPILL_RCX : RAW_TLS_CHAIN_INDEX];
+  /* A different successor discards the pair. Never extend a sampling
+   * window into a run of slow callbacks on alternating loop exits. */
+  if (pending && (pc != pending || s->pending_tag != tag))
+    return false;
+  if (!pending) {
+    s->pending_pc = pc;
+    s->pending_tag = tag;
+    s->pending_index = index;
+    return true;
+  }
+  uint64_t delta = (index - s->pending_index) * (flags >> 2);
+  bool far = delta > 64 && 0 - delta > 64;
+  if (flags & 1) {
+    ++s->counts.parallel_pairs;
+    s->counts.parallel_far += far;
+  } else {
+    ++s->counts.serial_pairs;
+    s->counts.serial_far += far;
+  }
+  return false;
+}
+
 /* Up to the next publication, an ordinary BB only clears the write checkpoint
  * and charges its count. REP can introduce a publishable byte delta, and replay
  * can roll back instructions or require a restart. Both callbacks disarm the
  * window. A syscall flush publishes early and can only move the boundary later. */
 SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc first_pc) {
+  int tag = count;
+  if (tag < 0 && tls_live)
+    count = (int)((0u - (unsigned)tag) / LOCALITY_TAG_RADIX);
   if (d)
     settle_live_count(d);
   uint64_t base = d ? d->instructions : 0;
@@ -1337,12 +1390,25 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   set_fast_until(d, 0);
   if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - LIVE_WORK_BATCH)
     return;
+  /* Keep the sampling cadence independent of whether syscall/REP work
+   * published early. A forced second observation must not advance it. */
+  if (tls_live && (base >= d->locality.next || d->locality.pending_pc)) {
+    if (base >= d->locality.next)
+      d->locality.next = base + LIVE_WORK_BATCH;
+    if (locality_sample(d, tag, first_pc))
+      return;
+  }
   /* A permanently invalid thread can no longer publish. Other threads sharing
    * its page still publish their own deltas. Reserve room for the largest BB. */
-  if (!live_work || invalid_thread_work(d))
-    set_fast_until(d, UINT64_MAX - INT32_MAX);
-  else if (d->published_instructions <= d->instructions)
-    set_fast_until(d, d->published_instructions + LIVE_WORK_BATCH);
+  uint64_t until = tls_live ? d->locality.next : UINT64_MAX - INT32_MAX;
+  if (live_work && !invalid_thread_work(d)) {
+    if (d->published_instructions > d->instructions)
+      return;
+    uint64_t publish = d->published_instructions + LIVE_WORK_BATCH;
+    if (publish < until)
+      until = publish;
+  }
+  set_fast_until(d, until);
 }
 
 static void charge_boundary(int count, app_pc first_pc) {
@@ -1811,7 +1877,7 @@ _Static_assert(ENTRY_IMMEDIATES + LATENCY_IMMEDIATES <= TEMPLATE_IMMEDIATES,
  * The callback runs at the same entries as for the other live entries: those
  * that find the countdown negative before they charge. */
 static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
-                                app_pc first_pc, instr_t **imm) {
+                                app_pc first_pc, instr_t **imm, const locality_site_t *site) {
 #define INSERT(i) \
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
@@ -1822,9 +1888,12 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_SPILL_RCX), rcx));
   INSERT(INSTR_CREATE_movzx(ctx, opnd_create_reg(DR_REG_ECX), sign));
   INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
+  if (site && site->reg != DR_REG_RCX)
+    INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_CHAIN_INDEX), opnd_create_reg(site->reg)));
   opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
   opnd_set_size(&arg, OPSZ_4);
-  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(count)));
+  int slow_count = site ? locality_tag(count, site) : count;
+  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(slow_count)));
   for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
     arg = raw_slot(RAW_TLS_BOUNDARY_PC);
     opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
@@ -1851,7 +1920,7 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
 static void emit_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
                             app_pc first_pc, bool latency, uint32_t bound, instr_t **imm) {
   if (tls_live && !latency) {
-    emit_tls_live_entry(ctx, bb, where, count, first_pc, imm);
+    emit_tls_live_entry(ctx, bb, where, count, first_pc, imm, NULL);
     return;
   }
 #define INSERT(i) \
@@ -2493,6 +2562,7 @@ static void code_replay(void *ctx, int reason, app_pc source_pc,
     __atomic_store_n(&replay_without_tls, 1, __ATOMIC_RELAXED);
     return;
   }
+  d->locality.pending_pc = NULL;
   check_flat_counter(d);
   settle_restart(d);
   /* A retry names the write; a completed write names where it continues. */
@@ -2706,10 +2776,14 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                            OPND_CREATE_INT32(count),
                            OPND_CREATE_INTPTR(first ? instr_get_app_pc(first) : NULL),
                            OPND_CREATE_INT32((int)(uint32_t)(packed >> 32)));
-    else if (flat_inline && (live_work || tls_live))
-      insert_flat_live_charge(drcontext, bb, where, count,
-                              first ? instr_get_app_pc(first) : NULL, flags_dead);
-    else if (flat_inline)
+    else if (flat_inline && (live_work || tls_live)) {
+      app_pc pc = first ? instr_get_app_pc(first) : NULL;
+      locality_site_t site;
+      if (tls_live && pc && locality_site(bb, count, &site))
+        emit_tls_live_entry(drcontext, bb, where, count, pc, NULL, &site);
+      else
+        insert_flat_live_charge(drcontext, bb, where, count, pc, flags_dead);
+    } else if (flat_inline)
       insert_flat_charge(drcontext, bb, where, count);
     else if (inline_block) {
       insert_charge(drcontext, bb, where, count, first ? instr_get_app_pc(first) : NULL);
@@ -3053,6 +3127,7 @@ static dr_signal_action_t signal_event(void *ctx, dr_siginfo_t *info) {
     protect_signal(ctx, d, info);
   if (!d || d->signals == UINT64_MAX)
     fail("signal accounting overflow");
+  d->locality.pending_pc = NULL;
   ++d->signals;
   return DR_SIGNAL_DELIVER;
 }
@@ -3077,6 +3152,7 @@ static void fork_init(void *ctx) {
       total_unsupported_rep_entries = total_latency_bound_x16 = total_memory_operand_bytes = 0;
   total_rep_movs_bytes = total_rep_stos_bytes = total_rep_movs_entries =
       total_rep_stos_entries = 0;
+  total_locality = (locality_counts_t){0};
   threads_started = 1;
   threads_ended = event_sequence = 0;
   accounting_error = app_exit_seen = report_written = false;

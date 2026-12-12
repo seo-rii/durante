@@ -105,9 +105,23 @@ that find the countdown negative before charging, as on the other entries.
 Relocation inside an entry restores RCX while it is spilled and, between the
 countdown store and the final reload, returns the count the entry subtracted
 once, however often the same stop is restored. Fork and new threads reset the
-slot with the rest of the thread state. Without a live page the callback sets
-the countdown to its largest room, so it runs only for a new thread or after a
-replay or REP observation, and terminal records read the same settled count.
+slot with the rest of the thread state.
+
+The plain raw TLS counter also collects [locality](../docs/PROTOCOL.md#load-chain-locality).
+With or without a live page, the first entry and then the first entry at
+least 4,096 charged instructions after the last sampling opportunity can
+start a pair. Publication can still happen sooner. A candidate self-loop
+starts with a scalar load through its own destination register. Its slow
+entry saves that register in one extra TLS slot or reuses the RCX spill.
+The low bits of a negative slow-path count carry the address scale, spill
+choice and chain class. The callback decodes the original positive count
+before charging and forces just the following entry through the callback.
+When both entries match, the invariant base and displacement cancel in
+the scaled register difference. The instrumented program performs its
+original loads. The sampler never reads the target memory. Candidate entries
+are encoded directly and keep the same eight fast-path instructions.
+An unrelated successor discards the pair. Signal delivery and code replay
+cancel any pending sample. This telemetry does not enter the live page.
 
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
 shorter entry that may write them: `cmp qword gs:ROOM, 0`, `jns`, `sub qword

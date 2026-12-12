@@ -629,6 +629,7 @@ fn valid_budget_stop(inner: &Value, limit: u64) -> bool {
             && measurement["valid"] == false
             && measurement["complete"] == false
             && measurement.get("instructions").is_none()
+            && measurement.get("locality").is_none()
     }
 }
 
@@ -677,7 +678,31 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     if operand_bytes && (!latency || measurement["signals_observed"].as_u64() != Some(0)) {
         return false;
     }
+    let locality = measurement.get("locality").is_some();
+    if locality && latency {
+        return false;
+    }
     let read_counters = |row: &Value| {
+        // Keep legacy reports absent at every level. The zeroes are only
+        // internal accumulators for the existing checked-sum validation.
+        let [serial_pairs, serial_far, parallel_pairs, parallel_far] = match row.get("locality") {
+            None if !locality => [0; 4],
+            Some(sample) if locality && sample.as_object()?.len() == 5 => {
+                if sample["version"].as_u64()? != 1 {
+                    return None;
+                }
+                [
+                    sample["serial_pairs"].as_u64()?,
+                    sample["serial_far"].as_u64()?,
+                    sample["parallel_pairs"].as_u64()?,
+                    sample["parallel_far"].as_u64()?,
+                ]
+            }
+            _ => return None,
+        };
+        if serial_far > serial_pairs || parallel_far > parallel_pairs {
+            return None;
+        }
         Some([
             row["instructions"].as_u64()?,
             row["rep_bytes"].as_u64()?,
@@ -686,6 +711,10 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
             row["signals_observed"].as_u64()?,
             runner::counter_value(row, "latency_bound", "cycles_x16", latency)?,
             runner::counter_value(row, "memory_operand_bytes", "bytes", operand_bytes)?,
+            serial_pairs,
+            serial_far,
+            parallel_pairs,
+            parallel_far,
         ])
     };
     let Some(rep) = measurement["rep_bytes_enabled"].as_bool() else {
@@ -727,7 +756,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         }
         sums.insert(
             pid,
-            ([0_u64; 7], 0_u64, durante::report::RepBreakdown::default()),
+            ([0_u64; 11], 0_u64, durante::report::RepBreakdown::default()),
         );
     }
     if !measurement["root_pid"]
@@ -736,7 +765,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     {
         return false;
     }
-    let mut totals = [0_u64; 7];
+    let mut totals = [0_u64; 11];
     let mut breakdown_totals = durante::report::RepBreakdown::default();
     for segment in segments {
         let Some(pid) = segment["pid"].as_u64() else {
@@ -1772,6 +1801,88 @@ mod tests {
         let mut overflow = inner;
         overflow["measurement"]["segments"][0]["memory_operand_bytes"]["bytes"] = json!(u64::MAX);
         assert!(!valid_inner(&overflow));
+    }
+
+    #[test]
+    fn inner_live_budget_stop_cannot_claim_terminal_locality() {
+        let mut inner = inner_rep_breakdown_fixture();
+        inner["execution"] = json!({"state": "work_budget_exceeded", "root_pid": 1,
+            "cleanup_complete": true, "records_cleanup_complete": true,
+            "exit_code": null, "signal": libc::SIGKILL, "work_budget_killed_processes": 1,
+            "supervisor_reaped_processes": 1});
+        inner["work_budget"] = work_budget::Progress::default().receipt(1, "live");
+        inner["work_budget"]["instructions"] = json!(2);
+        inner["work_budget"]["status"] = json!("exceeded");
+        inner["measurement"] = json!({"valid": false, "complete": false});
+        assert!(valid_budget_stop(&inner, 1));
+        inner["measurement"]["locality"] = json!({"version": 1, "serial_pairs": 1,
+            "serial_far": 0, "parallel_pairs": 2, "parallel_far": 1});
+        assert!(!valid_budget_stop(&inner, 1));
+    }
+
+    #[test]
+    fn inner_locality_requires_exact_counts_and_matching_sums_at_every_level() {
+        let legacy = inner_rep_breakdown_fixture();
+        let mut inner = legacy.clone();
+        let levels = [
+            ("/measurement", 3),
+            ("/measurement/processes/0", 1),
+            ("/measurement/processes/1", 2),
+            ("/measurement/segments/0", 1),
+            ("/measurement/segments/1", 2),
+        ];
+        for (level, n) in levels {
+            inner.pointer_mut(level).unwrap()["locality"] = json!({
+                "version": 1, "serial_pairs": n, "serial_far": 0,
+                "parallel_pairs": n * 2, "parallel_far": n,
+            });
+        }
+        assert!(valid_inner(&inner));
+        for (level, _) in levels {
+            let mut missing = inner.clone();
+            missing
+                .pointer_mut(level)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("locality");
+            assert!(!valid_inner(&missing), "missing {level}");
+            let mut mixed = legacy.clone();
+            mixed.pointer_mut(level).unwrap()["locality"] =
+                inner.pointer(level).unwrap()["locality"].clone();
+            assert!(!valid_inner(&mixed), "unexpected {level}");
+            for (key, value) in [
+                ("version", json!(2)),
+                ("serial_pairs", json!(-1)),
+                ("serial_far", json!(true)),
+                ("parallel_pairs", json!(1.0)),
+                ("parallel_far", Value::Null),
+                ("extra", json!(0)),
+                ("serial_pairs", json!(u64::MAX)),
+                ("parallel_far", json!(0)),
+            ] {
+                let mut wrong = inner.clone();
+                wrong.pointer_mut(level).unwrap()["locality"][key] = value;
+                assert!(!valid_inner(&wrong), "invalid {level} {key}");
+            }
+        }
+        let mut regrouped = inner.clone();
+        regrouped["measurement"]["segments"][0]["locality"]["parallel_far"] = json!(2);
+        regrouped["measurement"]["segments"][1]["locality"]["parallel_far"] = json!(1);
+        assert!(!valid_inner(&regrouped));
+        let mut latency = inner.clone();
+        let mut serial = inner.clone();
+        let mut parallel = inner.clone();
+        for (level, n) in levels {
+            let row = latency.pointer_mut(level).unwrap();
+            let cycles_x16 = 4 * row["instructions"].as_u64().unwrap();
+            row["latency_bound"] = json!({"version": 1, "cycles_x16": cycles_x16});
+            serial.pointer_mut(level).unwrap()["locality"]["serial_far"] = json!(2 * n);
+            parallel.pointer_mut(level).unwrap()["locality"]["parallel_far"] = json!(3 * n);
+        }
+        assert!(!valid_inner(&latency));
+        assert!(!valid_inner(&serial));
+        assert!(!valid_inner(&parallel));
     }
 
     #[test]
