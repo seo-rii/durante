@@ -1265,8 +1265,17 @@ SCALAR static inline void observe_rep_span(activity_state_t *a, bool copy, uint6
   rep_history_t *h = copy ? &a->movs : &a->stos;
   if (!copy)
     from = 0;
+  /* Both ranges already include these starts. A no-larger request
+   * still fits them and cannot consume any outstanding span credit.
+   * A request larger than the smaller span must always be processed. */
+  if (bytes <= h->reusable_bytes && from == h->last_from && to == h->last_to)
+    return;
   uint64_t wide = rep_span_bytes(&h->wide, 1u << 20, from, to, bytes);
   uint64_t stream = rep_span_bytes(&h->stream, 16u << 20, from, to, bytes);
+  h->last_from = from;
+  h->last_to = to;
+  h->reusable_bytes =
+      bytes <= (1u << 20) && !h->wide.remaining && !h->stream.remaining ? bytes : 0;
   /* The two spans can restart on different operations. Every byte in
    * the larger class must also be in the smaller class. The enclosing
    * operation counter was checked for overflow before this call. */

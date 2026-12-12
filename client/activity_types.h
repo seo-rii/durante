@@ -32,6 +32,7 @@ typedef struct {
 
 typedef struct {
   rep_span_t wide, stream;
+  uint64_t last_from, last_to, reusable_bytes;
 } rep_history_t;
 
 typedef struct {

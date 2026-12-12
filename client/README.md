@@ -227,6 +227,9 @@ With `-rep_bytes`, the same ordinary counter also reports
 tracks the spread of MOVS and STOS operand registers and the requested
 length at two scales per thread. The client reports only aggregate byte
 counts. No new instrumentation runs at a normal block entry or per byte.
+With neither span counting down, the client can skip the range calculations
+for a repeated request of at most 1 MiB at the same starts and up to the
+previously checked length. Entry, byte, replay and live counts still run.
 The x86-64 raw TLS path passes RDI, RSI and RCX in place, together with
 the PC, thread state and an immediate describing width, operation and
 address size. The callback and its callees use only general registers.

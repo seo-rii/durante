@@ -2837,6 +2837,53 @@ static void check_rep_spans(void) {
     assert(!add_activity(&total, &large.sum));
 }
 
+static void check_rep_span_equal(const rep_span_t *a, const rep_span_t *b) {
+    assert(a->from_min == b->from_min && a->from_max == b->from_max);
+    assert(a->to_min == b->to_min && a->to_max == b->to_max);
+    assert(a->remaining == b->remaining && a->initialized == b->initialized);
+}
+
+static void check_rep_reuse(void) {
+    /* Compare the shortcut to always updating both spans. Include
+     * repeated oversized requests, both countdowns, shrinks, growth,
+     * zero lengths and changes of only one of the start addresses. */
+    const uint64_t m = UINT64_C(1) << 20;
+    const uint64_t lengths[] = {0, 1, 16, 4096, m-1, m, m+1, 16*m-1, 16*m, 16*m+1};
+    activity_state_t a = {0};
+    rep_span_t wide[2] = {0}, stream[2] = {0};
+    uint64_t from[2] = {0}, to[2] = {0}, bytes[2] = {0};
+    uint64_t total[2] = {0}, large[2] = {0};
+    uint32_t state = 1;
+    unsigned hits[2] = {0};
+    for (unsigned i = 0; i < 100000; ++i) {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        unsigned k = state & 1;
+        if (state & 2)
+            bytes[k] = lengths[(state >> 4) % (sizeof(lengths) / sizeof(lengths[0]))];
+        if (!(state & 0x70))
+            to[k] += (state & 4 ? 1 : -1) * m;
+        if (!(state & 0x380))
+            from[k] += (state & 8 ? 1 : -1) * (16*m - 1);
+        rep_history_t *h = k ? &a.movs : &a.stos;
+        uint64_t source = k ? from[k] : 0;
+        if (bytes[k]) {
+            hits[k] += bytes[k] <= h->reusable_bytes && source == h->last_from && to[k] == h->last_to;
+            uint64_t w = rep_span_bytes(&wide[k], m, source, to[k], bytes[k]);
+            uint64_t s = rep_span_bytes(&stream[k], 16*m, source, to[k], bytes[k]);
+            total[k] += w > s ? w : s;
+            large[k] += s;
+        }
+        observe_rep_span(&a, k, k ? from[k] : state, to[k], bytes[k]);
+        check_rep_span_equal(&wide[k], &h->wide);
+        check_rep_span_equal(&stream[k], &h->stream);
+        assert(a.sum.movs_wide_bytes == total[1] && a.sum.stos_wide_bytes == total[0]);
+        assert(a.sum.movs_stream_bytes == large[1] && a.sum.stos_stream_bytes == large[0]);
+    }
+    assert(hits[0] > 1000 && hits[1] > 1000);
+}
+
 static void check_stream_samples(byte *routine) {
     /* One read through RCX in a four-instruction self-loop. First
      * confirm the stride on two separate, sufficiently distant pairs. */
@@ -3326,6 +3373,7 @@ static void check_tls_live_entries(void *ctx) {
     check_store_samples(ctx, routine);
     check_tls_rep_deadline(routine);
     check_rep_spans();
+    check_rep_reuse();
     check_stream_samples(routine);
     check_activity_windows(routine);
     check_activity_regions();
