@@ -64,7 +64,7 @@ def callback_address():
 
 def routine_points(routine):
     """Instruction addresses of the routine that name its distinct states."""
-    listing = gdb.execute(f"x/40i {routine}", to_string=True)
+    listing = gdb.execute(f"x/64i {routine}", to_string=True)
     code = [(int(row.group(1), 16), row.group(2)) for row in
             re.finditer(r"^\s*(0x[0-9a-f]+)[^:]*:\s*(\S+)", listing, re.MULTILINE)]
 

@@ -128,6 +128,48 @@ test can miss cache-line crossings, and a large stride can still hit in
 cache. Other loop shapes, other chains' distances and the actual overlap
 of loads are unknown. These observations have no weight in the work clock.
 
+### Block activity
+
+An ordinary raw TLS start also advertises `activity_version: 1`. This
+requires `locality_version: 1`. Collectors accept older trees that omit
+activity, including trees with locality alone. Every start in the tree
+must agree. Selected ends and successful exec checkpoints contain all
+eight unsigned 64-bit fields below when advertised and none otherwise.
+The type and placement checks also apply to discarded exec attempts.
+The collected `activity` object has `version: 1` and the eight names below
+with the `activity_` prefix removed. Collectors validate each segment
+before adding its counts to the process and tree with checked arithmetic.
+
+| Raw field | What one thread counts |
+| --- | --- |
+| `activity_blocks` | Samples at the same deadlines as load-chain locality, including entries without a short block description |
+| `activity_branch_pairs` | Sampled conditional successors for which the previous successor of the same block is still present |
+| `activity_changes` | Pairs with different successor PCs |
+| `activity_divides` | Integer DIV or IDIV instructions, capped at three per sampled block |
+| `activity_indirect` | Read operands addressed through an earlier memory-reading instruction's GPR result in the same block, capped at three |
+| `activity_excess_x4` | Self-loop [latency bound](LATENCY_BOUND.md) above the four-wide issue cost, in quarter cycles, capped at 127 per block |
+| `activity_addresses` | Samples with an eligible register-based read address |
+| `activity_regions` | Table insertions or replacements for those samples |
+
+Changes cannot exceed pairs, and pairs cannot exceed blocks. Regions
+cannot exceed addresses, and addresses cannot exceed blocks. The other
+three totals must fit their respective per-block caps. An advertised zero
+is an observation. Absence means the capability was unavailable.
+
+Blocks with a locality tag or more than 255 instructions contribute only
+to `blocks` on their own deadline. Other eligible blocks describe static
+instructions at entry. A replay or signal can prevent a suffix from
+executing and cancels any pending successor check. Successors are compared
+only across samples in the same thread. An intervening entry can evict the
+pair from its 256-slot table. Only the first eligible near read address
+with unchanged 64-bit base and/or index registers is sampled. RSP and
+segment overrides are excluded. The 4,096-slot direct-mapped region
+table uses the sum of the base and scaled index, modulo 2⁶⁴, divided by
+4,096. The fixed displacement is ignored. The client reads no application
+data and reports no addresses. Mapping, alignment and thread scheduling
+can affect the counts. Neither table models actual hardware misses.
+Activity is a terminal diagnostic and never enters live work.
+
 ### CPU feature violations
 
 An executed forbidden instruction produces `cpu_feature_violation` with

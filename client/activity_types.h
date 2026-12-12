@@ -1,0 +1,55 @@
+/* Per-thread state for the sparse observations made by the plain client.
+ * Only the counters can leave this process. */
+#ifndef DURANTE_ACTIVITY_TYPES_H
+#define DURANTE_ACTIVITY_TYPES_H
+
+typedef struct {
+  uint64_t blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions;
+} activity_counts_t;
+
+enum { BRANCH_SLOTS = 256, REGION_SLOTS = 4096 };
+
+typedef struct {
+  struct { app_pc from, to; } history[BRANCH_SLOTS];
+  uint64_t tags[REGION_SLOTS];
+} activity_tables_t;
+
+typedef struct {
+  activity_counts_t sum;
+  app_pc pending;
+  activity_tables_t *tables;
+} activity_state_t;
+
+/* Do not overflow even for an input close to UINT64_MAX. */
+static bool within_activity_limit(uint64_t value, uint64_t blocks, unsigned limit) {
+  return value / limit + (value % limit != 0) <= blocks;
+}
+
+static bool add_activity(activity_counts_t *a, const activity_counts_t *b) {
+  if (b->changes > b->branch_pairs || b->branch_pairs > b->blocks ||
+      b->regions > b->addresses || b->addresses > b->blocks ||
+      !within_activity_limit(b->divides, b->blocks, 3) ||
+      !within_activity_limit(b->indirect, b->blocks, 3) ||
+      !within_activity_limit(b->excess_x4, b->blocks, 127))
+    return false;
+  activity_counts_t sum = *a;
+#define ADD_ACTIVITY(name)                            \
+  do {                                                \
+    if (UINT64_MAX - sum.name < b->name)              \
+      return false;                                   \
+    sum.name += b->name;                              \
+  } while (0)
+  ADD_ACTIVITY(blocks);
+  ADD_ACTIVITY(branch_pairs);
+  ADD_ACTIVITY(changes);
+  ADD_ACTIVITY(divides);
+  ADD_ACTIVITY(indirect);
+  ADD_ACTIVITY(excess_x4);
+  ADD_ACTIVITY(addresses);
+  ADD_ACTIVITY(regions);
+#undef ADD_ACTIVITY
+  *a = sum;
+  return true;
+}
+
+#endif

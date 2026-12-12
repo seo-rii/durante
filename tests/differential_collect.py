@@ -41,7 +41,10 @@ FIELDS = ('extra', 'result', 'parent_pid', 'instructions', 'seq', 'schema', 'val
           'pid', 'supported', 'rep_bytes_enabled', 'parent_segment', 'rep_breakdown_version', 'rep_movs_bytes', 'rep_stos_bytes', 'rep_movs_entries', 'rep_stos_entries',
           'latency_bound_version', 'latency_bound_x16', 'memory_operand_bytes_version', 'memory_operand_bytes',
           'locality_version', 'locality_serial_pairs', 'locality_serial_far',
-          'locality_parallel_pairs', 'locality_parallel_far')
+          'locality_parallel_pairs', 'locality_parallel_far',
+          'activity_version', 'activity_blocks', 'activity_branch_pairs', 'activity_changes',
+          'activity_divides', 'activity_indirect', 'activity_excess_x4', 'activity_addresses',
+          'activity_regions')
 
 
 def encode(rows):
@@ -120,7 +123,7 @@ def no_partial_totals(result):
             raise AssertionError('invalid result was marked complete')
         if any(key in result for key in ('instructions', 'rep_bytes', 'rep_entries',
                'unsupported_rep_entries', 'signals_observed', 'rep_breakdown', 'latency_bound', 'memory_operand_bytes',
-               'locality', 'processes', 'segments')):
+               'locality', 'activity', 'processes', 'segments')):
             raise AssertionError('invalid result exposed partial totals')
 
 

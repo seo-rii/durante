@@ -8,8 +8,9 @@ without charging inherited parent counters again.
 
 The ordinary raw TLS counter also samples [load-chain locality](docs/PROTOCOL.md#load-chain-locality).
 It distinguishes a single self-fed load chain from multiple independent
-chains in short loops. The optional report fields are diagnostic and leave
-the instruction and REP clock unchanged.
+chains in short loops. The same sampler records [block activity](docs/PROTOCOL.md#block-activity)
+including conditional successors, indirect reads and address-region changes.
+These diagnostic fields leave the instruction and REP clock unchanged.
 
 This is **diagnostic measurement**, not CPU milliseconds, exact hardware-retired
 instructions, a memory limit, or a trusted security boundary. Its counters share

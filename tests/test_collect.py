@@ -60,7 +60,9 @@ class CollectorTests(unittest.TestCase):
     if 'expected_reason' in case:self.assertEqual(str(caught.exception),case['expected_reason'],case['name'])
  def test_one_process(self):
   a=m.aggregate({1:[start(1),end(1)]},1);self.assertEqual(a['instructions'],100)
-  for row in (a,*a['processes'],*a['segments']):self.assertNotIn('locality',row)
+  for row in (a,*a['processes'],*a['segments']):
+   self.assertNotIn('locality',row)
+   self.assertNotIn('activity',row)
 
  def test_locality_requires_complete_consistent_unsigned_counters(self):
   vectors=json.loads((ROOT/'tests/protocol_vectors.json').read_text())['cases']
@@ -91,6 +93,43 @@ class CollectorTests(unittest.TestCase):
   first.update(locality_version=1,latency_bound_version=1)
   last['latency_bound_x16']=400
   with self.assertRaises(m.Invalid):m.aggregate({1:[first,last]},1)
+ def test_activity_selected_checkpoints_and_mixed_images(self):
+  cases=json.loads((ROOT/'tests/protocol_vectors.json').read_text())['cases']
+  sample=next(v['files'] for v in cases if v['name']=='activity-fork-exec')
+  streams={int(name[8:-6]):rows for name,rows in sample.items()}
+  for pid,index,field,value in [
+   (1,0,'activity_version',True),(1,0,'activity_version',2),
+   (1,1,'activity_blocks',0),(1,2,'activity_divides',1.5),(1,2,'activity_regions',False),
+   (1,-1,'activity_version',1),(1,-1,'activity_addresses',-1),(1,-1,'activity_indirect',1<<64),
+   (1,-1,'activity_branch_pairs',9),(1,-1,'activity_changes',4),(1,-1,'activity_addresses',9),
+   (1,-1,'activity_regions',6),(2,1,'activity_divides',7),(2,1,'activity_indirect',7),
+   (2,1,'activity_excess_x4',255),(1,-1,'activity_blocks',m.U64_MAX),
+  ]:
+   with self.subTest(pid=pid,index=index,field=field,value=value):
+    bad=copy.deepcopy(streams)
+    bad[pid][index][field]=value
+    with self.assertRaises(m.Invalid):m.aggregate(bad,1)
+  for pid,index in [(1,0),(1,-1),(2,0),(2,1),(2,2),(2,-1)]:
+   for field in streams[pid][index]:
+    if field.startswith('activity_'):
+     bad=copy.deepcopy(streams)
+     del bad[pid][index][field]
+     with self.assertRaises(m.Invalid):m.aggregate(bad,1)
+  del streams[1][0]['activity_version']
+  for field in list(streams[1][-1]):
+   if field.startswith('activity_'):del streams[1][-1][field]
+  with self.assertRaisesRegex(m.Invalid,'mixed activity capabilities'):m.aggregate(streams,1)
+
+ def test_activity_limits_use_exact_integer_arithmetic(self):
+  a=start(1)
+  b=end(1)
+  a.update(locality_version=1,activity_version=1)
+  b.update({'locality_'+key:0 for key in m.LOCALITY_FIELDS})
+  b.update({'activity_'+key:m.U64_MAX for key in m.ACTIVITY_FIELDS})
+  self.assertEqual(m.aggregate({1:[a,b]},1)['activity']['excess_x4'],m.U64_MAX)
+  del a['activity_version']
+  with self.assertRaisesRegex(m.Invalid,'activity capability mismatch'):m.aggregate({1:[a,b]},1)
+
  def test_fork_sums_once(self):
   a=m.aggregate(fork_tree(),1);self.assertEqual(a['instructions'],130);self.assertEqual(a['process_count'],2)
  def test_successful_exec_sums_segments(self):

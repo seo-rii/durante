@@ -141,6 +141,22 @@ entry described here keep their original length. The sampler reads no target
 memory. An unrelated successor discards the pair. Signal delivery and code
 replay cancel pending samples. This telemetry does not enter the live page.
 
+The same deadlines select [block activity](../docs/PROTOCOL.md#block-activity).
+Positive immediates in the slow path are ordinary instruction counts. Tags
+with the top two bits `11` describe load chains. For other blocks with up
+to 255 instructions, a tag with top bits `10` packs the count in the low
+byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
+loop cost and two four-bit register indices plus a two-bit scale. The
+plain entry template patches that immediate along with the two halves
+of the PC. The fast path still subtracts the original count.
+
+The slow callback can read each address register from the private saved
+frame or the RCX spill. RSP marks an absent component. Each thread keeps
+256 source and successor pairs and 4,096 region tags (36 KiB in total).
+The first successor of a sampled conditional block also takes the slow
+path, without advancing the sampling deadline. Fork clears the inherited
+tables. Neither the PC nor any register value appears in a report.
+
 In the same mode, a block whose arithmetic flags are dead at its entry takes a
 shorter entry that may write them. It compares the low 32 bits with zero,
 branches with `jns`, subtracts the count in the low half and clears the

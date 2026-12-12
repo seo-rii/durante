@@ -132,6 +132,29 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready) {
   return finish;
 }
 
+/* Both counters recognize a direct self-loop before calling this helper.
+ * The optional full bound requires a real DynamoRIO tag. The plain counter
+ * has already resolved its application PC. */
+static inline uint32_t durante_self_loop_bound_x16(void *drcontext, instrlist_t *bb,
+                                                    uint32_t issue) {
+  uint32_t *ready = dr_thread_alloc(drcontext, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
+  if (!ready)
+    return UINT32_MAX;
+  memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
+  uint32_t t4 = 0, t8 = 0;
+  for (int i = 0; i < 8; ++i) {
+    uint32_t t = durante_latency_pass(bb, ready);
+    if (i == 3)
+      t4 = t;
+    else if (i == 7)
+      t8 = t;
+  }
+  dr_thread_free(drcontext, ready, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
+  /* (t8 - t4) cycles over four iterations, in sixteenths: * 16 / 4. */
+  uint32_t recurrence = t8 > t4 ? (t8 - t4) * 4 : 0;
+  return recurrence > issue ? recurrence : issue;
+}
+
 /* The block's bound in sixteenths of a cycle. instructions is the block's
  * logical instruction count (an emulation region counts once). Returns
  * UINT32_MAX when the block cannot be analyzed, which the caller must treat as
@@ -142,27 +165,11 @@ static inline uint32_t durante_latency_bound_x16(void *drcontext, void *tag,
   if (instructions == 0 || instructions > (1u << 16))
     return UINT32_MAX;
   uint32_t issue = instructions * 4; /* instructions * 16 / 4 */
-  uint32_t recurrence = 0;
   instr_t *last = instrlist_last_app(bb);
   if (last && instr_is_cbr(last) && opnd_is_pc(instr_get_target(last)) &&
-      opnd_get_pc(instr_get_target(last)) == dr_fragment_app_pc(tag)) {
-    uint32_t *ready = dr_thread_alloc(drcontext, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
-    if (!ready)
-      return UINT32_MAX;
-    memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
-    uint32_t t4 = 0, t8 = 0;
-    for (int i = 0; i < 8; ++i) {
-      uint32_t t = durante_latency_pass(bb, ready);
-      if (i == 3)
-        t4 = t;
-      else if (i == 7)
-        t8 = t;
-    }
-    dr_thread_free(drcontext, ready, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
-    /* (t8 - t4) cycles over four iterations, in sixteenths: * 16 / 4. */
-    recurrence = t8 > t4 ? (t8 - t4) * 4 : 0;
-  }
-  return recurrence > issue ? recurrence : issue;
+      opnd_get_pc(instr_get_target(last)) == dr_fragment_app_pc(tag))
+    return durante_self_loop_bound_x16(drcontext, bb, issue);
+  return issue;
 }
 
 #endif

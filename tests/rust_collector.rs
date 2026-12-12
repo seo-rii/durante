@@ -65,6 +65,7 @@ fn assert_invalid(result: &Value) {
         "latency_bound",
         "memory_operand_bytes",
         "locality",
+        "activity",
         "processes",
         "segments",
     ] {
@@ -225,6 +226,224 @@ fn locality_requires_advertisement_and_plain_mode() {
     rows[0]["locality_version"] = json!(1);
     rows[0]["latency_bound_version"] = json!(1);
     rows[1]["latency_bound_x16"] = json!(400);
+    write_rows(dir.path(), 1, &rows);
+    assert_invalid(&collect(dir.path(), 1));
+}
+
+fn activity_start(pid: u32, image: u64) -> Value {
+    let mut row = start(pid, image);
+    row["locality_version"] = json!(1);
+    row["activity_version"] = json!(1);
+    row
+}
+
+fn activity(
+    [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions]: [u64; 8],
+) -> Value {
+    json!({"version": 1, "blocks": blocks, "branch_pairs": branch_pairs, "changes": changes,
+        "divides": divides, "indirect": indirect, "excess_x4": excess_x4,
+        "addresses": addresses, "regions": regions})
+}
+
+fn activity_end(pid: u32, image: u64, seq: u64, counts: [u64; 8]) -> Value {
+    let mut row = end(pid, image, seq, 100);
+    for field in [
+        "locality_serial_pairs",
+        "locality_serial_far",
+        "locality_parallel_pairs",
+        "locality_parallel_far",
+    ] {
+        row[field] = json!(0);
+    }
+    for (key, count) in activity(counts).as_object().unwrap() {
+        if key != "version" {
+            row[format!("activity_{key}")] = count.clone();
+        }
+    }
+    row
+}
+
+#[test]
+fn activity_preserves_legacy_absence_zeroes_and_maximum_unsigned_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut legacy = [activity_start(1, 1), activity_end(1, 1, 2, [0; 8])];
+    for row in &mut legacy {
+        row.as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("activity_"));
+    }
+    write_rows(dir.path(), 1, &legacy);
+    let result = collect(dir.path(), 1);
+    assert_eq!(result["valid"], true);
+    for row in [&result, &result["processes"][0], &result["segments"][0]] {
+        assert!(row.get("activity").is_none());
+        assert_eq!(row["locality"]["version"], 1);
+    }
+
+    let max = u64::MAX;
+    for counts in [
+        [0; 8],
+        [1, 1, 1, 3, 3, 127, 1, 1],
+        [max; 8],
+        [max / 3 + 1, 0, 0, max, max, max, 0, 0],
+        [max / 127 + 1, 0, 0, 0, 0, max, 0, 0],
+    ] {
+        let mut last = activity_end(1, 1, 2, counts);
+        last["signals_observed"] = json!(1);
+        last["quality"] = json!("signals_observed");
+        write_rows(dir.path(), 1, &[activity_start(1, 1), last]);
+        let result = collect(dir.path(), 1);
+        assert_eq!(result["valid"], true, "{result}");
+        for row in [&result, &result["processes"][0], &result["segments"][0]] {
+            assert_eq!(row["activity"], activity(counts));
+        }
+    }
+}
+
+#[test]
+fn activity_requires_all_typed_fields_locality_and_consistent_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let records = [
+        activity_start(1, 1),
+        activity_end(1, 1, 2, [2, 1, 1, 6, 6, 254, 1, 1]),
+    ];
+    let reject = |rows: &[Value]| {
+        write_rows(dir.path(), 1, rows);
+        assert_invalid(&collect(dir.path(), 1));
+    };
+    for (index, key, value) in [
+        (0, "activity_version", json!(true)),
+        (0, "activity_version", json!(2)),
+        (0, "activity_blocks", json!(0)),
+        (1, "activity_version", json!(1)),
+        (1, "activity_blocks", json!(-1)),
+        (1, "activity_branch_pairs", json!(3)),
+        (1, "activity_changes", json!(2)),
+        (1, "activity_divides", json!(7)),
+        (1, "activity_indirect", json!(7)),
+        (1, "activity_excess_x4", json!(255)),
+        (1, "activity_addresses", json!(3)),
+        (1, "activity_regions", json!(2)),
+    ] {
+        let mut rows = records.clone();
+        rows[index][key] = value;
+        reject(&rows);
+    }
+    for (index, record) in records.iter().enumerate() {
+        for key in record
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|key| key.starts_with("activity_"))
+        {
+            let mut rows = records.clone();
+            rows[index].as_object_mut().unwrap().remove(key);
+            reject(&rows);
+            rows[index][key] = json!(1.0);
+            reject(&rows);
+        }
+    }
+    let mut rows = records;
+    for row in &mut rows {
+        row.as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("locality_"));
+    }
+    reject(&rows);
+}
+
+#[test]
+fn activity_checks_selected_exec_and_fork_totals_without_wrapping() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spawn = event(1, 1, 2, "spawn");
+    spawn["child_pid"] = json!(2);
+    spawn["syscall"] = json!(57);
+    spawn["supported"] = json!(true);
+    let mut checkpoint = activity_end(1, 1, 3, [2, 1, 1, 3, 4, 5, 2, 1]);
+    checkpoint["event"] = json!("exec_attempt");
+    checkpoint["app_exit_seen"] = json!(false);
+    let root = [
+        activity_start(1, 1),
+        spawn,
+        checkpoint,
+        activity_start(1, 2),
+        activity_end(1, 2, 2, [1; 8]),
+    ];
+    let mut child = activity_start(2, 1);
+    child["origin"] = json!("fork");
+    child["parent_pid"] = json!(1);
+    child["parent_segment"] = json!("1-1");
+    let children = [child, activity_end(2, 1, 2, [3; 8])];
+    let run = |root: &[Value], children: &[Value]| {
+        write_rows(dir.path(), 1, root);
+        write_rows(dir.path(), 2, children);
+        collect(dir.path(), 1)
+    };
+    let result = run(&root, &children);
+    assert_eq!(result["valid"], true, "{result}");
+    assert_eq!(
+        result["segments"][0]["activity"],
+        activity([2, 1, 1, 3, 4, 5, 2, 1])
+    );
+    assert_eq!(
+        result["processes"][0]["activity"],
+        activity([3, 2, 2, 4, 5, 6, 3, 2])
+    );
+    assert_eq!(result["processes"][1]["activity"], activity([3; 8]));
+    assert_eq!(result["activity"], activity([6, 5, 5, 7, 8, 9, 6, 5]));
+    for index in [0, 2, 3, 4] {
+        let mut mixed = root.clone();
+        mixed[index]
+            .as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("activity_"));
+        assert_invalid(&run(&mixed, &children));
+    }
+    let mut mixed = children.clone();
+    for row in &mut mixed {
+        row.as_object_mut()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("activity_"));
+    }
+    assert_invalid(&run(&root, &mixed));
+    for key in [
+        "activity_blocks",
+        "activity_divides",
+        "activity_indirect",
+        "activity_excess_x4",
+    ] {
+        let mut overflow = root.clone();
+        overflow[2]["activity_blocks"] = json!(u64::MAX / 3 + 1);
+        overflow[2][key] = json!(u64::MAX);
+        assert_invalid(&run(&overflow, &children));
+        let mut overflow = children.clone();
+        overflow[1]["activity_blocks"] = json!(u64::MAX / 3 + 1);
+        overflow[1][key] = json!(u64::MAX);
+        assert_invalid(&run(&root, &overflow));
+    }
+}
+
+#[test]
+fn activity_discards_failed_exec_semantics_but_still_checks_types_and_placement() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut attempt = event(1, 1, 2, "exec_attempt");
+    attempt["activity_changes"] = json!(u64::MAX);
+    let mut failed = event(1, 1, 3, "exec_failed");
+    failed["syscall"] = json!(59);
+    failed["result"] = json!(-2);
+    let mut rows = [
+        activity_start(1, 1),
+        attempt,
+        failed,
+        activity_end(1, 1, 4, [1; 8]),
+    ];
+    write_rows(dir.path(), 1, &rows);
+    assert_eq!(collect(dir.path(), 1)["activity"], activity([1; 8]));
+    rows[1]["activity_changes"] = json!(false);
+    write_rows(dir.path(), 1, &rows);
+    assert_invalid(&collect(dir.path(), 1));
+    rows[1]["activity_changes"] = json!(0);
+    rows[2]["activity_changes"] = json!(0);
     write_rows(dir.path(), 1, &rows);
     assert_invalid(&collect(dir.path(), 1));
 }

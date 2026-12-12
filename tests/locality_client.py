@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise the plain counter against exact cyclic scalar-load fixtures."""
+"""Check locality and activity samples against exact work and live counts."""
 import argparse
+import json
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -13,6 +16,13 @@ from collect import collect
 
 ROUNDS = 1 << 22
 ENGINE = ["-quiet", "-follow_children", "-disable_traces", "-vm_size", "32M", "-vmheap_size", "32M"]
+
+
+def assemble(root, name, source):
+    exe = root / name
+    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", "-x", "assembler", "-", "-o", exe],
+                   input=source.encode(), check=True, timeout=30)
+    return exe
 
 
 def fixture(root, cycle, start, *, lanes=1, unroll=1, padding=0, prefix=None):
@@ -32,18 +42,14 @@ def fixture(root, cycle, start, *, lanes=1, unroll=1, padding=0, prefix=None):
                          *body, f"cmp ${last}, %ecx", "setne %dil", "movzbl %dil,%edi",
                          "mov $60,%eax", "syscall", ".section .rodata", ".balign 64", "table:",
                          ".quad " + ",".join(map(str, slots)), ""])
-    exe = root / "cycle"
-    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", "-x", "assembler", "-", "-o", exe],
-                   input=source.encode(), check=True, timeout=30)
-    return exe, 9 + len(body) * ROUNDS
+    return assemble(root, "cycle", source), 9 + len(body) * ROUNDS
 
 
 def emulated_fixture(root):
     # XGETBV writes EDX even when its emulation contains only an app NOP.
     # Neither the entry value nor the value after the previous iteration
     # can stand for the first index. The loop is ineligible for sampling.
-    binary = root / "emulated"
-    source = b"""
+    return assemble(root, "emulated", """
     .text
     .global _start
 _start:
@@ -67,13 +73,10 @@ table:
     .quad 1024
     .zero 8184
     .quad 1024
-    """
-    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", "-x", "assembler", "-", "-o", binary],
-                   input=source, check=True, timeout=30)
-    return binary
+    """)
 
 
-def run(args, name, binary, live, *, profile=False):
+def report_for(args, name, binary, live, *, profile=False):
     with tempfile.TemporaryDirectory() as tmp:
         records = Path(tmp) / "records"
         records.mkdir()
@@ -84,11 +87,11 @@ def run(args, name, binary, live, *, profile=False):
         if live:
             page.write_bytes(bytes(PAGE.size))
             cmd.extend(["-live_work_v1", page, "-live_work_require_eligible"])
-        with subprocess.Popen([*cmd, "--", binary], stdout=subprocess.PIPE) as child:
+        with subprocess.Popen([*cmd, "--", binary], stdout=subprocess.PIPE, start_new_session=True) as child:
             try:
                 stdout, _ = child.communicate(timeout=60)
             except subprocess.TimeoutExpired:
-                child.kill()
+                os.killpg(child.pid, signal.SIGKILL)
                 raise
             if child.returncode or stdout:
                 raise ValueError(f"{name}: wrong output or exit {child.returncode}")
@@ -96,13 +99,159 @@ def run(args, name, binary, live, *, profile=False):
                       else collect(records, child.pid))
         if not report.get("valid") or not report["complete"] or report["quality"] != "uninterrupted":
             raise ValueError(f"{name}: unusable records {report.get('reason')}")
-        return report["instructions"], report["locality"]
+        if getattr(args, "collector_bin", None):
+            rust = subprocess.check_output([args.collector_bin, "collect", "--dir", records,
+                                            "--root-pid", str(child.pid)], timeout=10)
+            if json.loads(rust) != report:
+                raise ValueError(f"{name}: Rust and Python observations differ")
+        return report
+
+
+def check_modes(args, name, binary, instructions, *, profile=False):
+    plain, live = [report_for(args, name, binary, clock, profile=profile) for clock in (False, True)]
+    for field in ("instructions", "locality", "activity"):
+        if plain[field] != live[field]:
+            raise ValueError(f"{name}: live page changed {field}: {plain[field]} vs {live[field]}")
+    if plain["instructions"] != instructions:
+        raise ValueError(f"{name}: {plain['instructions']} instructions, expected {instructions}")
+    if plain["activity"]["version"] != 1 or not plain["activity"]["blocks"]:
+        raise ValueError(f"{name}: missing activity samples")
+    return plain
+
+
+def check_activity(args, root):
+    # Multiplication by an odd number permutes all 20-bit inputs. The XOR of
+    # bits 8 and 19 is exactly balanced. Both arms have two instructions.
+    rounds = 1 << 20
+    for name, mask in (("constant", 0), ("mixed", 256)):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    xor %edi, %edi
+again:
+    imul $-1640531535, %ecx, %eax
+    mov %eax, %edx
+    shr $11, %edx
+    xor %edx, %eax
+    test ${mask}, %eax
+    jnz minus
+    inc %edi
+    jmp tail
+minus:
+    dec %edi
+    jmp tail
+    ud2
+tail:
+    dec %ecx
+    jnz again
+    cmp ${0 if mask else rounds}, %edi
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+""")
+        sample = check_modes(args, name, binary, 7 + 10 * rounds)["activity"]
+        pairs, changes = sample["branch_pairs"], sample["changes"]
+        # The predictable loop back edge also contributes pairs.
+        expected = 0.12 * pairs < changes < 0.5 * pairs if mask else changes <= 1
+        if pairs < 500 or not expected:
+            raise ValueError(f"{name}: unexpected branch sample {sample}")
+        print(name, "branch changes", changes, "/", pairs)
+
+    # The two words alternate within one page or between two pages mapping
+    # to the same one of 4096 region slots. Both contain index zero, so the
+    # dependent load always yields 21 and the unsigned quotient is seven.
+    rounds = 1 << 19
+    for name, stride in (("one-page", 8), ("two-pages", 1 << 24)):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %r8d
+    lea table(%rip), %r12
+    xor %r13d, %r13d
+    movl $21, 4(%r12)
+    mov $3, %r10d
+    xor %edi, %edi
+again:
+    mov (%r12,%r13), %ebx
+    mov 4(%r12,%rbx), %eax
+    xor %edx, %edx
+    div %r10d
+    add %eax, %edi
+    xor ${stride}, %r13d
+    dec %r8d
+    jnz again
+    cmp ${7 * rounds}, %edi
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {stride + 8}
+""")
+        sample = check_modes(args, name, binary, 11 + 8 * rounds)["activity"]
+        addresses, regions = sample["addresses"], sample["regions"]
+        expected = regions == 1 if stride == 8 else 0.35 * addresses < regions < 0.65 * addresses
+        if (addresses < 700 or not expected or
+                any(abs(sample[k] - addresses) > 2 for k in ("blocks", "divides", "indirect"))):
+            raise ValueError(f"{name}: unexpected memory sample {sample}")
+        print(name, "region replacements", regions, "/", addresses)
+
+
+def check_tree(args, root):
+    exe = root / "tree"
+    rounds = 1 << 20
+    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", f"-DROUNDS={rounds}",
+                    Path(__file__).with_name("locality_tree.S"), "-o", exe], check=True, timeout=30)
+    # As in the live clock lifecycle tests, keep SIGCHLD from making the
+    # otherwise uninterrupted sample ineligible.
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGCHLD})
+    try:
+        plain, live = [report_for(args, "tree", exe, clock) for clock in (False, True)]
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+    images = []
+    for report in (plain, live):
+        segments = report["segments"]
+        parent = [s for s in segments if s["pid"] == report["root_pid"]]
+        child = [s for s in segments if s["pid"] != report["root_pid"]]
+        if len(parent) != 1 or len(child) != 2 or len(report["processes"]) != 2:
+            raise ValueError("missing fork or exec image")
+        images.append([(s["locality"], s["activity"]) for s in parent + child])
+        for row, expected, bucket, far in (
+            (parent[0], 3 * rounds + 20, "serial", True),
+            (child[0], 4 * rounds + 19, "parallel", False),
+            (child[1], 3 * rounds + 8, "serial", False),
+        ):
+            observation = row["locality"]
+            pairs = observation[bucket + "_pairs"]
+            other = "parallel" if bucket == "serial" else "serial"
+            if (row["instructions"] != expected or pairs < 500 or observation[other + "_pairs"] or
+                    observation[bucket + "_far"] != int(far) * pairs or
+                    row["activity"]["version"] != 1 or row["activity"]["blocks"] < pairs):
+                raise ValueError(f"unexpected tree segment: {row}")
+        for group in [*report["processes"], report]:
+            included = [s for s in segments if group is report or s["pid"] == group["pid"]]
+            for field in ("locality", "activity"):
+                expected = {k: 1 if k == "version" else sum(s[field][k] for s in included)
+                            for k in included[0][field]}
+                if group[field] != expected:
+                    raise ValueError(f"wrong aggregate {field}: {group[field]} vs {expected}")
+    if images[0] != images[1]:
+        raise ValueError("live page affected tree sampling")
+    print("tree", plain["locality"], plain["activity"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--drrun", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
+    parser.add_argument("--collector-bin", type=Path, help="also compare the Rust collector")
     args = parser.parse_args()
     mixed = [0, 1, 2048, 2049]
     fixtures = [
@@ -118,17 +267,15 @@ def main():
     ]
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
+        check_activity(args, Path(tmp))
+        check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))
-        for live in (False, True):
-            count, sample = run(args, "emulated", binary, live, profile=True)
-            if count != 8 + 6 * 65536 or sample["serial_pairs"] or sample["parallel_pairs"]:
-                raise ValueError(f"emulated operand clobber: {count}, {sample}")
+        sample = check_modes(args, "emulated", binary, 8 + 6 * 65536, profile=True)["locality"]
+        if sample["serial_pairs"] or sample["parallel_pairs"]:
+            raise ValueError(f"emulated operand clobber: {sample}")
         for name, cycle, start, options, expected in fixtures:
             binary, instructions = fixture(Path(tmp), cycle, start, **options)
-            observation = run(args, name, binary, False)
-            if observation != run(args, name, binary, True) or observation[0] != instructions:
-                raise ValueError(f"{name}: different work or live sampling")
-            sample = observation[1]
+            sample = check_modes(args, name, binary, instructions)["locality"]
             bucket, other = (("parallel", "serial") if options.get("lanes") == 2 else ("serial", "parallel"))
             pairs, far = sample[bucket + "_pairs"], sample[bucket + "_far"]
             print(f"{name} {bucket} {far}/{pairs} expected fraction {expected}")

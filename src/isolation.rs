@@ -630,6 +630,7 @@ fn valid_budget_stop(inner: &Value, limit: u64) -> bool {
             && measurement["complete"] == false
             && measurement.get("instructions").is_none()
             && measurement.get("locality").is_none()
+            && measurement.get("activity").is_none()
     }
 }
 
@@ -679,9 +680,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         return false;
     }
     let locality = measurement.get("locality").is_some();
-    if locality && latency {
+    let activity = measurement.get("activity").is_some();
+    if (locality && latency) || (activity && !locality) {
         return false;
     }
+    const COUNTER_COUNT: usize = 7 + 4 + 8;
     let read_counters = |row: &Value| {
         // Keep legacy reports absent at every level. The zeroes are only
         // internal accumulators for the existing checked-sum validation.
@@ -703,7 +706,12 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         if serial_far > serial_pairs || parallel_far > parallel_pairs {
             return None;
         }
-        Some([
+        let activity = match row.get("activity") {
+            None if !activity => [0; 8],
+            Some(sample) if activity => durante::collect::activity_from_report(sample)?,
+            _ => return None,
+        };
+        let base = [
             row["instructions"].as_u64()?,
             row["rep_bytes"].as_u64()?,
             row["rep_entries"].as_u64()?,
@@ -715,7 +723,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
             serial_far,
             parallel_pairs,
             parallel_far,
-        ])
+        ];
+        let mut counters = [0; COUNTER_COUNT];
+        counters[..base.len()].copy_from_slice(&base);
+        counters[base.len()..].copy_from_slice(&activity);
+        Some(counters)
     };
     let Some(rep) = measurement["rep_bytes_enabled"].as_bool() else {
         return false;
@@ -756,7 +768,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         }
         sums.insert(
             pid,
-            ([0_u64; 11], 0_u64, durante::report::RepBreakdown::default()),
+            (
+                [0_u64; COUNTER_COUNT],
+                0_u64,
+                durante::report::RepBreakdown::default(),
+            ),
         );
     }
     if !measurement["root_pid"]
@@ -765,7 +781,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
     {
         return false;
     }
-    let mut totals = [0_u64; 11];
+    let mut totals = [0_u64; COUNTER_COUNT];
     let mut breakdown_totals = durante::report::RepBreakdown::default();
     for segment in segments {
         let Some(pid) = segment["pid"].as_u64() else {
@@ -1804,7 +1820,7 @@ mod tests {
     }
 
     #[test]
-    fn inner_live_budget_stop_cannot_claim_terminal_locality() {
+    fn inner_live_budget_stop_cannot_claim_terminal_samples() {
         let mut inner = inner_rep_breakdown_fixture();
         inner["execution"] = json!({"state": "work_budget_exceeded", "root_pid": 1,
             "cleanup_complete": true, "records_cleanup_complete": true,
@@ -1818,27 +1834,38 @@ mod tests {
         inner["measurement"]["locality"] = json!({"version": 1, "serial_pairs": 1,
             "serial_far": 0, "parallel_pairs": 2, "parallel_far": 1});
         assert!(!valid_budget_stop(&inner, 1));
+        inner["measurement"]
+            .as_object_mut()
+            .unwrap()
+            .remove("locality");
+        inner["measurement"]["activity"] = inner_activity(1);
+        assert!(!valid_budget_stop(&inner, 1));
     }
 
-    #[test]
-    fn inner_locality_requires_exact_counts_and_matching_sums_at_every_level() {
-        let legacy = inner_rep_breakdown_fixture();
-        let mut inner = legacy.clone();
-        let levels = [
-            ("/measurement", 3),
-            ("/measurement/processes/0", 1),
-            ("/measurement/processes/1", 2),
-            ("/measurement/segments/0", 1),
-            ("/measurement/segments/1", 2),
-        ];
-        for (level, n) in levels {
+    const SAMPLE_LEVELS: [(&str, u64); 5] = [
+        ("/measurement", 3),
+        ("/measurement/processes/0", 1),
+        ("/measurement/processes/1", 2),
+        ("/measurement/segments/0", 1),
+        ("/measurement/segments/1", 2),
+    ];
+    fn inner_locality_fixture() -> Value {
+        let mut inner = inner_rep_breakdown_fixture();
+        for (level, n) in SAMPLE_LEVELS {
             inner.pointer_mut(level).unwrap()["locality"] = json!({
                 "version": 1, "serial_pairs": n, "serial_far": 0,
                 "parallel_pairs": n * 2, "parallel_far": n,
             });
         }
+        inner
+    }
+
+    #[test]
+    fn inner_locality_requires_exact_counts_and_matching_sums_at_every_level() {
+        let legacy = inner_rep_breakdown_fixture();
+        let inner = inner_locality_fixture();
         assert!(valid_inner(&inner));
-        for (level, _) in levels {
+        for (level, _) in SAMPLE_LEVELS {
             let mut missing = inner.clone();
             missing
                 .pointer_mut(level)
@@ -1873,7 +1900,7 @@ mod tests {
         let mut latency = inner.clone();
         let mut serial = inner.clone();
         let mut parallel = inner.clone();
-        for (level, n) in levels {
+        for (level, n) in SAMPLE_LEVELS {
             let row = latency.pointer_mut(level).unwrap();
             let cycles_x16 = 4 * row["instructions"].as_u64().unwrap();
             row["latency_bound"] = json!({"version": 1, "cycles_x16": cycles_x16});
@@ -1883,6 +1910,87 @@ mod tests {
         assert!(!valid_inner(&latency));
         assert!(!valid_inner(&serial));
         assert!(!valid_inner(&parallel));
+    }
+
+    fn inner_activity(n: u64) -> Value {
+        json!({"version": 1, "blocks": n, "branch_pairs": n, "changes": n,
+            "divides": n, "indirect": n, "excess_x4": n, "addresses": n, "regions": n})
+    }
+
+    #[test]
+    fn inner_activity_requires_locality_exact_objects_and_checked_sums() {
+        let mut inner = inner_locality_fixture();
+        for (level, n) in SAMPLE_LEVELS {
+            inner.pointer_mut(level).unwrap()["activity"] = inner_activity(n);
+        }
+        assert!(valid_inner(&inner));
+        let mut no_locality = inner.clone();
+        for (level, _) in SAMPLE_LEVELS {
+            no_locality
+                .pointer_mut(level)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("locality");
+            let mut missing = inner.clone();
+            missing
+                .pointer_mut(level)
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("activity");
+            assert!(!valid_inner(&missing), "missing {level}");
+            for (field, value) in [
+                ("version", json!(2)),
+                ("extra", json!(1)),
+                ("changes", json!(true)),
+                ("addresses", json!(1.0)),
+                ("regions", Value::Null),
+                ("divides", json!(0)),
+            ] {
+                let mut wrong = inner.clone();
+                wrong.pointer_mut(level).unwrap()["activity"][field] = value;
+                assert!(!valid_inner(&wrong), "{level} {field}");
+            }
+        }
+        assert!(!valid_inner(&no_locality));
+        let mut regrouped = inner.clone();
+        regrouped["measurement"]["segments"][0]["activity"]["indirect"] = json!(2);
+        regrouped["measurement"]["segments"][1]["activity"]["indirect"] = json!(1);
+        assert!(!valid_inner(&regrouped));
+
+        // Even arithmetically consistent reports must satisfy the per-block bounds.
+        for (field, factor) in [
+            ("changes", 2),
+            ("branch_pairs", 2),
+            ("addresses", 2),
+            ("regions", 2),
+            ("divides", 4),
+            ("indirect", 4),
+            ("excess_x4", 128),
+        ] {
+            let mut wrong = inner.clone();
+            for (level, n) in SAMPLE_LEVELS {
+                wrong.pointer_mut(level).unwrap()["activity"][field] = json!(n * factor);
+            }
+            assert!(!valid_inner(&wrong), "{field}");
+        }
+
+        // A valid high bound can exceed u64, but the actual sum never may.
+        for (level, n) in SAMPLE_LEVELS {
+            let sample = &mut inner.pointer_mut(level).unwrap()["activity"];
+            if n != 2 {
+                sample["blocks"] = json!(u64::MAX / 127 + n);
+                sample["excess_x4"] = json!(u64::MAX - 2);
+            }
+        }
+        inner["measurement"]["activity"]["excess_x4"] = json!(u64::MAX);
+        assert!(valid_inner(&inner));
+        for level in ["/measurement/processes/0", "/measurement/segments/0"] {
+            inner.pointer_mut(level).unwrap()["activity"]["excess_x4"] = json!(u64::MAX - 1);
+        }
+        inner["measurement"]["activity"]["excess_x4"] = json!(0);
+        assert!(!valid_inner(&inner));
     }
 
     #[test]

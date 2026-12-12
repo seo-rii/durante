@@ -34,6 +34,8 @@
 #include "cpu_policy.h"
 #include "cpuid_emulation.h"
 #include "latency_bound.h"
+#include "activity_types.h"
+#include "activity.h"
 #include "locality.h"
 #ifdef DURANTE_TEST_BLOCK_LATENCY_BOUND
 /* The state-function harness stubs only IR accessors and supplies bounds. */
@@ -148,6 +150,7 @@ typedef struct {
   byte *undo_stop;
   uint64_t undo_instructions;
   int64_t undo_room;
+  activity_state_t activity;
   locality_state_t locality;
 } thread_data_t;
 /* Flat and live entries address these fields with 8-bit displacements. */
@@ -205,6 +208,7 @@ _Static_assert((int)RAW_TLS_BOUNDARY_COUNT >= (int)RAW_TLS_IDENTITY_SLOTS,
  * thread_data_t. With or without a live page the countdown also selects
  * sparse locality samples on plain entries. */
 static bool tls_live;
+static activity_counts_t total_activity;
 static locality_counts_t total_locality;
 /* Without a live clock nothing is published between syscalls. Every block and
  * store then uses flag-free inline accounting, including shared libraries and
@@ -648,7 +652,7 @@ static void start_record(thread_data_t *d, const char *origin,
               rep_bytes_enabled ? "true" : "false", policy_fields, cpuid_fields,
               latency_fields, memory_operand_bytes_enabled ? ",\"memory_operand_bytes_version\":1" : "",
               protect_meter ? ",\"meter_protection_version\":1" : "",
-              tls_live ? ",\"locality_version\":1" : "");
+              tls_live ? ",\"locality_version\":1,\"activity_version\":1" : "");
   route_event(d, "start", fields);
 }
 static void open_stream(const char *origin, process_id_t parent,
@@ -677,6 +681,7 @@ static bool add_thread(thread_data_t *d) {
       UINT64_MAX - total_rep_movs_entries < d->rep_movs_entries ||
       UINT64_MAX - total_rep_stos_entries < d->rep_stos_entries ||
       UINT64_MAX - total_unsupported_rep_entries < d->unsupported_rep_entries ||
+      (tls_live && !add_activity(&total_activity, &d->activity.sum)) ||
       (tls_live && !add_locality(&total_locality, &d->locality.counts)))
     return false;
   total_instructions += d->instructions;
@@ -700,6 +705,7 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
     check_flat_counter(d);
   }
   bool child = d && d->child_pid;
+  activity_counts_t sum = child ? (activity_counts_t){0} : total_activity;
   locality_counts_t locality = child ? (locality_counts_t){0} : total_locality;
   uint64_t instructions = child ? 0 : total_instructions,
            latency = child ? 0 : total_latency_bound_x16,
@@ -732,6 +738,7 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
           UINT64_MAX - movs_entries < d->rep_movs_entries ||
           UINT64_MAX - stos_entries < d->rep_stos_entries ||
           UINT64_MAX - unsupported < d->unsupported_rep_entries ||
+          (tls_live && !add_activity(&sum, &d->activity.sum)) ||
           (tls_live && !add_locality(&locality, &d->locality.counts)))
         error = true;
       else {
@@ -758,7 +765,7 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
   bool exit_seen = child ? d->child_exit_seen : app_exit_seen;
   int exit_code = child ? d->child_exit_code : app_exit_code;
   bool valid = !error && complete && instructions > 0 && (is_exec || exit_seen);
-  char fields[1536];
+  char fields[2048];
   dr_snprintf(
       fields, sizeof(fields),
       ",\"instructions\":%llu,\"rep_bytes\":%llu,"
@@ -795,6 +802,18 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
                 "\"locality_parallel_pairs\":%llu,\"locality_parallel_far\":%llu",
                 (unsigned long long)locality.serial_pairs, (unsigned long long)locality.serial_far,
                 (unsigned long long)locality.parallel_pairs, (unsigned long long)locality.parallel_far);
+    used = strlen(fields);
+    int added = dr_snprintf(
+        fields + used, sizeof(fields) - used,
+        ",\"activity_blocks\":%llu,\"activity_branch_pairs\":%llu,\"activity_changes\":%llu,"
+        "\"activity_divides\":%llu,\"activity_indirect\":%llu,\"activity_excess_x4\":%llu,"
+        "\"activity_addresses\":%llu,\"activity_regions\":%llu",
+        (unsigned long long)sum.blocks, (unsigned long long)sum.branch_pairs,
+        (unsigned long long)sum.changes, (unsigned long long)sum.divides,
+        (unsigned long long)sum.indirect, (unsigned long long)sum.excess_x4,
+        (unsigned long long)sum.addresses, (unsigned long long)sum.regions);
+    if (added <= 0 || (size_t)added >= sizeof(fields) - used)
+      fail("activity record size exceeded");
   }
   route_event(d, kind, fields);
 }
@@ -994,6 +1013,13 @@ SCALAR static void clear_write_checkpoint(thread_data_t *d) {
 }
 
 enum { BOUNDARY_STACK_BYTES = 16 * 1024 };
+
+/* Allocate the activity tables after the private stack. The callback
+ * still owns all 16 KiB below its aligned top. Keeping the thread's
+ * scratch state together avoids a second large runtime allocation. */
+static size_t boundary_allocation_size(void) {
+  return BOUNDARY_STACK_BYTES + (tls_live ? sizeof(activity_tables_t) : 0);
+}
 static void set_boundary_state(void *ctx, thread_data_t *d);
 static void protect_check_thread(thread_data_t *d);
 static void integrity_violation(void *ctx, const char *vector);
@@ -1003,7 +1029,7 @@ static void free_thread_state(void *ctx, thread_data_t *d) {
   dr_durante_set_return_tag(ctx, NULL);
   drmgr_set_tls_field(ctx, tls_index, NULL);
   if (d->boundary_stack)
-    dr_thread_free(ctx, d->boundary_stack, BOUNDARY_STACK_BYTES);
+    dr_thread_free(ctx, d->boundary_stack, boundary_allocation_size());
   dr_thread_free(ctx, d, sizeof(*d));
 }
 
@@ -1358,6 +1384,57 @@ static void count_block(int instructions, app_pc first_pc) {
   charge_block(instructions, first_pc);
 }
 
+/* pushf, then the registers in emit_tls_boundary_routine(). RCX has
+ * already been spilled to its dedicated slot before the transfer. */
+SCALAR static reg_t sampled_reg(const thread_data_t *d, unsigned reg) {
+  static const unsigned char position[16] = {2, 0, 4, 11, 0, 12, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16};
+  if (reg == DR_REG_RSP - DR_REG_RAX)
+    return 0;
+  if (reg == DR_REG_RCX - DR_REG_RAX)
+    return ((const reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SPILL_RCX];
+  return ((const reg_t *)d->boundary_stack_top)[-(int)position[reg]];
+}
+
+/* A sampled conditional block forces one more callback for its successor.
+ * Only compare two observations of the same source PC in this thread.
+ * Unrelated blocks may evict it, and skipped iterations do not contribute. */
+SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due) {
+  activity_state_t *s = &d->activity;
+  app_pc last = s->pending;
+  s->pending = NULL;
+  if (!pc || invalid_thread_work(d) || d->restart_pc)
+    return;
+  if (last) {
+    unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
+    if (s->tables->history[i].from == last) {
+      ++s->sum.branch_pairs;
+      s->sum.changes += s->tables->history[i].to != pc;
+    }
+    s->tables->history[i].from = last;
+    s->tables->history[i].to = pc;
+  }
+  if (!due)
+    return;
+  ++s->sum.blocks;
+  if (!desc)
+    return;
+  if (desc & ACT_BRANCH)
+    s->pending = pc;
+  s->sum.divides += (desc >> ACT_DIV) & 3;
+  s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
+  s->sum.excess_x4 += (desc >> ACT_EXCESS) & 127;
+  unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
+  if (base == DR_REG_RSP - DR_REG_RAX && index == base)
+    return;
+  unsigned shift = (desc >> ACT_SCALE) & 3;
+  uint64_t value = sampled_reg(d, base) + (sampled_reg(d, index) << shift);
+  uint64_t region = (value >> 12) + 1;
+  unsigned slot = region % REGION_SLOTS;
+  ++s->sum.addresses;
+  s->sum.regions += s->tables->tags[slot] != region;
+  s->tables->tags[slot] = region;
+}
+
 /* Use the sampled register only while on the private boundary stack. A
  * fixed base and displacement cancel, so no application address is exposed
  * or dereferenced. Compare the byte distance on the 64-bit address ring. */
@@ -1401,6 +1478,10 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc) {
  * can roll back instructions or require a restart. Both callbacks disarm the
  * window. A syscall flush publishes early and can only move the boundary later. */
 SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc first_pc) {
+  /* Recover the actual count before any work, replay or clock accounting. */
+  uint32_t desc = tls_live && ((unsigned)count >> 30) == 2 ? (unsigned)count : 0;
+  if (desc)
+    count = desc & 255;
   int tag = count;
   if (tag < 0 && tls_live)
     count = (int)((0u - (unsigned)tag) / LOCALITY_TAG_RADIX);
@@ -1417,6 +1498,8 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   set_fast_until(d, 0);
   if (d->restart_pc || d->instructions > UINT64_MAX - INT32_MAX - 2 * LIVE_WORK_BATCH)
     return;
+  if (tls_live && (base >= d->locality.next || d->activity.pending))
+    observe_activity(d, desc, first_pc, base >= d->locality.next);
   /* Keep the sampling cadence independent of whether syscall/REP work
    * published early. A forced second observation must not advance it. */
   if (tls_live && (base >= d->locality.next || d->locality.pending_pc)) {
@@ -1440,6 +1523,8 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
     if (locality_sample(d, tag, first_pc))
       return;
   }
+  if (tls_live && d->activity.pending)
+    return;
   /* A permanently invalid thread can no longer publish. Other threads sharing
    * its page still publish their own deltas. Reserve room for the largest BB. */
   uint64_t until = tls_live ? d->locality.next : UINT64_MAX - INT32_MAX;
@@ -1808,7 +1893,8 @@ static void emit_boundary_routine(void *ctx, instrlist_t *ilist) {
  * runs after a callback charge (see restore_state()). */
 static void emit_tls_boundary_routine(void *ctx, instrlist_t *ilist) {
   static const reg_id_t saved[] = {DR_REG_RAX, DR_REG_RCX, DR_REG_RDX, DR_REG_RSI, DR_REG_RDI,
-                                   DR_REG_R8,  DR_REG_R9,  DR_REG_R10, DR_REG_R11};
+                                   DR_REG_R8,  DR_REG_R9,  DR_REG_R10, DR_REG_R11,
+                                   DR_REG_RBX, DR_REG_RBP, DR_REG_R12, DR_REG_R13, DR_REG_R14, DR_REG_R15};
   enum { SAVED = sizeof(saved) / sizeof(saved[0]) };
   _Static_assert((SAVED + 1) % 2 == 0, "the boundary callback needs an aligned stack");
 #define APPEND(i) instrlist_meta_append(ilist, (i))
@@ -1867,7 +1953,7 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
     return;
   d->boundary_routine = live_boundary_routine(ctx);
   if (!d->boundary_stack) {
-    d->boundary_stack = dr_thread_alloc(ctx, BOUNDARY_STACK_BYTES);
+    d->boundary_stack = dr_thread_alloc(ctx, boundary_allocation_size());
     if (!d->boundary_stack)
       fail("cannot allocate the live boundary stack");
   }
@@ -1879,6 +1965,8 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
    * thread leaves the block rather than when it next leaves the code cache. */
   if (tls_live) {
     reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
+    d->activity.tables = (activity_tables_t *)(d->boundary_stack + BOUNDARY_STACK_BYTES);
+    memset(d->activity.tables, 0, sizeof(*d->activity.tables));
     slots[RAW_TLS_ROUTINE] = (reg_t)d->boundary_routine;
     slots[RAW_TLS_STACK_TOP] = (reg_t)d->boundary_stack_top;
     slots[RAW_TLS_BOUNDARY_PC] = 0;
@@ -1905,7 +1993,8 @@ enum { ENTRY_PC_LOW, ENTRY_PC_HIGH, ENTRY_IMMEDIATES };
 _Static_assert(ENTRY_IMMEDIATES + LATENCY_IMMEDIATES <= TEMPLATE_IMMEDIATES,
                "live latency entry immediates");
 
-/* Both TLS entries spill RCX before reaching this slow path. */
+/* Both TLS entries spill RCX before reaching this slow path. Their
+ * templates patch the count/description in addition to the two PC halves. */
 static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int count,
                                app_pc first_pc, instr_t **imm, const locality_site_t *site,
                                instr_t *end) {
@@ -1917,7 +2006,10 @@ static void emit_tls_slow_path(void *ctx, instrlist_t *bb, instr_t *where, int c
   opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
   opnd_set_size(&arg, OPSZ_4);
   int slow_count = site ? locality_tag(count, site) : count;
-  INSERT(INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(slow_count)));
+  instr_t *message = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(slow_count));
+  INSERT(message);
+  if (imm)
+    *imm++ = message;
   for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
     arg = raw_slot(RAW_TLS_BOUNDARY_PC);
     opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
@@ -1978,10 +2070,6 @@ static void emit_tls_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
 
 static void emit_live_entry(void *ctx, instrlist_t *bb, instr_t *where, int count,
                             app_pc first_pc, bool latency, uint32_t bound, instr_t **imm) {
-  if (tls_live && !latency) {
-    emit_tls_live_entry(ctx, bb, where, count, first_pc, imm, NULL);
-    return;
-  }
 #define INSERT(i) \
   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
   instr_t *fast = INSTR_CREATE_label(ctx), *resume = INSTR_CREATE_label(ctx);
@@ -2114,29 +2202,38 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
 #undef INSERT
 }
 
+static patched_template_t *flat_tls_entries[FLAT_ENTRY_CACHE + 1];
 static patched_template_t *flat_live_dead_entries[FLAT_ENTRY_CACHE + 1];
 
 static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, int count,
                                     app_pc first_pc, bool flags_dead) {
-  if (!tls_live || !flags_dead) {
+  if (!tls_live) {
     insert_live_entry(ctx, bb, where, count, first_pc, false, 0);
     return;
   }
   if (count <= 0 || count > FLAT_ENTRY_CACHE) {
-    emit_tls_dead_entry(ctx, bb, where, count, first_pc, NULL, NULL);
+    if (flags_dead)
+      emit_tls_dead_entry(ctx, bb, where, count, first_pc, NULL, NULL);
+    else
+      emit_tls_live_entry(ctx, bb, where, count, first_pc, NULL, NULL);
     return;
   }
-  const patched_template_t *t = __atomic_load_n(&flat_live_dead_entries[count], __ATOMIC_ACQUIRE);
+  patched_template_t **slot = flags_dead ? &flat_live_dead_entries[count] : &flat_tls_entries[count];
+  const patched_template_t *t = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
   if (!t) {
     instrlist_t *ilist = instrlist_create(ctx);
-    instr_t *imm[ENTRY_IMMEDIATES];
-    emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
-    t = publish_template(ctx, &flat_live_dead_entries[count], ilist, imm, ENTRY_IMMEDIATES,
+    instr_t *imm[1 + ENTRY_IMMEDIATES];
+    if (flags_dead)
+      emit_tls_dead_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
+    else
+      emit_tls_live_entry(ctx, ilist, NULL, count, NULL, imm, NULL);
+    t = publish_template(ctx, slot, ilist, imm, 1 + ENTRY_IMMEDIATES,
                          "cannot lay out the live entry");
   }
-  const uint32_t value[ENTRY_IMMEDIATES] = {(uint32_t)(ptr_uint_t)first_pc,
-                                            (uint32_t)((ptr_uint_t)first_pc >> 32)};
-  insert_patched(ctx, bb, where, t, value, ENTRY_IMMEDIATES);
+  const uint32_t value[1 + ENTRY_IMMEDIATES] = {
+      activity_tag(ctx, bb, count, first_pc),
+      (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
+  insert_patched(ctx, bb, where, t, value, 1 + ENTRY_IMMEDIATES);
 }
 
 static bool is_raw_slot_at(opnd_t opnd, uint slot, int displacement) {
@@ -2612,6 +2709,7 @@ static void code_replay(void *ctx, int reason, app_pc source_pc,
     return;
   }
   d->locality.pending_pc = NULL;
+  d->activity.pending = NULL;
   check_flat_counter(d);
   settle_restart(d);
   /* A retry names the write; a completed write names where it continues. */
@@ -3198,6 +3296,7 @@ static dr_signal_action_t signal_event(void *ctx, dr_siginfo_t *info) {
   if (!d || d->signals == UINT64_MAX)
     fail("signal accounting overflow");
   d->locality.pending_pc = NULL;
+  d->activity.pending = NULL;
   ++d->signals;
   return DR_SIGNAL_DELIVER;
 }
@@ -3222,6 +3321,7 @@ static void fork_init(void *ctx) {
       total_unsupported_rep_entries = total_latency_bound_x16 = total_memory_operand_bytes = 0;
   total_rep_movs_bytes = total_rep_stos_bytes = total_rep_movs_entries =
       total_rep_stos_entries = 0;
+  total_activity = (activity_counts_t){0};
   total_locality = (locality_counts_t){0};
   threads_started = 1;
   threads_ended = event_sequence = 0;
@@ -3302,6 +3402,8 @@ static void process_exit(void) {
       dr_global_free(flat_latency_entries[i], sizeof(*flat_latency_entries[i]));
     if (flat_live_latency_entries[i])
       dr_global_free(flat_live_latency_entries[i], sizeof(*flat_live_latency_entries[i]));
+    if (flat_tls_entries[i])
+      dr_global_free(flat_tls_entries[i], sizeof(*flat_tls_entries[i]));
     if (flat_live_dead_entries[i])
       dr_global_free(flat_live_dead_entries[i], sizeof(*flat_live_dead_entries[i]));
   }
