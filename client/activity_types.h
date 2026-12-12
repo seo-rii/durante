@@ -7,11 +7,11 @@ typedef struct {
   uint64_t blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions;
 } activity_counts_t;
 
-enum { BRANCH_SLOTS = 256, REGION_SLOTS = 4096 };
+enum { BRANCH_SLOTS = 256, REGION_SETS = 1024, REGION_WAYS = 4 };
 
 typedef struct {
   struct { app_pc from, to; } history[BRANCH_SLOTS];
-  uint64_t tags[REGION_SLOTS];
+  uint64_t tags[REGION_SETS][REGION_WAYS];
 } activity_tables_t;
 
 typedef struct {

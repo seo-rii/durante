@@ -160,11 +160,13 @@ tail:
             raise ValueError(f"{name}: unexpected branch sample {sample}")
         print(name, "branch changes", changes, "/", pairs)
 
-    # The two words alternate within one page or between two pages mapping
-    # to the same one of 4096 region slots. Both contain index zero, so the
-    # dependent load always yields 21 and the unsigned quotient is seven.
+    # Page strides of 16 MiB and 4 MiB both collide in one four-way set.
+    # Each page starts with index zero, so the dependent load always
+    # yields 21 and the unsigned quotient is seven.
     rounds = 1 << 19
-    for name, stride in (("one-page", 8), ("two-pages", 1 << 24)):
+    for name, pages, stride in (("one-page", 1, 1 << 24), ("two-pages", 2, 1 << 24),
+                                ("eight-pages", 8, 1 << 22)):
+        mask = (pages - 1) * stride
         binary = assemble(root, name, f"""
     .text
     .global _start
@@ -181,7 +183,8 @@ again:
     xor %edx, %edx
     div %r10d
     add %eax, %edi
-    xor ${stride}, %r13d
+    add ${stride}, %r13d
+    and ${mask}, %r13d
     dec %r8d
     jnz again
     cmp ${7 * rounds}, %edi
@@ -192,11 +195,11 @@ again:
     .bss
     .balign 4096
 table:
-    .skip {stride + 8}
+    .skip {mask + 8}
 """)
-        sample = check_modes(args, name, binary, 11 + 8 * rounds)["activity"]
+        sample = check_modes(args, name, binary, 11 + 9 * rounds)["activity"]
         addresses, regions = sample["addresses"], sample["regions"]
-        expected = regions == 1 if stride == 8 else 0.35 * addresses < regions < 0.65 * addresses
+        expected = regions == pages if pages <= 4 else 0.35 * addresses < regions < 0.65 * addresses
         if (addresses < 700 or not expected or
                 any(abs(sample[k] - addresses) > 2 for k in ("blocks", "divides", "indirect"))):
             raise ValueError(f"{name}: unexpected memory sample {sample}")

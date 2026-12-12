@@ -2127,8 +2127,27 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         activity_counts_t s = d.activity.sum;
         assert(s.blocks == 1 && s.indirect == 1 && s.addresses == 1 && s.regions == 1);
         uint64_t region = ((in.gpr[i] + 4 * in.gpr[2]) >> 12) + 1; /* No displacement. */
-        assert(tables.tags[region % REGION_SLOTS] == region);
+        assert(tables.tags[region % REGION_SETS][0] == region);
     }
+}
+
+static void check_activity_regions(void) {
+    activity_tables_t tables = {0};
+    const uint64_t stride = (uint64_t)REGION_SETS << 12;
+    /* Fill set 1 starting at page zero, then promote its second-oldest page. */
+    for (int i = 0; i < 4; ++i)
+        assert(region_replacement(&tables, i * stride));
+    assert(!region_replacement(&tables, stride + 4095));
+    /* The highest page needs a full-width tag and belongs to set 0. */
+    assert(region_replacement(&tables, UINT64_MAX));
+    assert(tables.tags[0][0] == (UINT64_C(1) << 52));
+    assert(region_replacement(&tables, 4 * stride));
+    const uint64_t expected[] = {1 + 4 * REGION_SETS, 1 + REGION_SETS,
+                                 1 + 3 * REGION_SETS, 1 + 2 * REGION_SETS};
+    assert(!memcmp(tables.tags[1], expected, sizeof(expected)));
+    assert(region_replacement(&tables, 0)); /* The fifth page evicted page zero. */
+    assert(!region_replacement(&tables, 4095));
+    assert(!region_replacement(&tables, UINT64_MAX - 4095));
 }
 
 static void check_activity_counts(void *ctx, byte *routine) {
@@ -2397,6 +2416,7 @@ static void check_tls_live_entries(void *ctx) {
     check_locality_sites(ctx);
     check_locality_entries(ctx, routine, copy);
     check_activity_entries(ctx, routine, copy);
+    check_activity_regions();
     check_activity_counts(ctx, routine);
     assert(munmap(tls_page, TLS_PAGES * page) == 0);
     flat_live_entries[5] = NULL;

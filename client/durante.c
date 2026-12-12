@@ -1395,6 +1395,27 @@ SCALAR static reg_t sampled_reg(const thread_data_t *d, unsigned reg) {
   return ((const reg_t *)d->boundary_stack_top)[-(int)position[reg]];
 }
 
+/* Direct mapping can repeatedly evict two hot regions whose virtual
+ * addresses happen to collide. Keep four tags per set, most recent first.
+ * Zero marks unused entries. A 52-bit page number plus one always fits. */
+SCALAR static inline bool region_replacement(activity_tables_t *tables, uint64_t value) {
+  uint64_t tag = (value >> 12) + 1;
+  uint64_t *set = tables->tags[tag % REGION_SETS];
+  if (set[0] == tag)
+    return false;
+  uint64_t carry = tag;
+  for (unsigned i = 0; i < REGION_WAYS; ++i) {
+    uint64_t old = set[i];
+    set[i] = carry;
+    if (old == tag)
+      return false;
+    if (!old)
+      break;
+    carry = old;
+  }
+  return true;
+}
+
 /* A sampled conditional block forces one more callback for its successor.
  * Only compare two observations of the same source PC in this thread.
  * Unrelated blocks may evict it, and skipped iterations do not contribute. */
@@ -1428,11 +1449,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   unsigned shift = (desc >> ACT_SCALE) & 3;
   uint64_t value = sampled_reg(d, base) + (sampled_reg(d, index) << shift);
-  uint64_t region = (value >> 12) + 1;
-  unsigned slot = region % REGION_SLOTS;
   ++s->sum.addresses;
-  s->sum.regions += s->tables->tags[slot] != region;
-  s->tables->tags[slot] = region;
+  s->sum.regions += region_replacement(s->tables, value);
 }
 
 /* Use the sampled register only while on the private boundary stack. A

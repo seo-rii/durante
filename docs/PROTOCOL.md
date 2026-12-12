@@ -163,9 +163,12 @@ executing and cancels any pending successor check. Successors are compared
 only across samples in the same thread. An intervening entry can evict the
 pair from its 256-slot table. Only the first eligible near read address
 with unchanged 64-bit base and/or index registers is sampled. RSP and
-segment overrides are excluded. The 4,096-slot direct-mapped region
-table uses the sum of the base and scaled index, modulo 2⁶⁴, divided by
-4,096. The fixed displacement is ignored. The client reads no application
+segment overrides are excluded. The client adds the base and scaled
+index modulo 2⁶⁴, ignores the fixed displacement, and divides by 4,096.
+The tag is that region number plus one. Each of the 1,024 sets, indexed
+by the low ten tag bits, keeps its four most recently used tags. Hits
+promote a tag without incrementing `regions`. A miss increments it once,
+including when the set is empty. The client reads no application
 data and reports no addresses. Mapping, alignment and thread scheduling
 can affect the counts. Neither table models actual hardware misses.
 Activity is a terminal diagnostic and never enters live work.

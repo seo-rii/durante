@@ -153,6 +153,10 @@ of the PC. The fast path still subtracts the original count.
 The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps
 256 source and successor pairs and 4,096 region tags (36 KiB in total).
+Each of the 1,024 region sets keeps four tags in most-recent-first
+order. A hit promotes its tag. A miss counts one insertion and evicts
+the oldest tag if needed. Two hot regions whose addresses differ by a
+multiple of 16 MiB can therefore coexist without repeated replacements.
 The first successor of a sampled conditional block also takes the slow
 path, without advancing the sampling deadline. Fork clears the inherited
 tables. Neither the PC nor any register value appears in a report.
