@@ -46,6 +46,12 @@ is about `-max_bb_instrs` (256) contiguous instructions, under 4 KiB. A block wh
 less 16 bytes or more (with `-max_elide_jmp` or `-max_elide_call`) stores no
 packed words. A write that does not fit the word (a suffix above 1023
 instructions) or such a block takes the callback instead.
+The client checks the span only on reaching the first write during
+translation. The scan visits application instructions, so inserted meta
+instructions leave the result unchanged. Blocks with no writes skip it.
+Flat entries also bypass the startup selector used by the adaptive layout.
+Their code is independent of thread progress and needs no saved translation
+table from that selector.
 `tests/checkpoint_identity.py` runs a build that also stores every write's full
 address and aborts if a settled word is kept or dropped differently from the
 full address; it covers HotSpot, V8, PyPy, PHP's JIT, `tests/jit_stress.py` and

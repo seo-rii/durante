@@ -2726,18 +2726,23 @@ static bool select_inline_block(void *ctx, instrlist_t *bb, bool translating,
 
 #endif
 
+typedef enum { PACK_UNCHECKED, PACK_DISABLED, PACK_FITS } pack_state_t;
+
 static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
                                         instrlist_t *bb, instr_t *where,
                                         bool first_in_block, bool translating,
                                         void *user_data, protect_block_t *protect,
-                                        bool packed_fit, uint suffix, bool flags_dead) {
+                                        pack_state_t *packing, uint suffix, bool flags_dead) {
   (void)tag;
   dr_emit_flags_t flags = DR_EMIT_DEFAULT;
 #ifdef DURANTE_TEST_COUNT_LOCATIONS
   (void)translating;
   bool inline_block = false;
 #else
-  bool inline_block = first_in_block && (cache_probe_enabled() || static_text_site(tag)) &&
+  /* The flat layout is independent of thread progress. Asking the old
+   * selector would store translations even though its choice is unused. */
+  bool inline_block = first_in_block &&
+                      (cache_probe_enabled() || (!flat_inline && static_text_site(tag))) &&
                       select_inline_block(drcontext, bb, translating, &flags);
 #endif
 #ifdef DURANTE_L1D_PROBE
@@ -2809,6 +2814,11 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
     checkpoint = false;
 #endif
   if (checkpoint) {
+    /* Only writes consume a packed checkpoint. Earlier inserted meta
+     * instructions are skipped by the app-only span walk. */
+    if (*packing == PACK_UNCHECKED)
+      *packing = packed_checkpoints_fit(drcontext, bb) ? PACK_FITS : PACK_DISABLED;
+    bool packed_fit = *packing == PACK_FITS;
     app_pc pc = instr_get_app_pc(where);
     app_pc next_pc = pc ? pc + instr_length(drcontext, where) : NULL;
     bool inline_write = cache_probe_enabled() || flat_inline;
@@ -2906,14 +2916,9 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
   protect_block_t protect;
   protect_forget_all(&protect);
   bool packed = flat_inline || packed_memory_writes;
-  bool packed_fit = packed && packed_checkpoints_fit(drcontext, bb);
+  pack_state_t packing = packed ? PACK_UNCHECKED : PACK_DISABLED;
   /* Decided on the application code before any instrumentation is inserted. */
   bool flags_dead = tls_live && entry_flags_dead(bb);
-#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
-  if (packed && !translating)
-    __atomic_fetch_add(packed_fit ? &identity_packed_blocks : &identity_unfit_blocks, 1,
-                       __ATOMIC_RELAXED);
-#endif
   uint remaining = (uint)(ptr_uint_t)user_data;
   bool in_emulation = false;
   instr_t *first = instrlist_first(bb), *next;
@@ -2922,9 +2927,19 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t 
     uint suffix = next_write_suffix(where, &remaining, &in_emulation);
     instrlist_set_auto_predicate(bb, instr_get_predicate(where));
     flags |= instrument_block(drcontext, tag, bb, where, where == first, translating,
-                              user_data, &protect, packed_fit, suffix, flags_dead);
+                              user_data, &protect, &packing, suffix, flags_dead);
     instrlist_set_auto_predicate(bb, DR_PRED_NONE);
   }
+#ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+  if (packed && !translating) {
+    /* The test also reports the span of blocks with no writes. */
+    bool fits = packed_checkpoints_fit(drcontext, bb);
+    if (packing != PACK_UNCHECKED && (packing == PACK_FITS) != fits)
+      fail("packed checkpoint eligibility changed during instrumentation");
+    __atomic_fetch_add(fits ? &identity_packed_blocks : &identity_unfit_blocks, 1,
+                       __ATOMIC_RELAXED);
+  }
+#endif
   return flags;
 }
 
