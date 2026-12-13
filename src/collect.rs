@@ -39,7 +39,7 @@ const LOCALITY_FIELDS: [&str; 4] = [
     "locality_parallel_pairs",
     "locality_parallel_far",
 ];
-const ACTIVITY_FIELDS: [&str; 9] = [
+const ACTIVITY_FIELDS: [&str; 13] = [
     "activity_blocks",
     "activity_branch_pairs",
     "activity_changes",
@@ -49,9 +49,15 @@ const ACTIVITY_FIELDS: [&str; 9] = [
     "activity_addresses",
     "activity_regions",
     "activity_pressure_x128",
+    "activity_periodic_changes",
+    "activity_write_evictions",
+    "activity_load_delay_x4",
+    "activity_overlapped_divides",
 ];
 /// Number of counters in the complete activity v1 report, excluding its version.
-pub const ACTIVITY_COUNT: usize = ACTIVITY_FIELDS.len();
+pub const ACTIVITY_COUNT: usize = 9;
+/// v2 appends four counters. Only internal sums zero-fill the v1 suffix.
+pub const ACTIVITY_V2_COUNT: usize = ACTIVITY_FIELDS.len();
 const REP_LOCALITY_FIELDS: [&str; 4] = [
     "rep_locality_movs_wide_bytes",
     "rep_locality_movs_stream_bytes",
@@ -488,7 +494,7 @@ fn validate_field_types(event: &Event) -> Result<(), Error> {
     }
     if event.contains_key("activity_version") {
         require(
-            uint(event, "activity_version")? == 1,
+            matches!(uint(event, "activity_version")?, 1 | 2),
             "unsupported activity capability",
         )?;
         require(
@@ -667,14 +673,14 @@ fn cpuid_profile(event: &Event) -> Result<&str, Error> {
 #[derive(Clone, Copy)]
 struct SampleCapabilities {
     locality: bool,
-    activity: bool,
+    activity_version: Option<u64>,
     rep_locality: bool,
 }
 
 fn sampled_counts<const N: usize>(
     event: &Event,
     enabled: bool,
-    fields: [&str; N],
+    fields: &[&str],
     mismatch: Error,
 ) -> Result<Option<[u64; N]>, Error> {
     require(
@@ -693,20 +699,32 @@ fn sampled_counts<const N: usize>(
     Ok(Some(counts))
 }
 
-fn valid_activity(counts: [u64; ACTIVITY_COUNT]) -> bool {
-    let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128] =
+fn activity_fields(version: u64) -> &'static [&'static str] {
+    if version == 2 {
+        &ACTIVITY_FIELDS
+    } else {
+        &ACTIVITY_FIELDS[..ACTIVITY_COUNT]
+    }
+}
+
+fn valid_activity(counts: [u64; ACTIVITY_V2_COUNT]) -> bool {
+    let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128, periodic_changes, write_evictions, load_delay_x4, overlapped_divides] =
         counts;
     // Only the upper bounds may saturate. Observations and their sums must
     // always be exact, even when the mathematical bound exceeds u64::MAX.
     let triple = blocks.saturating_mul(3);
-    changes <= branch_pairs
+    periodic_changes <= changes
+        && changes <= branch_pairs
         && branch_pairs <= blocks
         && regions <= addresses
+        // A write eviction consumes a block without a read address.
         && addresses <= blocks
+        && write_evictions <= blocks - addresses
+        && overlapped_divides <= divides
         && divides <= triple
         && indirect <= triple
         && excess_x4 <= blocks.saturating_mul(127)
-        && pressure_x128 <= blocks.saturating_mul(2048)
+        && pressure_x128.max(load_delay_x4) <= blocks.saturating_mul(2048)
 }
 
 struct Terminal {
@@ -715,7 +733,7 @@ struct Terminal {
     latency_bound_x16: Option<u64>,
     memory_operand_bytes: Option<u64>,
     locality: Option<[u64; 4]>,
-    activity: Option<[u64; ACTIVITY_COUNT]>,
+    activity: Option<[u64; ACTIVITY_V2_COUNT]>,
     rep_locality: Option<[u64; REP_LOCALITY_COUNT]>,
     threads: u64,
     exit_code: Option<u8>,
@@ -822,7 +840,7 @@ fn terminal(
     let locality = sampled_counts(
         event,
         samples.locality,
-        LOCALITY_FIELDS,
+        &LOCALITY_FIELDS,
         "locality capability mismatch",
     )?;
     if let Some([serial_pairs, serial_far, parallel_pairs, parallel_far]) = locality {
@@ -831,10 +849,17 @@ fn terminal(
             "locality far exceeds pairs",
         )?;
     }
+    let fields = activity_fields(samples.activity_version.unwrap_or(1));
+    require(
+        ACTIVITY_FIELDS[fields.len()..]
+            .iter()
+            .all(|field| !event.contains_key(*field)),
+        "activity capability mismatch",
+    )?;
     let activity = sampled_counts(
         event,
-        samples.activity,
-        ACTIVITY_FIELDS,
+        samples.activity_version.is_some(),
+        fields,
         "activity capability mismatch",
     )?;
     if let Some(counts) = activity {
@@ -843,7 +868,7 @@ fn terminal(
     let rep_locality = sampled_counts(
         event,
         samples.rep_locality,
-        REP_LOCALITY_FIELDS,
+        &REP_LOCALITY_FIELDS,
         "REP locality capability mismatch",
     )?;
     let code =
@@ -873,16 +898,25 @@ fn locality_json([serial_pairs, serial_far, parallel_pairs, parallel_far]: [u64;
     json!({"version": 1, "serial_pairs": serial_pairs, "serial_far": serial_far,
            "parallel_pairs": parallel_pairs, "parallel_far": parallel_far})
 }
-fn sample_json<const N: usize>(prefix: &str, fields: [&str; N], counts: [u64; N]) -> Value {
-    let mut value = json!({"version": 1});
-    for (field, count) in fields.into_iter().zip(counts) {
+fn sample_json(prefix: &str, version: u64, fields: &[&str], counts: &[u64]) -> Value {
+    let mut value = json!({"version": version});
+    for (field, count) in fields.iter().zip(counts) {
         value[field.trim_start_matches(prefix)] = json!(count);
     }
     value
 }
 
-fn read_sample<const N: usize>(value: &Value, prefix: &str, fields: [&str; N]) -> Option<[u64; N]> {
-    if value.as_object()?.len() != N + 1 || value["version"].as_u64()? != 1 {
+fn activity_json(version: u64, counts: [u64; ACTIVITY_V2_COUNT]) -> Value {
+    sample_json("activity_", version, activity_fields(version), &counts)
+}
+
+fn read_sample<const N: usize>(
+    value: &Value,
+    prefix: &str,
+    version: u64,
+    fields: &[&str],
+) -> Option<[u64; N]> {
+    if value.as_object()?.len() != fields.len() + 1 || value["version"].as_u64()? != version {
         return None;
     }
     let mut counts = [0; N];
@@ -892,9 +926,21 @@ fn read_sample<const N: usize>(value: &Value, prefix: &str, fields: [&str; N]) -
     Some(counts)
 }
 
-/// Recheck a complete activity object at the isolation boundary.
+/// Read a v1 activity object with its original nine-counter layout.
 pub fn activity_from_report(value: &Value) -> Option<[u64; ACTIVITY_COUNT]> {
-    let counts = read_sample(value, "activity_", ACTIVITY_FIELDS)?;
+    let counts = activity_counts_from_report(value, 1)?;
+    counts[..ACTIVITY_COUNT].try_into().ok()
+}
+
+/// Recheck the exact activity version and shape at every isolation boundary row.
+pub fn activity_counts_from_report(
+    value: &Value,
+    version: u64,
+) -> Option<[u64; ACTIVITY_V2_COUNT]> {
+    if !matches!(version, 1 | 2) {
+        return None;
+    }
+    let counts = read_sample(value, "activity_", version, activity_fields(version))?;
     valid_activity(counts).then_some(counts)
 }
 
@@ -918,7 +964,7 @@ fn insert_rep_locality(row: &mut Value, counts: [u64; REP_LOCALITY_COUNT]) -> Re
         valid_rep_locality(counts, &row["rep_breakdown"]),
         "invalid REP locality counts",
     )?;
-    row["rep_locality"] = sample_json("rep_locality_", REP_LOCALITY_FIELDS, counts);
+    row["rep_locality"] = sample_json("rep_locality_", 1, &REP_LOCALITY_FIELDS, &counts);
     Ok(())
 }
 
@@ -927,7 +973,8 @@ pub fn rep_locality_from_report(row: &Value) -> Option<[u64; REP_LOCALITY_COUNT]
     let counts = read_sample(
         row.get("rep_locality")?,
         "rep_locality_",
-        REP_LOCALITY_FIELDS,
+        1,
+        &REP_LOCALITY_FIELDS,
     )?;
     valid_rep_locality(counts, row.get("rep_breakdown")?).then_some(counts)
 }
@@ -998,7 +1045,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     let mut operand_bytes_total = 0u64;
     let mut sample_mode: Option<SampleCapabilities> = None;
     let mut locality_total = [0u64; 4];
-    let mut activity_total = [0u64; ACTIVITY_COUNT];
+    let mut activity_total = [0u64; ACTIVITY_V2_COUNT];
     let mut rep_locality_total = [0u64; REP_LOCALITY_COUNT];
     let mut totals = [0u64; 5];
     let mut breakdown_totals = RepBreakdown::default();
@@ -1066,7 +1113,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                 operand_bytes_mode = Some(operand_bytes);
                 let samples = SampleCapabilities {
                     locality: record.contains_key("locality_version"),
-                    activity: record.contains_key("activity_version"),
+                    activity_version: record.get("activity_version").and_then(Value::as_u64),
                     rep_locality: record.contains_key("rep_locality_version"),
                 };
                 if let Some(previous) = sample_mode {
@@ -1075,7 +1122,7 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                         "mixed locality capabilities",
                     )?;
                     require(
-                        previous.activity == samples.activity,
+                        previous.activity_version == samples.activity_version,
                         "mixed activity capabilities",
                     )?;
                     require(
@@ -1211,7 +1258,8 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         let mut process_latency = 0u64;
         let mut process_operand_bytes = 0u64;
         let mut process_locality = [0u64; 4];
-        let mut process_activity = [0u64; ACTIVITY_COUNT];
+        let activity_version = sample_mode.and_then(|mode| mode.activity_version);
+        let mut process_activity = [0u64; ACTIVITY_V2_COUNT];
         let mut process_rep_locality = [0u64; REP_LOCALITY_COUNT];
         let exit_code = selected.last().ok_or("missing terminal image")?.1.exit_code;
         let images = selected.len();
@@ -1251,10 +1299,10 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
                 add_counters(&mut process_locality, &counts)?;
                 row["locality"] = locality_json(counts);
             }
-            if let Some(counts) = values.activity {
+            if let (Some(version), Some(counts)) = (activity_version, values.activity) {
                 add_counters(&mut activity_total, &counts)?;
                 add_counters(&mut process_activity, &counts)?;
-                row["activity"] = sample_json("activity_", ACTIVITY_FIELDS, counts);
+                row["activity"] = activity_json(version, counts);
             }
             if let Some(counts) = values.rep_locality {
                 insert_rep_locality(&mut row, counts)?;
@@ -1277,8 +1325,8 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
         if sample_mode.is_some_and(|mode| mode.locality) {
             row["locality"] = locality_json(process_locality);
         }
-        if sample_mode.is_some_and(|mode| mode.activity) {
-            row["activity"] = sample_json("activity_", ACTIVITY_FIELDS, process_activity);
+        if let Some(version) = activity_version {
+            row["activity"] = activity_json(version, process_activity);
         }
         if sample_mode.is_some_and(|mode| mode.rep_locality) {
             insert_rep_locality(&mut row, process_rep_locality)?;
@@ -1340,8 +1388,8 @@ fn aggregate(streams: Streams, root_pid: u32) -> Result<Value, Error> {
     if sample_mode.is_some_and(|mode| mode.locality) {
         result["locality"] = locality_json(locality_total);
     }
-    if sample_mode.is_some_and(|mode| mode.activity) {
-        result["activity"] = sample_json("activity_", ACTIVITY_FIELDS, activity_total);
+    if let Some(version) = sample_mode.and_then(|mode| mode.activity_version) {
+        result["activity"] = activity_json(version, activity_total);
     }
     if sample_mode.is_some_and(|mode| mode.rep_locality) {
         insert_rep_locality(&mut result, rep_locality_total)?;

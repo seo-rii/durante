@@ -172,7 +172,9 @@ byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
 loop cost accounts for independent register clears and two overlapping
 ten-cycle integer divisions. The target's offset limits how much longer
-blocks contribute to divide and excess totals. Pressure uses the complete
+blocks contribute to divide and excess totals. The divide window
+narrows from 16 to 8 instructions as the loop excess increases from
+zero to eight quarter cycles. Pressure uses the complete
 capped loop cost at every regular sample. When a loop writes a byte or word,
 its register reads wait for just the parts they use. These assumptions
 apply only to the [ordinary sampler](../docs/PROTOCOL.md#block-activity). The
@@ -196,6 +198,9 @@ In a block with reads but no eligible entry address, a step of 1 to 64
 bytes in the first expression can supply the earlier address once.
 This covers register copies and a moving index next to a fixed stack
 reload. A dense write-only loop leaves the read footprint unchanged.
+With a single divide and positive excess, repeated adjacent reads
+from a moving record can overlap the divider. The client reports
+`overlapped_divides` separately and retains the full `divides` count.
 
 For each confirmed step over 32 bytes, look up the second sample's
 page in a four-way history of 1,024 pages per expression position. On a miss, raise
@@ -226,7 +231,15 @@ block with no entry address or loop excess, the client can observe
 a memory comparison even with other reads. A separate register
 load immediately before the comparison also qualifies if the address
 survives. These observations use the saved distance to distinguish
-wide movements from repeated lookups in a small table.
+wide movements from repeated lookups in a small table. On a local
+lookup keyed by the direct read, a long run of identical branch
+outcomes can hide a second read. For a keyed lookup or a single
+computed comparison or update, repeated large moves to fresh pages
+can instead contribute to `load_delay_x4`. A lone read-modify-write
+with a computed address also qualifies. Where two indirect MOVs use
+different computed record bases and the same displacement, the client
+can preserve the second before the load and check both pages at the
+successor.
 
 The client also checks for a scalar store that supplies the next
 iteration's load. It traces the movement of address registers across
@@ -240,17 +253,47 @@ continues a run of ones. These observations share the ordinary sample
 schedule and never export register values.
 
 For short conditional blocks, a change of successor can raise the cost
-of an isolated direct read or a test of the lowest bit. Blocks with
-no reads can encode a fixed cost for multiple integer multiplies or
-bit scans, or for a branch that
-tests the quotient or remainder of a division. Static analysis distinguishes
+of an isolated direct read or a test of the lowest bit. A single
+observed stream can share the pressure allowance of a direct read.
+Multiple narrow stores from registers in a block with multiple reads
+can charge sustained integer pressure. Blocks with no reads can encode
+a fixed cost for multiple integer multiplies or
+bit scans, multiple packed integer shifts, or a branch that tests
+the quotient or remainder of a division. Static analysis distinguishes
 a dividend supplied by the current block from a possible dependency on
 the preceding iteration. In blocks without a conditional branch,
 multiple shifts and rotates can add pressure even when a load or a RET
 also reads memory. This can also apply to an earlier branch target
 outside the block. At a forward conditional branch, count only
 rotates in this group. These cases reuse the existing read word
-and the same per-sample pressure cap.
+and the same per-sample pressure cap. With at least two rotates
+a chain of dependent GPR operations can increase their cost.
+
+The short path check accepts both forward jumps and a direct call
+followed by a return block. Both have to be observed during the same
+traversal. A longer trace can identify a conditional whose outcomes
+repeat despite occasional mismatches. This needs a common lag in two
+successive traces, and it leaves the base entry cost intact.
+
+A computed vector read can use the following entry to observe its
+address. When two indexed reads share a loaded base, displacement,
+scale and extension, combine the two indices from entry with the
+loaded base at the successor.
+If one required register would be overwritten, the client can save
+it just before the read in the private slot used by unrolled chains.
+These observations are mutually exclusive. No client load follows a
+guest pointer. The client also recognizes a pair of dependent pointer
+reads followed by a write back into the original record. Each of these
+two patterns of dependent reads has a separate page history, and only
+new pages with evidence of sufficient movement can add `load_delay_x4`.
+An update combining several narrow stores with a larger one can use
+its final address to estimate the cost of fetching a destination line.
+On serial chains, a bitmap records the page buckets at both ends of
+sampled hops. Only a new bucket on a hop of at least 16 MiB adds delay.
+This field has its own limit of 2,048 per regular sample. It counts
+quarter units of the four-wide instruction equivalent. Table hits,
+misses and the sampled delays are approximations.
+
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 With `-rep_bytes`, the same ordinary counter also reports
@@ -280,7 +323,13 @@ The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps
 256 source and successor pairs, 4,096 ordinary region tags, two tables
 of 1,024 stride tags, 1,024 store tags and 32 pairs of PCs and
-successor addresses (60.5 KiB in total).
+successor addresses. Version 2 also keeps a 256-entry branch trace,
+two 4,096-entry tables for repeating paths and lookups, 1,024 entries
+for stack depth, 1,024 pages for indexed pairs and 256 for linked
+updates. There are 256 more pages for calculated comparisons and
+keyed lookups, plus 4,096 bits for serial chain pages. The tables
+take 101.5 KiB on Linux x86-64 in addition to the
+16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts
 the oldest tag if needed. Two hot regions whose addresses differ by a

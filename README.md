@@ -9,8 +9,19 @@ without charging inherited parent counters again.
 The ordinary raw TLS counter also samples [load-chain locality](docs/PROTOCOL.md#load-chain-locality).
 It distinguishes a single self-fed load chain from multiple independent
 chains in short loops. The same sampler records [block activity](docs/PROTOCOL.md#block-activity)
-including conditional successors, indirect reads and address-region changes.
+including conditional successors, indirect reads, address-region changes
+and repeated large strides in short loops. Activity version 2 preserves
+raw changes and separately counts those attributed to repeating paths,
+lookups or stack depth. It also reports evictions of write-only pages,
+a delay estimate for selected dependent reads and scattered writes,
+and the subset of divides that can overlap other work. The collectors
+also accept complete version 1 trees.
 These diagnostic fields leave the instruction and REP clock unchanged.
+The [native timing study](experiments/locality/README.md) provides a single
+offline CPU estimate for ordinary v15 reports and compares it with native
+CPU measurements and actual time limits on C++ and Rust programs. Run
+`OPENBLAS_NUM_THREADS=1 python3 -B -m experiments.locality --brief`
+with Python 3.11+ and NumPy to replay the comparison from local data.
 
 This is **diagnostic measurement**, not CPU milliseconds, exact hardware-retired
 instructions, a memory limit, or a trusted security boundary. Its counters share

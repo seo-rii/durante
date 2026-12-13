@@ -1,6 +1,6 @@
 //! Opt-in kernel namespace execution. Counters remain application-mutable.
 use crate::{output, runner, work_budget};
-use durante::collect::{ACTIVITY_COUNT, REP_LOCALITY_COUNT};
+use durante::collect::{ACTIVITY_V2_COUNT, REP_LOCALITY_COUNT};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -682,7 +682,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         return false;
     }
     let locality = measurement.get("locality").is_some();
-    let activity = measurement.get("activity").is_some();
+    let activity = measurement.get("activity");
     let rep_locality = measurement.get("rep_locality").is_some();
     let Some(rep) = measurement["rep_bytes_enabled"].as_bool() else {
         return false;
@@ -692,12 +692,12 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         || value.get("meter_protection").is_some()
         || value.get("meter_protection_requested").is_some();
     if (locality && (latency || protected))
-        || (activity && !locality)
-        || (rep_locality && (!activity || !rep || !detailed))
+        || (activity.is_some() && !locality)
+        || (rep_locality && (activity.is_none() || !rep || !detailed))
     {
         return false;
     }
-    const COUNTER_COUNT: usize = 7 + 4 + ACTIVITY_COUNT + REP_LOCALITY_COUNT;
+    const COUNTER_COUNT: usize = 7 + 4 + ACTIVITY_V2_COUNT + REP_LOCALITY_COUNT;
     let read_counters = |row: &Value| {
         // Keep legacy reports absent at every level. The zeroes are only
         // internal accumulators for the existing checked-sum validation.
@@ -719,9 +719,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         if serial_far > serial_pairs || parallel_far > parallel_pairs {
             return None;
         }
-        let activity = match row.get("activity") {
-            None if !activity => [0; ACTIVITY_COUNT],
-            Some(sample) if activity => durante::collect::activity_from_report(sample)?,
+        let activity = match (row.get("activity"), activity) {
+            (None, None) => [0; ACTIVITY_V2_COUNT],
+            (Some(sample), Some(tree)) => {
+                durante::collect::activity_counts_from_report(sample, tree["version"].as_u64()?)?
+            }
             _ => return None,
         };
         let rep_locality = match row.get("rep_locality") {
@@ -744,7 +746,7 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         ];
         let mut counters = [0; COUNTER_COUNT];
         counters[..base.len()].copy_from_slice(&base);
-        let (activity_out, rep_out) = counters[base.len()..].split_at_mut(ACTIVITY_COUNT);
+        let (activity_out, rep_out) = counters[base.len()..].split_at_mut(ACTIVITY_V2_COUNT);
         activity_out.copy_from_slice(&activity);
         rep_out.copy_from_slice(&rep_locality);
         Some(counters)
@@ -1985,6 +1987,10 @@ mod tests {
             for (field, value) in [
                 ("version", json!(2)),
                 ("extra", json!(1)),
+                ("periodic_changes", json!(0)),
+                ("write_evictions", json!(0)),
+                ("load_delay_x4", json!(0)),
+                ("overlapped_divides", json!(0)),
                 ("changes", json!(true)),
                 ("addresses", json!(1.0)),
                 ("regions", Value::Null),
@@ -2038,6 +2044,79 @@ mod tests {
             }
             large["measurement"]["activity"][field] = json!(0);
             assert!(!valid_inner(&large));
+        }
+    }
+
+    #[test]
+    fn inner_activity_v2_checks_version_bounds_and_sums_at_every_level() {
+        const FIELDS: [&str; 4] = [
+            "periodic_changes",
+            "write_evictions",
+            "load_delay_x4",
+            "overlapped_divides",
+        ];
+        let mut inner = inner_locality_fixture();
+        for (level, n) in SAMPLE_LEVELS {
+            let row = inner.pointer_mut(level).unwrap();
+            row["activity"] = inner_activity(n);
+            row["activity"]["version"] = json!(2);
+            for key in FIELDS {
+                row["activity"][key] = json!(0);
+            }
+            row["rep_locality"] = inner_rep_locality(n);
+        }
+        assert!(valid_inner(&inner));
+        for (level, n) in SAMPLE_LEVELS {
+            // A zero count makes a version mismatch invisible to numeric sums.
+            let mut mixed = inner.clone();
+            mixed.pointer_mut(level).unwrap()["activity"] = inner_activity(n);
+            assert!(!valid_inner(&mixed), "mixed version at {level}");
+            for key in FIELDS {
+                let mut missing = inner.clone();
+                missing.pointer_mut(level).unwrap()["activity"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(key);
+                assert!(!valid_inner(&missing), "missing {key} at {level}");
+                for value in [json!(false), json!(0.0), json!(-1), json!(1)] {
+                    let mut wrong = inner.clone();
+                    wrong.pointer_mut(level).unwrap()["activity"][key] = value;
+                    assert!(!valid_inner(&wrong), "{level} {key}");
+                }
+            }
+            for (key, value) in [("version", json!(1)), ("extra", json!(0))] {
+                let mut wrong = inner.clone();
+                wrong.pointer_mut(level).unwrap()["activity"][key] = value;
+                assert!(!valid_inner(&wrong), "{level} {key}");
+            }
+        }
+        // Consistent sums must still satisfy each per-block bound.
+        for (key, factor) in [
+            ("periodic_changes", 2),
+            ("write_evictions", 1),
+            ("load_delay_x4", 2049),
+            ("overlapped_divides", 2),
+        ] {
+            let mut excess = inner.clone();
+            for (level, n) in SAMPLE_LEVELS {
+                excess.pointer_mut(level).unwrap()["activity"][key] = json!(factor * n);
+            }
+            assert!(!valid_inner(&excess), "{key}");
+        }
+        for (level, n) in SAMPLE_LEVELS {
+            let count = if level == "/measurement" { 2 } else { 1 };
+            let sample = &mut inner.pointer_mut(level).unwrap()["activity"];
+            sample["blocks"] = json!(2 * n);
+            for key in FIELDS {
+                sample[key] = json!(count);
+            }
+        }
+        assert!(valid_inner(&inner));
+        for key in FIELDS {
+            let mut regrouped = inner.clone();
+            regrouped["measurement"]["segments"][0]["activity"][key] = json!(0);
+            regrouped["measurement"]["segments"][1]["activity"][key] = json!(2);
+            assert!(!valid_inner(&regrouped), "regrouped {key}");
         }
     }
 

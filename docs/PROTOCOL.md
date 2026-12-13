@@ -128,7 +128,12 @@ through the loop and can still be zero at runtime. Partial writes, a second
 address component that changes and unrelated definitions break the
 corresponding path. Blocks containing emulation regions are excluded because
 the emulated instruction can overwrite the address register. The first
-trip may include alignment NOPs before the branch target. At
+trip may include alignment NOPs before the branch target. A position in
+that prefix does not sample the chain. A first visit can pair with a
+shorter second block starting at the exact branch target if removing
+the prefix accounts for the difference in length. Check the chain
+kind, address expression and division and indirect-read counts. The
+back edge can change the recurrence term. At
 [deterministically varied intervals](../client/README.md) the sampler
 compares successive uses of the first chain. It normally requires two
 consecutive entries to the same loop. A single serial chain can also
@@ -150,31 +155,40 @@ of loads are unknown. These observations have no weight in the work clock.
 
 ### Block activity
 
-An ordinary raw TLS start also advertises `activity_version: 1`. This
-requires `locality_version: 1`. Collectors accept older trees that omit
-activity, including trees with locality alone. Every start in the tree
-must agree. Selected ends and successful exec checkpoints contain all
-nine unsigned 64-bit fields below when advertised and none otherwise.
-The type and placement checks also apply to discarded exec attempts.
-The collected `activity` object has `version: 1` and the nine names below
-with the `activity_` prefix removed. Collectors validate each segment
-before adding its counts to the process and tree with checked arithmetic.
+An ordinary raw TLS start advertises `activity_version` 2 together
+with `locality_version` 1. A version 2 end or exec checkpoint has
+all thirteen unsigned 64-bit fields below. Version 1 omits
+`activity_periodic_changes`, `activity_write_evictions`,
+`activity_load_delay_x4` and `activity_overlapped_divides`. The
+collectors still accept trees without activity, including locality
+alone. Every start in one tree must
+agree on both capabilities and their versions. Field checks also apply
+to discarded exec attempts. The collected `activity` object keeps
+`version` and removes the `activity_` prefix from each counter. Collectors
+check each segment and use checked sums for the process and tree.
 
 | Raw field | What one thread counts |
 | --- | --- |
 | `activity_blocks` | Samples at the same deadlines as load-chain locality, including entries without a short block description |
 | `activity_branch_pairs` | Sampled conditional successors for which the previous successor of the same block is still present |
 | `activity_changes` | Pairs with different successor PCs |
+| `activity_periodic_changes` | Changes attributed to a repeating pattern or lookup, version 2 only |
+| `activity_write_evictions` | Pages inserted by a dense write stream and evicted before a sampled read, version 2 only |
+| `activity_load_delay_x4` | Additional delay for dependent reads and store allocation in quarter instruction units, capped at 2,048 per sample, version 2 only |
 | `activity_divides` | Integer DIV or IDIV instructions, capped at three per sample within the divide window |
+| `activity_overlapped_divides` | Subset of counted divisions whose residual cost overlaps other work, version 2 only |
 | `activity_indirect` | Read operands addressed through an earlier memory-reading instruction's GPR result in the same block, capped at three |
 | `activity_excess_x4` | Self-loop cost above four-wide issue, in quarter cycles, capped at 127 per sample within the residual window |
 | `activity_addresses` | Samples with an eligible register-based address, at most one per block sample |
 | `activity_regions` | Table insertions or replacements for those samples |
 | `activity_pressure_x128` | Sum of the length-normalized block costs below, capped at 2,048 per sample |
 
-Changes cannot exceed pairs, and pairs cannot exceed blocks. Regions
-cannot exceed addresses, and addresses cannot exceed blocks. The other
-four totals must fit their respective per-block caps. An advertised zero
+Overlapped divides cannot exceed divides. Periodic changes cannot
+exceed changes. Changes cannot exceed pairs,
+and pairs cannot exceed blocks. Regions cannot exceed addresses.
+Addresses plus write evictions cannot exceed blocks. Check addresses
+first, then compare write evictions to the remaining blocks. The other
+five totals must fit their respective per-block caps. An advertised zero
 is an observation. Absence means the capability was unavailable.
 
 The ordinary self-loop estimate uses the recurrence calculation from the
@@ -230,8 +244,9 @@ Longer blocks are more likely to contain an instruction sampling target.
 Bound the influence of their length on per-entry counts using the
 zero-based position of the target in the sampled block. Count excess
 when the position is below 4. Count integer divides when the position
-is below 8 if the loop has positive excess or below 16 otherwise.
-These cutoffs correspond to one, two and four cycles at four-wide issue.
+is below `16 - min(8, e)` for capped loop excess `e`. The divide
+window shrinks from four to two issue cycles in quarter-cycle steps.
+A one-unit change from zero excess now removes only the last position.
 Pressure uses the full capped excess at each regular sample, subject
 to the deferred checks below.
 The position windows do not affect indirect reads, branches or locality.
@@ -246,6 +261,18 @@ unit for entry and two per read are fixed proxy weights, not measured
 cycle costs. Blocks longer than 255 instructions contribute to `blocks`
 and `pressure_x128` with zero excess.
 
+A single DIV or IDIV in a self-loop with positive excess can overlap
+reads of a dense record. Require at least two reads of at most eight
+bytes each, no stores or other streams and a single span of at most
+32 bytes. The same non-stack address expression, apart from displacement,
+must be available at entry for every read. A previous completed sample
+of this stream at the same PC, block length and stream description
+within eight regular samples must have moved by 1 to 32 bytes. Use
+`r = 0` for the normalized pressure of this sample. Record a divide
+inside the ordinary divide window in both `divides` and
+`overlapped_divides`. The estimate charges only the difference. Keep
+the full recurrence and the observed read footprint.
+
 Two self-loop cases defer `e` to the immediate successor. Start with
 `e = 0` and restore the difference of the independently rounded
 contributions only if the check confirms the cost. In that event
@@ -253,8 +280,12 @@ also include the original excess in the below-four position window.
 Keep the divide count and its original position window in either case.
 
 * For one unsigned DIV by a 32-bit or 64-bit operand and no reads,
-  require a TEST or CMP of the matching EDX or RDX immediately after
+  require a combined issue and excess of at most 40 quarter cycles
+  and a TEST or CMP of the matching EDX or RDX immediately after
   the division and immediately before the flag-consuming branch.
+  Allow at most 44 quarter cycles if the short-loop analysis below
+  also confirms a carried remainder. This allows one extra cycle for
+  a register copy on the path back to the next division.
   Suppress the excess from the third consecutive sampled quotient of
   one at that division site until a different site or quotient interrupts
   this history. The callback only compares the saved RAX with one.
@@ -267,11 +298,65 @@ Keep the divide count and its original position window in either case.
   further 64 if it reaches 1 MiB. Keep the pressure cap. These extra
   terms do not change `activity_excess_x4`.
 
+#### Short and dense divisions
+
+The divide count stops at three per target and excess at 127. To account
+for saturated costs, the ordinary client can use a spare address slot
+in its private description of a block. It credits the excess above 127
+and each divide beyond the third in pressure. Each extra divide costs 20
+quarter cycles when a recurrence contributed or 32 otherwise. For an
+extra cost of `q` quarter cycles, round `8*q/n` to the nearest integer,
+cap at 127, then multiply by 16. The total pressure cap still applies.
+If both address slots are occupied, the streams take precedence.
+
+A register-only block ending in a direct jump may return through a
+two-instruction loop latch. The latch updates a register other than
+RAX or RDX by a constant, then branches with JE or JNE. Price the split
+recurrence only when the next two entries show that latch and a return
+to the original block with the same description. The recurrence uses
+the larger of `n + 2` and `20*d` as its issue floor, for `d` divisions.
+Add the recurrence above that floor to `20*d`. Deduct
+`2 * min(n,16) * min(d,3)` for the existing divide window. Take the
+larger of this residual and the saturation adjustment. Keep the latter
+even without a return. Round both totals independently.
+
+A short register-only self-loop with one divide and a carried dividend
+or divisor can overlap independent traversals. The client identifies
+a tested result or an independent counter driving JE or JNE. It excludes
+partial writes, memory operands, ambiguous input dependencies, branches
+using unrelated flags and bodies of 12 or more instructions. It needs
+a bound above the issue floor and room for the description. On one in
+eight sample phases it checks whether a sampled exit leads to two more
+traversals with up to eight intervening blocks and up to 32 visits each.
+For each return the low half of the relevant result register must change
+across the gap. A variable visit count qualifies only with the
+independent counter. A sampled exit invalidates the old observation
+when a new check starts. A run observed beyond 32 visits invalidates
+a previous short-loop estimate.
+
+For a qualifying loop let `w` be the mean visit count rounded up times
+`n`. Limit `n + e` to `max(20, round(20*w/160))` before the divide and
+residual windows. In normalized pressure alone, subtract a further
+`round(e * max(160-w,0) / 160)` from this reduced excess. The nominal
+span of 160 instructions is a model assumption. When the carried
+result is the remainder, use `max(w-160,0)` in the subtraction only.
+This discounts all of the reduced excess through one span and
+linearly tapers the discount to zero at two spans. Both position
+windows remain active. A matching observation lasts at most 512
+regular samples. These rules estimate overlap from
+short runs. They cannot establish that all traversals are independent.
+
+#### Integer and branch pressure
+
 Short conditional blocks (at most 255 instructions) can record a
 contribution for integer execution resources if they have no counted
 reads, emulation regions, other special descriptor, stream, load chain
 or positive excess. Let `u` count MUL, IMUL, MULX, POPCNT, BSF, BSR,
-TZCNT and LZCNT. With two or more such instructions the contribution
+TZCNT and LZCNT. Without division, also count packed integer shifts
+in a separate group. Include left and right logical shifts, arithmetic
+right shifts, per-element variable shifts and byte shifts of whole
+128-bit lanes, including the V-prefixed forms. Use the larger of
+the two counts as `u`. With two or more in a group the contribution
 is `(512*u + n//2) // n`, otherwise zero. This approximates one cycle per
 operation on the four-wide scale when there are several in a block.
 
@@ -301,10 +386,26 @@ only ROL, ROR and RORX under those conditions. One rotate and one
 shift therefore give no rotate cost on a forward branch. A self-loop
 uses its recurrence alone for these operations.
 
+With two or more rotates and no division, take the larger of this
+group size and the longest supported GPR dependence path starting at
+a rotate. A rotate adds one cycle. Register copies propagate the
+delay. Other dependent operations add their integer latency from
+the same table as the recurrence calculation. Independent arithmetic
+does not extend the path. If the analysis encounters an unsupported
+dependency, keep just the group size.
+
+Repeated small stores can also use the group cost. In a conditional
+block with at least two counted reads, count one- and two-byte MOV
+stores from GPRs. Require at least two such stores, no division,
+emulation region, positive excess, stream or special descriptor.
+If the shift group also qualifies, charge just the larger group.
+
 For a conditional block of fewer than 12 instructions with one direct
-read address, one counted read and no positive excess, stream, SIMD
-update or successor address, a change of successor at the same PC adds
-`(512*(12-n) + n//2) // n`, subject to the same total cap. A forced
+read address, one counted read and no positive excess, SIMD update or
+successor address, a change of successor at the same PC adds
+`(512*(12-n) + n//2) // n`, subject to the same total cap. Allow a
+single stream in a block without division. A stream confirmed by the
+same successor can spend only the remaining allowance. A forced
 successor can settle the preceding sample without starting a new one.
 For an adjacent register TEST with immediate mask one feeding JE or
 JNE, use `(512*12 + n//2) // n` for a changed successor. This case
@@ -313,6 +414,236 @@ allows zero or one read and needs no entry address. It requires
 encoded stream or special observation. Exclude AH through BH. The
 cap still applies and neither rule changes the successor counts.
 
+#### Repeated branch outcomes
+
+Version 2 retains the raw pair and change counts. It marks a subset of
+changes as `periodic_changes` using the checks below. This is a proxy
+for predictable changes, including repeated lookups. A marked change
+does not use the extra successor allowance above. A change that passes
+several checks counts once.
+
+* On one in eight phases a short, previously self-returning branch
+  without division can instead reveal two interleaved loops. Follow two
+  complete traversals after an exit. Within each 32-entry window require
+  a second conditional block repeating at the same location in the gap.
+  The number of visits to the first loop must vary, and the entire gap
+  change must be accounted for by the other loop changing by the same
+  amount in either direction. Keep one observation for up to 512 samples.
+* For a short conditional with no divide or excess, a CMP or TEST
+  can use a direct read or the result of a dependent table lookup.
+  Hash the low 32 bits of the displacement-free entry address relative
+  to its first observation, together with the low 12 bits of the branch
+  location. A 4,096-slot table stores a tag and whether the successor
+  matched the first one. Confidence starts at zero, rises by four per
+  matching visit, falls by one on a tag miss and falls by 32 for a
+  different successor at a matching tag. Clamp to 0–127. A score of at
+  least 64 marks the change. An evicted branch loses its confidence.
+  This can miss a real dependency or find a correlation by chance.
+* At other sampled conditional sites the low 32 bits of the entry
+  stack pointer relative to the first visit can distinguish recursion
+  depths. Ignore constant depth until a change occurs. Hash as above,
+  using the top ten bits to select one of 1,024 slots. Store a tag
+  and whether the successor matched the first one. Only a changed
+  successor with a matching tag trains confidence. Add one on a
+  correct prediction and subtract two on a contradiction, saturating
+  at 64 and zero. Require confidence of at least 16 and an actual
+  match. These relative positions can also vary outside recursion.
+* One in 16 phases can start a separate check from a short conditional
+  with no positive excess, no divide and at most one read. A self-loop
+  check has priority. Follow at most two distinct paths, each with up
+  to three intermediate blocks of fewer than 12 instructions. A path
+  may end with a conditional latch. Require at least one completed
+  traversal with a direct forward jump or a direct near call
+  immediately followed by a block ending in a near return. The
+  latter two blocks need no divide, counted shift group or observed
+  address. The only counted read is the implicit stack read of the
+  return. A call needs two observed arms, since a single repeated
+  call may be unconditional. A missing return, a return on its own
+  or a nested call rejects the scan. Stop at 32 visits or on an observed exit after
+  at least 16 visits. This needs at most 128 extra
+  callbacks. Only completed paths are used. Reuse the result for up
+  to 512 samples at matching PCs and block descriptions.
+
+For the last check, record one bit per completed traversal. An exact
+period no greater than half the observed length marks the path as
+regular. Also compare 20-transition windows with earlier windows at the
+branch, so a sequence and its complement can match. Twelve bits index a
+4,096-slot table and the remaining eight test the suffix. Matching at
+least half of the windows, with at least one available, also qualifies.
+A separate confidence score decays by one per window and gains 16 per
+match when there is no short period and at least one transition per
+four visits. Clamp to 0–255. At 64 or above the path qualifies across
+windows. The score requires the same recent source and description.
+
+Every sampled block on the recorded paths shares a normalized allowance
+of seven quarter cycles per transfer plus a nominal 24 cycles per
+estimated miss. The miss fraction for a regular path is zero. Otherwise
+for transition fraction `t`, use `min(1/2, t/(2*(1-t)))`, taking one half
+at `t = 1`. This approximates a two-bit saturating predictor on
+independent outcomes. Round the miss cost to whole cycles per visit.
+Scale the total quarter cycles by 128 divided by the total recorded
+instructions, rounded to nearest. This replaces the head's extra
+successor allowance. A register-only jump block of five to eleven
+instructions can also carry its own recurrence above issue plus the
+seven quarter cycles, capped at 127 extra quarter cycles. The combined
+pressure stays capped at 2,048 per sample.
+
+The additional callbacks never advance the regular sample schedule.
+After at least 1,024 regular samples and 32 changes since the previous
+trace started, a change between two non-self successors can trigger a
+longer check. Observe up to 256 consecutive entries. An online prefix
+function rules out periods above 128. A match needs two full copies and
+agreement on PC and both descriptors through entry 256. Two distinct
+conditional sites in that period must each have two non-self successors.
+For up to 1,024 samples from the start of the trace, a matching site can
+mark a change and omit the base unit of pressure in blocks of fewer
+than 12 instructions without a division or deferred recurrence. The
+trace and the 256-slot membership table are private to that thread.
+
+If the shortest period exceeds 128, use the first 128 complete
+transitions to check for a short period at one frequent conditional.
+Consider its first 32 visits at the same PC with the same descriptors.
+Require two non-self successors with at least eight visits each.
+Compare the bits denoting the successors at lags 1 through 16. Keep a
+lag if at most two of the overlapping pairs differ. All qualifying
+conditionals in this window must have a common lag. The first site
+to reach 32 visits must match again, with at least one common lag,
+in a second trace starting within 2,048 samples of the first. A
+cancelled trace breaks the comparison. For up to 1,024 samples from
+the second start, only that matching site can use this test to mark
+changes as periodic. This test leaves base entry pressure intact.
+It uses the membership table to preselect sites and checks exact
+identities before admitting a match. Collisions can hide a pattern.
+
+A fresh regular target ends a pending check. Signal transfers, replay
+and accounting relocation cancel pending observations. The thread
+retains only bounded local state. No addresses, register values or
+branch sequences are emitted.
+
+#### Memory access patterns
+
+For two direct reads in distinct moving expressions, a recent pair
+can overlap. Require a self-loop shorter than 64 instructions, no
+division, indirect read or positive excess, and the same block,
+expressions, length and read count within eight samples. The previous
+immediate successor must have confirmed identical signed steps with
+magnitude 1–8 bytes. Then use one read in pressure. This leaves the
+address counts unchanged.
+
+When a conditional block loads a base pointer and indexes through it,
+the index may still be observable at entry. Follow 32- and 64-bit
+register copies and MOVSXD. For a single narrow index, use a distance
+modulo 2³² before scaling. Otherwise compare scaled 64-bit offsets. Require two successive moves of at least 32 KiB, each
+within eight samples at the same site. Charge a nominal 8, 16 or 32
+cycles for a last move of at least 32 KiB, 512 KiB or 4 MiB respectively.
+This check requires a scale of 2, 4 or 8, no divide or positive
+excess and an available stream field. An unobserved second index adds
+no allowance. A single index can coexist with the table reuse rule.
+
+For **two distinct entry indices** with the same scale, displacement
+and extension using the same unmodified loaded base, prefer the pair
+over a single retained lookup, even when the last result feeds a
+comparison. This requires a direct address in the block.
+Record both offsets at entry and use the base at the successor.
+If a later write destroys the base, copy it privately just before
+the first indexed read. Keep sign and zero extension distinct.
+Test each index independently after extension and scaling. When the offsets are
+less than 64 bytes apart, use the larger allowance for pressure.
+Otherwise sum the two allowances.
+
+For the same pair, track the two displacement-free addresses in a
+separate 256-set, four-way table of 4 KiB pages. A new page adds
+64 nominal cycles if its index moved at least 32 KiB within eight
+regular samples and the base moved at least 32 KiB twice in a row
+at that site. Count a shared page once. These are additional waits
+for movement across tables. The motion of a single index alone
+cannot establish such movement.
+
+For a **linked update** in a block without a conditional branch or a
+division, require two 64-bit pointer reads at the same displacement.
+The first pointer supplies the second address. Require a 64-bit
+store of the result into the first record, possibly at a different
+displacement. The original base must be available on entry, the
+second base at the immediate successor. Compare their distance on
+the 64-bit ring. A call can be the transfer. Check the two base pages
+in a separate 64-set, four-way history. Each newly observed page
+contributes an allowance only at a distance over 64 bytes.
+
+| Minimum distance | 65 B | 32 KiB | 512 KiB | 4 MiB | 8 MiB | 16 MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Nominal cycles per new page | 4 | 8 | 16 | 32 | 128 | 256 |
+
+The third page check covers keyed table lookups and single-read
+comparisons or updates at a computed address as described below. In
+a separate 64-set, four-way history, record the displacement-free
+address at each eligible successor. Require a new page and two
+successive moves of at least 32 KiB at the same site. A last move
+of at least 512 KiB, 1 MiB or 4 MiB qualifies for 32, 64 or 128
+nominal cycles respectively, choosing the highest threshold reached.
+For a single read subtract 16 cycles, since its ordinary pressure
+already includes a charge of up to 16 cycles. Exclude the dedicated
+divider, conditional move and vector address checks.
+
+For two scalar MOVs using distinct record bases derived from scaled
+loaded values, the third check can observe two pages at once. Require
+a conditional block with an entry address, no index register on either
+MOV, no stores, no division, no positive excess and no competing
+stream or entry index. Use the first such MOV and the last one with
+a different base and the same displacement. The first base must
+survive through the branch. If the second base is overwritten, save
+it just before the second read. Insert both displacement-free bases
+in order. After two successive moves of the first base of at least
+32 KiB at this site, count 64 cycles per newly inserted page. The two
+addresses can share a page. The ordinary local lookup discount below
+still uses the motion of the first base.
+
+A **scattered store** can require a line fetch. In a qualifying
+small-store group above with fewer than 16 operations, require at
+least one additional store. The final store must write at least four
+bytes using non-stack registers that survive through the branch.
+Exclude blocks with a recorded entry address or other address check.
+Use the register values at the successor, ignoring displacement.
+Insert the page into the independent store history of 256 four-way
+sets. On a miss compare to the previous address at the same site.
+A move of at least 4 KiB, 512 KiB or 4 MiB contributes 64, 128 or
+256 nominal cycles respectively, using the highest threshold reached.
+Keep the full read count and the small-store group pressure.
+
+For a **serial chain** mark the start and end buckets of every
+completed hop. Use the changing register times its scale, with
+scale one for a base register. Each 4 KiB page maps to one of 4,096
+bits by its page number modulo 4,096. On a hop of at least 16 MiB,
+each newly set bit contributes 256 nominal cycles. A bucket already
+visited by a shorter hop adds nothing. Two ends sharing a bucket can
+set only one bit. Parallel chains skip this check. This bounded charge
+accounts for a large span before a sparse sample has populated the
+main region history. It can miss a later change of working set.
+
+The five page checks are mutually exclusive. They contribute
+`min(2048, (16 * cycles + n//2) // n)` to `load_delay_x4` at a
+confirmed successor. Four instruction equivalents per nominal cycle
+times four quarter units gives the factor 16. The separate cap lets
+a long dependency remain visible when ordinary pressure has already
+saturated. The extra page checks add no addresses to the primary
+table. Except for the bitmap they use the same page replacement rule.
+The distances and delays are software proxies. A sample can miss
+a working set transition or overstate a wait that overlapped other work.
+
+A **computed vector address** in a conditional block without an
+entry address, divide, excess or competing stream may first become
+observable at the next entry. Require a 16-, 32- or 64-byte read with
+a vector destination. Use the last eligible operand with a modified
+address component. Its registers must survive through the branch,
+except that an overwritten index distinct from the base can be
+saved just before the read. Count the resulting address in the
+ordinary table once. After two successive moves of at least 32 KiB
+at this PC, the latest distance adds 16, 32 or 64 nominal cycles
+at 32 KiB, 512 KiB or 4 MiB respectively. Convert as
+`(512 * cycles + n//2) // n` subject to the ordinary pressure cap.
+A scalar move into a vector register cannot qualify. Preserve the
+shift or narrow store cost for a group of fewer than 64 operations.
+A larger group keeps its integer pressure in place of the address check.
+
 A direct conditional branch back to the start of a block with at most
 255 instructions can add a stride cost. Blocks measured as self-fed
 load chains already have their own distance counters and skip this step.
@@ -320,7 +651,8 @@ The client considers the first two distinct moving base/index expressions
 for memory reads or writes, excluding prefetch hints. It follows 32- and
 64-bit register MOV copies to their block-entry values, including zero
 extension. It also follows INC, DEC, ADD and SUB by a constant at these
-widths. The proxy drops constant offsets, so a wrap after a 32-bit
+widths and a 64-bit LEA adding a displacement to its own base. The
+proxy drops constant offsets, so a wrap after a 32-bit
 operation can distort the distance. A 64-bit MOV from a fixed RSP slot
 can contribute a constant placeholder if the block preserves RSP and
 contains no explicit stack-relative store. This retains a moving index
@@ -356,7 +688,7 @@ measures cache occupancy or latency.
 Some conditional blocks first make an address available at the
 immediate successor. In a block with at most 255 instructions, no
 stream, no emulation region and no SIMD update or load-chain tag, the
-client checks two patterns.
+client checks the following patterns.
 
 * A CMP or TEST immediately before a branch that reads its flags is
   the block's only counted memory read. Its address was unavailable
@@ -369,6 +701,10 @@ client checks two patterns.
   block, at or after the read, with the same address expression and
   operand width. None of its address registers can change from the
   read through the end of the block.
+* A read-modify-write instruction is the only read and the only
+  write. Use the same operand and register checks when the address
+  cannot be recovered from entry registers, there is no division
+  and the block has no positive excess.
 
 Exclude stack addresses and branches with register outputs. Use the
 saved base plus scaled index at the immediate successor, without the
@@ -401,8 +737,11 @@ block must have an entry address, at least two counted reads, zero
 excess, and an indirect read with its address registers still intact
 at the branch. No memory write may occur from that last indirect read
 through the branch. Apply the same operand and branch restrictions as
-for a matching write. Compute the initial pressure with `r-1` reads,
-and defer the difference from the independently rounded full amount.
+for a matching write. Compute the initial pressure with `r-1` reads.
+For a lookup keyed by a direct read, use `r-2` if the last 16 sampled
+transitions at this branch all kept the same successor. Losing the
+branch slot or changing successor resets this run. Defer the
+difference from the independently rounded full amount.
 Charge the difference at the successor unless two successive moves at
 that PC were each **less than** 32 KiB. No calculation changes the
 count of indirect reads or the region history. Two nearby observations
@@ -463,22 +802,33 @@ For `addresses` and `regions` take the first eligible near read with
 unchanged 64-bit base and/or index registers. A prefetch can supply this
 address only in a block with no counted read. A load chain uses only its
 first chain address. A stack base disables region sampling for that
-chain and leaves the distance test intact. When a direct self-loop has
-at least one counted read, no entry address and initial pressure below 2,048, the first
+chain and leaves the distance test intact. For a conditional with one
+read, no division, no self edge and no other address observation,
+the sampler can recover an entry address through full-width GPR copies.
+When a direct self-loop has at least one counted read and no entry
+address, the first
 moving expression above can supply the address. Its immediate successor
 must confirm the same loop and a step of 1 to 64 bytes in either
 direction. Use the earlier address once, including for an address through
-a register copy. Dense write-only initialization leaves the read
-footprint unchanged. This check requires just one pair. Larger
+a register copy. This check requires just one pair. Larger
 steps have the separate pressure test above.
 
 RSP and segment overrides are excluded. The client adds the
 base and scaled index modulo 2⁶⁴, ignores the fixed displacement, and
 divides by 4,096. The tag is that region number plus one. Each of the
 1,024 sets, indexed by the low ten tag bits, keeps its four most recently
-used tags. Hits
-promote a tag without incrementing `regions`. A miss increments it once,
-including when the set is empty. The client reads no application
+used tags. Hits promote a tag. A new read tag increments `regions` once,
+including when the set is empty.
+
+A loop with no reads or existing address observation can also enter
+one tag for the first write stream if the next iteration confirms
+a step of 1 to 32 bytes. A write-only tag leaves both read counters
+unchanged. The first read promotes it to a read tag and counts the
+region. A write to an existing read tag preserves that status. Replacing
+a write-only tag increments `write_evictions` once. A pending tag at
+thread exit costs nothing. This prevents a page initialization and its
+first read from each adding the full replacement cost while the page
+remains in the table. The client reads no application
 data and reports no addresses. Mapping, alignment and thread scheduling
 can affect the counts. Neither table models actual hardware misses.
 Activity is a terminal diagnostic and never enters live work.

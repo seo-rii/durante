@@ -15,6 +15,7 @@ typedef struct {
   uint64_t next;
   uint32_t phase;
   int pending_tag;
+  uint16_t pending_prefix;
 } locality_state_t;
 
 static bool add_locality(locality_counts_t *to, const locality_counts_t *from) {
@@ -56,6 +57,64 @@ static reg_id_t scalar_load(instr_t *in, reg_id_t *base, reg_id_t *index) {
       (*index != DR_REG_NULL && (*index < DR_REG_RAX || *index > DR_REG_R15)))
     return DR_REG_NULL;
   return reg;
+}
+
+/* A link update can consume the second pointer before the next
+ * block. Require two reads of the same pointer field, followed by
+ * a store of the result into the first record. The first record's
+ * base is live at entry, the next record's base at the successor. */
+enum { LOCALITY_LINK = ACT_LATCH | ACT_TRIP_EARLY };
+static unsigned linked_update(instrlist_t *bb) {
+  reg_id_t first = DR_REG_NULL, link = DR_REG_NULL, result = DR_REG_NULL;
+  unsigned modified = 0;
+  int offset = 0;
+  bool stored = false;
+  for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
+    if (!instr_is_app(in))
+      return 0;
+    bool read = instr_reads_memory(in);
+    if (read) {
+      reg_id_t base, index;
+      reg_id_t dst = scalar_load(in, &base, &index);
+      if (dst == DR_REG_NULL || index != DR_REG_NULL || base == DR_REG_NULL ||
+          base == DR_REG_RSP || opnd_get_size(instr_get_src(in, 0)) != OPSZ_8)
+        return 0;
+      int disp = opnd_get_disp(instr_get_src(in, 0));
+      if (first == DR_REG_NULL) {
+        if (dst == base || (modified & activity_reg_bit(base)))
+          return 0;
+        first = base;
+        link = dst;
+        offset = disp;
+      } else if (result == DR_REG_NULL && base == link && disp == offset) {
+        if (dst == link || dst == first)
+          return 0;
+        result = dst;
+      } else {
+        return 0;
+      }
+    } else if (!stored && instr_writes_memory(in)) {
+      if (result == DR_REG_NULL || instr_get_opcode(in) != OP_mov_st ||
+          instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1)
+        return 0;
+      opnd_t src = instr_get_src(in, 0), dst = instr_get_dst(in, 0);
+      if (!opnd_is_reg(src) || opnd_get_reg(src) != result ||
+          opnd_get_size(dst) != OPSZ_8 || address_bits(dst) != activity_reg_bit(first) ||
+          opnd_get_base(dst) != first || opnd_get_index(dst) != DR_REG_NULL)
+        return 0;
+      stored = true;
+    }
+    unsigned live = activity_reg_bit(link);
+    if (!stored)
+      live |= activity_reg_bit(first) | activity_reg_bit(result);
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      unsigned bits = gpr_bit(instr_get_dst(in, i));
+      if (!read && (bits & live))
+        return 0;
+      modified |= bits;
+    }
+  }
+  return stored ? LOCALITY_LINK | ((link - DR_REG_RAX) << ACT_BASE) : 0;
 }
 
 static reg_id_t chain_load(instr_t *in, reg_id_t *other) {
@@ -239,12 +298,14 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
   /* The first trip can enter through alignment padding before the
    * branch target. Only skip padding that leaves all entry state intact. */
   instr_t *head = first;
+  unsigned skipped = 0;
   while (instr_get_app_pc(head) != opnd_get_pc(target)) {
     int op = instr_get_opcode(head);
     if ((op != OP_nop && op != OP_nop_modrm && op != OP_xchg) ||
         !instr_is_nop(head) || !instr_is_app(head) ||
         (op == OP_xchg && opnd_get_size(instr_get_dst(head, 0)) == OPSZ_4))
       return false;
+    ++skipped;
     head = instr_get_next(head);
     if (!head)
       return false;
@@ -258,6 +319,14 @@ static bool locality_site(void *ctx, instrlist_t *bb, int count, locality_site_t
    * the address from activity. The distance still needs its index. */
   site->activity = (activity_tag(ctx, bb, count, instr_get_app_pc(first), false, &site->loads) & LOCALITY_OPS) |
                    activity_address(instr_get_src(sampled, 0));
+  /* Consecutive chain entries may differ only by leading padding.
+   * The chain uses only the low eight bits for reads. At most 31
+   * skipped x86 instructions need 5 bits and at most 465 bytes. */
+  if (skipped) {
+    ptr_uint_t offset = (ptr_uint_t)opnd_get_pc(target) - (ptr_uint_t)instr_get_app_pc(first);
+    if (offset >= skipped && offset <= skipped * 15 && skipped < (unsigned)count)
+      site->loads |= ((unsigned)offset | (skipped << 9)) << 8;
+  }
   return true;
 }
 

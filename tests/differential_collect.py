@@ -45,7 +45,8 @@ FIELDS = ('extra', 'result', 'parent_pid', 'instructions', 'seq', 'schema', 'val
           'locality_parallel_pairs', 'locality_parallel_far',
           'activity_version', 'activity_blocks', 'activity_branch_pairs', 'activity_changes',
           'activity_divides', 'activity_indirect', 'activity_excess_x4', 'activity_addresses',
-          'activity_regions', 'activity_pressure_x128', 'rep_locality_version',
+          'activity_regions', 'activity_pressure_x128', 'activity_periodic_changes', 'activity_write_evictions',
+          'activity_load_delay_x4', 'activity_overlapped_divides', 'rep_locality_version',
           *('rep_locality_' + k for k in reference.REP_LOCALITY_FIELDS))
 
 
@@ -89,6 +90,78 @@ def boundary_cases(vectors):
         yield case, {stream: b'\n'.join(lines) + b'\n'}, operation
 
 
+def sample_cases(case, streams, prefix, edits):
+    """Keep each declaration and all but one field intact for targeted mutations."""
+    files = {name: encode(rows) for name, rows in streams.items()}
+    yield case, files, prefix
+    for pid, index, field, value in edits:
+        name = f'process-{pid}.jsonl'
+        rows = list(streams[name])
+        rows[index] = dict(rows[index])
+        if value is None:
+            del rows[index][field]
+        else:
+            rows[index][field] = value
+        yield case, {**files, name: encode(rows)}, f'{prefix}-{pid}-{index}-{field}'
+
+
+def activity_v2_cases(vectors):
+    """Compare v2 across a fork, a discarded checkpoint and a successful exec."""
+    case = next(v for v in vectors if v['name'] == 'activity-fork-exec')
+    streams = {name: [dict(row) for row in rows] for name, rows in case['files'].items()}
+    periodic, evictions, delay = 'activity_periodic_changes', 'activity_write_evictions', 'activity_load_delay_x4'
+    overlap = 'activity_overlapped_divides'
+    for rows in streams.values():
+        for row in rows:
+            if row['event'] == 'start':
+                row['activity_version'] = 2
+            elif row['event'] in ('end', 'exec_attempt'):
+                row[periodic] = row['activity_changes']
+                row[evictions] = row['activity_blocks'] - row['activity_addresses']
+                row[delay] = row['activity_blocks'] * 2048
+                row[overlap] = row['activity_divides']
+    # Keep a strict subset as well as equality and zero across the three images.
+    streams['process-2.jsonl'][-1].update(activity_periodic_changes=3, activity_write_evictions=1,
+                                        activity_load_delay_x4=13, activity_overlapped_divides=0)
+    streams['process-1.jsonl'][-1].update(activity_write_evictions=0, activity_load_delay_x4=0)
+    # Only placement and type apply to the failed attempt.
+    streams['process-1.jsonl'][2].update(activity_periodic_changes=reference.U64_MAX,
+                                        activity_write_evictions=reference.U64_MAX,
+                                        activity_load_delay_x4=reference.U64_MAX,
+                                        activity_overlapped_divides=reference.U64_MAX)
+    edits = [
+        (1, 0, 'activity_version', 3), (2, 2, 'locality_version', None),
+        (1, -1, periodic, 3), (2, -1, 'activity_changes', None),
+        (2, 1, evictions, 2),  # Exceeds this image's bound, but fits the process and tree.
+        (2, 1, delay, 4097), (1, -1, evictions, None), (1, -1, delay, None),
+    ]
+    edits.append((2, 1, overlap, streams['process-2.jsonl'][1]['activity_divides'] + 1))
+    for field in (periodic, evictions, delay, overlap):
+        edits.extend([(1, 0, field, 0), (1, 1, field, 0), (1, 3, field, 0),
+                      (1, 2, field, False), (2, 1, field, None), (2, -1, field, 1 << 64)])
+    yield from sample_cases(case, streams, 'activity-v2', edits)
+    # Keep every other counter below overflow even when this sum reaches uint64 max.
+    boundary = {name: [dict(row) for row in rows] for name, rows in streams.items()}
+    limit = reference.U64_MAX // 2048
+    boundary['process-2.jsonl'][1].update(activity_blocks=limit + 1, activity_load_delay_x4=reference.U64_MAX)
+    boundary['process-2.jsonl'][-1][delay] = 0
+    yield from sample_cases(case, boundary, 'activity-v2-load-delay-limit', [
+        (2, 1, 'activity_blocks', limit), (2, -1, delay, 1), (1, -1, delay, 1),
+    ])
+    # Each image is complete but the versions disagree across a fork or exec.
+    legacy = {name: encode(rows) for name, rows in case['files'].items()}
+    child = streams['process-2.jsonl']
+    yield case, {**legacy, 'process-2.jsonl': encode(child)}, 'activity-v2-mixed-fork'
+    child[2]['activity_version'] = 1
+    del child[-1][periodic], child[-1][evictions], child[-1][delay], child[-1][overlap]
+    yield case, {name: encode(rows) for name, rows in streams.items()}, 'activity-v2-mixed-exec'
+    root = case['files']['process-1.jsonl']
+    for field, operation in ((periodic, 'activity-v1-periodic'), (evictions, 'activity-v1-write-evictions'),
+                             (delay, 'activity-v1-load-delay'), (overlap, 'activity-v1-overlapped-divides')):
+        terminal = {**root[-1], field: 0}
+        yield case, {**legacy, 'process-1.jsonl': encode([*root[:-1], terminal])}, operation
+
+
 def rep_locality_cases(vectors):
     """Exercise the optional REP group with a fork and both exec outcomes."""
     case = next(v for v in vectors if v['name'] == 'activity-fork-exec')
@@ -102,11 +175,6 @@ def rep_locality_cases(vectors):
                            rep_movs_bytes=8, rep_stos_bytes=16,
                            rep_locality_movs_wide_bytes=7, rep_locality_movs_stream_bytes=4,
                            rep_locality_stos_wide_bytes=16, rep_locality_stos_stream_bytes=10)
-    files = {name: encode(rows) for name, rows in streams.items()}
-    yield case, files, 'rep-locality'
-
-    # Single-field random mutations rarely reach a complete declaration
-    # with otherwise correct counters. Keep every other row intact.
     edits = [
         (1, 0, 'rep_locality_version', 2),
         (1, 0, 'rep_bytes_enabled', False),
@@ -122,15 +190,7 @@ def rep_locality_cases(vectors):
     ]
     for key in reference.REP_LOCALITY_FIELDS:
         edits.extend([(2, 1, 'rep_locality_' + key, None), (1, -1, 'rep_locality_' + key, 1 << 64)])
-    for pid, index, field, value in edits:
-        name = f'process-{pid}.jsonl'
-        rows = list(streams[name])
-        rows[index] = dict(rows[index])
-        if value is None:
-            del rows[index][field]
-        else:
-            rows[index][field] = value
-        yield case, {**files, name: encode(rows)}, f'rep-locality-{pid}-{index}-{field}'
+    yield from sample_cases(case, streams, 'rep-locality', edits)
 
 
 def mutate(case, index, rng):
@@ -588,6 +648,7 @@ def main(argv=None):
         vectors = json.loads((ROOT / 'tests/protocol_vectors.json').read_text())['cases']
         boundaries = list(boundary_cases(vectors))
         boundaries.extend(rep_locality_cases(vectors))
+        boundaries.extend(activity_v2_cases(vectors))
         if args.export_passed is not None:
             fd = os.open(args.export_passed, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             export = os.fdopen(fd, 'w', encoding='utf-8')

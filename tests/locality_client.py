@@ -111,19 +111,23 @@ def report_for(args, name, binary, live, *, profile=False, latency=False, rep=Tr
         return report
 
 
-def sample_positions(instructions):
+def sample_targets(instructions):
     # All of the single-thread assembly fixtures use blocks shorter
     # than one gap. Their targets therefore depend only on exact work.
-    target, state = 0, 1
+    target, state = 0, 0
     while target < instructions:
-        yield target
+        yield target, state
         if not target:
-            target = 4096
+            target, state = 4096, 1
             continue
         state ^= (state << 13) & 0xffffffff
         state ^= state >> 17
         state ^= (state << 5) & 0xffffffff
         target += 3584 + (state >> 22)
+
+
+def sample_positions(instructions):
+    return (target for target, _ in sample_targets(instructions))
 
 
 def check_modes(args, name, binary, instructions, *, profile=False):
@@ -134,7 +138,13 @@ def check_modes(args, name, binary, instructions, *, profile=False):
     if plain["instructions"] != instructions:
         raise ValueError(f"{name}: {plain['instructions']} instructions, expected {instructions}")
     expected = sum(1 for _ in sample_positions(instructions))
-    if plain["activity"]["version"] != 1 or plain["activity"]["blocks"] != expected:
+    activity = plain["activity"]
+    if (activity["version"] != 2 or not 0 <= activity["periodic_changes"] <= activity["changes"]
+            or not 0 <= activity["write_evictions"] <= activity["blocks"] - activity["addresses"]
+            or not 0 <= activity["overlapped_divides"] <= activity["divides"]
+            or not 0 <= activity["load_delay_x4"] <= 2048 * activity["blocks"]):
+        raise ValueError(f"{name}: invalid activity counters {activity}")
+    if activity["blocks"] != expected:
         raise ValueError(f"{name}: expected {expected} samples, got {plain['activity']['blocks']}")
     return plain
 
@@ -367,6 +377,7 @@ again:
     # Four independent DIVs contribute to the cost even though the
     # per-block observation stores a maximum of three. A 14-instruction
     # loop adds 4*20 - 14 = 66 excess quarter cycles per early sample.
+    # The pressure covers one more issue interval than the capped field.
     binary = assemble(root, "four-divides", f"""
     .text
     .global _start
@@ -390,11 +401,107 @@ again:
 """)
     four = check_modes(args, "four-divides", binary, 8 + 14 * rounds)["activity"]
     loops = loop_samples(3, 14, rounds, 14)
+    pressure = 613 + 16 * ((8 * 20 + 7) // 14)
     if (not four["blocks"] - 2 <= loops <= four["blocks"] or loops < 1000
             or four["divides"] != 3 * loop_samples(3, 14, rounds, 8)
             or four["excess_x4"] != loop_samples(3, 14, rounds, 4) * 66
-            or not 0 <= four["pressure_x128"] - loops * 613 <= 128 * (four["blocks"] - loops)):
+            or not 0 <= four["pressure_x128"] - loops * pressure <= 128 * (four["blocks"] - loops)):
         raise ValueError(f"divider count capped before computing cost {four}")
+
+
+def check_divide_window(args, root):
+    # Vary only the padding, through the 20-quarter-cycle issue floor.
+    # One more instruction changes the sampling window by at most one.
+    rounds = 1 << 16
+    for width in (11, 12, 13, 16, 18, 19, 20, 21):
+        name = f"divide-window-{width}"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %r10d
+    jmp again
+again:
+    mov $21, %eax
+    xor %edx, %edx
+    div %r10d
+    .rept {width - 5}
+    nop
+    .endr
+    dec %ecx
+    jne again
+    cmp $7, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+""")
+        sample = check_modes(args, name, exe, 8 + width * rounds)["activity"]
+        window = min(16, max(8, width - 4))
+        expected = dict(divides=loop_samples(3, width, rounds, window), overlapped_divides=0,
+                        excess_x4=loop_samples(3, width, rounds, 4) * max(0, 20 - width))
+        if any(sample[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected}, got {sample}")
+
+
+def check_divide_stream(args, root):
+    # The divider interval exceeds the ten-instruction issue cost. Only
+    # offsets 0..7 contribute. Every sample after the first in this loop
+    # has a completed stride observation from the preceding sample.
+    rounds = 1 << 16
+    end = 5 + 10 * rounds
+    window = [(pos - 5) % 10 < 8 for pos in sample_positions(end) if pos >= 5]
+    divides, confirmed = sum(window), sum(window[1:])
+    # Displacements on RSI share one stream. RDI moves independently.
+    for name, step, second, third, op, eligible in (
+        ("fixed", 0, "4(%rsi)", "8(%rsi)", "div", False),
+        ("record", 12, "4(%rsi)", "8(%rsi)", "div", True),
+        ("half-line", 32, "4(%rsi)", "8(%rsi)", "div", True),
+        ("over-half", 33, "4(%rsi)", "8(%rsi)", "div", False),
+        ("signed", 12, "4(%rsi)", "$0", "idiv", True),
+        ("one-read", 12, "$0", "$0", "div", False),
+        ("distant", 12, "4(%rsi)", "4096(%rsi)", "div", False),
+        ("stationary", 12, "4(%rsi)", "table(%rip)", "div", False),
+        ("two-streams", 12, "4(%rsi)", "(%rdi)", "div", False),
+    ):
+        name = "divide-stream-" + name
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rsi
+    lea table+16(%rip), %rdi
+    mov $3, %r10d
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    mov (%rsi), %eax
+    add {second}, %eax
+    add {third}, %eax
+    add $21, %eax
+    xor %edx, %edx
+    {op} %r10d
+    add ${step}, %rsi
+    add $4, %rdi
+    dec %ecx
+    jnz again
+    cmp $7, %eax
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {rounds * max(step, 4) + 4096 + 4}
+""")
+        sample = check_modes(args, name, binary, end + 5)["activity"]
+        expected = confirmed if eligible else 0
+        if (sample["divides"] != divides or sample["overlapped_divides"] != expected
+                or not sample["excess_x4"]):
+            raise ValueError(f"{name}: expected {expected} of {divides} overlapping, got {sample}")
+    print("divider stream", confirmed, "of", divides, "samples after confirmation")
 
 
 def check_divider_lanes(args, root):
@@ -507,6 +614,148 @@ fail:
             raise ValueError(f"{name}: {regular} heads, expected {extra} extra per head, got {sample}")
         print(name, "split arithmetic pressure", sample["pressure_x128"])
 
+    # Two packed shifts use the same execution resource even when
+    # they act on different registers. A read anywhere in the block
+    # excludes this term. A separate integer group takes the maximum.
+    for name, left, right, other, extra in (
+        ("plain", "nop", "nop", "nop", 0),
+        ("one", "pslld $1, %xmm0", "nop", "nop", 0),
+        ("word", "psllw $1, %xmm0", "psraw $3, %xmm1", "nop", 171),
+        ("long", "psrld $3, %xmm0", "psrad $1, %xmm0", "nop", 171),
+        ("quad", "psrlq $2, %xmm0", "psllq $2, %xmm1", "bsf %ebx, %esi", 171),
+        ("bytes", "pslldq $1, %xmm0", "psrldq $1, %xmm1", "psrlw $1, %xmm1", 256),
+        ("mixed", "pslld $1, %xmm0", "bsf %ebx, %esi", "nop", 0),
+        ("memory", "nop", "nop", "mov (%rsp), %eax", 0),
+        ("read", "psrld $1, %xmm0", "pslld $1, %xmm1", "mov (%rsp), %eax", 0),
+    ):
+        binary = assemble(root, "packed-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $3, %ebx
+    pxor %xmm0, %xmm0
+    jmp head
+head:
+    pxor %xmm1, %xmm1
+    {left}
+    {right}
+    {other}
+    test %ebx, %ebx
+    jz fail
+    nop
+    dec %ecx
+    jnz head
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+""")
+        sample = check_modes(args, "packed-" + name, binary, 7 + 9 * rounds)["activity"]
+        samples[name] = sample
+        baseline = samples["memory" if name in ("read", "memory") else "plain"]
+        if sample["pressure_x128"] != baseline["pressure_x128"] + regular * extra:
+            raise ValueError(f"{name}: {regular} packed heads, expected {extra} extra, got {sample}")
+        print(name, "packed shift pressure", sample["pressure_x128"])
+
+    # The two loads have no loop-carried address dependence. Vary
+    # the widths and sources of two writes in the conditional block.
+    heads = loop_samples(4, 8, rounds, 6)
+    for name, left, right, extra in (
+        ("wide", "mov %eax", "mov %edx", 0),
+        ("mixed", "mov %al", "mov %edx", 0),
+        ("byte", "mov %al", "mov %dl", 171),
+        ("half", "mov %ax", "mov %dx", 171),
+        ("literal", "movb $7", "mov %dl", 0),
+    ):
+        binary = assemble(root, "writes-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    lea source(%rip), %rbx
+    lea result(%rip), %rbp
+    jmp head
+head:
+    movzwl (%rbx), %eax
+    movzwl 2(%rbx), %edx
+    {left}, (%rbp)
+    {right}, 4(%rbp)
+    test %eax, %eax
+    jz fail
+    dec %ecx
+    jnz head
+    cmpb $7, (%rbp)
+    jne fail
+    cmpb $9, 4(%rbp)
+    jne fail
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .data
+source: .short 7, 9
+result: .quad 0
+""")
+        sample = check_modes(args, "writes-" + name, binary, 11 + 8 * rounds)["activity"]
+        if name == "wide":
+            wide = sample["pressure_x128"]
+        if sample["pressure_x128"] != wide + heads * extra:
+            raise ValueError(f"{name}: {heads} heads, expected {extra} per head, got {sample}")
+        print(name, "narrow write pressure", sample["pressure_x128"])
+
+    # A computed vector address shares the second field with the
+    # sustained group. Whether the base survives cannot erase the
+    # cost of repeated narrow stores.
+    heads = loop_samples(6, 9, rounds, 7)
+    for name, left, right, extra in (
+        ("wide", "mov %eax", "mov %edx", 0),
+        ("byte", "mov %al", "mov %dl", 146),
+    ):
+        name = "vector-writes-" + name
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    lea source(%rip), %rdi
+    lea result(%rip), %rsi
+    mov $7, %eax
+    mov $9, %edx
+    jmp head
+head:
+    lea (%rdi,%rax,4), %rbx
+    movdqu (%rbx), %xmm0
+    movdqu 16(%rbx), %xmm1
+    {left}, (%rsi)
+    {right}, 4(%rsi)
+    test %ecx, %ecx
+    jz fail
+    dec %ecx
+    jnz head
+    cmpb $7, (%rsi)
+    jne fail
+    cmpb $9, 4(%rsi)
+    jne fail
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+source: .skip 64
+result: .skip 8
+""")
+        sample = check_modes(args, name, binary, 13 + 9 * rounds)["activity"]
+        if not extra:
+            wide = sample["pressure_x128"]
+        if (sample["addresses"] != heads or sample["regions"] != 1
+                or sample["pressure_x128"] != wide + heads * extra):
+            raise ValueError(f"{name}: {heads} heads, expected {extra} per head, got {sample}")
+        print(name, "narrow write pressure", sample["pressure_x128"])
+
     # RET reads the return address. Both callees keep that read and
     # return seven. Only the second contains two shifts or rotates.
     heads = loop_samples(3, 7, rounds, 4)
@@ -599,17 +848,41 @@ cell:
     .long 13
 """)
         seen.append(check_modes(args, name, binary, 6 + 6 * rounds)["activity"])
-    baseline = seen[0]
-    unchanged = baseline.pop("changes")
-    cost = baseline.pop("pressure_x128")
-    # The parity surcharge leaves room for 2048 - 128 units. Bit one
-    # retains the original three-instruction direct-read allowance.
-    for mask, extra in ((1, 1920), (2, 1536)):
-        changes = seen[mask].pop("changes") - unchanged
-        pressure = seen[mask].pop("pressure_x128") - cost
-        if changes < 40 or pressure != extra * changes or baseline != seen[mask]:
-            raise ValueError(f"mask {mask}: {changes} changes, {pressure} pressure, {seen}")
-        print("read branch", mask, "pressure", pressure)
+    # The six-instruction loop contains three control transfers.
+    # A matched path adds round(128 * 3 * 7 / 6) to every member.
+    # Derive all raw and discounted changes from the sampled ordinals.
+    for mask, activity in enumerate(seen):
+        last = learned = None
+        changes = periodic = pressure = addresses = latch = 0
+        for index, (target, phase) in enumerate(sample_targets(6 + 6 * rounds)):
+            step, offset = divmod(target - 3, 6)
+            if not 0 <= step < rounds:
+                pressure += 43  # three startup or exit instructions
+                continue
+            # TEST group, one JMP, two instructions in the latch.
+            pressure += 128 if offset <= 3 else 64
+            latch += offset >= 4
+            active = learned is not None and index - learned <= 512
+            if active:
+                pressure += 448
+            if offset <= 2:
+                addresses += 1
+                taken = not ((rounds - step) & mask)
+                if last is not None and last != taken:
+                    changes += 1
+                    periodic += active
+                last = taken
+                if phase % 16 == 0 and rounds - step > 32:
+                    learned = index
+        # Before recognition, retain the one-bit parity surcharge and
+        # the shorter direct-read allowance for the next bit.
+        pressure += (changes - periodic) * (1920 if mask == 1 else 1536)
+        expected = dict(changes=changes, periodic_changes=periodic, pressure_x128=pressure,
+                        addresses=addresses, regions=1, branch_pairs=addresses + latch - 2,
+                        indirect=0, divides=0, excess_x4=0)
+        if (mask and not 0 < periodic < changes) or any(activity[k] != v for k, v in expected.items()):
+            raise ValueError(f"mask {mask}: expected {expected}, got {activity}")
+        print("read branch", mask, expected)
 
 
 def check_activity(args, root):
@@ -910,7 +1183,11 @@ table:
 """)
         length = 7 + consumer.count(";")
         loc = check_modes(args, "exit-" + name, binary, 9 + length * rounds)["locality"]
-        pairs = loop_samples(6, length, rounds, 4) if matched else 0
+        # A NOP before the loop target can consume a sample, but the
+        # hop is eligible only from the target through its branch.
+        skip = int(target == "inner")
+        pairs = sum(6 <= pos < 6 + length * rounds and skip <= (pos - 6) % length < 4
+                    for pos in sample_positions(9 + length * rounds)) if matched else 0
         if loc["serial_pairs"] != pairs or loc["serial_far"] != pairs or loc["parallel_pairs"]:
             raise ValueError(f"exit-{name}: expected {pairs} serial far hops, got {loc}")
         print("exit-" + name, pairs)
@@ -949,6 +1226,388 @@ table:
                 or loc["serial_far"] != (pairs if step > 16 else 0)):
             raise ValueError(f"{name}: expected {pairs} first hops, got {loc}")
         print(name, pairs)
+
+
+def check_chain_pages(args, root):
+    # The same two records alternate in both directions. After the
+    # first observed hop each page bucket is warm. Exactly one span
+    # aliases the two buckets, and two independent chains never pay.
+    rounds = 1 << 16
+    span = 16 << 20
+    hops = loop_samples(6, 4, rounds, 4)
+    for gap, parallel, cost in (
+        (span - 8, False, 0),
+        (span, False, 1024),
+        (span + 4096, False, 2048),
+        (span + 4096, True, 0),
+    ):
+        name = f"chain-pages-{gap}-{'parallel' if parallel else 'serial'}"
+        second = "mov (%rdi), %rdi" if parallel else "nop"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea nodes(%rip), %rbx
+    lea nodes+{gap}(%rip), %rdi
+    mov %rdi, (%rbx)
+    mov %rbx, (%rdi)
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    mov (%rbx), %rbx
+    {second}
+    dec %ecx
+    jne again
+    cmp %rbx, (%rdi)
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+nodes: .skip {gap + 8}
+""")
+        report = check_modes(args, name, exe, 6 + 4 * rounds + 5)
+        sample = report["activity"]
+        field = "parallel" if parallel else "serial"
+        if (hops < 2 or report["locality"][field + "_far"] != hops
+                or sample["load_delay_x4"] != cost):
+            raise ValueError(f"{name}: expected {hops} far pairs and delay {cost}, got {report}")
+
+
+def check_link_delay(args, root):
+    # Four instructions through the call, one return and two latch ops.
+    # Links point back to the first node. Store into a separate field so
+    # every visit traverses exactly the same two pointers.
+    rounds = 1 << 16
+    reads = loop_samples(6, 7, rounds, 4)
+    for kind, delta, offset, cycles in (
+        ("adjacent", 64, 0, 0), ("below", 524288 - 8, 0, 8),
+        ("backwards", -524288, 0, 16), ("limit", 1 << 24, 0, 256),
+        ("different-field", 524288, 8, 0),
+    ):
+        name = "link-delay-" + kind
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea nodes+{max(-delta, 0)}(%rip), %rbx
+    lea nodes+{max(delta, 0)}(%rip), %rdx
+    mov %rdx, (%rbx)
+    mov %rbx, {offset}(%rdx)
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    mov (%rbx), %rdi
+    mov {offset}(%rdi), %rax
+    mov %rax, 8(%rbx)
+    call leaf
+    dec %ecx
+    jne again
+    cmp %rbx, 8(%rbx)
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+leaf:
+    ret
+    .bss
+    .balign 4096
+nodes:
+    .skip {abs(delta) + 16}
+""")
+        sample = check_modes(args, name, binary, 6 + 7 * rounds + 5)["activity"]
+        # Both ends are hot after the first sample. Each new page
+        # contributes cycles * 16 / 4 once, even for the 16 MiB gap.
+        expected = dict(addresses=reads, regions=1, indirect=reads, load_delay_x4=8 * cycles)
+        if not reads or any(sample[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected}, got {sample}")
+        print(name, reads, "samples, delay", sample["load_delay_x4"])
+
+
+def check_scatter_delay(args, root):
+    # Keep the two byte stores fixed while moving the last operand
+    # around a power-of-two buffer. Replay the sampled page history
+    # and the separation between successive observations of the site.
+    rounds = 1 << 16
+    head, width = 8, 12
+    end = 4 + width * rounds
+    visits = [(pos - 4) // width for pos in sample_positions(end)
+              if pos >= 4 and (pos - 4) % width < head]
+    for name, size, step, second, store, after in (
+        ("same", 4096, 8, "mov %dl", "mov %eax", "nop"),
+        ("short", 16384, 8, "mov %dl", "mov %eax", "nop"),
+        ("moving", 8 << 20, 4096, "mov %dl", "mov %eax", "nop"),
+        ("wide", 8 << 20, 4096, "mov %dx", "mov %rax", "nop"),
+        ("one", 8 << 20, 4096, "mov %edx", "mov %eax", "nop"),
+        ("small", 8 << 20, 4096, "mov %dl", "mov %ax", "nop"),
+        ("lost", 8 << 20, 4096, "mov %dl", "mov %eax", "mov %rsi, %rsi"),
+    ):
+        name = "scatter-" + name
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rdi
+    xor %esi, %esi
+    mov ${rounds}, %ecx
+    jmp head
+head:
+    mov first(%rip), %eax
+    mov second(%rip), %edx
+    mov %al, (%rdi)
+    {second}, 4(%rdi)
+    {store}, 8(%rdi,%rsi)
+    {after}
+    test %ecx, %ecx
+    jz fail
+    add ${step}, %esi
+    and ${size - 1}, %esi
+    dec %ecx
+    jne head
+    cmpb $7, 8(%rdi)
+    jne fail
+    cmpb $9, 4(%rdi)
+    jne fail
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .section .rodata
+first: .long 7
+second: .long 9
+    .bss
+    .balign 4096
+table: .skip {size + 16}
+""")
+        sample = check_modes(args, name, exe, end + 7)["activity"]
+        pages = [[] for _ in range(256)]
+        previous, cost = None, 0
+        for i in visits:
+            at = (step * i) % size
+            page = at >> 12
+            bucket = pages[page % 256]
+            if page in bucket:
+                bucket.remove(page)
+            elif previous is not None and abs(at - previous) >= 4096:
+                gap = abs(at - previous)
+                cycles = 256 if gap >= 4194304 else 128 if gap >= 524288 else 64
+                cost += 16 * cycles // head
+            bucket.insert(0, page)
+            del bucket[4:]
+            previous = at
+        expected = 0 if name.endswith(("-one", "-lost", "-small")) else cost
+        if sample["load_delay_x4"] != expected or (size > 4096 and not cost):
+            raise ValueError(f"{name}: expected {expected} delay, got {sample}")
+        print(name, len(visits), "samples, delay", expected)
+
+
+def check_layer_delay(args, root):
+    # Four slots descend through tables eight pages apart. Each index
+    # addresses a separate word of a page numbered by the setup loop.
+    rounds = 1 << 16
+    start = 3 + 6 * 304 + 4
+    end = start + 21 * rounds
+    visits = [(tick, (pos - start) // 21) for tick, pos in enumerate(sample_positions(end))
+              if pos >= start and (pos - start) % 21 >= 13]
+    moving = (24, 16, 8, 0)
+    for kind, bases, shift, mask, step, other_step, dest in (
+        ("moving", moving, 2, 31, 9, 9, "%edx"),
+        ("lost-base", moving, 2, 31, 9, 9, "%edi"),
+        ("kept-index", moving, 2, 31, 9, 9, "%eax"),
+        ("first-only", moving, 2, 31, 9, 0, "%edx"),
+        ("second-only", moving, 2, 31, 0, 9, "%edx"),
+        ("fixed-base", (0, 0, 0, 0), 2, 31, 9, 9, "%edx"),
+        ("fixed-index", moving, 2, 31, 0, 0, "%edx"),
+        ("hot", moving, 0, 3, 8, 0, "%edx"),
+    ):
+        name = "layer-delay-" + kind
+        slots = ", ".join(f"table+{4096 * b}" for b in bases)
+        # Both lanes visit every value of their masks equally often.
+        checksum = (rounds // 2) * (sum(bases) + mask * step + 31 * other_step)
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rsi
+    xor %ecx, %ecx
+    jmp fill
+fill:
+    mov %ecx, (%rsi)
+    mov %ecx, 4(%rsi)
+    add $4096, %rsi
+    inc %ecx
+    cmp $304, %ecx
+    jne fill
+    lea slots(%rip), %rbp
+    xor %r11d, %r11d
+    xor %r9d, %r9d
+    jmp indices
+indices:
+    mov %r11d, %r8d
+    and $3, %r8d
+    lea (%rbp,%r8,8), %r8
+    mov %r11d, %ecx
+    shr ${shift}, %ecx
+    and ${mask}, %ecx
+    imul ${1024 * step}, %ecx, %ecx
+    mov %r11d, %edx
+    shr $7, %edx
+    and $31, %edx
+    imul ${1024 * other_step}, %edx, %edx
+    inc %edx
+    jmp lookup
+lookup:
+    mov (%r8), %rdi
+    mov (%rdi,%rcx,4), %ecx
+    mov (%rdi,%rdx,4), {dest}
+    add %ecx, %r9d
+    add {dest}, %r9d
+    inc %r11d
+    cmp ${rounds}, %r11d
+    jne indices
+    cmp ${checksum}, %r9d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+    .balign 32
+slots:
+    .quad {slots}
+    .bss
+    .balign 4096
+table:
+    .skip 304 * 4096
+""")
+        # At most two of these pages map to any four-way set. A repeated
+        # page is always hot, including the control where base + index
+        # stays on page 24 despite large changes to both components.
+        seen = set()
+        delayed = 0
+        prior_base = prior_indices = prior_tick = None
+        moved = False
+        for tick, visit in visits:
+            base = bases[visit % 4]
+            indices = (((visit >> shift) & mask) * step, ((visit >> 7) & 31) * other_step)
+            changed = prior_base is not None and base != prior_base
+            if moved and changed and tick - prior_tick <= 8:
+                distant = {base + i for i, prev in zip(indices, prior_indices, strict=True)
+                           if abs(i - prev) >= 8}
+                delayed += len(distant - seen)
+            seen.update(base + i for i in indices)
+            prior_base, prior_indices, prior_tick, moved = base, indices, tick, changed
+        sample = check_modes(args, name, binary, end + 5)["activity"]
+        expected = dict(addresses=len(visits), regions=1, indirect=2 * len(visits),
+                        load_delay_x4=delayed * (16 * 64 // 8))
+        if (bool(delayed) != (kind not in ("fixed-base", "fixed-index", "hot"))
+                or any(sample[k] != v for k, v in expected.items())):
+            raise ValueError(f"{name}: expected {expected}, got {sample}")
+        print(name, delayed, "distant pages in", len(visits), "samples, delay", sample["load_delay_x4"])
+
+
+def check_record_bases(args, root):
+    # Four instructions select a pair of positions. The next ten include
+    # both scaled addresses and the branch. Vary the register holding
+    # the final result and include a pair aliased by a displacement.
+    rounds, pages = 1 << 16, 513
+    start = 4 + 5 * pages + 4
+    end = start + 14 * rounds
+    visits = [(rounds - (pos - start) // 14) % 64 for pos in sample_positions(end)
+              if pos >= start and (pos - start) % 14 >= 4]
+    wide = [(8 * i, 8 * ((11 * i + 3) % 64)) for i in range(64)]
+    duplicate = [(a, a) for a, _ in wide]
+    for kind, pairs, extra in (
+        ("wide", wide, 0), ("duplicate", duplicate, 0), ("displaced", duplicate, 1),
+        ("evict", [(64 * (i % 8), 64 * ((i + 3) % 8)) for i in range(64)], 0),
+        ("near", [(i % 8, b) for i, (_, b) in enumerate(wide)], 0),
+        ("aliased", [(a, a + 1) for a, _ in wide], -1),
+        ("surviving", wide, 0),
+        ("lost-first", wide, 0), ("same-base", wide, 0),
+    ):
+        name = "record-bases-" + kind
+        first = "%eax" if kind == "lost-first" else "%esi"
+        base, last = ("%rax", "%eax") if kind == "same-base" else ("%rdx", "%edx")
+        if kind == "surviving":
+            last = "%ebx"
+        shared = int(kind == "displaced")
+        positions = ", ".join(str(1024 * p) for pair in pairs for p in pair)
+        checksum = (rounds // 64) * sum(a + (a if kind == "same-base" else b) + extra + shared for a, b in pairs)
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %r9
+    mov %r9, %rsi
+    xor %eax, %eax
+    jmp fill
+fill:
+    mov %eax, (%rsi)
+    add $4096, %rsi
+    inc %eax
+    cmp ${pages}, %eax
+    jne fill
+    lea positions(%rip), %r8
+    xor %r10d, %r10d
+    mov ${rounds}, %ecx
+    jmp next
+next:
+    mov %ecx, %eax
+    and $63, %eax
+    lea (%r8,%rax,8), %rdi
+    jmp lookup
+lookup:
+    mov (%rdi), %eax
+    mov 4(%rdi), %edx
+    lea (%r9,%rax,4), %rax
+    lea (%r9,%rdx,4), %rdx
+    mov {4096 * shared}(%rax), {first}
+    mov {4096 * extra}({base}), {last}
+    add {first}, %r10d
+    add {last}, %r10d
+    dec %ecx
+    jne next
+    cmp ${checksum}, %r10d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+    .balign 4096
+positions:
+    .long {positions}
+    .bss
+    .balign 4096
+table:
+    .skip {pages * 4096}
+""")
+        # Alignment makes the set mapping a common rotation. The history
+        # uses the bases without displacements, in program order, including
+        # visits before two successive moves of at least eight pages.
+        sets = [[] for _ in range(64)]
+        previous, moved, delay = None, False, 0
+        for i in visits:
+            a, b = pairs[i]
+            far = previous is not None and abs(a - previous) >= 8
+            cold = 0
+            for page in (a, b):
+                recent = sets[page % 64]
+                if page in recent:
+                    recent.remove(page)
+                else:
+                    cold += 1
+                recent.append(page)
+                del recent[:-4]
+            if moved and far and kind not in ("lost-first", "same-base", "aliased"):
+                delay += (16 * 64 * cold + 5) // 10
+            previous, moved = a, far
+        sample = check_modes(args, name, binary, end + 5)["activity"]
+        expected = dict(addresses=len(visits), regions=1, indirect=2 * len(visits), load_delay_x4=delay)
+        if (bool(delay) != (kind in ("wide", "duplicate", "displaced", "evict", "surviving"))
+                or any(sample[k] != v for k, v in expected.items())):
+            raise ValueError(f"{name}: expected {expected}, got {sample}")
+        print(name, len(visits), "samples, delay", delay)
 
 
 def check_updates(args, root):
@@ -1086,6 +1745,272 @@ other:
     # A real count with the high bit set and two recorded streams
     # must never be decoded as the one-read address comparison.
     exercise("many-reads", ["mov (%r9,%rbx,4), %eax"] * 128, 0, destination="%r9", other=True, reads=129)
+
+
+def check_division_visits(args, root):
+    # Each input starts from the same positive value. The quotient
+    # reaches zero on exactly the same iteration as the counter. A
+    # 33-iteration run exceeds the bound by one, even at 64 bits.
+    rounds = 1 << 16
+    for length, predicate, signed in ((4, "rax", False), (7, "rcx", True),
+                                       (32, "rax", False), (33, "rcx", False)):
+        name = f"div-visits-{length}-{predicate}"
+        divide = "cqto; idiv %rbx" if signed else "xor %edx, %edx; div %rbx"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %r8d
+    mov $2, %ebx
+    jmp outer
+outer:
+    mov ${1 << (length - 1)}, %rax
+    mov ${length}, %ecx
+    jmp inner
+inner:
+    {divide}
+    dec %ecx
+    test %{predicate}, %{predicate}
+    jnz inner
+    dec %r8d
+    jnz outer
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+""")
+        width = 3 + length * 5 + 2
+        instructions = 6 + rounds * width
+        activity = check_modes(args, name, exe, instructions)["activity"]
+        pressure, divides, excess, discounted = 0, 0, 0, 0
+        last = None
+        for index, (target, phase) in enumerate(sample_targets(instructions)):
+            if target < 3 or target >= instructions - 3:
+                pressure += 43
+                continue
+            offset = (target - 3) % width
+            if offset < 3:
+                pressure += 43
+                continue
+            if offset >= width - 2:
+                pressure += 64
+                continue
+            trip, pos = divmod(offset - 3, 5)
+            divides += 1
+            # A sign extension adds one cycle to the unadjusted recurrence.
+            residual = 39 if signed else 35
+            charged = residual
+            if last is not None and index - last <= 512:
+                # At these lengths the five-cycle issue floor binds.
+                residual = 15
+                charged = 15 - (15 * (160 - length * 5) + 80) // 160
+                discounted += 1
+            pressure += (128 * (1 + charged) + 2) // 5
+            if pos < 4:
+                excess += residual
+            if trip == length - 1 and phase % 8 == 0 and length <= 32:
+                last = index
+        if bool(discounted) != (length <= 32):
+            raise ValueError(f"{name}: missing sampling control")
+        expected = dict(divides=divides, pressure_x128=pressure, excess_x4=excess)
+        if any(activity[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected} got {activity}")
+
+    # Copy the previous remainder to the divisor before clearing EDX.
+    # A run of unit quotients ends at a non-unit step. Compute the trace
+    # independently, including targets in the outer loop and the latch.
+    for a, b in ((4181, 2584), (19683, 6560)):
+        name = f"remainder-visits-{a}-{b}"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %r8d
+    nop
+    jmp outer
+outer:
+    mov ${a}, %ecx
+    mov ${b}, %edx
+    jmp inner
+inner:
+    mov %ecx, %eax
+    mov %edx, %ecx
+    xor %edx, %edx
+    div %ecx
+    test %edx, %edx
+    jnz inner
+    dec %r8d
+    jnz outer
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+""")
+        quotients = []
+        while b:
+            quotients.append(a // b)
+            a, b = b, a % b
+        width = 3 + 6 * len(quotients) + 2
+        instructions = 6 + rounds * width
+        activity = check_modes(args, name, exe, instructions)["activity"]
+        pressure = divides = excess = run = hidden = resets = 0
+        for target in sample_positions(instructions):
+            offset = (target - 3) % width
+            if target < 3 or target >= instructions - 3 or offset < 3:
+                pressure += 43
+                continue
+            if offset >= width - 2:
+                pressure += 64
+                continue
+            trip, pos = divmod(offset - 3, 6)
+            divides += 1
+            unit = quotients[trip] == 1
+            resets += not unit and run >= 3
+            run = run + 1 if unit else 0
+            hidden += run >= 3
+            # One dependent register copy adds four quarter cycles.
+            residual = 0 if run >= 3 else 44 - 6
+            pressure += (128 * (1 + residual) + 3) // 6
+            if pos < 4:
+                excess += residual
+        if (1 in quotients) != bool(hidden and resets):
+            raise ValueError(f"{name}: missing quotient streak control")
+        expected = dict(divides=divides, overlapped_divides=0,
+                        pressure_x128=pressure, excess_x4=excess)
+        if any(activity[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected} got {activity}")
+
+
+def check_periodic_changes(args, root):
+    # Alternate 4+6 and 6+4 iterations. The negative control holds
+    # both counts fixed, with identical work and sampling positions.
+    rounds = 1 << 18
+    for toggle in (0, 2):
+        name = f"paired-loops-{toggle}"
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $4, %edx
+    jmp pair
+pair:
+    mov %edx, %esi
+    mov $10, %edi
+    sub %esi, %edi
+    jmp first
+first:
+    dec %esi
+    jnz first
+second:
+    dec %edi
+    jnz second
+    xor ${toggle}, %edx
+    dec %ecx
+    jnz pair
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+""")
+        width = 4 + 20 + 3
+        instructions = 3 + rounds * width + 3
+        activity = check_modes(args, name, exe, instructions)["activity"]
+        previous, observed = {}, {}
+        pairs = changes = periodic = 0
+        for index, (target, phase) in enumerate(sample_targets(instructions)):
+            if target < 3 or target >= instructions - 3:
+                continue
+            iteration, offset = divmod(target - 3, width)
+            if offset < 4:
+                continue
+            # Classify the successor of each sampled conditional block
+            # directly from the ordinal of the sampled instruction.
+            split = 4 + 2 * (4 + toggle * (iteration % 2))
+            if offset < split:
+                key, exit_loop = "first", offset >= split - 2
+            elif offset < 24:
+                key, exit_loop = "second", offset >= 22
+            else:
+                key, exit_loop = "tail", iteration == rounds - 1
+            if key in previous:
+                pairs += 1
+                if previous[key] != exit_loop:
+                    changes += 1
+                    if key in observed and index - observed[key] <= 512:
+                        periodic += 1
+                    # A sampled exit following a sampled self-edge can
+                    # reveal a period before the next regular sample.
+                    if toggle and exit_loop and key != "tail" and not phase % 8:
+                        # The thread has one recent period, even when
+                        # both loops qualify.
+                        observed = {key: index}
+            previous[key] = exit_loop
+        expected = dict(branch_pairs=pairs, changes=changes, periodic_changes=periodic)
+        if not changes or bool(periodic) != bool(toggle) or any(activity[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected} got {activity}")
+        print(name, expected)
+
+
+def check_leaf_branches(args, root):
+    # Each arm calls a leaf and tests its own loop counter. Indirect
+    # calls do the same work but cannot authorize a direct path.
+    rounds = 1 << 20
+    instructions = 5 + 7 * rounds + 4
+    active = changed = 0
+    end = last = None
+    for i, (target, phase) in enumerate(sample_targets(instructions)):
+        visit, pos = divmod(target - 5, 7)
+        if not 0 <= visit < rounds:
+            continue
+        live = end is not None and i <= end
+        active += live
+        if pos < 2:
+            right = bool((rounds - visit) & 2)
+            changed += live and last is not None and right != last
+            last = right
+            if not phase % 16 and visit + 32 < rounds:
+                end = i + 512
+
+    samples = []
+    for name, first, second in (("indirect", "*%r8", "*%r9"), ("direct", "one", "two")):
+        binary = assemble(root, "leaf-" + name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    lea one(%rip), %r8
+    lea two(%rip), %r9
+    xor %eax, %eax
+    jmp head
+head:
+    test $2, %ecx
+    jnz other
+    call {first}
+    dec %ecx
+    jnz head
+    sub ${rounds}, %eax
+    mov %eax, %edi
+    mov $60, %eax
+    syscall
+other:
+    call {second}
+    dec %ecx
+    jnz head
+    ud2
+one:
+    inc %eax
+    ret
+two:
+    add $1, %eax
+    ret
+""")
+        samples.append(check_modes(args, "leaf-" + name, binary, instructions)["activity"])
+    before, after = samples
+    # Seven instructions cover four transfers at seven quarter cycles
+    # each. The periodic arms have no extra miss allowance.
+    if (not changed or before["changes"] != after["changes"] or before["periodic_changes"]
+            or after["periodic_changes"] != changed
+            or after["pressure_x128"] - before["pressure_x128"] != 512 * active):
+        raise ValueError(f"leaf paths: {changed} periodic changes, {active} members, got {samples}")
+    print("leaf paths", changed, "periodic changes", active, "members")
 
 
 def check_deferred_activity(args, root):
@@ -1235,6 +2160,11 @@ def check_exit_addresses(args, root):
                          "cmpl $0, (%r10,%rdx); jne fail", False),
         ("lookup", 6, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; test %eax, %eax; jnz fail", True),
         ("lookup-lost", 6, "mov (%rdi), %r10; mov (%r10,%rdx), %r10d; test %r10d, %r10d; jnz fail", False),
+        ("computed-inc", 7, "lea (%rbx,%rdx), %r10; incl (%r10); nop; test %ecx,%ecx; jz fail", True),
+        ("computed-lost", 7, "lea (%rbx,%rdx), %r10; incl (%r10); xor %r10d,%r10d; "
+                             "test %ecx,%ecx; jz fail", False),
+        ("two-writes", 7, "lea (%rbx,%rdx), %r10; incl (%r10); movl $0, (%r10); "
+                          "test %ecx,%ecx; jz fail", False),
         ("inc", 7, "mov (%rdi), %r10; incl (%r10,%rdx); nop; test %ecx,%ecx; jz fail", True),
         ("lost", 7, "mov (%rdi), %r10; incl (%r10,%rdx); xor %r10d,%r10d; test %ecx,%ecx; jz fail", False),
         ("write-back", 7, "mov (%rdi), %r10; mov (%r10,%rdx), %eax; "
@@ -1282,22 +2212,58 @@ table:
             samples.append(check_modes(args, label, binary, instructions)["activity"])
         # Compute motion exactly at sampled iterations, including wraps
         # and intervening samples of the tail or of the entry block.
-        def moves(step, *, near=False):
-            seen = [((iteration + 1) * step) & mask
-                    for pos in sample_positions(instructions) if 5 <= pos < instructions - 5
-                    for iteration, offset in [divmod(pos - 5, length_with_tail)] if offset < length]
-            qualifies = [(abs(a - b) < 32768) == near for a, b in zip(seen, seen[1:])]
-            return sum(a and b for a, b in zip(qualifies, qualifies[1:]))
+        def movements(step, sample):
+            prior = None
+            delays = 0
+            pages = [[] for _ in range(64)]
+            steps = []
+            for pos in sample_positions(instructions):
+                iteration, offset = divmod(pos - 5, length_with_tail)
+                if not 0 <= iteration < rounds or offset >= length:
+                    continue
+                now = ((iteration + 1) * step) & mask
+                page = now >> 12
+                group = pages[page % len(pages)]
+                if page in group:
+                    group.remove(page)
+                elif (name in ("compare", "test", "computed-inc", "lookup") and steps and steps[-1] >= 32768
+                      and abs(now - prior) >= 524288):
+                    # Here only a wrap across the 4 MiB table is large
+                    # enough. A single read already pays 16 cycles.
+                    assert 1 << 20 <= abs(now - prior) < 4 << 20
+                    cycles = 64 if name == "lookup" else 48
+                    delays += (16 * cycles + length // 2) // length
+                group.insert(0, page)
+                del group[4:]
+                if prior is not None:
+                    steps.append(abs(now - prior))
+                prior = now
+            observed = sample.pop("load_delay_x4")
+            if observed != delays:
+                raise ValueError(f"{name}/{step}: expected delay {delays}, got {observed}")
+            return steps
 
+        def qualifying(steps, *, near=False):
+            moves = [(d < 32768) == near for d in steps]
+            return [i for i, (a, b) in enumerate(zip(moves, moves[1:]), 2) if a and b]
+
+        small, large = movements(4, samples[0]), movements(128, samples[1])
         extra = (128 * 64 + length // 2) // length
-        hits = moves(128) - moves(4)
+        hits = len(qualifying(large)) - len(qualifying(small))
+        expected = extra * hits
         if name.startswith("lookup"):
-            # Small steps can hide the last of the two reads. Round
-            # the two per-block totals before taking their difference.
-            extra = (128 * 5 + length // 2) // length - (128 * 3 + length // 2) // length
-            hits = moves(4, near=True) - moves(128, near=True)
+            # The same non-self successor repeats on every visit.
+            # After sixteen matches, a local pair can hide both reads.
+            # Round each complete pressure term before subtraction.
+            def reduction(i):
+                reads = 0 if i >= 17 else 1
+                return (128 * 5 + length // 2) // length - (128 * (1 + 2 * reads) + length // 2) // length
+
+            local, scattered = qualifying(small, near=True), qualifying(large, near=True)
+            hits = len(local) - len(scattered)
+            expected = sum(map(reduction, local)) - sum(map(reduction, scattered))
         observed = samples[1].pop("pressure_x128") - samples[0].pop("pressure_x128")
-        if hits < 100 or samples[0] != samples[1] or observed != (extra * hits if eligible else 0):
+        if hits < 100 or samples[0] != samples[1] or observed != (expected if eligible else 0):
             raise ValueError(f"{name}: {hits} combinations, pressure difference {observed}, {samples}")
         print(name, "exit address pressure", observed)
 
@@ -1422,6 +2388,66 @@ table:
     print("distinct stream pressure", pressure)
 
 
+def check_dense_writes(args, root):
+    # Trace the sampled entry registers independently. LEA advances the
+    # destination before the store, so the entry proxy is one step behind.
+    passes = 4
+    for size, read in ((1 << 24, False), (1 << 25, False), (1 << 25, True)):
+        name = f"dense-{'update' if read else 'write'}-{size >> 20}MiB"
+        rounds = size // 16
+        instructions = 4 + passes * (5 + 4 * rounds)
+        exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${passes}, %esi
+outer:
+    lea table-16(%rip), %rdi
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    lea 16(%rdi), %rdi
+    {'incb (%rdi)' if read else 'movb $1, (%rdi)'}
+    dec %ecx
+    jnz again
+    dec %esi
+    jnz outer
+    mov $60, %eax
+    xor %edi, %edi
+    syscall
+    .bss
+    .balign 4096
+table:
+    .zero {size}
+""")
+        sample = check_modes(args, name, exe, instructions)["activity"]
+        recent = [[] for _ in range(1024)]
+        addresses = regions = evictions = 0
+        for pos in sample_positions(instructions):
+            if pos < 1 or pos >= instructions - 3:
+                continue
+            step = ((pos - 1) % (5 + 4 * rounds) - 3) // 4
+            # Need an immediate return to the same basic block.
+            if not 0 <= step < rounds - 1:
+                continue
+            page = (step - 1) * 16 // 4096
+            group = recent[page % len(recent)]
+            if read:
+                addresses += 1
+            if page in group:
+                group.remove(page)
+            elif read:
+                regions += 1
+            elif len(group) == 4:
+                evictions += 1
+            group.insert(0, page)
+            del group[4:]
+        expected = dict(addresses=addresses, regions=regions, write_evictions=evictions)
+        if bool(evictions) != (size > 1 << 24 and not read) or any(sample[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected}, got {sample}")
+        print(name, expected)
+
+
 def check_store_pages(args, root):
     rounds = 1 << 21
     instructions = 7 + 7 * rounds
@@ -1513,12 +2539,12 @@ def check_tree(args, root):
             other = "parallel" if bucket == "serial" else "serial"
             if (row["instructions"] != expected or pairs < 500 or observation[other + "_pairs"] or
                     observation[bucket + "_far"] != int(far) * pairs or
-                    row["activity"]["version"] != 1 or row["activity"]["blocks"] < pairs):
+                    row["activity"]["version"] != 2 or row["activity"]["blocks"] < pairs):
                 raise ValueError(f"unexpected tree segment: {row}")
         for group in [*report["processes"], report]:
             included = [s for s in segments if group is report or s["pid"] == group["pid"]]
             for field in ("locality", "activity"):
-                expected = {k: 1 if k == "version" else sum(s[field][k] for s in included)
+                expected = {k: (2 if field == "activity" else 1) if k == "version" else sum(s[field][k] for s in included)
                             for k in included[0][field]}
                 if group[field] != expected:
                     raise ValueError(f"wrong aggregate {field}: {group[field]} vs {expected}")
@@ -1551,16 +2577,27 @@ def main():
         check_rep_registers(args, Path(tmp))
         check_register_flow(args, Path(tmp))
         check_divider(args, Path(tmp))
+        check_divide_window(args, Path(tmp))
+        check_divide_stream(args, Path(tmp))
         check_divider_lanes(args, Path(tmp))
         check_split_arithmetic(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_sample_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))
+        check_chain_pages(args, Path(tmp))
+        check_link_delay(args, Path(tmp))
+        check_scatter_delay(args, Path(tmp))
+        check_layer_delay(args, Path(tmp))
+        check_record_bases(args, Path(tmp))
         check_updates(args, Path(tmp))
         check_scalar_stores(args, Path(tmp))
+        check_division_visits(args, Path(tmp))
+        check_periodic_changes(args, Path(tmp))
+        check_leaf_branches(args, Path(tmp))
         check_deferred_activity(args, Path(tmp))
         check_exit_addresses(args, Path(tmp))
         check_streams(args, Path(tmp))
+        check_dense_writes(args, Path(tmp))
         check_store_pages(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))

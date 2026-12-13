@@ -244,6 +244,13 @@ fn activity_start(pid: u32, image: u64) -> Value {
     row
 }
 
+const ACTIVITY_V2_FIELDS: [&str; 4] = [
+    "activity_periodic_changes",
+    "activity_write_evictions",
+    "activity_load_delay_x4",
+    "activity_overlapped_divides",
+];
+
 fn activity(counts: [u64; ACTIVITY_COUNT]) -> Value {
     let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128] =
         counts;
@@ -289,6 +296,12 @@ fn activity_preserves_legacy_absence_zeroes_and_maximum_unsigned_bounds() {
         assert!(row.get("activity").is_none());
         assert_eq!(row["locality"]["version"], 1);
     }
+    for key in ACTIVITY_V2_FIELDS {
+        let mut extra = legacy.clone();
+        extra[1][key] = json!(0);
+        write_rows(dir.path(), 1, &extra);
+        assert_invalid(&collect(dir.path(), 1));
+    }
 
     let max = u64::MAX;
     for counts in [
@@ -307,6 +320,119 @@ fn activity_preserves_legacy_absence_zeroes_and_maximum_unsigned_bounds() {
         assert_eq!(result["valid"], true, "{result}");
         for row in [&result, &result["processes"][0], &result["segments"][0]] {
             assert_eq!(row["activity"], activity(counts));
+            assert_eq!(
+                durante::collect::activity_from_report(&row["activity"]),
+                Some(counts)
+            );
+        }
+    }
+}
+
+#[test]
+fn activity_v2_requires_all_counters_even_when_zero_and_preserves_rep_locality() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |rows: &[Value]| {
+        write_rows(dir.path(), 1, rows);
+        collect(dir.path(), 1)
+    };
+    let mut rows = [
+        rep_locality_start(1, 1),
+        rep_locality_end(1, 1, 2, [7, 1, 5, 4]),
+    ];
+    rows[0]["activity_version"] = json!(2);
+    rows[1]["activity_blocks"] = json!(3);
+    rows[1]["activity_branch_pairs"] = json!(2);
+    for key in ACTIVITY_V2_FIELDS {
+        rows[1][key] = json!(0);
+    }
+    let result = run(&rows);
+    let mut expected = activity([3, 2, 1, 1, 1, 1, 1, 1, 1]);
+    expected["version"] = json!(2);
+    expected["periodic_changes"] = json!(0);
+    expected["write_evictions"] = json!(0);
+    expected["load_delay_x4"] = json!(0);
+    expected["overlapped_divides"] = json!(0);
+    for row in [&result, &result["processes"][0], &result["segments"][0]] {
+        assert_eq!(row["activity"], expected);
+        assert!(durante::collect::activity_from_report(&row["activity"]).is_none());
+        assert_eq!(row["rep_locality"], rep_locality([7, 1, 5, 4]));
+    }
+    for key in ACTIVITY_V2_FIELDS
+        .into_iter()
+        .chain(["activity_pressure_x128"])
+    {
+        let mut missing = rows.clone();
+        missing[1].as_object_mut().unwrap().remove(key);
+        assert_invalid(&run(&missing));
+    }
+    for (index, key, value) in [
+        (0, "activity_version", json!(1)),
+        (0, "activity_version", json!(3)),
+        (1, "activity_periodic_changes", json!(2)),
+        (1, "activity_write_evictions", json!(3)),
+        (1, "activity_load_delay_x4", json!(6145)),
+        (1, "activity_overlapped_divides", json!(2)),
+    ] {
+        let mut invalid = rows.clone();
+        invalid[index][key] = value;
+        assert_invalid(&run(&invalid));
+    }
+    for key in ACTIVITY_V2_FIELDS {
+        let mut misplaced = rows.clone();
+        misplaced[0][key] = json!(0);
+        assert_invalid(&run(&misplaced));
+        for value in [json!(-1), json!(false), json!(0.0), Value::Null] {
+            let mut invalid = rows.clone();
+            invalid[1][key] = value;
+            assert_invalid(&run(&invalid));
+        }
+    }
+    rows[1]["activity_write_evictions"] = json!(2);
+    rows[1]["activity_load_delay_x4"] = json!(6144);
+    rows[1]["activity_pressure_x128"] = json!(6144);
+    let result = run(&rows);
+    assert_eq!(result["activity"]["write_evictions"], 2);
+    assert_eq!(result["activity"]["load_delay_x4"], 6144);
+    for key in [
+        "activity_blocks",
+        "activity_branch_pairs",
+        "activity_changes",
+        "activity_periodic_changes",
+    ] {
+        rows[1][key] = json!(u64::MAX);
+    }
+    assert_eq!(run(&rows)["activity"]["periodic_changes"], u64::MAX);
+    // Even at the maximum block count, one read rules out one eviction.
+    rows[1]["activity_write_evictions"] = json!(u64::MAX);
+    assert_invalid(&run(&rows));
+    rows[1]["activity_addresses"] = json!(0);
+    rows[1]["activity_regions"] = json!(0);
+    assert_eq!(run(&rows)["activity"]["write_evictions"], u64::MAX);
+}
+
+#[test]
+fn activity_v2_overlapped_divides_are_a_subset_of_observed_divides() {
+    let dir = tempfile::tempdir().unwrap();
+    for (blocks, divides) in [(0, 0), (1, 0), (1, 3), (u64::MAX / 3, u64::MAX)] {
+        let mut rows = [
+            activity_start(1, 1),
+            activity_end(1, 1, 2, [blocks, 0, 0, divides, 0, 0, 0, 0, 0]),
+        ];
+        rows[0]["activity_version"] = json!(2);
+        for key in ACTIVITY_V2_FIELDS {
+            rows[1][key] = json!(0);
+        }
+        rows[1]["activity_overlapped_divides"] = json!(divides);
+        write_rows(dir.path(), 1, &rows);
+        let result = collect(dir.path(), 1);
+        for row in [&result, &result["processes"][0], &result["segments"][0]] {
+            assert_eq!(row["activity"]["divides"], divides);
+            assert_eq!(row["activity"]["overlapped_divides"], divides);
+        }
+        if let Some(excess) = divides.checked_add(1) {
+            rows[1]["activity_overlapped_divides"] = json!(excess);
+            write_rows(dir.path(), 1, &rows);
+            assert_invalid(&collect(dir.path(), 1));
         }
     }
 }
@@ -338,6 +464,10 @@ fn activity_requires_all_typed_fields_locality_and_consistent_counts() {
         (1, "activity_regions", json!(2)),
         (1, "activity_pressure_x128", json!(4097)),
         (1, "activity_pressure_x128", json!(false)),
+        (1, "activity_periodic_changes", json!(0)),
+        (1, "activity_write_evictions", json!(0)),
+        (1, "activity_load_delay_x4", json!(0)),
+        (1, "activity_overlapped_divides", json!(0)),
     ] {
         let mut rows = records.clone();
         rows[index][key] = value;
@@ -408,6 +538,76 @@ fn activity_checks_selected_exec_and_fork_totals_without_wrapping() {
         activity([3; ACTIVITY_COUNT])
     );
     assert_eq!(result["activity"], activity([6, 5, 5, 7, 8, 9, 6, 5, 4100]));
+    let mut v2_root = root.clone();
+    v2_root[0]["activity_version"] = json!(2);
+    v2_root[2]["activity_blocks"] = json!(4);
+    v2_root[2]["activity_periodic_changes"] = json!(1);
+    v2_root[2]["activity_write_evictions"] = json!(2);
+    v2_root[2]["activity_load_delay_x4"] = json!(11);
+    v2_root[2]["activity_overlapped_divides"] = json!(2);
+    v2_root[3]["activity_version"] = json!(2);
+    v2_root[4]["activity_periodic_changes"] = json!(0);
+    v2_root[4]["activity_write_evictions"] = json!(0);
+    v2_root[4]["activity_load_delay_x4"] = json!(5);
+    v2_root[4]["activity_overlapped_divides"] = json!(1);
+    let mut v2_children = children.clone();
+    v2_children[0]["activity_version"] = json!(2);
+    v2_children[1]["activity_blocks"] = json!(4);
+    v2_children[1]["activity_periodic_changes"] = json!(2);
+    v2_children[1]["activity_write_evictions"] = json!(1);
+    v2_children[1]["activity_load_delay_x4"] = json!(7);
+    v2_children[1]["activity_overlapped_divides"] = json!(3);
+    let mut expected = result;
+    for (level, blocks, periodic, evictions, delay, overlapped) in [
+        ("", 9, 3, 3, 23, 6),
+        ("/processes/0", 5, 1, 2, 16, 3),
+        ("/processes/1", 4, 2, 1, 7, 3),
+        ("/segments/0", 4, 1, 2, 11, 2),
+        ("/segments/1", 1, 0, 0, 5, 1),
+        ("/segments/2", 4, 2, 1, 7, 3),
+    ] {
+        let activity = &mut expected.pointer_mut(level).unwrap()["activity"];
+        activity["version"] = json!(2);
+        activity["blocks"] = json!(blocks);
+        activity["periodic_changes"] = json!(periodic);
+        activity["write_evictions"] = json!(evictions);
+        activity["load_delay_x4"] = json!(delay);
+        activity["overlapped_divides"] = json!(overlapped);
+    }
+    assert_eq!(run(&v2_root, &v2_children), expected);
+    // A spare divide in the first image cannot cover an excess in the second.
+    let mut excess = v2_root.clone();
+    excess[4]["activity_overlapped_divides"] = json!(2);
+    assert_invalid(&run(&excess, &v2_children));
+    assert_invalid(&run(&v2_root, &children));
+    let mut mixed = v2_root.clone();
+    mixed[3..].clone_from_slice(&root[3..]);
+    assert_invalid(&run(&mixed, &v2_children));
+    for key in ACTIVITY_V2_FIELDS {
+        let mut missing = v2_root.clone();
+        missing[2].as_object_mut().unwrap().remove(key);
+        assert_invalid(&run(&missing, &v2_children));
+    }
+    // The mathematical bound exceeds u64 here. The total must remain exact.
+    let mut delay = v2_children.clone();
+    delay[1]["activity_blocks"] = json!(u64::MAX / 2048 + 1);
+    delay[1]["activity_load_delay_x4"] = json!(u64::MAX - 16);
+    assert_eq!(run(&v2_root, &delay)["activity"]["load_delay_x4"], u64::MAX);
+    delay[1]["activity_load_delay_x4"] = json!(u64::MAX - 15);
+    assert_invalid(&run(&v2_root, &delay));
+    let mut delay = v2_root.clone();
+    delay[2]["activity_blocks"] = json!(u64::MAX / 2048 + 1);
+    delay[2]["activity_load_delay_x4"] = json!(u64::MAX);
+    assert_invalid(&run(&delay, &v2_children));
+    let mut full = v2_children.clone();
+    full[1]["activity_blocks"] = json!(u64::MAX - 5);
+    full[1]["activity_write_evictions"] = json!(u64::MAX - 8);
+    assert_eq!(
+        run(&v2_root, &full)["activity"]["write_evictions"],
+        u64::MAX - 6
+    );
+    full[1]["activity_blocks"] = json!(u64::MAX - 4);
+    assert_invalid(&run(&v2_root, &full));
     for index in [0, 2, 3, 4] {
         let mut mixed = root.clone();
         mixed[index]
@@ -461,6 +661,31 @@ fn activity_discards_failed_exec_semantics_but_still_checks_types_and_placement(
         collect(dir.path(), 1)["activity"],
         activity([1; ACTIVITY_COUNT])
     );
+    let mut v2 = rows.clone();
+    v2[0]["activity_version"] = json!(2);
+    for key in ACTIVITY_V2_FIELDS {
+        v2[3][key] = json!(0);
+    }
+    v2[1]["activity_changes"] = json!(0);
+    write_rows(dir.path(), 1, &v2);
+    assert_eq!(collect(dir.path(), 1)["activity"]["periodic_changes"], 0);
+    for key in ACTIVITY_V2_FIELDS {
+        let mut discarded = v2.clone();
+        discarded[1][key] = json!(u64::MAX);
+        write_rows(dir.path(), 1, &discarded);
+        let result = collect(dir.path(), 1);
+        assert_eq!(result["activity"]["periodic_changes"], 0);
+        assert_eq!(result["activity"]["write_evictions"], 0);
+        assert_eq!(result["activity"]["load_delay_x4"], 0);
+        assert_eq!(result["activity"]["overlapped_divides"], 0);
+        discarded[1][key] = json!(true);
+        write_rows(dir.path(), 1, &discarded);
+        assert_invalid(&collect(dir.path(), 1));
+        discarded[1][key] = json!(0);
+        discarded[2][key] = json!(0);
+        write_rows(dir.path(), 1, &discarded);
+        assert_invalid(&collect(dir.path(), 1));
+    }
     rows[1]["activity_pressure_x128"] = json!(-1);
     write_rows(dir.path(), 1, &rows);
     assert_invalid(&collect(dir.path(), 1));

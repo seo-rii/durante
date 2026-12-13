@@ -345,6 +345,143 @@ def advertise_rep_locality(streams):
     return streams
 
 
+class ActivityV2Tests(unittest.TestCase):
+    additions = ('periodic_changes', 'write_evictions', 'load_delay_x4', 'overlapped_divides')
+
+    @staticmethod
+    def enabled(streams):
+        streams = advertise_rep_locality(streams)
+        for rows in streams.values():
+            for row in rows:
+                if row['event'] == 'start':
+                    row['activity_version'] = 2
+                elif row['event'] in ('exec_attempt', 'end'):
+                    row.update(activity_periodic_changes=0, activity_write_evictions=0,
+                               activity_load_delay_x4=0, activity_overlapped_divides=0)
+        return streams
+
+    def test_fork_exec_preserve_raw_changes_and_version(self):
+        tree = fork_tree()
+        tree[1][2:] = [end(1, seq=3, kind='exec_attempt'), start(1, 2), end(1, 2)]
+        streams = self.enabled(tree)
+        terminals = streams[1][2], streams[1][-1], streams[2][-1]
+        for row, changes, evictions, delay in zip(terminals, (2, 0, 4), (0, 3, 1), (8192, 0, 13)):
+            row.update(activity_blocks=4, activity_branch_pairs=4, activity_changes=4, activity_addresses=1,
+                       activity_periodic_changes=changes, activity_write_evictions=evictions,
+                       activity_pressure_x128=8192, activity_load_delay_x4=delay,
+                       activity_divides=4, activity_overlapped_divides=changes)
+        report = m.aggregate(streams, 1)
+        self.assertEqual([r['activity']['periodic_changes'] for r in report['segments']], [2, 0, 4])
+        self.assertEqual([r['activity']['periodic_changes'] for r in report['processes']], [2, 4])
+        self.assertEqual(report['activity']['periodic_changes'], 6)
+        self.assertEqual(report['activity']['changes'], 12)
+        self.assertEqual([r['activity']['write_evictions'] for r in report['segments']], [0, 3, 1])
+        self.assertEqual([r['activity']['write_evictions'] for r in report['processes']], [3, 1])
+        self.assertEqual(report['activity']['write_evictions'], 4)
+        self.assertEqual([r['activity']['load_delay_x4'] for r in report['segments']], [8192, 0, 13])
+        self.assertEqual([r['activity']['load_delay_x4'] for r in report['processes']], [8192, 13])
+        self.assertEqual(report['activity']['load_delay_x4'], 8205)
+        self.assertEqual([r['activity']['overlapped_divides'] for r in report['segments']], [2, 0, 4])
+        self.assertEqual([r['activity']['overlapped_divides'] for r in report['processes']], [2, 4])
+        self.assertEqual(report['activity']['overlapped_divides'], 6)
+        self.assertEqual(report['activity']['divides'], 12)
+        for row in [report, *report['segments'], *report['processes']]:
+            self.assertEqual(row['activity']['version'], 2)
+            self.assertEqual(row['rep_locality']['version'], 1)
+        for pid, index, last in ((1, 0, 2), (1, 3, 4), (2, 0, 1)):
+            bad = copy.deepcopy(streams)
+            bad[pid][index]['activity_version'] = 1
+            for key in self.additions:
+                del bad[pid][last]['activity_' + key]
+            with self.subTest(pid=pid, index=index), self.assertRaisesRegex(m.Invalid, 'mixed activity'):
+                m.aggregate(bad, 1)
+        # Each count would still fit the process and tree totals.
+        for field, value in (('activity_write_evictions', 4), ('activity_load_delay_x4', 8193),
+                             ('activity_overlapped_divides', 5)):
+            bad = copy.deepcopy(streams)
+            bad[1][2][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(m.Invalid, 'invalid activity counts'):
+                m.aggregate(bad, 1)
+
+    def test_exact_fields_even_when_zero(self):
+        tree = {1: [start(1), end(1, kind='exec_attempt'), start(1, 2), end(1, 2)]}
+        self.assertEqual(len(m.ACTIVITY_FIELDS), 9)
+        self.assertEqual(m.ACTIVITY_V2_FIELDS, (*m.ACTIVITY_FIELDS, *self.additions))
+        for index in (1, 3):
+            for key in m.ACTIVITY_V2_FIELDS:
+                streams = self.enabled(tree)
+                del streams[1][index]['activity_' + key]
+                with self.subTest(index=index, key=key), self.assertRaises(m.Invalid):
+                    m.aggregate(streams, 1)
+            for streams in (advertise_rep_locality(tree), copy.deepcopy(tree)):
+                report = m.aggregate(streams, 1)
+                for row in [report, *report['segments'], *report['processes']]:
+                    for key in self.additions:
+                        self.assertNotIn(key, row.get('activity', {}))
+                for key in self.additions:
+                    streams[1][index]['activity_' + key] = 0
+                    with self.subTest(index=index, key=key), self.assertRaises(m.Invalid):
+                        m.aggregate(streams, 1)
+                    del streams[1][index]['activity_' + key]
+
+    def test_bounds_placement_and_discarded_checkpoint(self):
+        tree = {1: [start(1), end(1, kind='exec_attempt'),
+                    event(1, 1, 3, 'exec_failed', syscall=59, result=-2), end(1, seq=4)]}
+        streams = self.enabled(tree)
+        edits = [(0, 'activity_version', 3), (-1, 'activity_version', 2)]
+        for key in self.additions:
+            field = 'activity_' + key
+            del streams[1][1][field]
+            self.assertEqual(m.aggregate(streams, 1)['activity'][key], 0)
+            for records in (copy.deepcopy(tree), advertise_rep_locality(tree), copy.deepcopy(streams)):
+                expected = m.aggregate(records, 1)
+                records[1][1][field] = m.U64_MAX
+                self.assertEqual(m.aggregate(records, 1), expected)
+                records[1][1][field] = False
+                with self.assertRaises(m.Invalid):
+                    m.aggregate(records, 1)
+            edits.extend([(0, field, 0), (2, field, 0)])
+            edits.extend((-1, field, x) for x in (1, 1 << 64, -1, False, 0.0, None))
+        for index, key, value in edits:
+            bad = copy.deepcopy(streams)
+            bad[1][index][key] = value
+            with self.subTest(index=index, key=key, value=value), self.assertRaises(m.Invalid):
+                m.aggregate(bad, 1)
+
+    def test_uint64_boundary_and_tree_overflow(self):
+        streams = self.enabled(fork_tree())
+        streams[1][-1].update(activity_blocks=m.U64_MAX, activity_branch_pairs=m.U64_MAX,
+                              activity_changes=m.U64_MAX, activity_periodic_changes=m.U64_MAX,
+                              activity_write_evictions=m.U64_MAX, activity_load_delay_x4=m.U64_MAX,
+                              activity_divides=m.U64_MAX, activity_overlapped_divides=m.U64_MAX)
+        counts = m.aggregate(streams, 1)['activity']
+        for key in self.additions:
+            self.assertEqual(counts[key], m.U64_MAX)
+        streams[1][-1]['activity_addresses'] = 1
+        with self.assertRaisesRegex(m.Invalid, 'invalid activity counts'):
+            m.aggregate(streams, 1)
+        streams[1][-1]['activity_addresses'] = 0
+        streams[2][-1].update(activity_blocks=1, activity_branch_pairs=1,
+                              activity_changes=1, activity_periodic_changes=1, activity_write_evictions=1)
+        with self.assertRaisesRegex(m.Invalid, 'tree counter overflow'):
+            m.aggregate(streams, 1)
+
+    def test_load_delay_exact_bound_and_isolated_overflow(self):
+        # Only the delay sum overflows. Cover addition across both exec and fork.
+        images = {1: [start(1), end(1, kind='exec_attempt'), start(1, 2), end(1, 2)]}
+        for tree, pid in ((images, 1), (fork_tree(), 2)):
+            streams = self.enabled(tree)
+            first, second = streams[1][-1], streams[pid][1]
+            first.update(activity_blocks=m.U64_MAX // 2048, activity_load_delay_x4=m.U64_MAX)
+            with self.subTest(pid=pid), self.assertRaisesRegex(m.Invalid, 'invalid activity counts'):
+                m.aggregate(streams, 1)
+            first['activity_blocks'] += 1
+            self.assertEqual(m.aggregate(streams, 1)['activity']['load_delay_x4'], m.U64_MAX)
+            second.update(activity_blocks=1, activity_load_delay_x4=1)
+            with self.subTest(pid=pid), self.assertRaisesRegex(m.Invalid, 'tree counter overflow'):
+                m.aggregate(streams, 1)
+
+
 class REPLocalityTests(unittest.TestCase):
     def test_optional_group_is_distinct_from_observed_zero(self):
         streams = advertise_rep_locality({1: [start(1), end(1)]})

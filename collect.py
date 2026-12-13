@@ -26,8 +26,10 @@ REP_BREAKDOWN_RAW_FIELDS = tuple('rep_' + field for field in REP_BREAKDOWN_FIELD
 LOCALITY_FIELDS = ('serial_pairs', 'serial_far', 'parallel_pairs', 'parallel_far')
 ACTIVITY_FIELDS = ('blocks', 'branch_pairs', 'changes', 'divides', 'indirect', 'excess_x4',
                    'addresses', 'regions', 'pressure_x128')
+ACTIVITY_V2_FIELDS = (*ACTIVITY_FIELDS, 'periodic_changes', 'write_evictions', 'load_delay_x4',
+                      'overlapped_divides')
 REP_LOCALITY_FIELDS = ('movs_wide_bytes', 'movs_stream_bytes', 'stos_wide_bytes', 'stos_stream_bytes')
-SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_FIELDS, 'rep_locality': REP_LOCALITY_FIELDS}
+SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_V2_FIELDS, 'rep_locality': REP_LOCALITY_FIELDS}
 SAMPLE_FIELDS = {group + '_' + field: group for group, keys in SAMPLES.items() for field in keys}
 
 
@@ -117,7 +119,7 @@ def validate_field_types(record):
                 require('latency_bound_version' not in record and 'meter_protection_version' not in record,
                         'locality requires plain mode')
             elif key == 'activity_version':
-                require(value == 1, 'unsupported activity capability')
+                require(value in (1, 2), 'unsupported activity capability')
                 require(record.get('event') == 'start', 'activity capability outside start')
                 require('locality_version' in record, 'activity requires locality')
             elif key == 'rep_locality_version':
@@ -259,8 +261,15 @@ def validate_rep_locality(summary):
                     <= summary['rep_breakdown'][kind + '_bytes'], 'invalid REP locality counts')
 
 
+def sample_fields(group, version):
+    if version is None:
+        return ()
+    return ACTIVITY_FIELDS if group == 'activity' and version == 1 else SAMPLES[group]
+
+
 def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_version=None,
-             operand_bytes_enabled=False, samples=()):
+             operand_bytes_enabled=False, samples=None):
+    samples = samples or {}
     values = {key: uint(record.get(key), key) for key in FIELDS}
     require(record.get('valid') is True and record.get('accounting_error') is False,
             'invalid terminal accounting')
@@ -309,11 +318,13 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
         require(values['signals_observed'] == 0, 'memory operand bytes interrupted by signal')
         result['memory_operand_bytes'] = {
             'version': 1, 'bytes': uint(record['memory_operand_bytes'], 'memory_operand_bytes')}
-    for group, keys in SAMPLES.items():
-        require(all(((group + '_' + field) in record) == (group in samples) for field in keys),
+    for group, known in SAMPLES.items():
+        version = samples.get(group)
+        keys = sample_fields(group, version)
+        require(all(((group + '_' + field) in record) == (field in keys) for field in known),
                 group + ' capability mismatch')
-        if group in samples:
-            result[group] = {'version': 1,
+        if keys:
+            result[group] = {'version': version,
                              **{k: uint(record[group + '_' + k], group + '_' + k) for k in keys}}
     if 'locality' in samples:
         locality = result['locality']
@@ -322,17 +333,21 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
     if 'activity' in samples:
         activity = result['activity']
         blocks = activity['blocks']
-        require(activity['changes'] <= activity['branch_pairs'] <= blocks and
+        require(activity.get('periodic_changes', 0) <= activity['changes'] <= activity['branch_pairs'] <= blocks and
                 activity['regions'] <= activity['addresses'] <= blocks and
+                activity.get('write_evictions', 0) <= blocks - activity['addresses'] and
+                activity.get('overlapped_divides', 0) <= activity['divides'] and
                 max(activity['divides'], activity['indirect']) <= 3 * blocks and
                 activity['excess_x4'] <= 127 * blocks and
-                activity['pressure_x128'] <= 2048 * blocks, 'invalid activity counts')
+                max(activity['pressure_x128'], activity.get('load_delay_x4', 0)) <= 2048 * blocks,
+                'invalid activity counts')
     validate_rep_locality(result)
     return result
 
 
 def empty_samples(groups):
-    return {k: {'version': 1, **dict.fromkeys(SAMPLES[k], 0)} for k in groups}
+    return {k: {'version': version, **dict.fromkeys(sample_fields(k, version), 0)}
+            for k, version in groups.items()}
 
 
 def add_latency_bound(total, values):
@@ -415,12 +430,12 @@ def aggregate(streams, root_pid):
                 require(operand_bytes_enabled is None or operand_bytes_enabled == operand_bytes,
                         'mixed memory operand bytes capabilities')
                 operand_bytes_enabled = operand_bytes
-                current = tuple(k for k in SAMPLES if k + '_version' in record)
+                current = {k: record[k + '_version'] for k in SAMPLES if k + '_version' in record}
                 if samples is None:
                     samples = current
                     sample_totals = empty_samples(samples)
                 for group in SAMPLES:
-                    require((group in current) == (group in samples), 'mixed ' + group + ' capabilities')
+                    require(current.get(group) == samples.get(group), 'mixed ' + group + ' capabilities')
                 origin = record.get('origin'); parent = record.get('parent_pid'); parent_segment = record.get('parent_segment')
                 if state is None:
                     first = record
@@ -488,8 +503,8 @@ def aggregate(streams, root_pid):
                 require(total_operand_bytes <= U64_MAX - count, 'memory operand bytes aggregate overflow')
                 total_operand_bytes += count
                 process_operand_bytes += count
-            for group in samples:
-                for field in SAMPLES[group]:
+            for group, version in samples.items():
+                for field in sample_fields(group, version):
                     count = values[group][field]
                     require(sample_totals[group][field] <= U64_MAX - count, 'tree counter overflow')
                     sample_totals[group][field] += count
