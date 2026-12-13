@@ -258,6 +258,10 @@ different computed record bases and the same displacement, the client
 can preserve the second before the load and check both pages at the
 successor.
 
+In direct self-loops without division, SETcc followed immediately by
+MOVZX from the same byte into a full register can use an extra issue
+slot. A longer register or memory dependency still determines the cost.
+
 The client also checks for a scalar store that supplies the next
 iteration's load. It traces the movement of address registers across
 the loop edge and the data path from the load through the store.

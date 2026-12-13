@@ -1074,6 +1074,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
    * intra-block uses of a memory instruction's result as an address. */
   unsigned divs = 0, units = 0, shifts = 0, indirect = 0, modified = 0, loaded = 0;
   unsigned scaled = 0, offset_code = 0, rotates = 0, packed = 0;
+  unsigned materialized = 0;
   unsigned base = 0, other_index = 0;
   instr_t *base_read = NULL;
   int displacement = 0;
@@ -1126,6 +1127,15 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       }
     }
     divs += op == OP_div || op == OP_idiv;
+    if (streams && target == first_pc && op >= OP_seto && op <= OP_setnle &&
+        instr_num_dsts(in) == 1 && gpr_bit(instr_get_dst(in, 0))) {
+      instr_t *next = instr_get_next(in);
+      if (next && instr_get_opcode(next) == OP_movzx && instr_num_srcs(next) == 1 &&
+          instr_num_dsts(next) == 1 && gpr_bit(instr_get_dst(next, 0)) &&
+          !durante_partial_gpr(opnd_get_reg(instr_get_dst(next, 0))) &&
+          opnd_same(instr_get_dst(in, 0), instr_get_src(next, 0)))
+        ++materialized;
+    }
     units += op == OP_imul || op == OP_mul || op == OP_mulx || op == OP_popcnt ||
              op == OP_bsr || op == OP_bsf || op == OP_tzcnt || op == OP_lzcnt;
     if (conditional && !*loads && packed_shift(op))
@@ -1352,8 +1362,14 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     durante_gpr_bytes_t bytes[DR_REG_R15 - DR_REG_RAX + 1] = {0};
     uint32_t value = durante_self_loop_bound_x16(ctx, bb, divider > issue ? divider : issue,
                                                  true, partial ? bytes : NULL);
-    if (value != UINT32_MAX)
+    if (value != UINT32_MAX) {
       excess = (value - issue) / 4;
+      /* SETcc immediately extended from its byte output can spend
+       * an extra issue slot. Preserve independent high bytes and
+       * take the maximum with any carried register or store cost. */
+      if (!divs && materialized > excess && modified != UINT32_MAX)
+        excess = materialized;
+    }
     if (streams && !divs && count < ACT_COMPARE_BASES && modified != UINT32_MAX &&
         stores == 1 && (*loads & 255) && value != UINT32_MAX) {
       unsigned disjoint = UINT32_MAX;

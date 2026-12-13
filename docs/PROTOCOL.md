@@ -214,6 +214,13 @@ Subtract `n` and cap at 127. This uses the full static divide count before
 the cap of three in `activity_divides`. The independent optional
 `-latency_bound` counter keeps its original version-1 calculation.
 
+In a direct self-loop without division or emulation, let `k` count
+SETcc instructions writing a general-purpose register byte immediately
+followed by MOVZX from that exact byte into a 32- or 64-bit register.
+Use `n + k` as another issue bound. The destination of MOVZX may
+differ from the SETcc register. This allowance leaves the separate
+byte dependencies intact and overlaps the register and store bounds.
+
 A six- or seven-instruction direct self-loop can perform a reduction.
 Require one moving four- or eight-byte read into a vector register,
 no stores, divides or indirect reads, and a separate vector register

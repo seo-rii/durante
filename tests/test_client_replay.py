@@ -2869,6 +2869,49 @@ static void check_update_tags(void *ctx) {
     }
 }
 
+static void check_condition_values(void *ctx) {
+    enum { MERGE, HIGH, EXTEND64, OTHER_RESULT, MULTIPLE, DIFFERENT_BYTE,
+           SIGN_EXTEND, PARTIAL, GAP, NOT_SET, META, NON_LOOP, CARRIED, DISABLED };
+    for (int mode = MERGE; mode <= DISABLED; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t edi = opnd_create_reg(DR_REG_EDI);
+        opnd_t value = opnd_create_reg(mode == HIGH ? DR_REG_AH : DR_REG_AL);
+        opnd_t result = opnd_create_reg(mode == PARTIAL ? DR_REG_AX :
+            mode == OTHER_RESULT ? DR_REG_EDX : mode == EXTEND64 ? DR_REG_RAX : DR_REG_EAX);
+        int pairs = mode == MULTIPLE ? 3 : 1;
+        for (int i = 0; i < pairs; ++i) {
+            instrlist_append(bb, INSTR_CREATE_cmp(ctx, edi, OPND_CREATE_INT32(i)));
+            if (mode == NOT_SET)
+                instrlist_append(bb, INSTR_CREATE_mov_imm(ctx, value, OPND_CREATE_INT8(1)));
+            else
+                instrlist_append(bb, INSTR_CREATE_setcc(ctx, i ? OP_setnle : OP_setnz, value));
+            if (mode == GAP)
+                instrlist_append(bb, INSTR_CREATE_nop(ctx));
+            if (mode == META)
+                instrlist_meta_append(bb, INSTR_CREATE_label(ctx));
+            if (mode == DIFFERENT_BYTE)
+                value = opnd_create_reg(DR_REG_DL);
+            instrlist_append(bb, mode == SIGN_EXTEND ? INSTR_CREATE_movsx(ctx, result, value)
+                                                      : INSTR_CREATE_movzx(ctx, result, value));
+        }
+        if (mode == CARRIED)
+            instrlist_append(bb, INSTR_CREATE_imul(ctx, edi, opnd_create_reg(DR_REG_ESI)));
+        for (int j = mode == CARRIED; j < 5; ++j)
+            instrlist_append(bb, INSTR_CREATE_nop(ctx));
+        instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_RSI)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne,
+                                             opnd_create_pc(ENTRY_PC + (mode == NON_LOOP ? 64 : 0))));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        int n = 7 + 3 * pairs + (mode == GAP);
+        uint32_t reads;
+        uint32_t tag = activity_tag(ctx, bb, n, ENTRY_PC, mode != DISABLED, &reads);
+        unsigned expected = mode == CARRIED ? 12 - n : mode <= MULTIPLE ? pairs : 0;
+        assert(((tag >> ACT_EXCESS) & 127) == expected);
+        assert(!(reads & 255) && (tag & 255) == (unsigned)n);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 /* Swapping direct loads with a shared induction variable must not
  * choose a different region stream. Keep both stride observations.
  * Bases have to be invariant and the index must still be visible. */
@@ -6751,6 +6794,7 @@ static void check_tls_live_entries(void *ctx) {
     check_paired_reads(ctx, routine);
     check_entry_copies(ctx, routine);
     check_update_tags(ctx);
+    check_condition_values(ctx);
     check_compact_reads(ctx);
     check_indexed_updates(ctx, routine);
     check_update_samples(ctx, routine);
