@@ -2523,7 +2523,7 @@ stream:
 
 def check_two_read_guards(args, root):
     # Two adjacent blocks each sign-extend their index before the load.
-    # Neither address is available to the entry-time lookup observer.
+    # Each must recover the proper base and index at block entry.
     # Both bounds checks always pass. Only the signed comparison varies.
     rows, rounds = 1 << 13, 1 << 20
     instructions = 9 + 16 * rounds + 7
@@ -2601,7 +2601,9 @@ table:
                 edges[2].append(flags[visit % rows])
             elif pos >= 12:
                 edges[3].append(visit == rounds - 1)
-        check_branch_samples(name, activity, edges, 0)
+        check_branch_samples(name, activity, edges, len(edges[1]) + len(edges[2]))
+        if activity["regions"] != rows * 8 // 4096:
+            raise ValueError(f"{name}: did not cover both arrays")
         samples.append(activity)
     regular, mixed = samples
     # The first probe must warm up before a discount is possible.

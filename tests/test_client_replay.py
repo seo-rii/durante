@@ -2493,6 +2493,22 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
     slots[RAW_TLS_SPILL_RCX] = 32;
     assert(!locality_sample(&d, tag, ENTRY_PC, 0));
     assert(d.locality.counts.serial_pairs == 1 && !d.locality.counts.serial_far);
+    /* A narrow copy can consume just the low word of the successor
+     * index even when the register numbers and scale still match. */
+    locality_site_t scaled = {.reg = DR_REG_RCX, .uses_index = true,
+        .activity = activity_address(opnd_create_base_disp(DR_REG_RBX, DR_REG_RCX, 8, 0, OPSZ_8))};
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        slots[RAW_TLS_SPILL_RCX] = 0;
+        slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+        assert(locality_sample(&d, locality_tag(4, &scaled), ENTRY_PC, 0));
+        slots[RAW_TLS_SPILL_RCX] = UINT64_C(0x100000001);
+        uint32_t word = mode == 0 ? ACT_ENTRY_ZERO : mode == 1 ? ACT_ENTRY_SIGN | ACT_ENTRY_TARGET : 0;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(word | 1) << 32;
+        assert(!locality_sample(&d, 4, ENTRY_PC + 12, ACT_TAG | ACT_BRANCH | scaled.activity | 4));
+        assert(!d.locality.pending_pc);
+        assert(d.locality.counts.serial_pairs == 1u + (mode == 2));
+        assert(d.locality.counts.serial_far == (unsigned)(mode == 2));
+    }
     locality_counts_t total = {.serial_pairs = UINT64_MAX};
     assert(!add_locality(&total, &d.locality.counts) && total.serial_pairs == UINT64_MAX);
 }
@@ -2614,8 +2630,70 @@ static void check_entry_copies(void *ctx, byte *routine) {
             } else {
                 uint32_t address = (DR_REG_RBX - DR_REG_RAX) << ACT_BASE |
                                    (DR_REG_RCX - DR_REG_RAX) << ACT_INDEX | 2u << ACT_SCALE;
-                assert((desc & ACT_ADDRESS_MASK) == (mode == WIDE ? address : ACT_NO_ADDRESS));
+                assert((desc & ACT_ADDRESS_MASK) == (mode <= TRUNCATE ? address : ACT_NO_ADDRESS));
             }
+            instrlist_clear_and_destroy(ctx, bb);
+        }
+    }
+    /* The original register value is available at entry only. Include
+     * an overwriting stack read and a later direct read, which takes
+     * priority. The address proxy omits the constant displacement. */
+    for (unsigned mode = WIDE; mode <= PARTIAL; ++mode) {
+        for (int extra = 0; extra <= 3; ++extra) {
+            instrlist_t *bb = instrlist_create(ctx);
+            instrlist_append(bb, mode == SIGN ? INSTR_CREATE_movsxd(ctx, rdx, ecx) :
+                                 mode == WIDE ? INSTR_CREATE_mov_ld(ctx, rdx, rcx) :
+                                                INSTR_CREATE_mov_ld(ctx, edx, ecx));
+            if (mode == PARTIAL)
+                instrlist_append(bb, INSTR_CREATE_mov_imm(ctx, opnd_create_reg(DR_REG_DL),
+                                                          OPND_CREATE_INT8(1)));
+            if (mode == TRUNCATE)
+                instrlist_append(bb, INSTR_CREATE_movsxd(ctx, rdx, edx));
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, rcx));
+            opnd_t source = opnd_create_base_disp(DR_REG_RBX, DR_REG_RDX, 4, 20, OPSZ_4);
+            instrlist_append(bb, INSTR_CREATE_add(ctx, eax, source));
+            if (extra)
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, edx,
+                    OPND_CREATE_MEM32(extra == 2 ? DR_REG_R10 : DR_REG_RSP, 0)));
+            else
+                instrlist_append(bb, INSTR_CREATE_inc(ctx, rdx));
+            instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + (extra == 3 ? 900 : 100))));
+            instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+            unsigned n = 5 + (mode >= TRUNCATE);
+            uint32_t word;
+            uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+            bool recover = extra != 2 && mode != PARTIAL && mode != WIDE;
+            unsigned code = mode == ZERO ? ACT_ENTRY_ZERO : ACT_ENTRY_SIGN;
+            assert(recovered_index(word, desc) == (recover ? code : 0));
+            uint32_t original = desc;
+            uint32_t path = path_encoding(word, &original);
+            assert(original == (recover ? (desc & ~ACT_ADDRESS_MASK) | ACT_NO_ADDRESS : desc));
+            assert(!recover || !straight_check(word, desc));
+            assert(path == ((extra == 3 ? 0u : ACT_TARGET | (612u << ACT_BASE)) | (1u + !!extra)));
+            assert(path_reads(path, desc) == 1u + !!extra);
+            assert(!recovered_index(word, desc | (1u << ACT_DIV)));
+            activity_tables_t t = {0};
+            thread_data_t d = {.activity.tables = &t, .instructions = n};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, 0, routine);
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            slots[RAW_TLS_SPILL_RCX] = UINT64_C(0x98765432fffffc00);
+            reg_t *stack = (reg_t *)d.boundary_stack_top;
+            stack[-11] = 0x2000;  /* RBX */
+            stack[-9] = 0x8000;   /* R10 */
+            d.locality.phase = 1;
+            observe_activity(&d, desc, ENTRY_PC, true, n);
+            bool observed = mode != PARTIAL || extra == 2;
+            assert(d.activity.sum.addresses == (unsigned)observed && d.activity.sum.regions == (unsigned)observed);
+            if (observed) {
+                uint64_t idx = mode == WIDE ? slots[RAW_TLS_SPILL_RCX] :
+                               mode == ZERO ? UINT64_C(0xfffffc00) : UINT64_MAX - 1023;
+                uint64_t expected = extra == 2 ? 0x8000 : 0x2000 + 4 * idx;
+                assert(!insert_region(t.tags, REGION_SETS, expected));
+            }
+            uint32_t off;
+            activity_tag(ctx, bb, n, ENTRY_PC, false, &off);
+            assert(off == 1u + !!extra);
             instrlist_clear_and_destroy(ctx, bb);
         }
     }
@@ -2741,8 +2819,9 @@ static void check_stream_tags(void *ctx, byte *routine) {
     assert(stream_address(&d, word >> 8) == 64 + 17);
     assert(stream_address(&d, word >> 20) == 64 + 8 * 29);
     assert(activity_tag(ctx, bb, 8, ENTRY_PC, false, &word) == tag && word == 1);
-    activity_tag(ctx, bb, 8, ENTRY_PC + 1, true, &word);
-    assert(word == (ACT_TARGET | (511u << ACT_BASE) | 1u));
+    tag = activity_tag(ctx, bb, 8, ENTRY_PC + 1, true, &word);
+    assert(recovered_index(word, tag) == ACT_ENTRY_ZERO);
+    assert(path_encoding(word, &tag) == (ACT_TARGET | (511u << ACT_BASE) | 1u));
     instrlist_meta_preinsert(bb, instrlist_first(bb), INSTR_CREATE_nop(ctx));
     activity_tag(ctx, bb, 8, ENTRY_PC, true, &word);
     assert(word == 1);

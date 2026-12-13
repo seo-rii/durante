@@ -1151,9 +1151,21 @@ unchanged 64-bit base and/or index registers, subject to the preference
 for a packed extending read in the stride check. A prefetch can supply this
 address only in a block with no counted read. A load chain uses only its
 first chain address. A stack base disables region sampling for that
-chain and leaves the distance test intact. For a conditional with one
-read, no division, no self edge and no other address observation,
-the sampler can recover an entry address through full-width GPR copies.
+chain and leaves the distance test intact.
+
+For a conditional with no division or self edge, a first read can
+use entry registers recovered through MOV copies. A single read
+through full-width copies can supply the ordinary address. If no
+other address, special read tag or positive excess was recorded,
+retain that first read even with additional loads. In this fallback
+the index can also pass through a 32-bit MOV or MOVSXD. Use the
+extension from the last narrowing copy before scaling, even if the
+source is overwritten later. Keep the base full-width. Reject partial
+writes, arithmetic, stack sources and emulation. A later directly
+observable read takes priority. A narrowed index supplies a region
+only. Keep the ordinary path, signed branch target and guard checks
+and exclude the narrow index from one-trip chain continuations.
+
 When a direct self-loop has at least one counted read and no entry
 address, the first
 moving expression above can supply the address. Its immediate successor

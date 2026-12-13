@@ -2241,6 +2241,25 @@ SCALAR static inline bool forward_read(uint32_t word) {
   return (word & ~ACT_ADDRESS_MASK) == (ACT_FORWARD | 1);
 }
 
+/* A recovered index uses a spare first-stream code. A divider or
+ * indirect lookup may use the same bits with a different meaning. */
+SCALAR static inline uint32_t recovered_index(uint32_t word, uint32_t desc) {
+  unsigned kind = word & ~(ACT_ADDRESS_MASK | ACT_ENTRY_TARGET | 255u);
+  if ((kind == ACT_ENTRY_ZERO || kind == ACT_ENTRY_SIGN) &&
+      (desc & ACT_BRANCH) && !divides_in(desc))
+    return kind;
+  return 0;
+}
+
+/* Restore the ordinary path tag. The recovered address belongs
+ * only to the region sample, never to direct-address path tests. */
+SCALAR static inline uint32_t path_encoding(uint32_t word, uint32_t *desc) {
+  if (!recovered_index(word, *desc))
+    return word;
+  *desc = (*desc & ~ACT_ADDRESS_MASK) | ACT_NO_ADDRESS;
+  return word & ACT_ENTRY_TARGET ? (word & ~ACT_FIRST_STREAM) | ACT_TARGET : word & 255;
+}
+
 SCALAR static inline uint64_t read_base(const thread_data_t *d, uint32_t desc) {
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   return sampled_reg(d, base) + (sampled_reg(d, index) << ((desc >> ACT_SCALE) & 3));
@@ -2361,7 +2380,7 @@ SCALAR static void start_path(path_probe_t *p, app_pc pc, uint32_t desc, uint32_
 SCALAR static void follow_path(thread_data_t *d, app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
   path_probe_t *p = &s->scan;
-  uint32_t encoded = boundary_reads(d);
+  uint32_t encoded = path_encoding(boundary_reads(d), &desc);
   uint32_t word = path_reads(encoded, desc);
   p->active = false;
   bool after_call = p->step && p->sites.path[p->side][p->step - 1].word == ACT_CALL;
@@ -2834,7 +2853,8 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
   activity_state_t *s = &d->activity;
   activity_tables_t *t = s->tables;
   unsigned i = s->circuit_next - 1;
-  uint32_t word = path_reads(boundary_reads(d), desc);
+  uint32_t encoded = path_encoding(boundary_reads(d), &desc);
+  uint32_t word = path_reads(encoded, desc);
   t->circuit[i] = (activity_site_t){pc, desc, word};
   if (!i)
     s->trace_reg = 0;
@@ -3100,7 +3120,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
   if (!due && !same)
     return;
-  uint32_t encoded = boundary_reads(d);
+  uint32_t entry_desc = desc;
+  uint32_t encoded = path_encoding(boundary_reads(d), &desc);
   uint32_t word = path_reads(encoded, desc);
   uint32_t raw = word;
   if (count <= 255 && !divides_in(desc) && (word & ~ACT_ADDRESS_MASK) == (ACT_EXIT_UPDATE | 1u))
@@ -3457,8 +3478,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   else if (offset < 4)
     s->sum.excess_x4 += excess;
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
-  if (no_address)
+  if (no_address) {
+    if (entry_desc != desc) {
+      uint64_t base_value = sampled_reg(d, (entry_desc >> ACT_BASE) & 15);
+      uint32_t low = (uint32_t)sampled_reg(d, (entry_desc >> ACT_INDEX) & 15);
+      bool sign = recovered_index(boundary_reads(d), entry_desc) == ACT_ENTRY_SIGN;
+      uint64_t index_value = sign ? (uint64_t)(int64_t)(int32_t)low : low;
+      observe_region(s, base_value + (index_value << ((entry_desc >> ACT_SCALE) & 3)), false);
+    }
     return;
+  }
   uint64_t value = read_base(d, desc);
   if (store) {
     /* Require two successive page insertions at the same store in
@@ -3561,7 +3590,10 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
     if (!pending || !pc || pc == pending || !desc || !(boundary_reads(d) & 255u))
       return false;
     uint32_t prev = 0u - (uint32_t)s->pending_tag;
-    if ((prev & (LOCALITY_STACK | LOCALITY_PARALLEL)) ||
+    /* A narrowed successor can use the same register numbers
+     * without consuming the full-width pointer from this chain. */
+    if (recovered_index(boundary_reads(d), desc) ||
+        (prev & (LOCALITY_STACK | LOCALITY_PARALLEL)) ||
         ((prev ^ desc) & ACT_ADDRESS_MASK))
       return false;
     tag = s->pending_tag;

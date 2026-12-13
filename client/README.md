@@ -205,6 +205,11 @@ In a block with reads but no eligible entry address, a step of 1 to 64
 bytes in the first expression can supply the earlier address once.
 This covers register copies and a moving index next to a fixed stack
 reload. A dense write-only loop leaves the read footprint unchanged.
+Outside self-loops, a conditional can recover the first read's index
+through register copies. Two spare first-stream codes record zero or
+sign extension of a 32-bit index. Each has a separate form carrying
+a signed branch target. Decode the original path independently of
+the observed region. A narrow index cannot continue a pointer chain.
 A 32- or 64-bit indexed scalar update in a short self-loop can use a
 free second stream field to save three register numbers. It must
 update the loaded operand directly or unconditionally store a result

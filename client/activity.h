@@ -322,6 +322,9 @@ enum {
   ACT_TARGET = ACT_LOOKUP | (6u << ACT_DENSE_SHIFT),
   ACT_TARGET_STORE = ACT_LOOKUP | (7u << ACT_DENSE_SHIFT),
   ACT_EXIT_UPDATE = ACT_LOOKUP | (8u << ACT_DENSE_SHIFT),
+  ACT_ENTRY_ZERO = ACT_LOOKUP | (10u << ACT_DENSE_SHIFT),
+  ACT_ENTRY_SIGN = ACT_LOOKUP | (11u << ACT_DENSE_SHIFT),
+  ACT_ENTRY_TARGET = 4u << ACT_DENSE_SHIFT,
   ACT_TARGET_BIAS = (ACT_COST_LIMIT + 1) / 2,
   /* Codes 16..31 can retain a small group count with a final store. */
   ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT)
@@ -1084,7 +1087,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
   bool changed = false;
   bool scaled_read = false, partial = false, stack_store = false;
   uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
-  uint32_t hint = ACT_NO_ADDRESS, copied = ACT_NO_ADDRESS;
+  uint32_t hint = ACT_NO_ADDRESS, copied = ACT_NO_ADDRESS, recovered = 0;
   instr_t *writer = NULL;
   unsigned stores = 0, narrow_writes = 0;
   instr_t *vector_read = NULL;
@@ -1203,9 +1206,12 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
             (bits & modified) && !(bits & (loaded | stack_bit)) && modified != UINT32_MAX) {
           unsigned b = entry_origin(in, opnd_get_base(a));
           unsigned x = entry_origin(in, opnd_get_index(a));
-          if (b < 16 && x < 16)
+          if (b < 16 && x != STREAM_UNKNOWN) {
             copied = (activity_address(a) & (3u << ACT_SCALE)) |
-                     (b << ACT_BASE) | (x << ACT_INDEX);
+                     (b << ACT_BASE) | ((x & 15) << ACT_INDEX);
+            recovered = x & ENTRY_SIGN ? ACT_ENTRY_SIGN :
+                        x & STREAM_NARROW ? ACT_ENTRY_ZERO : 0;
+          }
         }
         /* With a shared index, observe a densely packed extending
          * read before a wider stream regardless of load scheduling.
@@ -1447,7 +1453,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     bool divided = divs && !excess && address == ACT_NO_ADDRESS;
     /* A computed read-modify-write can use the same address check
      * when no earlier load supplied the address. */
-    if (lone_read && copied == ACT_NO_ADDRESS && !divs && !excess && !dependent &&
+    if (lone_read && (copied == ACT_NO_ADDRESS || recovered) && !divs && !excess && !dependent &&
         stores == 1 && instr_reads_memory(writer))
       dependent = writer;
     /* With multiple reads but no address at entry, reserve an
@@ -1464,7 +1470,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       *loads |= exit_address(last, dependent, lone_read,
                              !excess && *loads >= 2 && address != ACT_NO_ADDRESS, divided);
   }
-  if (copied != ACT_NO_ADDRESS && *loads == 1 && address == ACT_NO_ADDRESS &&
+  if (copied != ACT_NO_ADDRESS && !recovered && *loads == 1 && address == ACT_NO_ADDRESS &&
       modified != UINT32_MAX && !divs)
     address = copied;
   /* A retained comparison can also end a two-index lookup. Prefer
@@ -1629,6 +1635,18 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (gap <= ACT_COST_LIMIT)
       *loads = (*loads == ACT_LOOP_STORE ? ACT_TARGET_STORE : ACT_TARGET | *loads) |
                ((unsigned)gap << ACT_BASE);
+  }
+  /* A copy can carry the first read through a later clobber, even
+   * across an additional stack read. Keep the signed displacement
+   * and any more specific address or successor observation. */
+  if (copied != ACT_NO_ADDRESS && !divs && !excess && address == ACT_NO_ADDRESS &&
+      modified != UINT32_MAX && (*loads & 255)) {
+    bool route = (*loads & ~(ACT_ADDRESS_MASK | 255u)) == ACT_TARGET;
+    if (*loads <= 255 || route) {
+      address = copied;
+      if (recovered)
+        *loads = (*loads & ~ACT_FIRST_STREAM) | recovered | (route ? ACT_ENTRY_TARGET : 0);
+    }
   }
   if (streams && divs && modified != UINT32_MAX) {
     /* Preserve the first moving operand when only the second slot is free. */
