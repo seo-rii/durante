@@ -6415,6 +6415,123 @@ static void check_loop_periods(byte *routine) {
     assert(!add_activity(&total, &one) && total.blocks == 1 && total.changes == 1);
 }
 
+/* A long block can issue independent divide and table operations.
+ * Compare every position of the divide window, including its end. */
+static void check_division_lookups(void *ctx, byte *routine) {
+    enum { MATCH, LEA, COMPLEX, THREE, SHORT, CHAIN, SIGNED, STALE_HIGH, NO_READ, KILLED,
+           STACK, CLOBBER, PARTIAL, FENCE, RMW, META };
+    for (int mode = MATCH; mode <= META; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        unsigned divs = mode == THREE ? 3 : 2;
+        unsigned count = 4 * ACT_DIVIDE_INTERVAL * divs - (mode == SHORT);
+        opnd_t eax = opnd_create_reg(DR_REG_EAX), edx = opnd_create_reg(DR_REG_EDX);
+        opnd_t divisor = opnd_create_reg(DR_REG_EBX);
+        opnd_t out = opnd_create_reg(DR_REG_R9D);
+        for (unsigned i = 0; i < divs; ++i) {
+            opnd_t src = opnd_create_reg(i && mode == CHAIN ? DR_REG_EDX : DR_REG_ECX);
+            if (mode == LEA || mode == COMPLEX)
+                instrlist_append(bb, INSTR_CREATE_lea(ctx, eax,
+                    opnd_create_base_disp(DR_REG_RSI, i || mode == COMPLEX ? DR_REG_RCX : DR_REG_NULL,
+                                          i || mode == COMPLEX ? 2 : 0, 8*(i+1), OPSZ_lea)));
+            else
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax, src));
+            if (!i || mode != STALE_HIGH)
+                instrlist_append(bb, INSTR_CREATE_xor(ctx, edx, edx));
+            instrlist_append(bb, mode == SIGNED ? INSTR_CREATE_idiv_4(ctx, divisor)
+                                                 : INSTR_CREATE_div_4(ctx, divisor));
+            if (i && mode == KILLED)
+                instrlist_append(bb, INSTR_CREATE_inc(ctx, edx));
+            opnd_t mem = opnd_create_base_disp(mode == STACK ? DR_REG_RSP : DR_REG_R8,
+                                                i && mode == NO_READ ? DR_REG_RAX : DR_REG_RDX,
+                                                4, 0, OPSZ_4);
+            instrlist_append(bb, mode == RMW ? INSTR_CREATE_inc(ctx, mem)
+                                              : INSTR_CREATE_add(ctx, out, mem));
+            if (mode == FENCE)
+                instrlist_append(bb, INSTR_CREATE_lfence(ctx));
+        }
+        if (mode == CLOBBER)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, divisor));
+        if (mode == PARTIAL)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_DL)));
+        if (mode == META)
+            instrlist_meta_append(bb, INSTR_CREATE_label(ctx));
+        unsigned n = 2;
+        for (instr_t *p = instrlist_first_app(bb); p; p = instr_get_next_app(p))
+            ++n;
+        for (; n < count; ++n)
+            instrlist_append(bb, INSTR_CREATE_nop(ctx));
+        instrlist_append(bb, INSTR_CREATE_dec(ctx, opnd_create_reg(DR_REG_R10D)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 128)));
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, count, ENTRY_PC, true, &word);
+        assert(((desc >> ACT_DIV) & 3) == divs);
+        bool qualifies = mode <= THREE;
+        assert(((word & ACT_FIRST_STREAM) == ACT_DENSE) == (mode <= CHAIN));
+        if (mode <= CHAIN) {
+            unsigned origin = (mode == LEA || mode == COMPLEX) ? STREAM_NULL : DR_REG_RCX - DR_REG_RAX;
+            assert(word == (ACT_DENSE | divs | ACT_MOD32 | (2u << ACT_SCALE) |
+                            (origin << ACT_BASE) | ((DR_REG_RBX - DR_REG_RAX) << ACT_INDEX) |
+                            (mode == CHAIN ? 0 : ACT_DIV_INDEPENDENT)));
+            for (unsigned k = 0; k <= 16; ++k) {
+                activity_tables_t t = {0};
+                thread_data_t d = {.activity.tables = &t, .instructions = count, .locality.next = k,
+                                   .locality.phase = 1};
+                reg_t slots[RAW_TLS_LIVE_SLOTS];
+                tls_slots_for(slots, &d, 0, routine);
+                slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+                observe_activity(&d, desc, ENTRY_PC, true, count);
+                assert(d.activity.sum.divides == (k < 16 ? divs : 0));
+                assert(d.activity.sum.overlapped_divides == (unsigned)(k < ACT_DIVIDE_INTERVAL && qualifies));
+                assert(d.activity.sum.pressure_x128 == (128*(1+2*divs)+count/2)/count);
+                assert(!d.activity.sum.excess_x4 && !d.activity.sum.addresses && !d.activity.stream_word);
+            }
+        }
+        if (mode == LEA) {
+            /* When LEA wraps, ignoring its displacement can make a
+             * one-element hop look wider than the entire table. */
+            activity_tables_t t = {0};
+            thread_data_t d = {.activity.tables = &t, .instructions = count, .locality.phase = 1};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, 0, routine);
+            reg_t *saved = (reg_t *)d.boundary_stack_top;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            saved[-11] = 196608;
+            for (unsigned k = 0; k < 4; ++k) {
+                saved[-5] = k & 1 ? 0 : UINT32_MAX;  /* RSI */
+                observe_activity(&d, desc, ENTRY_PC, true, count);
+                assert(!d.activity.index_site.pc);
+            }
+        }
+        if (mode == MATCH || mode == CHAIN) {
+            /* The first two displacements confirm a run. Moving past
+             * a multiple of the divisor alone is a one-element step. */
+            activity_tables_t t = {0};
+            thread_data_t d = {.activity.tables = &t, .instructions = count, .locality.phase = 1};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, 0, routine);
+            reg_t *saved = (reg_t *)d.boundary_stack_top;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            unsigned rem[] = {0,8192,16384,32767,32768,40960,49152,57344,65536,73728,81920};
+            unsigned cycles[] = {0,0,8,8,0,0,8,0,0,0,0};
+            for (unsigned k = 0; k < sizeof(rem)/sizeof(rem[0]); ++k) {
+                saved[-11] = UINT64_C(0x100000000) | (k == 7 ? 0u : k == 8 ? 1u << 16 : 1u << 15);
+                slots[RAW_TLS_SPILL_RCX] = UINT64_C(0x1234567800000000) | rem[k];
+                if (k == 10)
+                    d.activity.sum.blocks += 8;
+                uint64_t before = d.activity.sum.pressure_x128;
+                observe_activity(&d, desc, ENTRY_PC, true, count);
+                assert(d.activity.sum.pressure_x128 - before ==
+                       (128*5 + count/2)/count + (128 * 4 * cycles[k] + count/2)/count);
+                assert(!d.activity.sum.addresses && !d.activity.stream_word);
+            }
+        }
+        activity_tag(ctx, bb, count, ENTRY_PC, false, &word);
+        assert(word == divs);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 static void check_divide_latch(void *ctx, byte *routine) {
     /* Neither a fresh dividend nor a branch using old flags proves
      * that the body is followed by a plain counter latch. */
@@ -6913,6 +7030,7 @@ static void check_tls_live_entries(void *ctx) {
     check_tls_debit_widths(ctx);
     check_loop_periods(routine);
     check_period_companion(routine);
+    check_division_lookups(ctx, routine);
     check_divide_latch(ctx, routine);
     check_division_tags(ctx);
     check_remainder_inputs(ctx);

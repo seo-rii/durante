@@ -296,6 +296,7 @@ enum {
    * in units of 16, independently of a second-field tag. */
   ACT_DENSE = STREAM_NARROW << 8, ACT_DENSE_MASK = 31u << 8,
   ACT_DENSE_SHIFT = 13, ACT_DENSE_UNIT = 16, ACT_DIV_TAIL = 1u << 28,
+  ACT_MOD32 = 1u << 30, ACT_DIV_INDEPENDENT = 1u << 31,
   ACT_SAVED_INDEX = 1u << 19, ACT_SAVED_BASE = 1u << ACT_SCALE,
   ACT_SIGNED_PAIR = 2u << ACT_SCALE,
   ACT_DIV_BASE = 127u << 20, ACT_LATCH = 1u << 29,
@@ -973,6 +974,79 @@ static unsigned indexed_update(instr_t *read, instr_t *write, instr_t *branch,
            (key << 28);
   }
   return 0;
+}
+
+/* Two or three unsigned divides can launch indexed reads before
+ * the next branch. Follow the first remainder from a register copy.
+ * Check separately whether all dividends have independent inputs. */
+static unsigned division_lookups(instrlist_t *bb, unsigned modified) {
+  const unsigned a = activity_reg_bit(DR_REG_RAX), d = activity_reg_bit(DR_REG_RDX);
+  const unsigned unavailable = modified | activity_reg_bit(DR_REG_RSP);
+  unsigned sources = 0, word = 0, origin = STREAM_NULL;
+  bool high = false, wide = false, pending = false, first = true, independent = true;
+  for (instr_t *in = instrlist_first_app(bb); in; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    if (op == OP_lfence || op == OP_mfence || op == OP_sfence || op == OP_serialize ||
+        op == OP_cpuid || instr_get_prefix_flag(in, PREFIX_LOCK) ||
+        (instr_reads_memory(in) && instr_writes_memory(in)))
+      return 0;
+    if (op == OP_div || op == OP_idiv) {
+      if (op != OP_div || !high || pending || instr_num_srcs(in) != 3)
+        return 0;
+      opnd_t rhs = instr_get_src(in, 0);
+      bool narrow = opnd_get_size(rhs) == OPSZ_4;
+      if (!gpr_bit(rhs) || (gpr_bit(rhs) & unavailable) || (!narrow && opnd_get_size(rhs) != OPSZ_8))
+        return 0;
+      independent &= sources && !(sources & unavailable);
+      if (first) {
+        if (!independent)
+          return 0;
+        if (!wide && !narrow)
+          origin = STREAM_NULL;
+        word = ACT_DENSE | (narrow ? ACT_MOD32 : 0) | (origin << ACT_BASE) |
+               (address_reg(reg_resize_to_opsz(opnd_get_reg(rhs), OPSZ_8)) << ACT_INDEX);
+      }
+      sources = 0;
+      high = false;
+      pending = true;
+      continue;
+    }
+    if (pending && instr_reads_memory(in) && !instr_is_prefetch(in)) {
+      for (int i = 0; i < instr_num_srcs(in); ++i) {
+        opnd_t src = instr_get_src(in, i);
+        if (address_bits(src) && opnd_get_index(src) == DR_REG_RDX &&
+            !(activity_reg_bit(opnd_get_base(src)) & unavailable)) {
+          if (first)
+            word |= activity_address(src) & (3u << ACT_SCALE);
+          first = pending = false;
+          break;
+        }
+      }
+    }
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dst = instr_get_dst(in, i);
+      unsigned writes = gpr_bit(dst);
+      if (writes & d) {
+        if (pending)
+          return 0;
+        high = durante_clears_gpr(in);
+      }
+      if (writes & a) {
+        wide = opnd_get_size(dst) == OPSZ_8;
+        /* LEA can establish independence, but dropping its constant
+         * displacement before a wrapping DIV can change the residue. */
+        if (durante_register_copy(in)) {
+          opnd_t src = instr_get_src(in, 0);
+          sources = gpr_bit(src);
+          origin = address_reg(reg_resize_to_opsz(opnd_get_reg(src), OPSZ_8));
+        } else {
+          sources = op == OP_lea ? address_bits(instr_get_src(in, 0)) : 0;
+          origin = STREAM_NULL;
+        }
+      }
+    }
+  }
+  return pending ? 0 : word | (independent ? ACT_DIV_INDEPENDENT : 0);
 }
 
 /* The divide window and the residual count saturate independently.
@@ -1659,6 +1733,9 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     else if (shift && !(*loads >> 20) && divs == 1 && !stores && excess &&
              (*loads & 255) >= 2 && record_reads(bb, *loads & 255))
       *loads |= ACT_DENSE << 12;
+    else if (!shift && conditional && !partial && divs >= 2 && divs <= 3 &&
+             !excess && *loads >= divs && *loads <= 255)
+      *loads |= division_lookups(bb, modified);
   }
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |

@@ -220,6 +220,12 @@ moving stream, both read costs and the indirect count remain intact.
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
 `overlapped_divides` separately and retains the full `divides` count.
+For two or three unsigned divisions followed by remainder-indexed
+reads, zero units in the first divider field can identify an
+independent issue window and a sampled remainder. The second field
+holds the first input registers, width, scale and independence flag.
+Check the divisor before computing the remainder. Movement uses the
+existing two-step index history without reading the table.
 
 For each confirmed step over 32 bytes, look up the second sample's
 page in a four-way history of 1,024 pages per expression position. On a miss, raise

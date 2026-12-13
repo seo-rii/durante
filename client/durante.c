@@ -2515,11 +2515,32 @@ SCALAR static unsigned index_pressure(thread_data_t *d, app_pc pc, uint32_t desc
   /* For a pair the descriptor specifies the actual extension. Keep
    * byte offsets so boundary crossings agree with the page history.
    * A single narrow index carries only a modular lower bound. */
-  bool paired = (raw & ACT_TABLE) == ACT_EXIT;
-  if (paired)
+  bool modulo = divides_in(desc);
+  bool paired = !modulo && (raw & ACT_TABLE) == ACT_EXIT;
+  uint64_t step;
+  if (modulo) {
+    /* Use the shorter distance on the first residue ring. A site
+     * match includes the scale and both input register numbers. */
+    uint64_t divisor = sampled_reg(d, (raw >> ACT_INDEX) & 15);
+    unsigned shift = (raw >> ACT_SCALE) & 3;
+    if (raw & ACT_MOD32) {
+      now = (uint32_t)now;
+      divisor = (uint32_t)divisor;
+    }
+    if (!divisor || divisor > (UINT64_MAX >> shift))
+      return 0;
+    now %= divisor;
+    same &= divisor == s->second_index;
+    uint64_t prev = same ? s->index_value : now;
+    uint64_t delta = now >= prev ? now - prev : prev - now;
+    step = (delta < divisor - delta ? delta : divisor - delta) << shift;
+    s->second_index = divisor;
+  } else if (paired) {
     now = layer_offset(now, code, raw);
-  unsigned first = index_cycles(paired ? stream_distance(now, s->index_value) :
-                                          index_distance(now, s->index_value, code));
+    step = stream_distance(now, s->index_value);
+  } else
+    step = index_distance(now, s->index_value, code);
+  unsigned first = index_cycles(step);
   unsigned far = !!first;
   unsigned cycles = s->index_far & 1 ? first : 0;
   if (paired) {
@@ -3155,13 +3176,20 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (jump)
     word &= 1;
   unsigned dense = 0, split = 0;
-  bool record = false;
+  bool record = false, lookups = false;
   if (count <= 255 && divides_in(desc)) {
     unsigned shift = (word & ACT_DENSE_MASK) == ACT_DENSE ? 0 : 12;
     if ((!shift || (word & ACT_FIRST_STREAM)) &&
         ((word >> shift) & ACT_DENSE_MASK) == ACT_DENSE) {
       dense = ((word >> (ACT_DENSE_SHIFT + shift)) & 127) * ACT_DENSE_UNIT;
       record = shift && !dense;
+      lookups = !shift && !dense;
+      if (lookups) {
+        unsigned origin = (word >> ACT_BASE) & 15;
+        if (origin != STREAM_NULL)
+          offset_code = origin;
+        word &= 255;
+      }
       word &= ~((uint32_t)ACT_FIRST_STREAM << shift);
       if (!shift && (word & ~ACT_DIV_BASE) == ACT_DIV_TAIL) {
         unsigned base = ((word & ACT_DIV_BASE) >> 20) * ACT_DENSE_UNIT;
@@ -3472,6 +3500,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     s->sum.divides += divides;
     if (streaming)
       s->sum.overlapped_divides += divides;
+    else if (lookups && (raw & ACT_DIV_INDEPENDENT) &&
+             count >= 4 * ACT_DIVIDE_INTERVAL * divides && offset < ACT_DIVIDE_INTERVAL)
+      ++s->sum.overlapped_divides;
   }
   if (defer)
     s->deferred_window = offset < 4;

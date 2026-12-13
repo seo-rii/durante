@@ -301,6 +301,33 @@ inside the ordinary divide window in both `divides` and
 `overlapped_divides`. The estimate charges only the difference. Keep
 the full recurrence and the observed read footprint.
 
+A conditional block with two or three 32- or 64-bit unsigned DIVs
+and no excess can use the free read fields for table lookups. Each
+DIV requires a cleared high half, an unchanged register divisor and
+a subsequent read indexed by its remainder in RDX before that
+register changes. Require a fixed base or no base. Reject partial
+register writes, stack operands for these inputs, emulation, fences,
+serializing CPUID or SERIALIZE, locked operations and memory
+read-modify-writes. The first dividend must be available through
+a register MOV or LEA on unchanged registers.
+
+* If all dividends meet that test, allow one overlapping division
+  when the block has at least 20 instructions per division and
+  the target is in the first five positions. These cover one
+  divider issue interval within the ordinary sixteen-position
+  window. The raw count keeps all divisions.
+* If a register MOV supplies the first dividend, compute the first
+  remainder at the sampled width. Require a full-width copy before
+  a 64-bit DIV. Skip a zero divisor and a divisor too large to
+  scale in 64 bits. Use the shorter circular distance modulo the
+  divisor, then apply the table scale. Compare only at the same
+  site, input registers, width, scale and divisor. As for a single
+  entry index, require two consecutive steps of at least 32 KiB
+  with at most eight samples between observations. Apply 8, 16
+  or 32 cycles to the last step at the 32 KiB, 512 KiB and 4 MiB
+  thresholds under the same pressure cap. This first index adds
+  no region sample of its own.
+
 Two self-loop cases defer `e` to the immediate successor. Start with
 `e = 0` and restore the difference of the independently rounded
 contributions only if the check confirms the cost. In that event
