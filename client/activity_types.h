@@ -11,7 +11,7 @@ typedef struct {
 
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
-  EXIT_SLOTS = 32, LINK_SETS = 64, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048
+  EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
@@ -29,6 +29,12 @@ typedef struct {
   uint32_t desc, word;
 } activity_site_t;
 
+typedef struct {
+  activity_site_t site;
+  uint64_t origin, target, row_bytes, recent[2];
+  unsigned gap;
+} link_probe_t;
+
 /* Starting at a short conditional block, record up to two distinct
  * paths back to it. A scan ends at the next regular target or after
  * at most 32 * (3 + 1) additional entries. */
@@ -41,6 +47,7 @@ typedef struct {
 typedef struct {
   branch_paths_t sites;
   unsigned history, flips, instructions, entries, span;
+  uint64_t head_read, latch_read, stride;
   uint8_t visits, step, side;
   bool active, latch, jumped;
 } path_probe_t;
@@ -50,7 +57,7 @@ typedef struct {
   uint64_t at;
   unsigned pressure;
   uint8_t confidence;
-  bool regular;
+  bool regular, paired_reads;
 } path_history_t;
 
 /* At most one trace per gap. The prefix function stores lengths up
@@ -70,6 +77,7 @@ typedef struct {
   uint64_t stores[STRIDE_SETS][REGION_WAYS], layers[STRIDE_SETS][REGION_WAYS];
   uint64_t links[LINK_SETS][REGION_WAYS], comparisons[LINK_SETS][REGION_WAYS];
   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
+  uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
 } activity_tables_t;
 
@@ -120,6 +128,7 @@ typedef struct {
   uint64_t fragment_at;
   bool periodic_pending, lookup_active;
   uint32_t lookup_key;
+  link_probe_t link;
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
   uint16_t successor_pressure;

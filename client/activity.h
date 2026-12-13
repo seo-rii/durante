@@ -302,6 +302,12 @@ enum {
   ACT_TWIN = ACT_TABLE | ACT_LOOKUP | (1u << ACT_DENSE_SHIFT),
   /* Code two identifies a dependent comparison without an entry address. */
   ACT_TRAVERSAL = ACT_TABLE | ACT_LOOKUP | (2u << ACT_DENSE_SHIFT),
+  /* For plain conditional loads, use codes below the first scaled
+   * index. The high ten bits carry a pointer register, a pair of
+   * registers with a scale, or a short forward target distance. */
+  ACT_NEXT = ACT_LOOKUP | (3u << ACT_DENSE_SHIFT),
+  ACT_ROW = ACT_LOOKUP | (4u << ACT_DENSE_SHIFT),
+  ACT_FORWARD = ACT_LOOKUP | (5u << ACT_DENSE_SHIFT),
   /* Codes 16..31 can retain a small group count with a final store. */
   ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT),
   ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
@@ -563,6 +569,100 @@ static unsigned division_delay(instr_t *branch) {
       live |= gpr_bit(instr_get_src(in, 0));
   }
   return 0;
+}
+
+/* An entry load followed by a test of that same register. Keep the
+ * register for a potential link only for a full pointer and a null
+ * check. Otherwise a short forward edge can supply branch direction. */
+static uint32_t tested_load(instrlist_t *bb, instr_t *last, unsigned count,
+                            uint32_t address, app_pc pc, app_pc target) {
+  instr_t *load = instrlist_first_app(bb);
+  if (instr_get_opcode(load) != OP_mov_ld || instr_num_dsts(load) != 1 ||
+      instr_num_srcs(load) != 1 || !opnd_is_memory_reference(instr_get_src(load, 0)))
+    return 0;
+  opnd_t dst = instr_get_dst(load, 0);
+  unsigned bit = gpr_bit(dst);
+  if (!bit || bit == activity_reg_bit(DR_REG_RSP))
+    return 0;
+  instr_t *cmp = instr_get_prev(last);
+  if (!cmp || (instr_get_opcode(cmp) != OP_cmp && instr_get_opcode(cmp) != OP_test) ||
+      instr_num_srcs(cmp) != 2 || !(instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return 0;
+  bool left = opnd_same(instr_get_src(cmp, 0), dst);
+  bool right = opnd_same(instr_get_src(cmp, 1), dst);
+  if (!left && !right)
+    return 0;
+  for (instr_t *in = instr_get_next(load); in != cmp; in = instr_get_next(in))
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      if (gpr_bit(instr_get_dst(in, j)) & bit)
+        return 0;
+  int op = instr_get_opcode(last);
+  if (left && right && instr_get_opcode(cmp) == OP_test && opnd_get_size(dst) == OPSZ_8 &&
+      ((address >> ACT_INDEX) & 15) == STREAM_NULL &&
+      (op == OP_je || op == OP_jne || op == OP_je_short || op == OP_jne_short))
+    return ACT_NEXT | (address_reg(opnd_get_reg(dst)) << ACT_INDEX);
+  ptr_uint_t gap = (ptr_uint_t)target - (ptr_uint_t)pc;
+  if (count <= 7 && pc && target && gap && gap <= ACT_COST_LIMIT)
+    return ACT_FORWARD | ((unsigned)gap << ACT_BASE);
+  return 0;
+}
+
+/* Track a row number through a two-operand multiply, an optional
+ * column offset, and an indexed load back into the row register.
+ * Both the multiplier and row are visible at block entry. */
+static uint32_t row_step(instrlist_t *bb, instr_t *last) {
+  instr_t *mul = instrlist_first_app(bb);
+  if (instr_get_opcode(mul) != OP_imul || instr_num_dsts(mul) != 1 || instr_num_srcs(mul) != 2)
+    return 0;
+  opnd_t dst = instr_get_dst(mul, 0);
+  int src = opnd_same(dst, instr_get_src(mul, 0)) ? 0 : 1;
+  opnd_t width = instr_get_src(mul, 1 - src);
+  unsigned row = gpr_bit(dst), stride = gpr_bit(width);
+  if (!row || !stride || row == stride || opnd_get_size(dst) != OPSZ_8 ||
+      !opnd_same(dst, instr_get_src(mul, src)) || ((row | stride) & activity_reg_bit(DR_REG_RSP)))
+    return 0;
+  unsigned index = row;
+  bool offset = false;
+  uint32_t result = 0;
+  for (instr_t *in = instr_get_next(mul); in != last; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    unsigned writes = 0;
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      writes |= gpr_bit(instr_get_dst(in, j));
+    if (result) {
+      if (writes & row)
+        return 0;
+      continue;
+    }
+    if (!writes)
+      continue;
+    opnd_t out = instr_get_dst(in, 0);
+    if ((op == OP_mov_ld || op == OP_movsxd) && writes == row && instr_num_srcs(in) == 1 &&
+        (opnd_get_size(out) == OPSZ_4 || opnd_get_size(out) == OPSZ_8)) {
+      opnd_t a = instr_get_src(in, 0);
+      if (!address_bits(a) || activity_reg_bit(opnd_get_index(a)) != index ||
+          (activity_reg_bit(opnd_get_base(a)) & (row | index)))
+        return 0;
+      result = ACT_ROW | (address_reg(opnd_get_reg(dst)) << ACT_BASE) |
+               (address_reg(opnd_get_reg(width)) << ACT_INDEX) |
+               (activity_address(a) & (3u << ACT_SCALE));
+    } else if (!offset && instr_num_dsts(in) == 1 && opnd_get_size(out) == OPSZ_8) {
+      if (op == OP_add && writes == row && gpr_bit(instr_get_src(in, 0)) != row) {
+        offset = true;
+      } else if (op == OP_lea && (address_bits(instr_get_src(in, 0)) & row)) {
+        opnd_t a = instr_get_src(in, 0);
+        if (opnd_get_scale(a) > 1 || opnd_get_base(a) == opnd_get_index(a))
+          return 0;
+        index = writes;
+        offset = true;
+      } else if (writes & row) {
+        return 0;
+      }
+    } else if (writes & (row | index)) {
+      return 0;
+    }
+  }
+  return result;
 }
 
 /* Recover the displacement between the store and the next iteration's
@@ -1367,6 +1467,13 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
          ((op == OP_add || op == OP_sub) && opnd_is_immed_int(instr_get_src(step, 0)))) &&
         (branch == OP_je || branch == OP_jne || branch == OP_je_short || branch == OP_jne_short))
       *loads = ACT_LATCH;
+  }
+  if (streams && conditional && !divs && *loads && *loads <= 255 && modified != UINT32_MAX) {
+    if (count > 2 && address == ACT_NO_ADDRESS)
+      *loads |= row_step(bb, last);
+    else if (count < ACT_BRANCH_WINDOW && *loads == 1 && !stores && !excess &&
+             address != ACT_NO_ADDRESS)
+      *loads |= tested_load(bb, last, count, address, first_pc, target);
   }
   if (streams && divs && modified != UINT32_MAX) {
     /* Preserve the first moving operand when only the second slot is free. */

@@ -504,11 +504,33 @@ several checks counts once.
   memory test with two distinct one-block conditional latches also
   qualifies with 32 complete visits. It pays the miss allowance
   only, since neither arm needs an unconditional transfer.
+* A further case uses a plain load at entry and a CMP or TEST of
+  its result immediately before a forward conditional branch.
+  Require one direct read, no stores, at most seven instructions,
+  an unchanged result register and a target 1–1,023 bytes ahead of
+  the block start. An eligible null-tested link below has priority.
+  With 32 complete visits through one or two plain, read-free
+  conditional latches and at most eight instructions per traversal
+  on average, add four quarter cycles per observed forward transfer
+  plus the miss allowance. Only an exact period in this probe can
+  qualify for the regular path discount. Ignore matches across probes.
 
-For the last check, record one bit per completed traversal. An exact
+A different use of this probe extends the two-read overlap to
+a split loop. Start with the same forward load and comparison.
+Require 32 uninterrupted fall-through visits, each with one
+conditional latch containing a second plain read with an entry
+address. From the second visit on, both displacement-free addresses
+must move at the same constant signed step of magnitude 1–8 bytes.
+Reject a head address equal to this or the previous latch address.
+For up to 512 samples, omit the read term in the pressure of the
+matching latch, keeping the entry, read footprint and successor
+counts. A new probe at the same head ends this discount. The pair
+alone gives no branch prediction credit.
+
+For these path checks, record one bit per completed traversal. An exact
 period no greater than half the observed length marks the path as
-regular. Also compare 20-transition windows with earlier windows at the
-branch, so a sequence and its complement can match. Twelve bits index a
+regular. Except in the forward-load case, compare 20-transition
+windows at the branch, so a sequence and its complement can match. Twelve bits index a
 4,096-slot table and the remaining eight test the suffix. Matching at
 least half of the windows, with at least one available, also qualifies.
 A separate confidence score decays by one per window and gains 16 per
@@ -516,9 +538,11 @@ match when there is no short period and at least one transition per
 four visits. Clamp to 0–255. At 64 or above the path qualifies across
 windows. The score requires the same recent source and description.
 
-Every sampled block on the recorded paths shares a normalized allowance
-of seven quarter cycles per transfer plus a nominal 24 cycles per
-estimated miss. The miss fraction for a regular path is zero. Otherwise
+Each sampled block on a recorded path shares the normalized allowance.
+Paths with jumps, calls or multiple intermediate blocks use seven
+quarter cycles per transfer. The common miss term uses a nominal
+24 cycles per estimated miss. The miss fraction for a regular path
+is zero. Otherwise
 for transition fraction `t`, use `min(1/2, t/(2*(1-t)))`, taking one half
 at `t = 1`. This approximates a two-bit saturating predictor on
 independent outcomes. Round the miss cost to whole cycles per visit.
@@ -540,6 +564,14 @@ For up to 1,024 samples from the start of the trace, a matching site can
 mark a change and omit the base unit of pressure in blocks of fewer
 than 12 instructions without a division or deferred recurrence. The
 trace and the 256-slot membership table are private to that thread.
+
+With only one varying conditional, require at least four copies
+(period at most 64) and a descriptor at every entry. The conditional
+must have two non-self successors, fewer than 12 instructions, no
+division and no positive excess. Only a matching visit to this site
+can mark a change during the same 1,024-sample window. Preserve
+the base pressure. An unknown transfer such as an indirect call
+prevents this shortcut.
 
 If the shortest period exceeds 128, use the first 128 complete
 transitions to check for a short period at one frequent conditional.
@@ -676,6 +708,44 @@ regular samples and the base moved at least 32 KiB twice in a row
 at that site. Count a shared page once. These are additional waits
 for movement across tables. The motion of a single index alone
 cannot establish such movement.
+
+Two additional **dependent reads** use a regular conditional sample
+and at most two following entries. Require a valid description at
+each step. Abort on an interrupted observation. Never issue an
+extra load from the application or advance the sample schedule.
+
+* For a pointer, require an initial 64-bit load with an entry base
+  and no index, TEST of the intact result against itself, and a
+  branch on zero or nonzero. Require fewer than 12 instructions,
+  one load, no stores, division or excess. At the next conditional
+  block, a nonzero result must supply the base of a read with no
+  index. Otherwise allow one intervening conditional block before
+  returning to the same site with matching descriptors and the
+  original base register now holding that result.
+* For a row, start with a 64-bit register multiply and allow a column
+  adjustment by ADD or unscaled LEA. Require the resulting index in a
+  load back into the original row register. Exclude divisions and
+  previously classified reads or visible entry addresses. Require
+  the same site and descriptors, the same scaled row width and the
+  returned row offset at the next entry or across one conditional
+  block. A split loop with one read adds the positive remainder of
+  nine nominal cycles after subtracting one quarter of the two block
+  lengths, rounded to nearest. A self-loop already has a recurrence
+  estimate.
+
+Measure the distance between the old and new bases or byte offsets
+modulo 2⁶⁴, using the shorter direction. For distances above 64 bytes
+add 8 cycles, increasing to 16, 32, 64 and 128 at 4 KiB, 32 KiB,
+512 KiB and 4 MiB. Use the new pointer or previous row offset for
+the following reuse checks. A match in the last two distinct 64-byte
+lines cancels the distance charge. With two prior lines, for a hop
+of at least 512 KiB measure the larger distance to the start of
+either line. Below 32 KiB limit the charge to 32 cycles, and below
+512 KiB limit it to 64 cycles. A hit in a four-way, 64-set page
+table caps it at 16 cycles. For a row or an additional hit in a
+four-set page table, lower that cap to four cycles. Both use 4 KiB
+pages and update on every qualifying distance. Apply the combined
+delay once, normalized by the original block length.
 
 For a **linked update** in a block without a conditional branch or a
 division, require two 64-bit pointer reads at the same displacement.

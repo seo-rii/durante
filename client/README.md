@@ -286,7 +286,16 @@ followed by a return block. Both have to be observed during the same
 traversal. A longer trace can identify a conditional whose outcomes
 repeat despite occasional mismatches. This needs a common lag in two
 successive traces, and it leaves the base entry cost intact.
-The same trace measures how frequently each branch runs for short
+Four complete copies of a short circuit with a single varying
+conditional can qualify that site alone. A shorter 32-visit probe
+also checks which way an entry load and comparison branch. This
+accounts for the extra transfer when a small scan consistently jumps
+over one of two conditional latches. When a fall-through path
+consistently reads another stream with the same short stride, the
+reads can overlap. Equal register addresses or a possible dependency
+on a store from the last visit prevent this discount.
+
+The longer trace measures how frequently each branch runs for short
 chains of tests on one loaded value or adjacent comparisons with two
 locally computed read addresses. Individual outcomes can
 repeat at different lags. A complete 256-entry trace is required
@@ -306,6 +315,14 @@ guest pointer. The client also recognizes a pair of dependent pointer
 reads followed by a write back into the original record. Each of these
 two patterns of dependent reads has a separate page history, and only
 new pages with evidence of sufficient movement can add `load_delay_x4`.
+A null-tested pointer can also feed a read immediately or after one
+intervening conditional block. A row number that feeds a multiply,
+an optional column offset and an indexed read can carry a similar
+dependency. Compare register values on return to the same site and
+track recent lines and pages to distinguish dispersed loads from a
+small ring. These checks can add to the same delay counter. They
+cannot identify actual cache contents or confirm arbitrary aliasing.
+
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of

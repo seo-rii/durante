@@ -1337,6 +1337,105 @@ nodes:
         print(name, reads, "samples, delay", sample["load_delay_x4"])
 
 
+def check_tested_links(args, root):
+    # Two live addresses far apart. Even in a long run, only their
+    # first appearances can miss. An old base is not evidence that
+    # the loaded value was used for an address on the next visit.
+    rounds = 1 << 17
+    for kind in ("immediate", "carried", "unused", "clobbered", "different", "narrow", "adjacent"):
+        name = "tested-link-" + kind
+        gap = 64 if kind == "adjacent" else 1 << 22
+        dst = "%ecx" if kind == "narrow" else "%rcx"
+        test = "%rbx" if kind == "different" else dst
+        read = "%rbx" if kind in ("carried", "unused") else "%rcx"
+        assign = "%rbx" if kind == "unused" else "%rcx"
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea nodes(%rip), %rbx
+    lea nodes+{gap}(%rip), %r12
+    mov %r12, (%rbx)
+    mov %rbx, (%r12)
+    mov ${rounds}, %edx
+    jmp again
+again:
+    mov (%rbx), {dst}
+    {"mov %r12, %rcx" if kind == "clobbered" else "nop"}
+    test {test}, {test}
+    jz failed
+    mov 8({read}), %rdi
+    mov {assign}, %rbx
+    dec %edx
+    jnz again
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+failed:
+    ud2
+    .bss
+    .balign 4096
+nodes:
+    .skip {gap + 16}
+""")
+        activity = check_modes(args, name, binary, 6 + 8 * rounds + 3)["activity"]
+        expected = 2 * (16 * 128 // 4) if kind in ("immediate", "carried") else 0
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+
+def check_row_recurrence(args, root):
+    # A multiply and a column offset lead to a single read. Split
+    # the loop with a carry check, or close it with a direct edge.
+    rounds = 1 << 17
+    for kind in ("direct", "split", "near", "replaced", "overwritten", "new-width"):
+        name = "indexed-row-" + kind
+        gap = 64 if kind == "near" else 1 << 22
+        split = kind != "direct"
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rdi
+    movl ${gap // 8}, 4(%rdi)
+    mov $2, %r12d
+    mov $1, %r13d
+    xor %ecx, %ecx
+    xor %r9d, %r9d
+    mov ${rounds}, %edx
+    jmp again
+again:
+    imul %r12, %rcx
+    lea (%rcx,%r13), %rax
+    {"mov $1, %eax" if kind == "replaced" else "nop"}
+    movslq (%rdi,%rax,4), %rcx
+    {"xor %ecx, %ecx" if kind == "overwritten" else "add %rcx, %r9"}
+    {"jc failed" if split else "nop"}
+    {"xor $3, %r12" if kind == "new-width" else "nop"}
+    dec %edx
+    jnz again
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+failed:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {gap + 16}
+""")
+        activity = check_modes(args, name, binary, 8 + 9 * rounds + 3)["activity"]
+        expected = 0
+        if kind == "direct":
+            expected = 2 * ((16 * 128 + 4) // 9)
+        elif kind in ("split", "near"):
+            heads = loop_samples(8, 9, rounds, 6)
+            cold = 2 if kind == "split" else 0
+            expected = (heads - cold) * ((16 * 7 + 3) // 6) + cold * ((16 * 135 + 3) // 6)
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+
 def check_scatter_delay(args, root):
     # Keep the two byte stores fixed while moving the last operand
     # around a power-of-two buffer. Replay the sampled page history
@@ -3161,6 +3260,8 @@ def main():
         check_exit_chain(args, Path(tmp))
         check_chain_pages(args, Path(tmp))
         check_link_delay(args, Path(tmp))
+        check_tested_links(args, Path(tmp))
+        check_row_recurrence(args, Path(tmp))
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))
