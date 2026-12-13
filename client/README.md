@@ -321,10 +321,14 @@ The longer trace measures how frequently each branch runs for short
 chains of tests on one loaded value or adjacent comparisons with two
 locally computed read addresses. Individual outcomes can
 repeat at different lags. A complete 256-entry trace is required
-to apply that estimate. Recurrent 24-block fragments of an indirect
-traversal can also mark a predictable route. The client checks for
-new pages reached by distant steps at a dependent comparison, even on
-a predictable route.
+to apply that estimate. For a longer route with several changing
+conditionals and indirect reads, compare overlapping 64-block fragments.
+One match may be a single stretch of a large shuffled traversal visited
+twice. Require another matching trace before treating the route as
+predictable. When too few fragments match, a changed successor at one
+of the short sites can incur the ordinary branch allowance. On a
+predictable route the client still checks for new pages reached by
+distant steps at a dependent comparison.
 
 A computed vector read can use the following entry to observe its
 address. When two indexed reads share a loaded base, displacement,

@@ -1875,6 +1875,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             d.activity.guard_sites = 4;
             d.activity.link.site.pc = ENTRY_PC;
             d.activity.fragment_head.pc = ENTRY_PC;
+            d.activity.variable_fragment = true;
             d.activity.traversal = true;
             d.activity.circuit_next = 32;
             d.activity.repeating = true;
@@ -1906,6 +1907,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             assert(!d.locality.pending_pc && !d.activity.pending);
             assert(!d.activity.circuit_next && !d.activity.repeating && !d.activity.index_site.pc);
             assert(!d.activity.guard_sites && !d.activity.traversal && !d.activity.fragment_head.pc);
+            assert(!d.activity.variable_fragment);
             assert(!d.activity.regular_branch && !d.activity.candidate_periods);
             assert(!d.activity.periodic_pending && !d.activity.period.pc && !d.activity.division.pc);
             assert(!d.activity.companion.pc && !d.activity.link.site.pc);
@@ -4445,13 +4447,15 @@ static void check_indirect_fragments(byte *routine) {
     uint32_t indirect = branch | (1u << ACT_INDIRECT);
     /* A replayed group of four sites, including two distinct forks.
      * These are the first 128 transitions of an interrupted circuit. */
-    enum { VALID, FEW_READS, ONE_FORK, SELF, LONG, DIVIDE, EXCESS, PLAIN };
+    enum { VALID, IRREGULAR, FEW_READS, ONE_FORK, SELF, LONG, DIVIDE, EXCESS, PLAIN };
     for (unsigned mode = VALID; mode <= PLAIN; ++mode) {
         activity_tables_t t = {0};
         activity_state_t s = {.tables = &t};
         s.sum.blocks = CIRCUIT_GAP;
         for (unsigned j = 0; j <= CIRCUIT_LENGTH/2; ++j) {
             unsigned arm = j / 4;
+            if (mode == IRREGULAR)
+                arm = (UINT64_C(0x9e3779b97f4a7c15) >> (2 * (arm % 32))) & 3;
             unsigned slot = j % 4 == 0 ? 0 : j % 4 == 1 ? 1 + (arm & 1)
                           : j % 4 == 2 ? 3 : 4u + (mode != ONE_FORK && (arm & 2));
             bool read = j % 4 == 0 && (mode != FEW_READS || j < 60);
@@ -4469,17 +4473,34 @@ static void check_indirect_fragments(byte *routine) {
             site->desc |= 1u << ACT_EXCESS;
         if (mode == PLAIN)
             site->desc &= ~ACT_BRANCH;
-        assert(recurring_fragments(&s) == (mode == VALID));
+        /* One strong trace seeds the history. Only the following
+         * trace at the same site may make the route predictable. */
+        assert(!recurring_fragments(&s));
+        assert(s.variable_fragment == (mode == IRREGULAR));
         assert((s.fragment_head.pc != NULL) == (mode == VALID));
-        if (mode == VALID)
-            assert(s.fragment_head.pc == ENTRY_PC && s.fragment_at == CIRCUIT_GAP);
+        s.variable_fragment = false;
+        s.sum.blocks += 2 * CIRCUIT_GAP;
+        assert(recurring_fragments(&s) == (mode == VALID));
+        if (mode == VALID) {
+            assert(s.fragment_head.pc == ENTRY_PC && s.fragment_at == s.sum.blocks);
+            s.sum.blocks += 2 * CIRCUIT_GAP + 1;
+            assert(!recurring_fragments(&s));
+            assert(s.fragment_at == s.sum.blocks);
+            s.sum.blocks += CIRCUIT_GAP;
+            s.fragment_head.word ^= 1;
+            assert(!recurring_fragments(&s));
+            s.sum.blocks += CIRCUIT_GAP;
+            assert(recurring_fragments(&s));
+            site->pc = site[1].pc;
+            assert(!recurring_fragments(&s) && !s.fragment_head.pc);
+        }
     }
 
     /* A comparison on a dependent address can pay a wait only
      * on the recurring traversal, never on a different circuit.
      * Force five pages into one set to check both reuse and eviction. */
-    enum { MATCH, EXACT_CIRCUIT, STALE, NO_MATCH };
-    for (unsigned mode = MATCH; mode <= NO_MATCH; ++mode) {
+    enum { MATCH, EXACT_CIRCUIT, STALE, NO_MATCH, VARIABLE, EXPIRED };
+    for (unsigned mode = MATCH; mode <= EXPIRED; ++mode) {
         activity_tables_t t = {0};
         thread_data_t d = {.activity.tables = &t, .locality.phase = 1};
         activity_state_t *s = &d.activity;
@@ -4489,8 +4510,13 @@ static void check_indirect_fragments(byte *routine) {
         uint32_t word = ACT_TRAVERSAL | address | 2;
         t.circuit[0] = (activity_site_t){ENTRY_PC, indirect, word};
         t.member[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS] = 1;
-        s->repeating = mode != NO_MATCH;
+        s->repeating = mode < NO_MATCH;
+        s->variable_fragment = mode == VARIABLE || mode == EXPIRED;
         s->circuit_at = s->sum.blocks = CIRCUIT_GAP;
+        /* A change on the last eligible sample pays four cycles.
+         * The same change one sample later pays no allowance. */
+        if (s->variable_fragment)
+            s->circuit_at = mode == VARIABLE ? 1 : 0;
         if (mode != EXACT_CIRCUIT)
             s->fragment_head = t.circuit[0];
         s->fragment_at = s->circuit_at - (mode == STALE);
@@ -4502,11 +4528,17 @@ static void check_indirect_fragments(byte *routine) {
         for (unsigned j = 0; j < sizeof(pos)/sizeof(pos[0]); ++j) {
             observe_activity(&d, indirect, ENTRY_PC, true, 8);
             assert(s->traversal == (mode == MATCH));
-            total += mode == NO_MATCH ? 80 : 64;
+            total += mode >= NO_MATCH ? 80 : 64;
             assert(s->sum.pressure_x128 == total);
             slots[RAW_TLS_SPILL_RCX] = pos[j];
+            if (s->variable_fragment && j <= 1) {
+                branch_slot_t *slot = &t.history[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS];
+                slot->from = ENTRY_PC;
+                slot->to = ENTRY_PC + 8;
+            }
             observe_activity(&d, 0, ENTRY_PC + 4, false, 1);
             total += mode == MATCH ? 1024 * miss[j] : 0;
+            total += mode == VARIABLE && !j ? 256 : 0;
             assert(s->sum.pressure_x128 == total);
         }
         assert(!s->sum.addresses && !s->sum.regions && !s->sum.load_delay_x4);
@@ -4531,6 +4563,7 @@ static void check_circuit_spacing(byte *routine) {
             live_work = &page;
             for (unsigned first = 1;; first = 0) {
                 unsigned wait = first ? CIRCUIT_GAP : CIRCUIT_LENGTH / 2 + top;
+                s->variable_fragment = true;
                 s->sum.blocks = s->circuit_at + wait - 1 - (!first && test == 1);
                 s->sum.changes = s->circuit_changes + CIRCUIT_CHANGES - 1 - (!first && test == 2);
                 s->sum.branch_pairs = s->sum.changes;
@@ -4543,6 +4576,7 @@ static void check_circuit_spacing(byte *routine) {
                 tls_callback(&d, 2, 2, trigger + 8);
                 assert(d.locality.next == target && d.locality.phase == phase);
                 assert(s->circuit_next == (first || !test));
+                assert(s->variable_fragment == !(first || !test));
                 if (!first)
                     break;
             }

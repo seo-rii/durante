@@ -662,16 +662,29 @@ be short conditionals without a self-edge, division or positive excess.
 At least 16 must have an indirect read. Require two distinct conditional
 sites with two non-self successors each, as for the whole-route check.
 
-For each of the 105 consecutive windows of 24 sources, fold their
+For each of the 65 consecutive windows of 64 sources, fold their
 12-bit PC offsets with `h = 65599 * h + offset` from zero, then
 multiply by `0x9e3779b9`, all modulo 2^32. Use the high 11 bits
 to select a slot and the low 16 bits with bit zero set as the tag.
 Count a matching tag and replace the slot after each check.
-Require matches for a quarter of the windows. One eighth suffices
-if the head of an earlier successful trace is still a matching
-member and at most 2,048 samples have passed. Apply the same
-membership and pricing rules as for a whole-route match. The
-history is private. Hash collisions can give false matches.
+A match on one quarter of these windows records a candidate. A single
+long overlap can supply this many hits on an irregular route. Only
+apply whole-route prediction rules after confirmation. At the next
+fragment check the previous candidate head must still be a matching
+member and no more than 2,048 regular samples may have passed. In that
+case require hits on one eighth of the windows. A confirmed trace
+also seeds the next check. Each fragment check consumes the previous
+candidate, including a check that fails the structural requirements.
+The history is private. Hash collisions can give false matches.
+
+On a qualifying traversal with fewer hits than required, mark matching
+sites as variable for the lifetime of this trace. For a block of `n`
+instructions with no pending exit observation, apply the same
+`12 - n` cycle allowance for a changed successor as on an isolated
+direct read. An existing low-bit test keeps its 12 cycles. Keep the
+per-sample cap and the existing exclusions for predictable outcomes
+and short paths. An unconfirmed candidate with enough hits gets
+neither this extra charge nor whole-route prediction.
 
 For these fragment matches, a final dependent memory CMP or TEST
 can use its address at the successor when the block has at least

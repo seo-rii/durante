@@ -2678,7 +2678,9 @@ SCALAR static bool recurring_fragments(activity_state_t *s) {
   activity_tables_t *t = s->tables;
   activity_site_t previous = s->fragment_head;
   s->fragment_head.pc = NULL;
-  enum { span = 24, length = CIRCUIT_LENGTH / 2 };
+  /* A pair of correlated forks may contribute only one independent
+   * decision per four blocks. Short keys then repeat by chance. */
+  enum { length = CIRCUIT_LENGTH / 2, span = length / 2 };
   unsigned indirect = 0;
   for (unsigned i = 0; i < length; ++i) {
     const activity_site_t *a = t->circuit + i;
@@ -2710,11 +2712,16 @@ SCALAR static bool recurring_fragments(activity_state_t *s) {
   unsigned prev = t->member[((ptr_uint_t)previous.pc >> 2) % BRANCH_SLOTS];
   bool recent = previous.pc && prev && s->sum.blocks - s->fragment_at <= 2 * CIRCUIT_GAP &&
                 matching_site(&t->circuit[prev - 1], previous.pc, previous.desc, previous.word);
-  if ((recent ? 8 : 4) * hits < length - span + 1)
+  if ((recent ? 8 : 4) * hits < length - span + 1) {
+    s->variable_fragment = true;
     return false;
+  }
+  /* A single overlapping trace can hit many adjacent windows even
+   * on a long shuffled traversal. Wait for another observation of
+   * the same route before consuming the match. */
   s->fragment_at = s->sum.blocks;
   s->fragment_head = t->circuit[0];
-  return true;
+  return recent;
 }
 
 /* Find the shortest period online. As soon as the prefix requires
@@ -2765,7 +2772,7 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
 }
 
 SCALAR static bool circuit_member(activity_state_t *s, app_pc pc, uint32_t desc, uint32_t word) {
-  if (!s->repeating || s->sum.blocks - s->circuit_at > CIRCUIT_GAP)
+  if (!(s->repeating || s->variable_fragment) || s->sum.blocks - s->circuit_at > CIRCUIT_GAP)
     return false;
   unsigned index = s->tables->member[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
   return index && matching_site(&s->tables->circuit[index - 1], pc, desc, word);
@@ -2929,6 +2936,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
           s->guard_sites = 0;
           s->circuit_next = 1;
           s->repeating = false;
+          s->variable_fragment = false;
         }
         if (s->periodic_pending || predictable)
           ++s->sum.periodic_changes;
@@ -3090,7 +3098,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
                       matching_site(s->paths.sites.path[0], pc, desc, raw);
   /* A short repeated route can overlap the base transfer cost.
    * Keep every read, recurrence and divider term. */
-  bool cycle = circuit_member(s, pc, desc, raw);
+  bool circuit = circuit_member(s, pc, desc, raw);
+  bool cycle = circuit && s->repeating;
   unsigned entry = cycle && !defer && !divides_in(desc) && count < ACT_BRANCH_WINDOW ? 0 : 1;
   uint64_t numerator = UINT64_C(128) *
       (entry + (streaming || overlap_read ? 0 : 2 * loads) + (defer ? 0 : excess - overlap));
@@ -3166,11 +3175,14 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
   /* Only a change of successor spends this allowance. Use a fixed
    * twelve cycles for a short low-bit test. For an isolated direct
-   * read, taper the allowance as the block gets longer. */
+   * read or a variable branch on a confirmed indirect path, taper
+   * the allowance as the block gets longer. Do not replace the
+   * allowance for an address observation at the successor. */
   bool single = !(word >> 8) ||
                 ((word & ACT_FIRST_STREAM) && !(word >> 20) && !divides_in(desc));
-  if (parity || ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
-                 count < ACT_BRANCH_WINDOW && !late && !update && single)) {
+  bool variable = circuit && s->variable_fragment && !s->exit_word && count < ACT_BRANCH_WINDOW;
+  if (parity || variable || ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
+                             count < ACT_BRANCH_WINDOW && !late && !update && single)) {
     unsigned cycles = parity ? 12 : ACT_BRANCH_WINDOW - count;
     unsigned extra = (128 * 4 * cycles + count / 2) / count;
     unsigned room = PRESSURE_LIMIT - pressure;
@@ -4470,6 +4482,7 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.fragment_head.pc = NULL;
   d->activity.circuit_next = 0;
   d->activity.repeating = false;
+  d->activity.variable_fragment = false;
   d->activity.regular_branch = false;
   d->activity.candidate_periods = 0;
   d->activity.paths.sites.head.pc = NULL;

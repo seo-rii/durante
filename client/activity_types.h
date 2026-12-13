@@ -127,7 +127,7 @@ typedef struct {
   uint16_t circuit_wait;
   activity_site_t candidate;
   unsigned candidate_periods;
-  bool repeating, regular_branch;
+  bool repeating, regular_branch, variable_fragment;
   activity_site_t fragment_head;
   uint64_t fragment_at;
   bool periodic_pending, lookup_active;

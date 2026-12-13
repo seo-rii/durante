@@ -2399,7 +2399,9 @@ stream:
             previous = {}
             pairs = changes = head_changes = addresses = 0
             periodic = at = prior = 0
-            for tick, target in enumerate(sample_positions(instructions), 1):
+            wait = 1024
+            targets = list(sample_targets(instructions))
+            for tick, (target, _) in enumerate(targets, 1):
                 visit, pos = divmod(target - 5, 15)
                 if not 0 <= visit < rounds:
                     continue
@@ -2421,8 +2423,12 @@ stream:
                         # The next 1024 samples can use both periodic guards.
                         if key and not shuffle and at and tick - at <= 1024:
                             periodic += 1
-                        if key and tick - at >= 1024 and changes - prior >= 32:
+                        if key and tick - at >= wait and changes - prior >= 32:
                             at, prior = tick, changes
+                            # The successor callback sees the phase already
+                            # advanced to the next regular sample.
+                            if tick < len(targets):
+                                wait = 128 + (targets[tick][1] >> 24)
                 previous[key] = outcome
             expected = dict(addresses=addresses, branch_pairs=pairs, changes=changes, periodic_changes=periodic)
             if not at or any(activity[k] != v for k, v in expected.items()):
@@ -2527,10 +2533,18 @@ table:
 
 
 def check_indirect_fragments(args, root):
+    # Include dependent and biased decisions. Even without a repeating
+    # route, short runs of these outcomes frequently match by chance.
+    for label, motif in (("balanced", [0, 1, 2, 3] * 16),
+                         ("correlated", [0, 3] * 32),
+                         ("biased", [0] * 36 + [1] * 12 + [2] * 12 + [3] * 4)):
+        check_fragment_stream(args, root, label, bytearray(motif))
+
+
+def check_fragment_stream(args, root, group, pattern):
     # Four conditional blocks per visit. Both variable branches have
     # distinct successors, and even the short pattern spans 256 blocks.
     # The low bit selects the table byte and the next bit the final arm.
-    pattern = bytearray([0, 1, 2, 3] * 16)
     mixed = pattern * 1024
     for row in (pattern, mixed):
         row.pop()
@@ -2541,10 +2555,11 @@ def check_indirect_fragments(args, root):
     instructions = 8 + 14 * rounds + 7
     results = []
     for label, stream in (("periodic", pattern * 1024), ("shuffled", mixed)):
-        # Both bit counts balance, so each complete pass contributes
-        # the same signed sum despite the decreasing loop counter.
-        first, second = [passes * sum(i if v & mask else -i for i, v in enumerate(stream))
-                         for mask in (1, 2)]
+        # Sum the decreasing loop counter at position i across all
+        # passes. The additive constant also matters for biased inputs.
+        start = len(stream) * passes * (passes + 1) // 2
+        first, second = [sum((start - passes * i) * (-1 if v & mask else 1)
+                             for i, v in enumerate(stream)) for mask in (1, 2)]
         heads = pairs = changes = 0
         previous = {}
         for target in sample_positions(instructions):
@@ -2574,7 +2589,7 @@ def check_indirect_fragments(args, root):
             rng = random.Random(123)
             indexes = [v * stride + (rng.randrange(64) << 18 if grouping == "spread" and not v & 1 else 0)
                        for v in stream]
-            name = f"fragments-{label}-{grouping}"
+            name = f"fragments-{group}-{label}-{grouping}"
             data = root / (name + ".bin")
             data.write_bytes(b"".join(i.to_bytes(4, "little") for i in indexes))
             binary = assemble(root, name, f"""
@@ -2647,8 +2662,8 @@ table:
             or random_near["periodic_changes"] or random_hot != random_near or random_spread != random_near
             or near["pressure_x128"] >= random_near["pressure_x128"]
             or warm % unit or not 0 <= warm <= 4 * unit or extra <= 4 * unit or extra % unit):
-        raise ValueError(f"indirect fragments: {results}")
-    print("indirect fragments", near["periodic_changes"], "periodic changes, pressure delta", extra)
+        raise ValueError(f"indirect fragments {group}: {results}")
+    print("indirect fragments", group, near["periodic_changes"], "periodic changes, pressure delta", extra)
 
 
 def check_leaf_branches(args, root):
