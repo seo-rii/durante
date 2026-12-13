@@ -203,10 +203,21 @@ target: .skip 16777280
             raise ValueError(f"unexpected REP observations with {kwargs}")
 
 
+def vector_guards():
+    loads = [f"movdqa values+{16*i}(%rip), %xmm{i}" for i in range(16)]
+    checks = []
+    for i in range(16):
+        checks.extend([f"pcmpeqb values+{16*i}(%rip), %xmm{i}", f"pmovmskb %xmm{i}, %eax",
+                       "cmp $65535, %eax", "jne failed"])
+    data = [".section .rodata", ".balign 16", "values:"]
+    data.extend(f".quad {i+1}, {-i-1}" for i in range(16))
+    return loads, checks, data
+
+
 def check_rep_registers(args, root):
     # The raw REP callback saves only general registers. Keep different
     # live values in all 16 XMM registers, an x87 value and status flags.
-    ops = [f"movdqa values+{16*i}(%rip), %xmm{i}" for i in range(16)]
+    ops, checks, data = vector_guards()
     ops.extend([
         "fld1", "xor %eax, %eax", "movabs $0x123456789abcdef0, %rax",
         "lea output+8(%rip), %rdi", "mov $2, %ecx", "std", "stc", "rep stosq",
@@ -218,15 +229,12 @@ def check_rep_registers(args, root):
         "cmp %rax, output+16(%rip)", "jne failed", "cmp %rax, output+24(%rip)", "jne failed",
         "fistpq output(%rip)", "cmpq $1, output(%rip)", "jne failed",
     ])
-    for i in range(16):
-        ops.extend([f"pcmpeqb values+{16*i}(%rip), %xmm{i}", f"pmovmskb %xmm{i}, %eax",
-                    "cmp $65535, %eax", "jne failed"])
+    ops.extend(checks)
     ops.extend(["xor %edi, %edi", "mov $60, %eax", "syscall"])
-    constants = [f".quad {i+1}, {-i-1}" for i in range(16)]
     name = "rep-registers"
     binary = assemble(root, name, "\n".join([
         ".text", ".global _start", "_start:", *ops, "failed:", "ud2",
-        ".bss", "output: .skip 32", ".section .rodata", ".balign 16", "values:", *constants, "",
+        ".bss", "output: .skip 32", *data, "",
     ]))
     subprocess.run([binary], check=True, timeout=10)
     sample = check_modes(args, name, binary, len(ops))
@@ -2638,11 +2646,15 @@ def check_leaf_branches(args, root):
     # Each arm calls a leaf and tests its own loop counter. Indirect
     # calls do the same work but cannot authorize a direct path.
     rounds = 1 << 20
-    instructions = 5 + 7 * rounds + 4
+    # Saving both three-site paths on the sampling boundary must leave
+    # every vector register intact. Neither leaf writes any of them.
+    loads, checks, data = vector_guards()
+    prefix = len(loads) + 5
+    instructions = prefix + 7 * rounds + 4 + len(checks)
     active = changed = 0
     end = last = None
     for i, (target, phase) in enumerate(sample_targets(instructions)):
-        visit, pos = divmod(target - 5, 7)
+        visit, pos = divmod(target - prefix, 7)
         if not 0 <= visit < rounds:
             continue
         live = end is not None and i <= end
@@ -2660,6 +2672,7 @@ def check_leaf_branches(args, root):
     .text
     .global _start
 _start:
+    {chr(10).join(loads)}
     mov ${rounds}, %ecx
     lea one(%rip), %r8
     lea two(%rip), %r9
@@ -2673,8 +2686,11 @@ head:
     jnz head
     sub ${rounds}, %eax
     mov %eax, %edi
+    {chr(10).join(checks)}
     mov $60, %eax
     syscall
+failed:
+    ud2
 other:
     call {second}
     dec %ecx
@@ -2686,7 +2702,9 @@ one:
 two:
     add $1, %eax
     ret
+    {chr(10).join(data)}
 """)
+        subprocess.run([binary], check=True, timeout=10)
         samples.append(check_modes(args, "leaf-" + name, binary, instructions)["activity"])
     before, after = samples
     # Seven instructions cover four transfers at seven quarter cycles

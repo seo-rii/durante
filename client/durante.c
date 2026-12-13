@@ -2248,8 +2248,16 @@ SCALAR static void remember_paths(activity_state_t *s) {
   s->paths.sites.head = p->sites.head;
   for (unsigned i = 0; i < 2; ++i) {
     s->paths.sites.length[i] = p->sites.length[i];
-    for (unsigned j = 0; j < p->sites.length[i]; ++j)
-      s->paths.sites.path[i][j] = p->sites.path[i][j];
+    /* The boundary saves only GPRs. Keep these few scalar stores
+     * explicit: a variable-length struct copy can become a call to
+     * libc memmove, outside the general-regs-only target. */
+    volatile activity_site_t *path = s->paths.sites.path[i];
+    for (unsigned j = 0; j < p->sites.length[i]; ++j) {
+      const activity_site_t *site = &p->sites.path[i][j];
+      path[j].pc = site->pc;
+      path[j].desc = site->desc;
+      path[j].word = site->word;
+    }
   }
 }
 
