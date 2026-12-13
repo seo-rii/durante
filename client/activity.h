@@ -258,6 +258,8 @@ enum {
   ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_SCALED_READ = 1u << 22,
   ACT_REMAINDER = 1u << 23, ACT_PARITY = 1u << 24, ACT_EXIT = 1u << 31,
   ACT_TRIP = 1u << 25, ACT_TRIP_RDX = 1u << 26, ACT_TRIP_EARLY = 1u << 27,
+  ACT_DIV_INPUTS = ACT_REMAINDER | ACT_TRIP_RDX,
+  ACT_DIV_INPUTS32 = ACT_DIV_INPUTS | ACT_TRIP_EARLY,
   /* The first stream can never have a zero-extended null base. Use
    * that code and the next seven bits to store extra divider pressure
    * in units of 16, independently of a second-field tag. */
@@ -277,6 +279,8 @@ enum {
   /* A non-dividing table can use code one for two record bases.
    * Direct keys use zero and scaled entry indices start at 32. */
   ACT_TWIN = ACT_TABLE | ACT_LOOKUP | (1u << ACT_DENSE_SHIFT),
+  /* Code two identifies a dependent comparison without an entry address. */
+  ACT_TRAVERSAL = ACT_TABLE | ACT_LOOKUP | (2u << ACT_DENSE_SHIFT),
   /* Codes 16..31 can retain a small group count with a final store. */
   ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT),
   ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
@@ -392,6 +396,45 @@ static bool tests_remainder(instr_t *branch) {
     }
   }
   return false;
+}
+
+/* An unsigned loop can replace the quotient with the previous
+ * divisor before testing the remainder. Prove both loop-carried
+ * inputs: save RDX in a temporary GPR, clear the high dividend,
+ * divide by that same register, then copy it into RAX. Require a
+ * full-width zero test of the remainder and an immediate back edge. */
+static unsigned remainder_inputs(instrlist_t *bb, instr_t *last) {
+  int op = instr_get_opcode(last);
+  if (op != OP_jne && op != OP_jne_short)
+    return 0;
+  instr_t *test = instr_get_prev(last);
+  instr_t *move = test ? instr_get_prev(test) : NULL;
+  instr_t *div = move ? instr_get_prev(move) : NULL;
+  instr_t *clear = div ? instr_get_prev(div) : NULL;
+  instr_t *save = clear ? instr_get_prev(clear) : NULL;
+  if (!save || save != instrlist_first(bb) || !durante_register_copy(save) ||
+      !durante_clears_gpr(clear) || instr_get_opcode(div) != OP_div || !durante_register_copy(move))
+    return 0;
+  reg_id_t high = opnd_get_reg(instr_get_dst(clear, 0));
+  if (high != DR_REG_EDX && high != DR_REG_RDX)
+    return 0;
+  reg_id_t temp = opnd_get_reg(instr_get_dst(save, 0));
+  bool wide = opnd_get_size(instr_get_dst(save, 0)) == OPSZ_8;
+  reg_id_t rem = wide ? DR_REG_RDX : DR_REG_EDX;
+  reg_id_t low = wide ? DR_REG_RAX : DR_REG_EAX;
+  if (temp == low || opnd_get_reg(instr_get_src(save, 0)) != rem ||
+      !opnd_is_reg(instr_get_src(div, 0)) || opnd_get_reg(instr_get_src(div, 0)) != temp ||
+      opnd_get_reg(instr_get_dst(move, 0)) != low || opnd_get_reg(instr_get_src(move, 0)) != temp)
+    return 0;
+  int cmp = instr_get_opcode(test);
+  if ((cmp != OP_test && cmp != OP_cmp) || instr_num_srcs(test) != 2)
+    return 0;
+  opnd_t a = instr_get_src(test, 0), b = instr_get_src(test, 1);
+  if (!opnd_is_reg(a) || opnd_get_reg(a) != rem ||
+      (cmp == OP_test ? !opnd_is_reg(b) || opnd_get_reg(b) != rem
+                      : !opnd_is_immed_int(b) || opnd_get_immed_int(b) != 0))
+    return 0;
+  return wide ? ACT_DIV_INPUTS : ACT_DIV_INPUTS32;
 }
 
 /* A short register-only loop can start the next traversal before the
@@ -1103,8 +1146,12 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
           (division_loop(bb, last) & ACT_TRIP_RDX))))
       *loads = ACT_REMAINDER;
     else if (divs == 1 && !*loads && !stores && !partial && count < ACT_BRANCH_WINDOW &&
-             count + excess > 4 * ACT_DIVIDE_INTERVAL)
-      *loads = division_loop(bb, last);
+             count + excess > 4 * ACT_DIVIDE_INTERVAL) {
+      if (count == 6 && count + excess <= latency + 4)
+        *loads = remainder_inputs(bb, last);
+      if (!*loads)
+        *loads = division_loop(bb, last);
+    }
   }
   /* A store at the end of a multi-block loop has no immediate
    * successor stride. Only specialize blocks without reads. */
@@ -1137,7 +1184,17 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (lone_read && copied == ACT_NO_ADDRESS && !divs && !excess && !dependent &&
         stores == 1 && instr_reads_memory(writer))
       dependent = writer;
-    if (lone_read || divided || dependent)
+    /* With multiple reads but no address at entry, reserve an
+     * otherwise unused table descriptor for the final comparison.
+     * Only a confirmed recurring traversal will consume it. */
+    bool probe = !excess && !divs && *loads >= 2 && address == ACT_NO_ADDRESS &&
+                 dependent && dependent == instr_get_prev(last) &&
+                 (instr_get_opcode(dependent) == OP_cmp || instr_get_opcode(dependent) == OP_test);
+    if (probe) {
+      uint32_t final = exit_address(last, dependent, false, true, false);
+      if (final)
+        *loads |= ACT_TRAVERSAL | final;
+    } else if (lone_read || divided || dependent)
       *loads |= exit_address(last, dependent, lone_read,
                              !excess && *loads >= 2 && address != ACT_NO_ADDRESS, divided);
   }

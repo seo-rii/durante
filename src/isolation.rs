@@ -721,9 +721,11 @@ fn valid_completed_measurement(value: &Value, state: &str) -> bool {
         }
         let activity = match (row.get("activity"), activity) {
             (None, None) => [0; ACTIVITY_V2_COUNT],
-            (Some(sample), Some(tree)) => {
-                durante::collect::activity_counts_from_report(sample, tree["version"].as_u64()?)?
-            }
+            (Some(sample), Some(tree)) => durante::collect::activity_counts_from_report(
+                sample,
+                tree["version"].as_u64()?,
+                serial_far,
+            )?,
             _ => return None,
         };
         let rep_locality = match row.get("rep_locality") {
@@ -1991,6 +1993,7 @@ mod tests {
                 ("write_evictions", json!(0)),
                 ("load_delay_x4", json!(0)),
                 ("overlapped_divides", json!(0)),
+                ("bounded_hops", json!(0)),
                 ("changes", json!(true)),
                 ("addresses", json!(1.0)),
                 ("regions", Value::Null),
@@ -2049,11 +2052,12 @@ mod tests {
 
     #[test]
     fn inner_activity_v2_checks_version_bounds_and_sums_at_every_level() {
-        const FIELDS: [&str; 4] = [
+        const FIELDS: [&str; 5] = [
             "periodic_changes",
             "write_evictions",
             "load_delay_x4",
             "overlapped_divides",
+            "bounded_hops",
         ];
         let mut inner = inner_locality_fixture();
         for (level, n) in SAMPLE_LEVELS {
@@ -2096,6 +2100,7 @@ mod tests {
             ("write_evictions", 1),
             ("load_delay_x4", 2049),
             ("overlapped_divides", 2),
+            ("bounded_hops", 1), // No far serial observations.
         ] {
             let mut excess = inner.clone();
             for (level, n) in SAMPLE_LEVELS {
@@ -2103,15 +2108,34 @@ mod tests {
             }
             assert!(!valid_inner(&excess), "{key}");
         }
+        // Enough far serial observations cannot cover a block shortfall.
+        let mut excess = inner.clone();
+        for (level, n) in SAMPLE_LEVELS {
+            let row = excess.pointer_mut(level).unwrap();
+            row["locality"]["serial_pairs"] = json!(2 * n);
+            row["locality"]["serial_far"] = json!(2 * n);
+            row["activity"]["bounded_hops"] = json!(2 * n);
+        }
+        assert!(!valid_inner(&excess));
         for (level, n) in SAMPLE_LEVELS {
             let count = if level == "/measurement" { 2 } else { 1 };
-            let sample = &mut inner.pointer_mut(level).unwrap()["activity"];
+            let row = inner.pointer_mut(level).unwrap();
+            row["locality"]["serial_far"] = json!(n);
+            let sample = &mut row["activity"];
             sample["blocks"] = json!(2 * n);
             for key in FIELDS {
                 sample[key] = json!(count);
             }
         }
         assert!(valid_inner(&inner));
+        // Tree totals still cover both hops, but one process has none far.
+        let mut misplaced = inner.clone();
+        for (level, n) in SAMPLE_LEVELS {
+            if n != 2 {
+                misplaced.pointer_mut(level).unwrap()["locality"]["serial_far"] = json!(n - 1);
+            }
+        }
+        assert!(!valid_inner(&misplaced));
         for key in FIELDS {
             let mut regrouped = inner.clone();
             regrouped["measurement"]["segments"][0]["activity"][key] = json!(0);

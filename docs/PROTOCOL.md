@@ -157,9 +157,10 @@ of loads are unknown. These observations have no weight in the work clock.
 
 An ordinary raw TLS start advertises `activity_version` 2 together
 with `locality_version` 1. A version 2 end or exec checkpoint has
-all thirteen unsigned 64-bit fields below. Version 1 omits
+all fourteen unsigned 64-bit fields below. Version 1 omits
 `activity_periodic_changes`, `activity_write_evictions`,
-`activity_load_delay_x4` and `activity_overlapped_divides`. The
+`activity_load_delay_x4`, `activity_overlapped_divides` and
+`activity_bounded_hops`. The
 collectors still accept trees without activity, including locality
 alone. Every start in one tree must
 agree on both capabilities and their versions. Field checks also apply
@@ -177,12 +178,14 @@ check each segment and use checked sums for the process and tree.
 | `activity_load_delay_x4` | Additional delay for dependent reads and store allocation in quarter instruction units, capped at 2,048 per sample, version 2 only |
 | `activity_divides` | Integer DIV or IDIV instructions, capped at three per sample within the divide window |
 | `activity_overlapped_divides` | Subset of counted divisions whose residual cost overlaps other work, version 2 only |
+| `activity_bounded_hops` | Distant serial pairs assigned a local range cost, version 2 only |
 | `activity_indirect` | Read operands addressed through an earlier memory-reading instruction's GPR result in the same block, capped at three |
 | `activity_excess_x4` | Self-loop cost above four-wide issue, in quarter cycles, capped at 127 per sample within the residual window |
 | `activity_addresses` | Samples with an eligible register-based address, at most one per block sample |
 | `activity_regions` | Table insertions or replacements for those samples |
 | `activity_pressure_x128` | Sum of the length-normalized block costs below, capped at 2,048 per sample |
 
+Bounded hops cannot exceed either serial far pairs or sampled blocks.
 Overlapped divides cannot exceed divides. Periodic changes cannot
 exceed changes. Changes cannot exceed pairs,
 and pairs cannot exceed blocks. Regions cannot exceed addresses.
@@ -288,7 +291,23 @@ Keep the divide count and its original position window in either case.
   a register copy on the path back to the next division.
   Suppress the excess from the third consecutive sampled quotient of
   one at that division site until a different site or quotient interrupts
-  this history. The callback only compares the saved RAX with one.
+  this history. The callback compares the saved RAX with one.
+* A six-instruction form can overwrite the quotient before the test.
+  Require a copy of EDX or RDX to a temporary, a clear of the high
+  half of the dividend, unsigned DIV by the temporary, a copy back
+  into EAX or RAX, a zero test on the remainder and JNE to the head.
+  For an entry dividend `a` and saved divisor `b`, test
+  `a >= b && a - b < b` at the operand width. This handles the
+  one-quotient run without another division or a doubling overflow.
+  This form requires no memory access and more than 20 quarter cycles
+  of combined issue and excess.
+* For either form above 40 quarter cycles, two previous unit
+  quotients at the same site can initiate a length check in one out
+  of 16 phases. After 32 uninterrupted visits, including the sampled
+  one, remember the matching site and descriptors for up to 512
+  regular samples. During that time, on a run of unit quotients
+  retain up to `max(0, 20 - n)` quarter cycles of excess for the
+  divider issue interval.
 * With no division and one read, a memory CMP immediately before CMOVcc
   may use a computed address unavailable at entry. Require no stream,
   a non-stack address and no later change of the address registers.
@@ -452,8 +471,11 @@ several checks counts once.
   with no positive excess, no divide and at most one read. A self-loop
   check has priority. Follow at most two distinct paths, each with up
   to three intermediate blocks of fewer than 12 instructions. A path
-  may end with a conditional latch. Require at least one completed
-  traversal with a direct forward jump or a direct near call
+  may end with a conditional latch. While one arm is observed,
+  a head with a single plain read can continue through consecutive
+  conditionals with no additional reads. At least one completed
+  traversal must have multiple intermediate blocks, a direct
+  forward jump or a direct near call
   immediately followed by a block ending in a near return. The
   latter two blocks need no divide, counted shift group or observed
   address. The only counted read is the implicit stack read of the
@@ -462,7 +484,10 @@ several checks counts once.
   or a nested call rejects the scan. Stop at 32 visits or on an observed exit after
   at least 16 visits. This needs at most 128 extra
   callbacks. Only completed paths are used. Reuse the result for up
-  to 512 samples at matching PCs and block descriptions.
+  to 512 samples at matching PCs and block descriptions. A direct
+  memory test with two distinct one-block conditional latches also
+  qualifies with 32 complete visits. It pays the miss allowance
+  only, since neither arm needs an unconditional transfer.
 
 For the last check, record one bit per completed traversal. An exact
 period no greater than half the observed length marks the path as
@@ -515,12 +540,80 @@ changes as periodic. This test leaves base entry pressure intact.
 It uses the membership table to preselect sites and checks exact
 identities before admitting a match. Collisions can hide a pattern.
 
+The same trace can measure successive tests of a single loaded
+value. Consider at most eight distinct short sites, with no division,
+excess or self-edge. Require one conditional head with one plain
+addressable read, at least 16 visits to that head, and no other site
+with more than one additional visit. Other sites can be simple
+register-only conditional blocks or direct jumps. Even if the whole
+route has no short period, a qualifying prefix can continue to the
+256-entry cap. Only the complete trace supplies a price.
+
+Count each of the 255 transfers at seven quarter cycles. Add the
+miss allowance above for each changing site separately, using its
+own visits and transitions. With at least 32 visits and four changes,
+check the last up to 64 outcomes for a lag of at most 32 with at
+least 20 overlapping pairs. Require an exact repeat unless at least
+one quarter of the visits changed direction, in which case allow
+one mismatch per twelve pairs. A match marks that site's changes
+as periodic and removes its miss allowance. Normalize the combined
+cost over all instructions in the 255 source blocks. Reuse it at
+matching sites within 1,024 samples of the start, replacing the
+isolated successor allowance. A matching shorter path takes priority.
+
+A longer route can also repeat shorter fragments. If the trace has
+no period of at most 128 and does not qualify for the single-read
+check, consider its first 128 transitions. Require all sources to
+be short conditionals without a self-edge, division or positive excess.
+At least 16 must have an indirect read. Require two distinct conditional
+sites with two non-self successors each, as for the whole-route check.
+
+For each of the 105 consecutive windows of 24 sources, fold their
+12-bit PC offsets with `h = 65599 * h + offset` from zero, then
+multiply by `0x9e3779b9`, all modulo 2^32. Use the high 11 bits
+to select a slot and the low 16 bits with bit zero set as the tag.
+Count a matching tag and replace the slot after each check.
+Require matches for a quarter of the windows. One eighth suffices
+if the head of an earlier successful trace is still a matching
+member and at most 2,048 samples have passed. Apply the same
+membership and pricing rules as for a whole-route match. The
+history is private. Hash collisions can give false matches.
+
+For these fragment matches, a final dependent memory CMP or TEST
+can use its address at the successor when the block has at least
+two reads and no address was available at entry. Require the same
+register survival as for the other computed addresses below. Use
+a separate four-way table of 16 page sets. After two successive
+steps of at least 32 KiB at the site, charge the usual 16-cycle
+computed address allowance only on a new page. This retains the
+memory cost of a dispersed traversal when its branch outcomes recur.
+
 A fresh regular target ends a pending check. Signal transfers, replay
 and accounting relocation cancel pending observations. The thread
 retains only bounded local state. No addresses, register values or
 branch sequences are emitted.
 
 #### Memory access patterns
+
+For each sampled serial hop keep eight bits per distance threshold,
+including near hops. A change of PC or description, or more than
+eight regular samples since the previous hop, starts a new history.
+Require at least four observations. Count a distant pair as one
+`bounded_hops` event in either of these two ranges, using the
+largest distance in that history.
+
+* Below 16 KiB, retain only the usual pair cost.
+* From 1 MiB up to but excluding 8 MiB, require a single load in
+  the chain. Add 64 nominal cycles to `load_delay_x4` with the
+  same normalization as other dependent reads. Omit that delay
+  for the same pair of effective addresses in either order on two
+  successive observations. Require a direct loop back edge and a
+  non-stack base for that reuse test.
+
+Neither case changes `serial_pairs` or `serial_far`. The offline
+model excludes these hops from the terms that multiply distance
+counts by the global footprint. The range of recent steps is a
+proxy and does not establish the working set size.
 
 For two direct reads in distinct moving expressions, a recent pair
 can overlap. Require a self-loop shorter than 64 instructions, no

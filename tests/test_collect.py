@@ -346,7 +346,7 @@ def advertise_rep_locality(streams):
 
 
 class ActivityV2Tests(unittest.TestCase):
-    additions = ('periodic_changes', 'write_evictions', 'load_delay_x4', 'overlapped_divides')
+    additions = ('periodic_changes', 'write_evictions', 'load_delay_x4', 'overlapped_divides', 'bounded_hops')
 
     @staticmethod
     def enabled(streams):
@@ -357,7 +357,7 @@ class ActivityV2Tests(unittest.TestCase):
                     row['activity_version'] = 2
                 elif row['event'] in ('exec_attempt', 'end'):
                     row.update(activity_periodic_changes=0, activity_write_evictions=0,
-                               activity_load_delay_x4=0, activity_overlapped_divides=0)
+                               activity_load_delay_x4=0, activity_overlapped_divides=0, activity_bounded_hops=0)
         return streams
 
     def test_fork_exec_preserve_raw_changes_and_version(self):
@@ -369,7 +369,8 @@ class ActivityV2Tests(unittest.TestCase):
             row.update(activity_blocks=4, activity_branch_pairs=4, activity_changes=4, activity_addresses=1,
                        activity_periodic_changes=changes, activity_write_evictions=evictions,
                        activity_pressure_x128=8192, activity_load_delay_x4=delay,
-                       activity_divides=4, activity_overlapped_divides=changes)
+                       activity_divides=4, activity_overlapped_divides=changes,
+                       locality_serial_pairs=4, locality_serial_far=3, activity_bounded_hops=changes // 2)
         report = m.aggregate(streams, 1)
         self.assertEqual([r['activity']['periodic_changes'] for r in report['segments']], [2, 0, 4])
         self.assertEqual([r['activity']['periodic_changes'] for r in report['processes']], [2, 4])
@@ -384,6 +385,10 @@ class ActivityV2Tests(unittest.TestCase):
         self.assertEqual([r['activity']['overlapped_divides'] for r in report['segments']], [2, 0, 4])
         self.assertEqual([r['activity']['overlapped_divides'] for r in report['processes']], [2, 4])
         self.assertEqual(report['activity']['overlapped_divides'], 6)
+        self.assertEqual([r['activity']['bounded_hops'] for r in report['segments']], [1, 0, 2])
+        self.assertEqual([r['activity']['bounded_hops'] for r in report['processes']], [1, 2])
+        self.assertEqual(report['activity']['bounded_hops'], 3)
+        self.assertEqual(report['locality']['serial_far'], 9)
         self.assertEqual(report['activity']['divides'], 12)
         for row in [report, *report['segments'], *report['processes']]:
             self.assertEqual(row['activity']['version'], 2)
@@ -397,11 +402,20 @@ class ActivityV2Tests(unittest.TestCase):
                 m.aggregate(bad, 1)
         # Each count would still fit the process and tree totals.
         for field, value in (('activity_write_evictions', 4), ('activity_load_delay_x4', 8193),
-                             ('activity_overlapped_divides', 5)):
+                             ('activity_overlapped_divides', 5), ('activity_bounded_hops', 4)):
             bad = copy.deepcopy(streams)
             bad[1][2][field] = value
             with self.subTest(field=field), self.assertRaisesRegex(m.Invalid, 'invalid activity counts'):
                 m.aggregate(bad, 1)
+
+    def test_bounded_hops_cannot_exceed_block_count(self):
+        tree = self.enabled({1: [start(1), end(1)]})
+        tree[1][-1].update(locality_serial_pairs=2, locality_serial_far=2,
+                           activity_blocks=1, activity_bounded_hops=2)
+        with self.assertRaisesRegex(m.Invalid, 'invalid activity counts'):
+            m.aggregate(tree, 1)
+        tree[1][-1]['activity_blocks'] = 2
+        self.assertEqual(m.aggregate(tree, 1)['activity']['bounded_hops'], 2)
 
     def test_exact_fields_even_when_zero(self):
         tree = {1: [start(1), end(1, kind='exec_attempt'), start(1, 2), end(1, 2)]}
@@ -453,7 +467,9 @@ class ActivityV2Tests(unittest.TestCase):
         streams[1][-1].update(activity_blocks=m.U64_MAX, activity_branch_pairs=m.U64_MAX,
                               activity_changes=m.U64_MAX, activity_periodic_changes=m.U64_MAX,
                               activity_write_evictions=m.U64_MAX, activity_load_delay_x4=m.U64_MAX,
-                              activity_divides=m.U64_MAX, activity_overlapped_divides=m.U64_MAX)
+                              activity_divides=m.U64_MAX, activity_overlapped_divides=m.U64_MAX,
+                              locality_serial_pairs=m.U64_MAX, locality_serial_far=m.U64_MAX,
+                              activity_bounded_hops=m.U64_MAX)
         counts = m.aggregate(streams, 1)['activity']
         for key in self.additions:
             self.assertEqual(counts[key], m.U64_MAX)

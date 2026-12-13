@@ -5,13 +5,13 @@
 
 typedef struct {
   uint64_t blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions;
-  uint64_t pressure_x128, periodic_changes, write_evictions, load_delay_x4, overlapped_divides;
+  uint64_t pressure_x128, periodic_changes, write_evictions, load_delay_x4, overlapped_divides, bounded_hops;
   uint64_t movs_wide_bytes, movs_stream_bytes, stos_wide_bytes, stos_stream_bytes;
 } activity_counts_t;
 
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
-  EXIT_SLOTS = 32, LINK_SETS = 64, PRESSURE_LIMIT = 2048
+  EXIT_SLOTS = 32, LINK_SETS = 64, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
@@ -55,20 +55,21 @@ typedef struct {
 
 /* At most one trace per gap. The prefix function stores lengths up
  * to N-1 and the membership table holds one-based offsets up to N/2. */
-enum { CIRCUIT_LENGTH = 256, CIRCUIT_GAP = 1024, CIRCUIT_CHANGES = 32 };
+enum { GUARD_SITES = 8, CIRCUIT_LENGTH = 256, CIRCUIT_GAP = 1024, CIRCUIT_CHANGES = 32 };
 _Static_assert(CIRCUIT_LENGTH - 1 <= UINT8_MAX, "prefix lengths must fit");
 
 typedef struct {
   activity_site_t circuit[CIRCUIT_LENGTH];
   uint8_t prefix[CIRCUIT_LENGTH], member[BRANCH_SLOTS];
   branch_slot_t history[BRANCH_SLOTS];
-  uint16_t pattern[4096], lookup[4096];
+  uint16_t pattern[4096], lookup[4096], fragments[2048];
   uint32_t frames[1024];
   struct { app_pc pc; uint64_t address; } exits[EXIT_SLOTS];
   uint64_t tags[REGION_SETS][REGION_WAYS];
   uint64_t strided[2][STRIDE_SETS][REGION_WAYS];
   uint64_t stores[STRIDE_SETS][REGION_WAYS], layers[STRIDE_SETS][REGION_WAYS];
   uint64_t links[LINK_SETS][REGION_WAYS], comparisons[LINK_SETS][REGION_WAYS];
+  uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
 } activity_tables_t;
 
@@ -110,17 +111,20 @@ typedef struct {
   path_probe_t scan;
   path_history_t paths;
   uint64_t circuit_at, circuit_changes;
-  unsigned circuit_next;
+  unsigned circuit_next, guard_pressure;
+  uint8_t guards[GUARD_SITES], guard_sites, guard_regular;
   activity_site_t candidate;
   unsigned candidate_periods;
   bool repeating, regular_branch;
+  activity_site_t fragment_head;
+  uint64_t fragment_at;
   bool periodic_pending, lookup_active;
   uint32_t lookup_key;
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
   uint16_t successor_pressure;
   uint8_t deferred_count, deferred_excess, exit_divides;
-  bool deferred_window;
+  bool deferred_window, input_pair, input_pair_unit, long_division, traversal;
   app_pc quotient_pc, scaled_pc;
   uint64_t scaled_at;
   uint8_t quotient_run, scaled_run;
@@ -153,7 +157,7 @@ static bool add_activity(activity_counts_t *a, const activity_counts_t *b) {
   if (b->periodic_changes > b->changes || b->changes > b->branch_pairs ||
       b->branch_pairs > b->blocks ||
       b->regions > b->addresses || b->addresses > b->blocks ||
-      b->write_evictions > b->blocks - b->addresses ||
+      b->write_evictions > b->blocks - b->addresses || b->bounded_hops > b->blocks ||
       b->movs_stream_bytes > b->movs_wide_bytes || b->stos_stream_bytes > b->stos_wide_bytes ||
       b->overlapped_divides > b->divides || !within_activity_limit(b->divides, b->blocks, 3) ||
       !within_activity_limit(b->indirect, b->blocks, 3) ||
@@ -176,6 +180,7 @@ static bool add_activity(activity_counts_t *a, const activity_counts_t *b) {
   ADD_ACTIVITY(load_delay_x4);
   ADD_ACTIVITY(divides);
   ADD_ACTIVITY(overlapped_divides);
+  ADD_ACTIVITY(bounded_hops);
   ADD_ACTIVITY(indirect);
   ADD_ACTIVITY(excess_x4);
   ADD_ACTIVITY(addresses);

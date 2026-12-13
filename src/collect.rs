@@ -39,7 +39,7 @@ const LOCALITY_FIELDS: [&str; 4] = [
     "locality_parallel_pairs",
     "locality_parallel_far",
 ];
-const ACTIVITY_FIELDS: [&str; 13] = [
+const ACTIVITY_FIELDS: [&str; 14] = [
     "activity_blocks",
     "activity_branch_pairs",
     "activity_changes",
@@ -53,10 +53,11 @@ const ACTIVITY_FIELDS: [&str; 13] = [
     "activity_write_evictions",
     "activity_load_delay_x4",
     "activity_overlapped_divides",
+    "activity_bounded_hops",
 ];
 /// Number of counters in the complete activity v1 report, excluding its version.
 pub const ACTIVITY_COUNT: usize = 9;
-/// v2 appends four counters. Only internal sums zero-fill the v1 suffix.
+/// v2 appends five counters. Only internal sums zero-fill the v1 suffix.
 pub const ACTIVITY_V2_COUNT: usize = ACTIVITY_FIELDS.len();
 const REP_LOCALITY_FIELDS: [&str; 4] = [
     "rep_locality_movs_wide_bytes",
@@ -707,8 +708,8 @@ fn activity_fields(version: u64) -> &'static [&'static str] {
     }
 }
 
-fn valid_activity(counts: [u64; ACTIVITY_V2_COUNT]) -> bool {
-    let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128, periodic_changes, write_evictions, load_delay_x4, overlapped_divides] =
+fn valid_activity(counts: [u64; ACTIVITY_V2_COUNT], serial_far: u64) -> bool {
+    let [blocks, branch_pairs, changes, divides, indirect, excess_x4, addresses, regions, pressure_x128, periodic_changes, write_evictions, load_delay_x4, overlapped_divides, bounded_hops] =
         counts;
     // Only the upper bounds may saturate. Observations and their sums must
     // always be exact, even when the mathematical bound exceeds u64::MAX.
@@ -721,6 +722,7 @@ fn valid_activity(counts: [u64; ACTIVITY_V2_COUNT]) -> bool {
         && addresses <= blocks
         && write_evictions <= blocks - addresses
         && overlapped_divides <= divides
+        && bounded_hops <= blocks.min(serial_far)
         && divides <= triple
         && indirect <= triple
         && excess_x4 <= blocks.saturating_mul(127)
@@ -863,7 +865,11 @@ fn terminal(
         "activity capability mismatch",
     )?;
     if let Some(counts) = activity {
-        require(valid_activity(counts), "invalid activity counts")?;
+        let [_, serial_far, ..] = locality.ok_or("activity requires locality")?;
+        require(
+            valid_activity(counts, serial_far),
+            "invalid activity counts",
+        )?;
     }
     let rep_locality = sampled_counts(
         event,
@@ -928,20 +934,21 @@ fn read_sample<const N: usize>(
 
 /// Read a v1 activity object with its original nine-counter layout.
 pub fn activity_from_report(value: &Value) -> Option<[u64; ACTIVITY_COUNT]> {
-    let counts = activity_counts_from_report(value, 1)?;
+    let counts = activity_counts_from_report(value, 1, 0)?;
     counts[..ACTIVITY_COUNT].try_into().ok()
 }
 
-/// Recheck the exact activity version and shape at every isolation boundary row.
+/// Check each isolation boundary row against its own locality counts.
 pub fn activity_counts_from_report(
     value: &Value,
     version: u64,
+    serial_far: u64,
 ) -> Option<[u64; ACTIVITY_V2_COUNT]> {
     if !matches!(version, 1 | 2) {
         return None;
     }
     let counts = read_sample(value, "activity_", version, activity_fields(version))?;
-    valid_activity(counts).then_some(counts)
+    valid_activity(counts, serial_far).then_some(counts)
 }
 
 fn valid_rep_locality(

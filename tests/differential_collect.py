@@ -46,7 +46,7 @@ FIELDS = ('extra', 'result', 'parent_pid', 'instructions', 'seq', 'schema', 'val
           'activity_version', 'activity_blocks', 'activity_branch_pairs', 'activity_changes',
           'activity_divides', 'activity_indirect', 'activity_excess_x4', 'activity_addresses',
           'activity_regions', 'activity_pressure_x128', 'activity_periodic_changes', 'activity_write_evictions',
-          'activity_load_delay_x4', 'activity_overlapped_divides', 'rep_locality_version',
+          'activity_load_delay_x4', 'activity_overlapped_divides', 'activity_bounded_hops', 'rep_locality_version',
           *('rep_locality_' + k for k in reference.REP_LOCALITY_FIELDS))
 
 
@@ -110,7 +110,7 @@ def activity_v2_cases(vectors):
     case = next(v for v in vectors if v['name'] == 'activity-fork-exec')
     streams = {name: [dict(row) for row in rows] for name, rows in case['files'].items()}
     periodic, evictions, delay = 'activity_periodic_changes', 'activity_write_evictions', 'activity_load_delay_x4'
-    overlap = 'activity_overlapped_divides'
+    overlap, bounded = 'activity_overlapped_divides', 'activity_bounded_hops'
     for rows in streams.values():
         for row in rows:
             if row['event'] == 'start':
@@ -120,15 +120,18 @@ def activity_v2_cases(vectors):
                 row[evictions] = row['activity_blocks'] - row['activity_addresses']
                 row[delay] = row['activity_blocks'] * 2048
                 row[overlap] = row['activity_divides']
+                row[bounded] = min(row.get('locality_serial_far', 0), row['activity_blocks'])
     # Keep a strict subset as well as equality and zero across the three images.
     streams['process-2.jsonl'][-1].update(activity_periodic_changes=3, activity_write_evictions=1,
-                                        activity_load_delay_x4=13, activity_overlapped_divides=0)
+                                        activity_load_delay_x4=13, activity_overlapped_divides=0,
+                                        activity_bounded_hops=1)
     streams['process-1.jsonl'][-1].update(activity_write_evictions=0, activity_load_delay_x4=0)
     # Only placement and type apply to the failed attempt.
     streams['process-1.jsonl'][2].update(activity_periodic_changes=reference.U64_MAX,
                                         activity_write_evictions=reference.U64_MAX,
                                         activity_load_delay_x4=reference.U64_MAX,
-                                        activity_overlapped_divides=reference.U64_MAX)
+                                        activity_overlapped_divides=reference.U64_MAX,
+                                        activity_bounded_hops=reference.U64_MAX)
     edits = [
         (1, 0, 'activity_version', 3), (2, 2, 'locality_version', None),
         (1, -1, periodic, 3), (2, -1, 'activity_changes', None),
@@ -136,7 +139,8 @@ def activity_v2_cases(vectors):
         (2, 1, delay, 4097), (1, -1, evictions, None), (1, -1, delay, None),
     ]
     edits.append((2, 1, overlap, streams['process-2.jsonl'][1]['activity_divides'] + 1))
-    for field in (periodic, evictions, delay, overlap):
+    edits.append((2, 1, bounded, streams['process-2.jsonl'][1]['locality_serial_far'] + 1))
+    for field in (periodic, evictions, delay, overlap, bounded):
         edits.extend([(1, 0, field, 0), (1, 1, field, 0), (1, 3, field, 0),
                       (1, 2, field, False), (2, 1, field, None), (2, -1, field, 1 << 64)])
     yield from sample_cases(case, streams, 'activity-v2', edits)

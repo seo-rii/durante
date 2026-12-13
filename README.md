@@ -14,7 +14,8 @@ and repeated large strides in short loops. Activity version 2 preserves
 raw changes and separately counts those attributed to repeating paths,
 lookups or stack depth. It also reports evictions of write-only pages,
 a delay estimate for selected dependent reads and scattered writes,
-and the subset of divides that can overlap other work. The collectors
+the subset of divides that can overlap other work and the subset
+of distant serial hops with a bounded recent range. The collectors
 also accept complete version 1 trees.
 These diagnostic fields leave the instruction and REP clock unchanged.
 The [native timing study](experiments/locality/README.md) provides a single

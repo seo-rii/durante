@@ -27,7 +27,7 @@ LOCALITY_FIELDS = ('serial_pairs', 'serial_far', 'parallel_pairs', 'parallel_far
 ACTIVITY_FIELDS = ('blocks', 'branch_pairs', 'changes', 'divides', 'indirect', 'excess_x4',
                    'addresses', 'regions', 'pressure_x128')
 ACTIVITY_V2_FIELDS = (*ACTIVITY_FIELDS, 'periodic_changes', 'write_evictions', 'load_delay_x4',
-                      'overlapped_divides')
+                      'overlapped_divides', 'bounded_hops')
 REP_LOCALITY_FIELDS = ('movs_wide_bytes', 'movs_stream_bytes', 'stos_wide_bytes', 'stos_stream_bytes')
 SAMPLES = {'locality': LOCALITY_FIELDS, 'activity': ACTIVITY_V2_FIELDS, 'rep_locality': REP_LOCALITY_FIELDS}
 SAMPLE_FIELDS = {group + '_' + field: group for group, keys in SAMPLES.items() for field in keys}
@@ -337,6 +337,7 @@ def terminal(record, is_exec, rep_enabled, rep_breakdown_version, latency_bound_
                 activity['regions'] <= activity['addresses'] <= blocks and
                 activity.get('write_evictions', 0) <= blocks - activity['addresses'] and
                 activity.get('overlapped_divides', 0) <= activity['divides'] and
+                activity.get('bounded_hops', 0) <= min(blocks, result['locality']['serial_far']) and
                 max(activity['divides'], activity['indirect']) <= 3 * blocks and
                 activity['excess_x4'] <= 127 * blocks and
                 max(activity['pressure_x128'], activity.get('load_delay_x4', 0)) <= 2048 * blocks,

@@ -244,11 +244,12 @@ fn activity_start(pid: u32, image: u64) -> Value {
     row
 }
 
-const ACTIVITY_V2_FIELDS: [&str; 4] = [
+const ACTIVITY_V2_FIELDS: [&str; 5] = [
     "activity_periodic_changes",
     "activity_write_evictions",
     "activity_load_delay_x4",
     "activity_overlapped_divides",
+    "activity_bounded_hops",
 ];
 
 fn activity(counts: [u64; ACTIVITY_COUNT]) -> Value {
@@ -352,6 +353,7 @@ fn activity_v2_requires_all_counters_even_when_zero_and_preserves_rep_locality()
     expected["write_evictions"] = json!(0);
     expected["load_delay_x4"] = json!(0);
     expected["overlapped_divides"] = json!(0);
+    expected["bounded_hops"] = json!(0);
     for row in [&result, &result["processes"][0], &result["segments"][0]] {
         assert_eq!(row["activity"], expected);
         assert!(durante::collect::activity_from_report(&row["activity"]).is_none());
@@ -372,6 +374,7 @@ fn activity_v2_requires_all_counters_even_when_zero_and_preserves_rep_locality()
         (1, "activity_write_evictions", json!(3)),
         (1, "activity_load_delay_x4", json!(6145)),
         (1, "activity_overlapped_divides", json!(2)),
+        (1, "activity_bounded_hops", json!(1)),
     ] {
         let mut invalid = rows.clone();
         invalid[index][key] = value;
@@ -438,6 +441,36 @@ fn activity_v2_overlapped_divides_are_a_subset_of_observed_divides() {
 }
 
 #[test]
+fn activity_v2_bounded_hops_cannot_exceed_blocks_or_far_serial_pairs() {
+    let dir = tempfile::tempdir().unwrap();
+    for (blocks, far) in [(0, 1), (1, 0), (2, 3), (3, 2), (u64::MAX, u64::MAX)] {
+        let mut rows = [
+            activity_start(1, 1),
+            activity_end(1, 1, 2, [blocks, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ];
+        rows[0]["activity_version"] = json!(2);
+        for key in ACTIVITY_V2_FIELDS {
+            rows[1][key] = json!(0);
+        }
+        rows[1]["locality_serial_pairs"] = json!(far.saturating_add(1));
+        rows[1]["locality_serial_far"] = json!(far);
+        let limit = blocks.min(far);
+        rows[1]["activity_bounded_hops"] = json!(limit);
+        write_rows(dir.path(), 1, &rows);
+        let result = collect(dir.path(), 1);
+        for row in [&result, &result["processes"][0], &result["segments"][0]] {
+            assert_eq!(row["activity"]["bounded_hops"], limit);
+            assert_eq!(row["locality"]["serial_far"], far);
+        }
+        if let Some(excess) = limit.checked_add(1) {
+            rows[1]["activity_bounded_hops"] = json!(excess);
+            write_rows(dir.path(), 1, &rows);
+            assert_invalid(&collect(dir.path(), 1));
+        }
+    }
+}
+
+#[test]
 fn activity_requires_all_typed_fields_locality_and_consistent_counts() {
     let dir = tempfile::tempdir().unwrap();
     let records = [
@@ -468,6 +501,7 @@ fn activity_requires_all_typed_fields_locality_and_consistent_counts() {
         (1, "activity_write_evictions", json!(0)),
         (1, "activity_load_delay_x4", json!(0)),
         (1, "activity_overlapped_divides", json!(0)),
+        (1, "activity_bounded_hops", json!(0)),
     ] {
         let mut rows = records.clone();
         rows[index][key] = value;
@@ -545,11 +579,17 @@ fn activity_checks_selected_exec_and_fork_totals_without_wrapping() {
     v2_root[2]["activity_write_evictions"] = json!(2);
     v2_root[2]["activity_load_delay_x4"] = json!(11);
     v2_root[2]["activity_overlapped_divides"] = json!(2);
+    v2_root[2]["locality_serial_pairs"] = json!(2);
+    v2_root[2]["locality_serial_far"] = json!(2);
+    v2_root[2]["activity_bounded_hops"] = json!(1);
     v2_root[3]["activity_version"] = json!(2);
     v2_root[4]["activity_periodic_changes"] = json!(0);
     v2_root[4]["activity_write_evictions"] = json!(0);
     v2_root[4]["activity_load_delay_x4"] = json!(5);
     v2_root[4]["activity_overlapped_divides"] = json!(1);
+    v2_root[4]["locality_serial_pairs"] = json!(2);
+    v2_root[4]["locality_serial_far"] = json!(2);
+    v2_root[4]["activity_bounded_hops"] = json!(1);
     let mut v2_children = children.clone();
     v2_children[0]["activity_version"] = json!(2);
     v2_children[1]["activity_blocks"] = json!(4);
@@ -557,27 +597,38 @@ fn activity_checks_selected_exec_and_fork_totals_without_wrapping() {
     v2_children[1]["activity_write_evictions"] = json!(1);
     v2_children[1]["activity_load_delay_x4"] = json!(7);
     v2_children[1]["activity_overlapped_divides"] = json!(3);
+    v2_children[1]["locality_serial_pairs"] = json!(4);
+    v2_children[1]["locality_serial_far"] = json!(4);
+    v2_children[1]["activity_bounded_hops"] = json!(2);
     let mut expected = result;
-    for (level, blocks, periodic, evictions, delay, overlapped) in [
-        ("", 9, 3, 3, 23, 6),
-        ("/processes/0", 5, 1, 2, 16, 3),
-        ("/processes/1", 4, 2, 1, 7, 3),
-        ("/segments/0", 4, 1, 2, 11, 2),
-        ("/segments/1", 1, 0, 0, 5, 1),
-        ("/segments/2", 4, 2, 1, 7, 3),
+    for (level, blocks, periodic, evictions, delay, overlapped, hops) in [
+        ("", 9, 3, 3, 23, 6, 4),
+        ("/processes/0", 5, 1, 2, 16, 3, 2),
+        ("/processes/1", 4, 2, 1, 7, 3, 2),
+        ("/segments/0", 4, 1, 2, 11, 2, 1),
+        ("/segments/1", 1, 0, 0, 5, 1, 1),
+        ("/segments/2", 4, 2, 1, 7, 3, 2),
     ] {
-        let activity = &mut expected.pointer_mut(level).unwrap()["activity"];
+        let row = expected.pointer_mut(level).unwrap();
+        row["locality"]["serial_pairs"] = json!(2 * hops);
+        row["locality"]["serial_far"] = json!(2 * hops);
+        let activity = &mut row["activity"];
         activity["version"] = json!(2);
         activity["blocks"] = json!(blocks);
         activity["periodic_changes"] = json!(periodic);
         activity["write_evictions"] = json!(evictions);
         activity["load_delay_x4"] = json!(delay);
         activity["overlapped_divides"] = json!(overlapped);
+        activity["bounded_hops"] = json!(hops);
     }
     assert_eq!(run(&v2_root, &v2_children), expected);
     // A spare divide in the first image cannot cover an excess in the second.
     let mut excess = v2_root.clone();
     excess[4]["activity_overlapped_divides"] = json!(2);
+    assert_invalid(&run(&excess, &v2_children));
+    // The second image's unused far pair cannot cover the first image.
+    let mut excess = v2_root.clone();
+    excess[2]["activity_bounded_hops"] = json!(3);
     assert_invalid(&run(&excess, &v2_children));
     assert_invalid(&run(&v2_root, &children));
     let mut mixed = v2_root.clone();
@@ -678,6 +729,7 @@ fn activity_discards_failed_exec_semantics_but_still_checks_types_and_placement(
         assert_eq!(result["activity"]["write_evictions"], 0);
         assert_eq!(result["activity"]["load_delay_x4"], 0);
         assert_eq!(result["activity"]["overlapped_divides"], 0);
+        assert_eq!(result["activity"]["bounded_hops"], 0);
         discarded[1][key] = json!(true);
         write_rows(dir.path(), 1, &discarded);
         assert_invalid(&collect(dir.path(), 1));

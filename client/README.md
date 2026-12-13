@@ -249,8 +249,12 @@ feeding a conditional move can defer recurrence pressure until the
 address moves repeatedly. A scaled indirect lookup can use the motion
 of the first direct read. A division whose remainder controls the loop
 can defer the excess until the successor reveals whether the quotient
-continues a run of ones. These observations share the ordinary sample
-schedule and never export register values.
+continues a run of ones. When the next dividend overwrites the
+quotient, a recognized six-instruction loop can use an unsigned
+comparison and subtraction on its input pair. A separate check for
+32 uninterrupted visits preserves the divider issue interval on
+long runs. These observations share the ordinary sample schedule
+and never export register values.
 
 For short conditional blocks, a change of successor can raise the cost
 of an isolated direct read or a test of the lowest bit. A single
@@ -274,6 +278,13 @@ followed by a return block. Both have to be observed during the same
 traversal. A longer trace can identify a conditional whose outcomes
 repeat despite occasional mismatches. This needs a common lag in two
 successive traces, and it leaves the base entry cost intact.
+For short chains of tests on one loaded value, the same trace
+measures how frequently each branch runs. Individual outcomes can
+repeat at different lags. A complete 256-entry trace is required
+to apply that estimate. Recurrent 24-block fragments of an indirect
+traversal can also mark a predictable route. The client checks for
+new pages reached by distant steps at a dependent comparison, even on
+a predictable route.
 
 A computed vector read can use the following entry to observe its
 address. When two indexed reads share a loaded base, displacement,
@@ -289,7 +300,12 @@ new pages with evidence of sufficient movement can add `load_delay_x4`.
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
-sampled hops. Only a new bucket on a hop of at least 16 MiB adds delay.
+sampled hops. A new bucket on a hop of at least 16 MiB adds delay.
+The separate `bounded_hops` subset distinguishes runs of short
+steps and single-load chains with recent steps in the 1–8 MiB
+range. Reusing the same two addresses on successive sampled
+back edges avoids an extra delay in the latter range. Both cases
+preserve the raw distance counts.
 This field has its own limit of 2,048 per regular sample. It counts
 quarter units of the four-wide instruction equivalent. Table hits,
 misses and the sampled delays are approximations.
@@ -327,8 +343,9 @@ successor addresses. Version 2 also keeps a 256-entry branch trace,
 two 4,096-entry tables for repeating paths and lookups, 1,024 entries
 for stack depth, 1,024 pages for indexed pairs and 256 for linked
 updates. There are 256 more pages for calculated comparisons and
-keyed lookups, plus 4,096 bits for serial chain pages. The tables
-take 101.5 KiB on Linux x86-64 in addition to the
+keyed lookups, 4,096 bits for serial chain pages, 2,048 fragment
+tags and 64 pages for dependent comparisons in those traversals.
+The tables take 106 KiB on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

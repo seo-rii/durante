@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import random
 import signal
 import subprocess
 import sys
@@ -142,6 +143,7 @@ def check_modes(args, name, binary, instructions, *, profile=False):
     if (activity["version"] != 2 or not 0 <= activity["periodic_changes"] <= activity["changes"]
             or not 0 <= activity["write_evictions"] <= activity["blocks"] - activity["addresses"]
             or not 0 <= activity["overlapped_divides"] <= activity["divides"]
+            or not 0 <= activity["bounded_hops"] <= min(plain["locality"]["serial_far"], activity["blocks"])
             or not 0 <= activity["load_delay_x4"] <= 2048 * activity["blocks"]):
         raise ValueError(f"{name}: invalid activity counters {activity}")
     if activity["blocks"] != expected:
@@ -1236,6 +1238,12 @@ def check_chain_pages(args, root):
     span = 16 << 20
     hops = loop_samples(6, 4, rounds, 4)
     for gap, parallel, cost in (
+        (16384 - 8, False, 0),
+        (16384, False, 0),
+        ((1 << 20) - 8, False, 0),
+        (1 << 20, False, 0),
+        ((8 << 20) - 8, False, 0),
+        (8 << 20, False, 0),
         (span - 8, False, 0),
         (span, False, 1024),
         (span + 4096, False, 2048),
@@ -1270,7 +1278,11 @@ nodes: .skip {gap + 8}
         report = check_modes(args, name, exe, 6 + 4 * rounds + 5)
         sample = report["activity"]
         field = "parallel" if parallel else "serial"
-        if (hops < 2 or report["locality"][field + "_far"] != hops
+        # This two-node rotation has a hot working set even when
+        # the two records are megabytes apart. Keep every raw hop.
+        bounded = not parallel and (gap < 16384 or 1 << 20 <= gap < 8 << 20)
+        if (hops < 4 or report["locality"][field + "_far"] != hops
+                or sample["bounded_hops"] != (hops - 3 if bounded else 0)
                 or sample["load_delay_x4"] != cost):
             raise ValueError(f"{name}: expected {hops} far pairs and delay {cost}, got {report}")
 
@@ -1815,11 +1827,20 @@ inner:
         if any(activity[k] != v for k, v in expected.items()):
             raise ValueError(f"{name}: expected {expected} got {activity}")
 
-    # Copy the previous remainder to the divisor before clearing EDX.
-    # A run of unit quotients ends at a non-unit step. Compute the trace
-    # independently, including targets in the outer loop and the latch.
-    for a, b in ((4181, 2584), (19683, 6560)):
-        name = f"remainder-visits-{a}-{b}"
+    # Keep both MOVs and all six instructions. The original loop leaves
+    # the quotient in EAX. Moving the divisor to the accumulator after DIV
+    # instead leaves the next dividend there. Include 31, 32 and 40
+    # visits and a pair with zero low halves whose doubled divisor
+    # would wrap at 64 bits.
+    for a, b, scratch in ((4181, 2584, None), (19683, 6560, None),
+                          (4181, 2584, "%r11d"), (2584, 4181, "%rcx"),
+                          (3524578, 2178309, None), (5702887, 3524578, "%r11d"),
+                          (267914296, 165580141, None), (267914296, 165580141, "%rcx"),
+                          (13 << 60, 8 << 60, "%rcx")):
+        name = f"remainder-visits-{a}-{b}" + (f"-{scratch[1:]}" if scratch else "")
+        acc, rem = ("%rax", "%rdx") if scratch == "%rcx" else ("%eax", "%edx")
+        divisor = scratch or "%ecx"
+        move = f"mov {divisor}, {acc}"
         exe = assemble(root, name, f"""
     .text
     .global _start
@@ -1828,15 +1849,16 @@ _start:
     nop
     jmp outer
 outer:
-    mov ${a}, %ecx
-    mov ${b}, %edx
+    mov ${a}, {acc if scratch else divisor}
+    mov ${b}, {rem}
     jmp inner
 inner:
-    mov %ecx, %eax
-    mov %edx, %ecx
+    {"" if scratch else move}
+    mov {rem}, {divisor}
     xor %edx, %edx
-    div %ecx
-    test %edx, %edx
+    div {divisor}
+    {move if scratch else ""}
+    test {rem}, {rem}
     jnz inner
     dec %r8d
     jnz outer
@@ -1844,6 +1866,7 @@ inner:
     mov $60, %eax
     syscall
 """)
+        # Compute the quotient trace independently of the surviving register.
         quotients = []
         while b:
             quotients.append(a // b)
@@ -1851,8 +1874,9 @@ inner:
         width = 3 + 6 * len(quotients) + 2
         instructions = 6 + rounds * width
         activity = check_modes(args, name, exe, instructions)["activity"]
-        pressure = divides = excess = run = hidden = resets = 0
-        for target in sample_positions(instructions):
+        pressure = divides = excess = run = hidden = resets = floors = 0
+        confirmed = -513
+        for tick, (target, phase) in enumerate(sample_targets(instructions)):
             offset = (target - 3) % width
             if target < 3 or target >= instructions - 3 or offset < 3:
                 pressure += 43
@@ -1862,15 +1886,24 @@ inner:
                 continue
             trip, pos = divmod(offset - 3, 6)
             divides += 1
+            # A probe starts only after two earlier unit samples.
+            # Count its visits from the current instruction to the
+            # next restart, without counting another regular target.
+            active = tick - confirmed <= 512
+            if not active and run >= 2 and not phase % 16 and len(quotients) - trip >= 32:
+                confirmed = tick
             unit = quotients[trip] == 1
             resets += not unit and run >= 3
             run = run + 1 if unit else 0
             hidden += run >= 3
             # One dependent register copy adds four quarter cycles.
-            residual = 0 if run >= 3 else 44 - 6
+            floors += active and run >= 3
+            residual = 44 - 6 if run < 3 else (20 - 6 if active else 0)
             pressure += (128 * (1 + residual) + 3) // 6
             if pos < 4:
                 excess += residual
+        if (len(quotients) >= 32) != bool(floors):
+            raise ValueError(f"{name}: missing divider issue floor control")
         if (1 in quotients) != bool(hidden and resets):
             raise ValueError(f"{name}: missing quotient streak control")
         expected = dict(divides=divides, overlapped_divides=0,
@@ -1947,6 +1980,307 @@ second:
         if not changes or bool(periodic) != bool(toggle) or any(activity[k] != v for k, v in expected.items()):
             raise ValueError(f"{name}: expected {expected} got {activity}")
         print(name, expected)
+
+
+def check_conditional_paths(args, root):
+    # The two latches return directly to the same byte comparison. Keep
+    # the last byte set so both streams exit from the same arm. Check
+    # both the balance and the order-sensitive sum of signed loop counts.
+    rounds = 1_000_000
+    instructions = 5 + 7 * rounds + 6
+    regular = bytearray([0] * 5 + [1] * 5) * (rounds // 10)
+    mixed = regular[:-1]
+    random.Random(0).shuffle(mixed)
+    mixed.append(1)
+    samples = []
+    for name, stream in (("path-runs", regular), ("path-shuffled", mixed)):
+        data = root / (name + ".bin")
+        data.write_bytes(stream)
+        checksum = sum((1 - 2 * bit) * (rounds - i) for i, bit in enumerate(stream)) & 0xffffffff
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea stream(%rip), %rsi
+    mov ${rounds}, %ecx
+    xor %eax, %eax
+    xor %edi, %edi
+    jmp head
+head:
+    cmpb $0, (%rsi)
+    jne upper
+    add %ecx, %eax
+    inc %edi
+    inc %rsi
+    dec %ecx
+    jne head
+    ud2
+upper:
+    sub %ecx, %eax
+    dec %edi
+    inc %rsi
+    dec %ecx
+    jne head
+    sub ${checksum}, %eax
+    or %eax, %edi
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+stream:
+    .incbin "{data}"
+""")
+        activity = check_modes(args, name, binary, instructions)["activity"]
+        # Every sampled latch returns to head. Only head changes
+        # successor, according to the byte at the sampled visit.
+        targets = [t - 5 for t in sample_positions(instructions) if 5 <= t < instructions - 6]
+        heads = [stream[t // 7] for t in targets if t % 7 < 2]
+        changes = sum(a != b for a, b in zip(heads, heads[1:]))
+        # One first observation per conditional site has no prior pair.
+        expected = dict(addresses=len(heads), branch_pairs=len(targets) - 3, changes=changes)
+        if not changes or any(activity[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected}, got {activity}")
+        samples.append(activity)
+    runs, shuffled = samples
+    # A changed successor by itself can cost at most the entire block
+    # cap. Greater separation requires charging the paths between changes.
+    if (runs["periodic_changes"] != runs["changes"] or shuffled["periodic_changes"]
+            or shuffled["pressure_x128"] - runs["pressure_x128"] <= 2048 * shuffled["changes"]):
+        raise ValueError(f"conditional paths: {samples}")
+    print("conditional paths", runs["periodic_changes"], "periodic changes vs", shuffled["changes"], "irregular")
+
+
+def check_guarded_branches(args, root):
+    # Compute two signed sums per byte. Five blocks per visit put the
+    # 28-visit period outside the 128-block circuit window. Neither
+    # branch can reach itself again within a short three-block path.
+    rounds = 28 * 32768
+    instructions = 5 + 15 * rounds + 7
+    for label, row in (("balanced", [0, 2, 4, 6] * 7),
+                       ("biased", [0] * 16 + [2] * 5 + [4] * 5 + [6] * 2)):
+        random.Random(0).shuffle(row)
+        stream = bytearray(row) * (rounds // len(row))
+        samples = []
+        for shuffle in (False, True):
+            name = f"guards-{label}-{'shuffled' if shuffle else 'periodic'}"
+            if shuffle:
+                random.Random(1).shuffle(stream)
+            data = root / (name + ".bin")
+            data.write_bytes(stream)
+            first = second = 0
+            for i, byte in enumerate(stream):
+                weight = rounds - i
+                first += weight * (byte + 1) * (-1 if byte & 2 else 1)
+                second += weight * (byte + 2) * (-1 if byte & 4 else 1)
+            exe = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea stream(%rip), %rsi
+    mov ${rounds}, %ecx
+    xor %r8d, %r8d
+    xor %r9d, %r9d
+    jmp head
+head:
+    movzbl (%rsi), %eax
+    lea 1(%rax), %r10d
+    imul %ecx, %r10d
+    lea (%r10,%rcx), %r11d
+    test $2, %al
+    jne negative
+    add %r10d, %r8d
+    jmp second
+negative:
+    sub %r10d, %r8d
+    jmp second
+second:
+    test $4, %al
+    jne subtract
+    add %r11d, %r9d
+    jmp latch
+subtract:
+    sub %r11d, %r9d
+    jmp latch
+latch:
+    inc %rsi
+    dec %ecx
+    jnz head
+    sub ${first & 0xffffffff}, %r8d
+    sub ${second & 0xffffffff}, %r9d
+    or %r8d, %r9d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+stream:
+    .incbin "{data}"
+""")
+            activity = check_modes(args, name, exe, instructions)["activity"]
+            previous = {}
+            pairs = changes = head_changes = addresses = 0
+            periodic = at = prior = 0
+            for tick, target in enumerate(sample_positions(instructions), 1):
+                visit, pos = divmod(target - 5, 15)
+                if not 0 <= visit < rounds:
+                    continue
+                if pos < 6:
+                    addresses += 1
+                    key, outcome = 2, stream[visit] & 2
+                elif 8 <= pos < 10:
+                    key, outcome = 4, stream[visit] & 4
+                elif pos >= 12:
+                    key, outcome = 0, visit == rounds - 1
+                else:
+                    continue  # unconditional arm
+                if key in previous:
+                    pairs += 1
+                    if previous[key] != outcome:
+                        changes += 1
+                        head_changes += key == 2
+                        # A probe starts after its triggering change.
+                        # The next 1024 samples can use both periodic guards.
+                        if key and not shuffle and at and tick - at <= 1024:
+                            periodic += 1
+                        if key and tick - at >= 1024 and changes - prior >= 32:
+                            at, prior = tick, changes
+                previous[key] = outcome
+            expected = dict(addresses=addresses, branch_pairs=pairs, changes=changes, periodic_changes=periodic)
+            if not at or any(activity[k] != v for k, v in expected.items()):
+                raise ValueError(f"{name}: expected {expected}, got {activity}")
+            samples.append((activity, head_changes))
+        (regular, _), (mixed, heads) = samples
+        # Only the first guard reads memory. Even charging each change
+        # at that site the full cap cannot explain the pressure gap.
+        if not regular["periodic_changes"] or mixed["pressure_x128"] - regular["pressure_x128"] <= 2048 * heads:
+            raise ValueError(f"guard pressure {label}: {samples}")
+        print("guarded", label, regular["periodic_changes"], "periodic changes vs", mixed["changes"], "irregular")
+
+
+def check_indirect_fragments(args, root):
+    # Four conditional blocks per visit. Both variable branches have
+    # distinct successors, and even the short pattern spans 256 blocks.
+    # The low bit selects the table byte and the next bit the final arm.
+    pattern = bytearray([0, 1, 2, 3] * 16)
+    mixed = pattern * 1024
+    for row in (pattern, mixed):
+        row.pop()
+        random.Random(0).shuffle(row)
+        row.append(3)  # both streams exit through the subtraction arm
+    passes = 64
+    rounds = passes * len(mixed)
+    instructions = 8 + 14 * rounds + 7
+    results = []
+    for label, stream in (("periodic", pattern * 1024), ("shuffled", mixed)):
+        # Both bit counts balance, so each complete pass contributes
+        # the same signed sum despite the decreasing loop counter.
+        first, second = [passes * sum(i if v & mask else -i for i, v in enumerate(stream))
+                         for mask in (1, 2)]
+        heads = pairs = changes = 0
+        previous = {}
+        for target in sample_positions(instructions):
+            visit, pos = divmod(target - 8, 14)
+            if not 0 <= visit < rounds:
+                continue
+            value = stream[visit % len(stream)]
+            if pos < 6:
+                heads += 1
+                key, outcome = "head", value & 1
+            elif pos < 9:
+                key, outcome = ("join", value & 1), True
+            elif pos < 11:
+                key, outcome = "second", value & 2
+            else:
+                key, outcome = ("tail", value & 2), visit != rounds - 1
+            if key in previous:
+                pairs += 1
+                changes += previous[key] != outcome
+            previous[key] = outcome
+        expected = dict(indirect=heads, addresses=0, branch_pairs=pairs, changes=changes)
+        for grouping in ("near", "hot", "spread"):
+            # Keep the flags and branch paths identical. Four distant
+            # addresses can all stay hot. Spread just the zero-valued
+            # bytes over many pages, preserving the two low index bits.
+            stride = 1 if grouping == "near" else 65537
+            rng = random.Random(123)
+            indexes = [v * stride + (rng.randrange(64) << 18 if grouping == "spread" and not v & 1 else 0)
+                       for v in stream]
+            name = f"fragments-{label}-{grouping}"
+            data = root / (name + ".bin")
+            data.write_bytes(b"".join(i.to_bytes(4, "little") for i in indexes))
+            binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea stream(%rip), %rsi
+    lea table(%rip), %r9
+    movb $1, {stride}(%r9)
+    movb $1, {3 * stride}(%r9)
+    xor %r10d, %r10d
+    xor %r11d, %r11d
+    mov ${rounds}, %ecx
+    jmp head
+    .p2align 6
+head:
+    mov %ecx, %edx
+    neg %edx
+    and $65535, %edx
+    mov (%rsi,%rdx,4), %edi
+    cmpb $0, (%r9,%rdi)
+    jne upper
+    add %ecx, %r10d
+    test %ecx, %ecx
+    jnz second
+    ud2
+upper:
+    sub %ecx, %r10d
+    test %ecx, %ecx
+    jnz second
+    ud2
+second:
+    test $2, %edi
+    jnz subtract
+    add %ecx, %r11d
+    dec %ecx
+    jnz head
+    ud2
+subtract:
+    sub %ecx, %r11d
+    dec %ecx
+    jnz head
+    sub ${first & 0xffffffff}, %r10d
+    sub ${second & 0xffffffff}, %r11d
+    or %r10d, %r11d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+stream:
+    .incbin "{data}"
+    .bss
+    .balign 4096
+table:
+    .skip 3*65537+1+63*262144
+""")
+            activity = check_modes(args, name, binary, instructions)["activity"]
+            if not changes or any(activity[k] != v for k, v in expected.items()):
+                raise ValueError(f"{name}: expected {expected}, got {activity}")
+            results.append(activity)
+    near, hot, spread, random_near, random_hot, random_spread = results
+    # At most four new pages for the hot control. A confirmed distant
+    # miss adds 16 nominal cycles over the six-instruction head.
+    unit = (128 * 4 * 16 + 3) // 6
+    warm = hot["pressure_x128"] - near["pressure_x128"]
+    extra = spread["pressure_x128"] - near["pressure_x128"]
+    if (not near["periodic_changes"] or near["periodic_changes"] != hot["periodic_changes"]
+            or near["periodic_changes"] != spread["periodic_changes"]
+            or random_near["periodic_changes"] or random_hot != random_near or random_spread != random_near
+            or near["pressure_x128"] >= random_near["pressure_x128"]
+            or warm % unit or not 0 <= warm <= 4 * unit or extra <= 4 * unit or extra % unit):
+        raise ValueError(f"indirect fragments: {results}")
+    print("indirect fragments", near["periodic_changes"], "periodic changes, pressure delta", extra)
 
 
 def check_leaf_branches(args, root):
@@ -2593,6 +2927,9 @@ def main():
         check_scalar_stores(args, Path(tmp))
         check_division_visits(args, Path(tmp))
         check_periodic_changes(args, Path(tmp))
+        check_conditional_paths(args, Path(tmp))
+        check_guarded_branches(args, Path(tmp))
+        check_indirect_fragments(args, Path(tmp))
         check_leaf_branches(args, Path(tmp))
         check_deferred_activity(args, Path(tmp))
         check_exit_addresses(args, Path(tmp))
