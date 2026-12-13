@@ -378,7 +378,10 @@ intervening conditional block. A row number that feeds a multiply,
 an optional column offset and an indexed read can carry a similar
 dependency. Compare register values on return to the same site and
 track recent lines and pages to distinguish dispersed loads from a
-small ring. These checks can add to the same delay counter. They
+small ring. A series of long row jumps can also move like a scan.
+Compare origins for the same signed hop, site and width. Two local
+advances in one direction can limit the distance charge to four cycles.
+These checks can add to the same delay counter. They
 cannot identify actual cache contents or confirm arbitrary aliasing.
 
 An update combining several narrow stores with a larger one can use
@@ -430,7 +433,7 @@ for stack depth, 1,024 pages for indexed pairs and 256 for linked
 updates. There are 256 more pages for calculated comparisons and
 keyed lookups, 4,096 bits for serial chain pages, 128 recent chain
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
-in those traversals. The tables take 125,056 bytes on Linux x86-64 in addition to the
+in those traversals. The tables take 128,640 bytes on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

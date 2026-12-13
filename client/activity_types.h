@@ -12,7 +12,7 @@ typedef struct {
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
   EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048,
-  CHAIN_LINE_BITS = 7
+  CHAIN_LINE_BITS = 7, ROW_BITS = 6
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
@@ -38,6 +38,12 @@ typedef struct {
   uint64_t origin, target, row_bytes, recent[2];
   unsigned gap;
 } link_probe_t;
+
+typedef struct {
+  activity_site_t site;
+  uint64_t width, hop, origin, tick;
+  uint8_t direction;
+} row_history_t;
 
 /* Starting at a short conditional block, record up to two distinct
  * paths back to it. A scan ends at the next regular target or after
@@ -83,6 +89,7 @@ typedef struct {
   uint64_t links[LINK_SETS][REGION_WAYS], comparisons[LINK_SETS][REGION_WAYS];
   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
+  row_history_t rows[1 << ROW_BITS];
   uint64_t chain_pages[64];
   struct { uint64_t source, tick; } chain_lines[1 << CHAIN_LINE_BITS];
 } activity_tables_t;

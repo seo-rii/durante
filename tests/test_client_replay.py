@@ -5250,6 +5250,81 @@ static void check_link_deadlines(byte *routine) {
     }
 }
 
+/* Check both motion limits and expiration. One bad observation
+ * must prevent a match at the next visit. A different hop can
+ * replace the history only on a collision. */
+static void check_row_progress(byte *routine) {
+    const uint32_t head = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8;
+    const uint32_t word = ACT_ROW | (1u << ACT_INDEX) | 1;
+    const uint64_t distance = UINT64_C(1) << 20;
+    enum { FORWARD, BACKWARD, WRAP, EXACT_AGE, EXACT_STEP, STOP, TURN, TOO_OLD,
+           TOO_FAST, TOO_LARGE, SAME_TICK, WIDTH, SITE, WORD, DESC, COLLISION };
+    for (unsigned mode = FORWARD; mode <= COLLISION; ++mode) {
+        activity_tables_t tables = {0};
+        activity_state_t s = {.tables = &tables};
+        activity_site_t site = {ENTRY_PC, head, word};
+        s.link.row_bytes = 16;
+        s.link.origin = mode == WRAP ? UINT64_MAX - 12287 : distance;
+        uint64_t step = mode == EXACT_STEP ? 65536 : mode == BACKWARD ? -UINT64_C(4096) : 4096;
+        for (unsigned j = 0; j < 3; ++j) {
+            uint64_t age = mode == EXACT_AGE ? 256 : mode == EXACT_STEP ? 16 : 1;
+            if (j == 2) {
+                if (mode == STOP) step = 0;
+                if (mode == TURN) step = -step;
+                if (mode == TOO_OLD) age = 257;
+                if (mode == SAME_TICK) age = 0;
+                if (mode == TOO_FAST) ++step;
+                if (mode == TOO_LARGE) { age = 17; step = 65537; }
+                if (mode == WIDTH) s.link.row_bytes *= 2;
+                if (mode == SITE) site.pc += 4;
+                if (mode == WORD) ++site.word;
+                if (mode == DESC) ++site.desc;
+                if (mode == COLLISION) {
+                    /* The hash is over all bits, including the sign. */
+                    s.link.origin += step;
+                    uint64_t hop = -distance;
+                    uint64_t salt = UINT64_C(0x9e3779b97f4a7c15);
+                    uint64_t high = hop * salt >> (64 - ROW_BITS);
+                    do { ++hop; } while (hop * salt >> (64 - ROW_BITS) != high);
+                    s.link.target = s.link.origin - hop;
+                    ++s.sum.blocks;
+                    assert(!row_progress(&s, &site));
+                }
+            }
+            s.sum.blocks += age;
+            s.link.origin += step;
+            s.link.target = s.link.origin + distance;
+            assert(row_progress(&s, &site) == (j == 2 && mode <= EXACT_STEP));
+        }
+    }
+    /* Exercise both routes. Cap only the confirmed distance.
+     * The six-instruction latch leaves six cycles of arithmetic. */
+    for (unsigned split = 0; split <= 1; ++split) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        uint64_t charge = 0;
+        for (unsigned j = 0; j < 3; ++j) {
+            uint64_t src = distance + j * 4096;
+            d.activity.link = (link_probe_t){.site = {ENTRY_PC, head, word},
+                .row_bytes = 16, .origin = src};
+            ++d.activity.sum.blocks;
+            slots[RAW_TLS_SPILL_RCX] = 16;
+            ((reg_t *)d.boundary_stack_top)[-2] = (src + distance) / 16;
+            if (split) {
+                slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+                follow_link(&d, ENTRY_PC + 128, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 6, false);
+                assert(d.activity.link.gap == 6 && d.activity.link.site.pc == ENTRY_PC);
+            }
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            follow_link(&d, ENTRY_PC, head, false);
+            charge += 2 * ((j == 2 ? 4 : 64) + 6 * split);
+            assert(!d.activity.link.site.pc && d.activity.sum.load_delay_x4 == charge);
+        }
+    }
+}
+
 static void check_path_deadlines(void *ctx, byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
     uint32_t jump = ACT_TAG | ACT_NO_ADDRESS | 2;
@@ -6720,6 +6795,7 @@ static void check_tls_live_entries(void *ctx) {
     check_branch_circuits(routine);
     check_circuit_spacing(routine);
     check_link_deadlines(routine);
+    check_row_progress(routine);
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();

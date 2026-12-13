@@ -860,8 +860,21 @@ either line. Below 32 KiB limit the charge to 32 cycles, and below
 512 KiB limit it to 64 cycles. A hit in a four-way, 64-set page
 table caps it at 16 cycles. For a row or an additional hit in a
 four-set page table, lower that cap to four cycles. Both use 4 KiB
-pages and update on every qualifying distance. Apply the combined
-delay once, normalized by the original block length.
+pages and update on every qualifying distance.
+
+A row traversal may advance across nearby starting rows for each of
+several distant destinations. For every confirmed row transition,
+multiply the old byte offset minus the new one by
+`0x9e3779b97f4a7c15` modulo 2⁶⁴. The top six bits select a slot.
+Require an exact match on the difference, PC, both descriptors and
+scaled row width. Check the movement of the old offset since that
+slot's previous observation. A nonzero movement can qualify within
+256 regular samples, up to 64 KiB and at most 4 KiB per elapsed sample.
+After two consecutive qualifying movements in the same direction,
+cap the distance charge at four cycles. A collision replaces the
+slot and loses the direction. This check leaves the arithmetic cost
+of a split loop unchanged. Apply the combined delay once, normalized
+by the original block length.
 
 For a **linked update** in a block without a conditional branch or a
 division, require two 64-bit pointer reads at the same displacement.

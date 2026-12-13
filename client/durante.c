@@ -2913,6 +2913,32 @@ SCALAR static unsigned link_cycles(activity_state_t *s) {
   return cost;
 }
 
+/* A succession of long jumps can visit the same columns of
+ * adjacent rows. Group by signed byte hop. Two short advances
+ * of the origin in the same direction suggest a dense traversal.
+ * A collision can discard evidence but cannot supply a match. */
+SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site) {
+  link_probe_t *p = &s->link;
+  uint64_t hop = p->origin - p->target;
+  unsigned slot = hop * UINT64_C(0x9e3779b97f4a7c15) >> (64 - ROW_BITS);
+  row_history_t *h = &s->tables->rows[slot];
+  uint64_t age = s->sum.blocks - h->tick;
+  uint64_t motion = stream_distance(p->origin, h->origin);
+  unsigned direction = 0;
+  if (age && age <= 256 && motion && motion <= 65536 && motion <= age * 4096 &&
+      h->hop == hop && h->width == p->row_bytes &&
+      matching_site(&h->site, site->pc, site->desc, site->word))
+    direction = 1 + ((p->origin - h->origin) >> 63);
+  bool dense = direction && direction == h->direction;
+  h->site = *site;
+  h->width = p->row_bytes;
+  h->hop = hop;
+  h->origin = p->origin;
+  h->tick = s->sum.blocks;
+  h->direction = direction;
+  return dense;
+}
+
 /* A pointer test can reach the loaded node either directly or on the
  * next loop entry. For a computed row, require the row index to feed
  * another multiply at this same site. No application memory is read. */
@@ -2958,7 +2984,8 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
    * in the same four-wide model. Avoid stacking this on other reads. */
   unsigned cycles = row && p->gap && (site.word & 255) == 1 && loop < 36
                         ? (36 - loop + 2) / 4 : 0;
-  cycles += link_cycles(s);
+  unsigned delay = link_cycles(s);
+  cycles += row && row_progress(s, &site) && delay > 4 ? 4 : delay;
   if (cycles)
     add_load_delay(s, cycles, n);
 }
