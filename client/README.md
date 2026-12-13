@@ -381,11 +381,12 @@ its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
 sampled hops. A new bucket on a hop of at least 16 MiB adds delay.
 The separate `bounded_hops` subset distinguishes runs of short
-steps and single-load chains with recent steps in the 1–8 MiB
-range. Reusing the same two addresses on successive sampled
-back edges avoids an extra delay in the latter range. Both cases
-preserve the raw distance counts.
-This field has its own limit of 2,048 per regular sample. It counts
+steps and single-load chains with recent steps below 8 MiB. At
+16 KiB or more, the delay depends on the largest of the last eight
+steps. A small rotation can revisit distant addresses. The client
+checks for a repeated pair or a recent match on the full source
+address before charging the delay. Raw distance counts are unchanged.
+The `load_delay_x4` field has its own limit of 2,048 per regular sample. It counts
 quarter units of the four-wide instruction equivalent. Table hits,
 misses and the sampled delays are approximations.
 
@@ -422,9 +423,9 @@ successor addresses. Version 2 also keeps a 256-entry branch trace,
 two 4,096-entry tables for repeating paths and lookups, 1,024 entries
 for stack depth, 1,024 pages for indexed pairs and 256 for linked
 updates. There are 256 more pages for calculated comparisons and
-keyed lookups, 4,096 bits for serial chain pages, 2,048 fragment
-tags and 64 pages for dependent comparisons in those traversals.
-The tables take 106 KiB on Linux x86-64 in addition to the
+keyed lookups, 4,096 bits for serial chain pages, 128 recent chain
+sources, 2,048 fragment tags and 64 pages for dependent comparisons
+in those traversals. The tables take 108 KiB on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

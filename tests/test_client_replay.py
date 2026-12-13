@@ -2189,6 +2189,74 @@ static void check_bounded_hops(void) {
     top[-11] = 0;
 }
 
+/* Verify both sides of each distance threshold, including when
+ * the last large step ages out. Distinct invariant bases keep the
+ * address pair cold even though the same indices are reused. */
+static void check_chain_ranges(void) {
+    const unsigned limits[] = {16384, 65536, 262144, 524288, 1048576, 8388608};
+    const unsigned cycles[] = {0, 8, 16, 32, 48, 64, 0};
+    locality_site_t site = {.uses_index = true, .reg = DR_REG_RCX,
+        .activity = activity_address(opnd_create_base_disp(DR_REG_RBX, DR_REG_RCX, 4, 0, OPSZ_4))};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    for (unsigned k = 0; k < sizeof(limits)/sizeof(limits[0]); ++k) {
+        for (unsigned exact = 0; exact <= 1; ++exact) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            tls_slots_for(slots, &d, -1, NULL);
+            reg_t *top = (reg_t *)d.boundary_stack_top;
+            unsigned gap = limits[k] - (exact ? 0 : 4);
+            unsigned n = 3 + k;
+            int tag = locality_tag(n, &site);
+            for (unsigned i = 0; i <= 8; ++i) {
+                ++d.activity.sum.blocks;
+                top[-11] = (reg_t)i << 24;
+                slots[RAW_TLS_SPILL_RCX] = 0;
+                assert(locality_sample(&d, tag, ENTRY_PC, 0));
+                slots[RAW_TLS_SPILL_RCX] = (i ? 4096 : gap) / 4;
+                assert(!locality_sample(&d, tag, ENTRY_PC, 0));
+                unsigned hits = i < 3 ? 0 : i < 8 ? i - 2 : 5;
+                unsigned unit = (16 * cycles[k + exact] + n/2) / n;
+                assert(d.activity.sum.load_delay_x4 == hits * unit);
+                if (gap >= 8388608)
+                    hits = 0;
+                assert(d.activity.sum.bounded_hops == hits + (i == 8));
+                assert(d.locality.counts.serial_far == i + 1);
+            }
+            top[-11] = 0;
+        }
+    }
+    /* A rotation can revisit a source without repeating the last
+     * pair. Test a hot source, a longer reuse interval, a different
+     * source on the same line and replacement of an old site. */
+    enum { REPEAT, SAME_LINE, OTHER_ARRAY, NEW_SITE };
+    const unsigned ages[] = {8, 9, 256, 257};
+    int tag = locality_tag(4, &site);
+    for (unsigned j = 0; j < sizeof(ages)/sizeof(ages[0]); ++j) {
+        unsigned age = ages[j];
+        for (unsigned mode = REPEAT; mode <= NEW_SITE; ++mode) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            tls_slots_for(slots, &d, -1, NULL);
+            reg_t *top = (reg_t *)d.boundary_stack_top;
+            for (unsigned i = 0; i <= age; ++i) {
+                ++d.activity.sum.blocks;
+                bool end = i == age;
+                top[-11] = end && mode == OTHER_ARRAY ? 1u << 24 : 0;
+                unsigned from = i == 0 ? 0 : end ? (mode == SAME_LINE) : 16;
+                slots[RAW_TLS_SPILL_RCX] = from;
+                app_pc pc = ENTRY_PC + (mode == NEW_SITE && i ? 16 : 0);
+                assert(locality_sample(&d, tag, pc, 0));
+                slots[RAW_TLS_SPILL_RCX] = from + (1u << 18);
+                assert(!locality_sample(&d, tag, pc, 0));
+            }
+            unsigned delay = mode != REPEAT || age > 256 ? 64 : age > 8 ? 8 : 0;
+            assert(d.activity.sum.load_delay_x4 == 4 * delay);
+            assert(d.activity.sum.bounded_hops == age - 2 - (mode == NEW_SITE));
+            top[-11] = 0;
+        }
+    }
+}
+
 static void check_locality_sites(void *ctx) {
     enum { SERIAL, PARALLEL, ORDINARY, CLOBBER, MOVING_BASE, COUPLED, OTHER_ADDRESS, META, NO_LOOP };
     for (int shape = SERIAL; shape <= NO_LOOP; ++shape) {
@@ -6550,6 +6618,7 @@ static void check_tls_live_entries(void *ctx) {
     check_chain_prefix(ctx, routine);
     check_locality_sites(ctx);
     check_bounded_hops();
+    check_chain_ranges();
     check_locality_entries(ctx, routine, copy);
     check_activity_entries(ctx, routine, copy);
     check_stream_tags(ctx, routine);

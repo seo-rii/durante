@@ -18,9 +18,9 @@ typedef struct {
   uint16_t pending_prefix;
   /* Recent hop ranges and the last completed pair for one serial site. */
   app_pc span_pc;
-  uint64_t span_tick, prior_from, prior_to;
+  uint64_t span_start, span_origin, span_tick, prior_from, prior_to;
   int span_tag;
-  uint8_t span_16k, span_1m, span_8m;
+  uint8_t span_16k, span_64k, span_256k, span_512k, span_1m, span_8m;
   bool prior_pair;
 } locality_state_t;
 

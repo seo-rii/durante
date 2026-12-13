@@ -1257,6 +1257,10 @@ def check_chain_pages(args, root):
     for gap, parallel, cost in (
         (16384 - 8, False, 0),
         (16384, False, 0),
+        (65536, False, 0),
+        (262144, False, 0),
+        (524288, False, 0),
+        (524288, True, 0),
         ((1 << 20) - 8, False, 0),
         (1 << 20, False, 0),
         ((8 << 20) - 8, False, 0),
@@ -1297,7 +1301,7 @@ nodes: .skip {gap + 8}
         field = "parallel" if parallel else "serial"
         # This two-node rotation has a hot working set even when
         # the two records are megabytes apart. Keep every raw hop.
-        bounded = not parallel and (gap < 16384 or 1 << 20 <= gap < 8 << 20)
+        bounded = not parallel and gap < 8 << 20
         if (hops < 4 or report["locality"][field + "_far"] != hops
                 or sample["bounded_hops"] != (hops - 3 if bounded else 0)
                 or sample["load_delay_x4"] != cost):

@@ -11,7 +11,8 @@ typedef struct {
 
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
-  EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048
+  EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048,
+  CHAIN_LINE_BITS = 7
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
@@ -83,6 +84,7 @@ typedef struct {
   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
+  struct { uint64_t source, tick; } chain_lines[1 << CHAIN_LINE_BITS];
 } activity_tables_t;
 
 /* Only aggregate byte counts leave the client. Absolute addresses live

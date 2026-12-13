@@ -745,12 +745,22 @@ Require at least four observations. Count a distant pair as one
 largest distance in that history.
 
 * Below 16 KiB, retain only the usual pair cost.
-* From 1 MiB up to but excluding 8 MiB, require a single load in
-  the chain. Add 64 nominal cycles to `load_delay_x4` with the
-  same normalization as other dependent reads. Omit that delay
-  for the same pair of effective addresses in either order on two
-  successive observations. Require a direct loop back edge and a
-  non-stack base for that reuse test.
+* From 16 KiB up to but excluding 8 MiB, require a single load in
+  the chain. Starting at 16, 64, 256, 512 and 1,024 KiB respectively,
+  add 8, 16, 32, 48 and 64 nominal cycles to `load_delay_x4` with
+  the same normalization as other dependent reads.
+
+On a direct back edge with a non-stack base, omit the delay for the
+same pair of addresses in either order on successive observations.
+Also keep 128 direct-mapped source addresses. Index them by the high
+seven bits of the relative line number times `0x9e3779b97f4a7c15`
+modulo 2⁶⁴. Subtract the first changing component of this history
+before scaling and shifting right six bits. Compare the entire source
+including the invariant register, with displacement omitted at this
+same instruction. A match in the current history within eight regular
+samples removes the delay. Within 256 samples it limits the delay
+to eight cycles. A collision can lose a match. This uses the same
+history resets as the distance check.
 
 Neither case changes `serial_pairs` or `serial_far`. The offline
 model excludes these hops from the terms that multiply distance
