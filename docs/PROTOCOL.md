@@ -225,9 +225,12 @@ share one issue slot. This rule does not add to a larger recurrence.
 
 The scalar bound considers a direct self-loop with fewer than 128
 instructions, no division, emulation region or separate load-chain
-measurement, and one 32-bit or 64-bit register-to-memory MOV. Look
-for a preceding memory-to-register MOV of the same width using the
-same index and scale. Exclude stack addresses. The address components
+measurement, and one 16-bit, 32-bit or 64-bit register-to-memory MOV.
+Look for a preceding load of the same width using the same index
+and scale. Require a MOV for a 32-bit or 64-bit access. For a 16-bit
+access require a MOVZX or MOVSX, the same base register and a
+confirmed dependency across the loop edge. Exclude stack addresses.
+The address components
 must survive from the read through the write. Trace immediate 64-bit
 increments, decrements, additions, subtractions, base-only LEAs and MOV
 copies across the edge to establish a nonzero step. For different bases
@@ -239,8 +242,13 @@ store. Count full register copies as zero cycles, terminate a dependency
 at a self XOR or SUB, and drop partial and indirect paths involving
 the value. If the store feeds the next iteration's read and its value
 depends on the load through `k > 0` cycles, allow `6 + 4*k` quarter cycles.
-This includes a nominal 1.5 cycles for store forwarding. With one read,
-a recorded stream and no consumption of dependent flags, also allow
+This includes a nominal 1.5 cycles for store forwarding. When both
+recorded streams are reads, subtract two quarter cycles per read
+after the first, up to six quarter cycles. Those reads already
+contribute to pressure. For a 16-bit extending reload, instead retain
+the full forwarding term and add four cycles for the reload.
+With one 32-bit or 64-bit read, a recorded stream and no consumption
+of dependent flags, also allow
 `8 + 2*p` quarter cycles for a longest dependent GPR path of `p > 0`
 cycles before the store. This allows two iterations to overlap. Use
 the greater applicable bound. When comparing different bases, cap the
@@ -474,6 +482,28 @@ several checks counts once.
   different successor at a matching tag. Clamp to 0–127. A score of at
   least 64 marks the change. An evicted branch loses its confidence.
   This can miss a real dependency or find a correlation by chance.
+* An indexed table lookup with an indirect read, confidence of
+  at least 64 and a non-self successor can provide an index for
+  later branches in the same circuit trace. Compare the full index
+  register and stack pointer at each subsequent entry. A change of
+  either ends tracking. Another indexed table can replace the
+  source. Learn the register at short non-self conditionals with
+  existing history, no division and no excess. Both the source and
+  the later branch must have fewer than 12 instructions.
+  For up to 2,048 samples after observing the relationship, test the
+  index at regular samples of the later branch. Reobserving the
+  relationship renews this window. Changing the register, losing the
+  site or taking a self edge discards the confidence.
+  Use a separate 4,096-slot table with the same relative hash,
+  keeping 14 tag bits and a bit for the successor. Only a change
+  confirmed by a matching entry earns one point. A contradictory
+  outcome costs four points and cannot qualify. Saturate at 0–64.
+  From 16 points, mark changes at the branch even on a cold tag.
+  The lookup's confidence alone never marks a downstream change.
+  For either site, if the next block confirms a short direct forward
+  jump, allow seven quarter cycles for each of the two transfers.
+  Share the cap with any deferred lookup or successor charge, and
+  skip this allowance on a recognized circuit, path header or guard.
 * At other sampled conditional sites the low 32 bits of the entry
   stack pointer relative to the first visit can distinguish recursion
   depths. Ignore constant depth until a change occurs. Hash as above,
@@ -872,6 +902,16 @@ proxy ignores steps up to half a 64-byte line, rises more slowly past
 two lines and saturates at a page. A large step can still be contiguous
 in an unrolled loop. Neither the step nor the separation of samples
 measures cache occupancy or latency.
+
+A dense second stream can also miss a page while the ordinary read
+revisits a hot page. Use the same immediate successor to measure a
+nonzero step up to 32 bytes. Require the streams to start on different
+pages and the sampled read to hit a previously read page, at an
+address different from the second stream. If the read represents the
+first stream, the magnitude of the second step must exceed the first.
+A new page in the second position's stride table adds 256 units to
+`pressure_x128`, within the same per-sample cap. It does not add an
+address or region sample. This check needs only one pair of visits.
 
 Some conditional blocks first make an address available at the
 immediate successor. In a block with at most 255 instructions, no

@@ -247,6 +247,13 @@ successor.
 The client also checks for a scalar store that supplies the next
 iteration's load. It traces the movement of address registers across
 the loop edge and the data path from the load through the store.
+With two read streams the cost already attributed to extra reads
+can overlap store forwarding. A 16-bit store followed by a signed
+or unsigned extending reload instead gets a separate reload allowance.
+In a loop with a hot sampled page, a denser first stream can hide
+growth of the second. The successor can confirm a wider step and
+a new page there without changing the address sample count.
+
 A plain copy can have zero latency. A computed memory comparison
 feeding a conditional move can defer recurrence pressure until the
 address moves repeatedly. A scaled indirect lookup can use the motion
@@ -286,6 +293,12 @@ followed by a return block. Both have to be observed during the same
 traversal. A longer trace can identify a conditional whose outcomes
 repeat despite occasional mismatches. This needs a common lag in two
 successive traces, and it leaves the base entry cost intact.
+An indexed table lookup may share an index register with other
+branches in the trace. Those branches need their own history of
+correctly predicted changes before receiving a discount. Only the
+register and stack pointer samples are compared. The client does
+not read through either pointer.
+
 Four complete copies of a short circuit with a single varying
 conditional can qualify that site alone. A shorter 32-visit probe
 also checks which way an entry load and comparison branch. This

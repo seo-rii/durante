@@ -1561,6 +1561,12 @@ SCALAR static void observe_region(activity_state_t *s, uint64_t value, bool writ
   if (!write) {
     ++s->sum.addresses;
     s->sum.regions += first;
+    /* A hot sampled read may hide a second, growing stream. The
+     * regular address and insertion counts still cover one read. */
+    if (!first && (s->stream_word >> 20)) {
+      s->second_unseen = s->stream_base[1] != value;
+      s->sampled_first = s->stream_base[0] == value;
+    }
   }
 }
 
@@ -1589,6 +1595,7 @@ SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsi
   s->completed_stream = 0;
   s->stream_tick = s->sum.blocks;
   s->stream_active = 0;
+  s->second_unseen = false;
   for (unsigned i = 0, stream = word >> 8; stream; ++i, stream >>= 12) {
     uint64_t now = stream_address(d, stream);
     if (previous && stream_distance(now, s->stream_base[i]) >= 32768)
@@ -1617,6 +1624,17 @@ SCALAR static void finish_stream(thread_data_t *d) {
     bool write = !(s->stream_word & 255);
     if (!i && s->stream_needs_address && delta && delta <= (write ? 32 : 64))
       observe_region(s, s->stream_base[0], write);
+    /* Count a dense second stream only on a new page, without
+     * charging the same stride twice. Reserve two pressure units
+     * per sampled instruction at the transition. */
+    if (i && !write && delta && delta <= 32 && s->second_unseen &&
+        (!s->sampled_first || delta > stream_distance(s->stream_step[0], 0)) &&
+        (s->stream_base[0] >> 12) != (s->stream_base[1] >> 12) &&
+        insert_region(s->tables->strided[i], STRIDE_SETS, s->stream_base[i])) {
+      unsigned due = s->stream_room < 256 ? s->stream_room : 256;
+      s->sum.pressure_x128 += due;
+      s->stream_room -= due;
+    }
     /* A sparse read can advance by varying amounts. Require two large
      * steps in the same direction. Write-only loops need a fixed step. */
     if (!(s->stream_active & (1u << i)) || stream_distance(old_step, 0) <= 32 ||
@@ -1994,6 +2012,78 @@ SCALAR static unsigned division_overlap(const loop_history_t *h, unsigned count,
   return window < SPAN ? (*excess * (SPAN - window) + SPAN / 2) / SPAN : 0;
 }
 
+/* Hash relative values and in-page PCs, independent of relocation. */
+SCALAR static inline uint32_t outcome_hash(uint32_t delta, app_pc pc) {
+  return delta * UINT32_C(0x9e3779b9) ^
+         ((uint32_t)(ptr_uint_t)pc & 4095) * UINT32_C(0x85ebca6b);
+}
+
+SCALAR static inline bool indexed_lookup(const branch_slot_t *h, app_pc pc, unsigned desc,
+                                         unsigned word) {
+  return (word & (ACT_TABLE | ACT_FIRST_STREAM)) == (ACT_TABLE | ACT_LOOKUP) &&
+         ((desc >> ACT_INDIRECT) & 3) && ((desc >> ACT_INDEX) & 15) != STREAM_NULL &&
+         h->from == pc && h->to != pc && h->lookup && h->stable >= 64;
+}
+
+/* Reuse an existing circuit trace. After a confident table lookup,
+ * check its register and stack pointer at every observed entry,
+ * including straight-line code without a memory descriptor. Remember
+ * which register to test on future regular samples. */
+SCALAR static void trace_index(thread_data_t *d, app_pc pc, unsigned desc, unsigned word) {
+  activity_state_t *s = &d->activity;
+  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+  if (s->trace_reg && (slots[RAW_TLS_SAVED_RSP] != s->trace_stack ||
+                       sampled_reg(d, s->trace_reg - 1) != s->trace_value))
+    s->trace_reg = 0;
+  if (!(desc & ACT_BRANCH) || (desc & 255) >= ACT_BRANCH_WINDOW ||
+      divides_in(desc) || ((desc >> ACT_EXCESS) & 127))
+    return;
+  branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+  if ((word & (ACT_TABLE | ACT_FIRST_STREAM)) == (ACT_TABLE | ACT_LOOKUP)) {
+    s->trace_reg = 0;
+    if (indexed_lookup(h, pc, desc, word)) {
+      unsigned reg = (desc >> ACT_INDEX) & 15;
+      s->trace_reg = reg + 1;
+      s->trace_value = sampled_reg(d, reg);
+      s->trace_stack = slots[RAW_TLS_SAVED_RSP];
+    }
+  } else if (s->trace_reg && h->from == pc && h->to != pc) {
+    if (h->index_reg != s->trace_reg) {
+      h->index_reg = s->trace_reg;
+      h->index_origin = (uint32_t)s->trace_value;
+      h->index_confidence = 0;
+    }
+    h->indexed_at = s->sum.blocks;
+  }
+}
+
+/* An unchanged index in a trace is insufficient to infer a
+ * predictable outcome. Train a separate history from changes at
+ * this branch alone. A contradiction costs four confirmations. */
+SCALAR static bool indexed_outcome(activity_state_t *s, branch_slot_t *h,
+                                   app_pc last, app_pc pc) {
+  if (h->from != last || pc == last) {
+    h->index_reg = 0;
+    return false;
+  }
+  if (!s->pending_reg || h->index_reg != s->pending_reg)
+    return false;
+  uint32_t hash = outcome_hash(s->pending_index - h->index_origin, last);
+  uint16_t *entry = &s->tables->indexed[hash >> 20];
+  uint16_t tag = (hash & 0xfffc) | 2;
+  uint16_t old = *entry;
+  *entry = tag | (pc != h->first);
+  if ((old & 0xfffe) == tag) {
+    if (old != *entry) {
+      h->index_confidence = h->index_confidence < 4 ? 0 : h->index_confidence - 4;
+      return false;
+    }
+    if (pc != h->to && h->index_confidence < 64)
+      ++h->index_confidence;
+  }
+  return h->index_confidence >= 16;
+}
+
 /* Index a short memory test by its address. At other sites a
  * recursive traversal can return different outcomes at different
  * stack depths. Use a saved register only, relative to the first
@@ -2015,8 +2105,7 @@ SCALAR static bool repeated_outcome(activity_state_t *s, branch_slot_t *slot,
   }
   if (!lookup && !slot->nested && key == slot->origin)
     return false;
-  uint32_t hash = (key - slot->origin) * UINT32_C(0x9e3779b9) ^
-                  ((uint32_t)(ptr_uint_t)last & 4095) * UINT32_C(0x85ebca6b);
+  uint32_t hash = outcome_hash(key - slot->origin, last);
   if (!lookup) {
     slot->nested = true;
     uint32_t *history = &s->tables->frames[hash >> 22];
@@ -2629,6 +2718,10 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
   unsigned i = s->circuit_next - 1;
   uint32_t word = boundary_reads(d);
   t->circuit[i] = (activity_site_t){pc, desc, word};
+  if (!i)
+    s->trace_reg = 0;
+  if (s->trace_reg || (word & (ACT_TABLE | ACT_FIRST_STREAM)) == (ACT_TABLE | ACT_LOOKUP))
+    trace_index(d, pc, desc, word);
   unsigned matched = i ? t->prefix[i - 1] : 0;
   if (i) {
     while (matched && !matching_site(t->circuit + matched, pc, desc, word))
@@ -2785,6 +2878,12 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         stop_probe(&s->probe);
       }
     }
+    if (s->jump_pressure && desc && !(desc & ACT_BRANCH) && (desc & 255) < ACT_BRANCH_WINDOW &&
+        (boundary_reads(d) & ~255u) == ACT_DIRECT_JUMP) {
+      s->sum.pressure_x128 += s->jump_pressure;
+      if (s->successor_pressure > s->jump_room)
+        s->successor_pressure = s->jump_room;
+    }
     if (s->exit_word == ACT_REMAINDER)
       finish_division(d, last);
     else if (s->exit_word)
@@ -2792,6 +2891,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     branch_slot_t *slot = &s->tables->history[i];
     bool predictable = repeated_outcome(s, slot, last, pc);
+    if (slot->index_reg)
+      predictable |= indexed_outcome(s, slot, last, pc);
     if (!s->lookup_active || slot->from != last || slot->to != pc)
       slot->streak = 0;
     else if (slot->streak < 16)
@@ -3098,6 +3199,25 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     s->periodic_pending = cycle || periodic || (header && s->paths.regular) ||
         (s->regular_branch && s->sum.blocks - s->circuit_at <= CIRCUIT_GAP &&
          matching_site(&s->candidate, pc, desc, raw));
+    branch_slot_t *h = &s->tables->history[i];
+    s->pending_reg = 0;
+    s->jump_pressure = 0;
+    if (h->from == pc && !divides_in(desc) && count < ACT_BRANCH_WINDOW && !excess) {
+      if (h->index_reg && s->sum.blocks - h->indexed_at <= 2 * CIRCUIT_GAP) {
+        s->pending_reg = h->index_reg;
+        s->pending_index = (uint32_t)sampled_reg(d, h->index_reg - 1);
+      }
+      /* A predictable conditional can still transfer through a direct
+       * jump. Charge both only if the successor confirms the jump,
+       * sharing this sample's cap with the miss or lookup allowance. */
+      if (!cycle && !guard && !header && !defer && (!late || lookup) &&
+          (s->pending_reg || indexed_lookup(h, pc, desc, raw))) {
+        unsigned jump_cost = (128 * 2 * ACT_TRANSFER_X4 + count / 2) / count;
+        unsigned room = PRESSURE_LIMIT - pressure;
+        s->jump_pressure = jump_cost < room ? jump_cost : room;
+        s->jump_room = room - s->jump_pressure;
+      }
+    }
     s->lookup_active = lookup;
     if (!lookup) {
       const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);

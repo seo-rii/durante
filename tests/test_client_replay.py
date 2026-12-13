@@ -3903,6 +3903,46 @@ static void check_rep_reuse(void) {
     assert(hits[0] > 1000 && hits[1] > 1000);
 }
 
+static void check_secondary_pages(byte *routine) {
+    /* Two stream operands, RCX and RDX. The ordinary page sample
+     * can come from either stream or a third address in RAX. */
+    const unsigned rcx = DR_REG_RCX - DR_REG_RAX;
+    const unsigned rdx = DR_REG_RDX - DR_REG_RAX;
+    const unsigned word = 3 | ((rcx ^ STREAM_NULL) << 8) | ((rdx ^ STREAM_NULL) << 20);
+    enum { FAST, BACK, OPPOSED, LIMIT, ELSEWHERE, WARM, SAME_PAGE, COLD, EQUAL, SLOW, STOP,
+           LARGE, RIGHT, EXIT, MISSING };
+    for (int mode = FAST; mode <= MISSING; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        reg_t *stack = (reg_t *)d.boundary_stack_top;
+        reg_t first = 0x10000, second = mode == SAME_PAGE ? first + 64 : 0x40000;
+        slots[RAW_TLS_SPILL_RCX] = first;
+        stack[-4] = second;
+        stack[-2] = 0x80000;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        unsigned base = mode == RIGHT ? rdx : mode == ELSEWHERE ? 0 : rcx;
+        unsigned addr = mode == MISSING ? ACT_NO_ADDRESS : (base << ACT_BASE) | (STREAM_NULL << ACT_INDEX);
+        unsigned desc = ACT_TAG | ACT_BRANCH | addr | 8;
+        reg_t sampled = mode == RIGHT ? second : mode == ELSEWHERE ? stack[-2] : first;
+        if (mode != COLD)
+            assert(insert_region(tables.tags, REGION_SETS, sampled));
+        if (mode == WARM)
+            assert(insert_region(tables.strided[1], STRIDE_SETS, second));
+        observe_activity(&d, desc, ENTRY_PC, true, 8);
+        slots[RAW_TLS_SPILL_RCX] += mode == SLOW ? 8 : mode == BACK || mode == OPPOSED ? -2 : 2;
+        stack[-4] += mode == BACK ? -4 : mode == LIMIT ? 32 : mode == LARGE ? 33 :
+                     mode == STOP ? 0 : mode == EQUAL || mode == ELSEWHERE ? 2 : 4;
+        observe_activity(&d, desc, ENTRY_PC + (mode == EXIT), false, 8);
+        bool extra = mode <= ELSEWHERE || mode == MISSING;
+        assert(d.activity.sum.blocks == 1 && d.activity.sum.addresses == 1);
+        assert(d.activity.sum.regions == (mode == COLD));
+        assert(d.activity.sum.pressure_x128 == 112 + (extra ? 256 : 0));
+        assert(insert_region(tables.strided[1], STRIDE_SETS, second) == !(extra || mode == WARM));
+    }
+}
+
 static void check_stream_samples(byte *routine) {
     /* One read through RCX in a four-instruction self-loop. First
      * confirm the stride on two separate, sufficiently distant pairs. */
@@ -4971,6 +5011,77 @@ static void check_path_limits(byte *routine) {
     }
 }
 
+static void check_indexed_outcomes(byte *routine) {
+    /* Establish the same live index across an indirect lookup
+     * and a different branch. Only train on later regular samples. */
+    const unsigned rcx = DR_REG_RCX - DR_REG_RAX;
+    const unsigned root = ACT_TAG | ACT_BRANCH | (1 << ACT_INDIRECT) | (rcx << ACT_INDEX) | 4;
+    const unsigned next = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3;
+    const app_pc child = ENTRY_PC + 16;
+    enum { REPEAT, WRAP, UNSTABLE, STALE, DIFFERENT, COLD, SWITCH, ONCE, SELF, FRAME, PLAIN };
+    for (int mode = REPEAT; mode <= PLAIN; ++mode) {
+        activity_tables_t t = {0};
+        thread_data_t d = {.activity.tables = &t, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        branch_slot_t *h = &t.history[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS];
+        branch_slot_t *g = &t.history[((ptr_uint_t)child >> 2) % BRANCH_SLOTS];
+        h->from = ENTRY_PC;
+        h->to = child;
+        h->lookup = true;
+        h->stable = mode == COLD ? 63 : 64;
+        g->from = child;
+        g->to = mode == SELF ? child : child + 32;
+        reg_t origin = mode == WRAP ? UINT32_MAX : 64;
+        slots[RAW_TLS_SPILL_RCX] = origin;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_LOOKUP | 2 | (mode == PLAIN ? 0 : ACT_TABLE)) << 32;
+        d.activity.circuit_next = 1;
+        follow_circuit(&d, ENTRY_PC, root);
+        slots[RAW_TLS_SPILL_RCX] += mode == DIFFERENT;
+        slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+        /* A plain intermediate entry may have no descriptor. A
+         * changed stack frame must break the association. */
+        if (mode == FRAME)
+            slots[RAW_TLS_SAVED_RSP] -= 8;
+        follow_circuit(&d, ENTRY_PC + 8, 0);
+        if (mode == FRAME)
+            slots[RAW_TLS_SAVED_RSP] += 8;
+        follow_circuit(&d, child, next);
+        d.activity.circuit_next = 0;
+        if (mode == STALE)
+            d.activity.sum.blocks = 2 * CIRCUIT_GAP + 1;
+        if (mode == SWITCH)
+            g->from = ENTRY_PC;
+        for (unsigned j = 0; j < 72; ++j) {
+            slots[RAW_TLS_SPILL_RCX] = origin + (mode == ONCE ? j :
+                                                 mode == UNSTABLE ? (j >> 1) & 1 : j & 1);
+            observe_activity(&d, next, child, true, 3);
+            /* The successor can overwrite the index. */
+            slots[RAW_TLS_SPILL_RCX] = 0;
+            observe_activity(&d, 0, child + (j & 1 ? 16 : 32), false, 2);
+            unsigned expected = mode <= WRAP && j >= 17 ? j - 16 : 0;
+            assert(d.activity.sum.periodic_changes == expected);
+        }
+        if (mode != REPEAT)
+            continue;
+        /* Same index, contradictory successor. A short direct jump
+         * still pays for two transfers. With a simultaneous low-bit
+         * miss, their combined charge must stop at the sample cap. */
+        uint64_t hits = d.activity.sum.periodic_changes;
+        for (int parity = 0; parity < 2; ++parity) {
+            uint64_t start = d.activity.sum.pressure_x128;
+            slots[RAW_TLS_SPILL_RCX] = origin + !parity;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(parity ? ACT_PARITY : 0) << 32;
+            observe_activity(&d, next, child, true, 3);
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)ACT_DIRECT_JUMP << 32;
+            observe_activity(&d, ACT_TAG | ACT_NO_ADDRESS | 2,
+                             child + (parity ? 16 : 32), false, 2);
+            assert(d.activity.sum.periodic_changes == hits);
+            assert(d.activity.sum.pressure_x128 - start == (parity ? PRESSURE_LIMIT : 43 + 597));
+        }
+    }
+}
+
 static void check_recursive_branches(byte *routine) {
     /* An alternating outcome is predictable only with the matching
      * depth. Shift the stack through a low-word wrap on the second run. */
@@ -5942,6 +6053,7 @@ static void check_tls_live_entries(void *ctx) {
     check_rep_spans();
     check_rep_reuse();
     check_stream_samples(routine);
+    check_secondary_pages(routine);
     check_activity_windows(routine);
     check_activity_regions();
     check_write_regions(routine);
@@ -5966,6 +6078,7 @@ static void check_tls_live_entries(void *ctx) {
     check_branch_patterns_replay(routine);
     check_lookup_history(routine);
     check_recursive_branches(routine);
+    check_indexed_outcomes(routine);
     check_path_limits(routine);
     assert(munmap(tls_page, TLS_PAGES * page) == 0);
     flat_live_entries[5] = NULL;

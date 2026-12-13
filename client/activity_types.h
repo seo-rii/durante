@@ -19,8 +19,11 @@ typedef struct {
   app_pc from, to;
   /* For a lookup use the relative address, otherwise stack depth. */
   app_pc first;
-  uint32_t origin;
-  uint8_t stable, streak;
+  /* A recently observed table index can also distinguish visits
+   * at a downstream branch. Register codes here are one-based. */
+  uint64_t indexed_at;
+  uint32_t origin, index_origin;
+  uint8_t stable, streak, index_reg, index_confidence;
   bool lookup, nested;
 } branch_slot_t;
 
@@ -69,7 +72,7 @@ typedef struct {
   activity_site_t circuit[CIRCUIT_LENGTH];
   uint8_t prefix[CIRCUIT_LENGTH], member[BRANCH_SLOTS];
   branch_slot_t history[BRANCH_SLOTS];
-  uint16_t pattern[4096], lookup[4096], fragments[2048];
+  uint16_t pattern[4096], lookup[4096], indexed[4096], fragments[2048];
   uint32_t frames[1024];
   struct { app_pc pc; uint64_t address; } exits[EXIT_SLOTS];
   uint64_t tags[REGION_SETS][REGION_WAYS];
@@ -127,7 +130,10 @@ typedef struct {
   activity_site_t fragment_head;
   uint64_t fragment_at;
   bool periodic_pending, lookup_active;
-  uint32_t lookup_key;
+  uint64_t trace_value, trace_stack;
+  uint32_t lookup_key, pending_index;
+  uint16_t jump_pressure, jump_room;
+  uint8_t trace_reg, pending_reg;
   link_probe_t link;
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
@@ -145,7 +151,7 @@ typedef struct {
   uint64_t stream_tick;
   uint16_t stream_room;
   uint8_t stream_count, stream_active;
-  bool stream_needs_address;
+  bool stream_needs_address, second_unseen, sampled_first;
   activity_site_t index_site;
   uint64_t index_at, index_value, second_index;
   uint8_t index_far; /* One bit per observed index. */

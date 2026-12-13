@@ -1835,10 +1835,13 @@ def check_scalar_stores(args, root):
     rounds = 1 << 16
 
     def exercise(name, arithmetic, bound, *, destination="%r8", other=False, distance=4, before="",
-                 step="inc %rbx", first=0, stop=rounds, index="%rbx", suffix="", bits=32, reads=1):
+                 step="inc %rbx", first=0, stop=rounds, index="%rbx", suffix="", bits=32, reads=1,
+                 signed=False):
         table = "other" if other else "source"
-        value, size = ("%eax", 4) if bits == 32 else ("%rax", 8)
-        body = [before, f"mov (%r8,{index},{size}), {value}", *arithmetic,
+        value, size = {16: ("%ax", 2), 32: ("%eax", 4), 64: ("%rax", 8)}[bits]
+        load = ("movswl" if signed else "movzwl") if bits == 16 else "mov"
+        result = "%eax" if bits == 16 else value
+        body = [before, f"{load} (%r8,{index},{size}), {result}", *arithmetic,
                 f"mov {value}, {distance}({destination},{index},{size})", suffix, step,
                 f"cmp ${stop}, %ebx", "jne again"]
         body = [op for op in body if op]
@@ -1881,6 +1884,14 @@ other:
 
     add = ["add $1, %eax"] * 4
     # Four cycles of arithmetic plus six quarter cycles for forwarding.
+    # A second read stream already contributes two quarter cycles.
+    exercise("two-loads", add, 20, before="mov (%r9,%rbx,4), %edx", other=True, reads=2)
+    # A narrow reload must extend the same stored word to a full register.
+    exercise("word", add, 38, bits=16, distance=2)
+    exercise("signed-word", add, 38, bits=16, distance=2, signed=True)
+    exercise("word-not-next", add, 0, bits=16, distance=4)
+    exercise("word-overwritten", ["mov %ebx, %eax", *add], 0, bits=16, distance=2)
+    exercise("word-unverified-alias", add, 0, destination="%r9", bits=16, distance=2)
     same = exercise("next", add, 22)
     alias = exercise("different-base-same-buffer", add, 22, destination="%r9")
     separate = exercise("different-base-other-buffer", add, 16, destination="%r9", other=True)
