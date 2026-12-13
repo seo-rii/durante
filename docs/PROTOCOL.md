@@ -792,8 +792,9 @@ stack addressing and emulation. A computed address in a single surviving
 register serves as the key. Otherwise both base registers must be
 invariant. The key register must survive the rest of the loop body.
 
-Keep the key at the sampled entry. At its immediate successor require
-the same self-loop, the same key and equal read and write bases. This
+Keep the scaled key modulo 2^64 at the sampled entry. At its immediate
+successor require the same self-loop, the same scaled key and equal
+read and write bases. Use scale one for a computed address. This
 compares the previous iteration with the sampled iteration. Count six
 consecutive confirmations with the same PC, length and description and
 no more than eight regular sample intervals between confirmations. From

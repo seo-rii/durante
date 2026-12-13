@@ -2967,7 +2967,7 @@ static void check_compact_reads(void *ctx) {
  * the value was updated in a register. The address must survive. */
 static void check_indexed_updates(void *ctx, byte *routine) {
     uint32_t tag = 0, update = 0;
-    enum { MATCH, IN_PLACE, ADDRESS, WIDE, HIGH_KEY, SPILLED_KEY, MAX_SHORT, LONG, LOCKED,
+    enum { MATCH, IN_PLACE, ADDRESS, WIDE, HIGH_KEY, SPILLED_KEY, TWICE, EIGHT, MAX_SHORT, LONG, LOCKED,
            DIFFERENT_DISP, DIFFERENT_REG, LOST_KEY, UPDATED_BASE, REPLACE, COPY, SUBWORD,
            INDEPENDENT_FLAGS, DEPENDENT_FLAGS, NON_LOOP, META };
     for (int mode = MATCH; mode <= META; ++mode) {
@@ -2979,9 +2979,10 @@ static void check_indexed_updates(void *ctx, byte *routine) {
         opnd_size_t size = mode == SUBWORD ? OPSZ_2 : mode == WIDE ? OPSZ_8 : OPSZ_4;
         reg_id_t key = mode == HIGH_KEY ? DR_REG_R15 : mode == SPILLED_KEY ? DR_REG_RCX : DR_REG_RAX;
         opnd_t index = opnd_create_reg(reg_resize_to_opsz(key, OPSZ_4));
-        opnd_t src = opnd_create_base_disp(DR_REG_R10, key, 4, 8, size);
+        int scale = mode == TWICE ? 2 : mode == EIGHT ? 8 : 4;
+        opnd_t src = opnd_create_base_disp(DR_REG_R10, key, scale, 8, size);
         opnd_t dst = opnd_create_base_disp(DR_REG_R11, mode == DIFFERENT_REG ? DR_REG_R9 : key,
-                                           4, mode == DIFFERENT_DISP ? 4 : 8, size);
+                                           scale, mode == DIFFERENT_DISP ? 4 : 8, size);
         instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, index, OPND_CREATE_MEM32(DR_REG_RSI, 0)));
         if (mode == ADDRESS) {
             instrlist_append(bb, INSTR_CREATE_lea(ctx, rax,
@@ -3029,6 +3030,7 @@ static void check_indexed_updates(void *ctx, byte *routine) {
         assert(is_indexed_update(word, n) == enabled);
         if (enabled) {
             assert((word >> 28) == (unsigned)(key - DR_REG_RAX) && (word & ACT_FIRST_STREAM));
+            assert((1 << ((word >> 1) & 3)) == (mode == ADDRESS ? 1 : scale));
             assert(((word >> ACT_BASE) & 15) == (mode == ADDRESS ? STREAM_NULL : 10));
             assert(((word >> ACT_INDEX) & 15) ==
                    (mode == ADDRESS ? STREAM_NULL : mode == IN_PLACE ? 10 : 11));
@@ -3043,9 +3045,11 @@ static void check_indexed_updates(void *ctx, byte *routine) {
         instrlist_clear_and_destroy(ctx, bb);
     }
     assert(!is_indexed_update(65, 65));
+    for (unsigned code = 0; code < 256; ++code)
+        assert(is_indexed_update(code, 23) == (code >= 65 && code <= 71 && (code & 1)));
     /* At seven instructions one entry and both reads cost 91. The
      * sixth consecutive match adds round(128 * (24 - 7) / 7) = 311. */
-    enum { HIT, DISJOINT, CHANGED, EXIT, BREAK, NEW_PC, NEW_SIZE, TIMEOUT, NEW_WORD, REPLAY };
+    enum { HIT, WRAPPED, DISTINCT, DISJOINT, CHANGED, EXIT, BREAK, NEW_PC, NEW_SIZE, TIMEOUT, NEW_WORD, REPLAY };
     for (unsigned mode = HIT; mode <= REPLAY; ++mode) {
         activity_tables_t tables = {0};
         thread_data_t d = {.activity.tables = &tables};
@@ -3077,8 +3081,11 @@ static void check_indexed_updates(void *ctx, byte *routine) {
             ++stack[-5];  /* RSI */
             if (mode == CHANGED || (i == 4 && mode == BREAK))
                 ++stack[-2];
+            /* A four-byte stride discards the high two bits only. */
+            if (mode == WRAPPED || mode == DISTINCT)
+                stack[-2] ^= UINT64_C(1) << (mode == WRAPPED ? 62 : 61);
             observe_activity(&d, desc, pc + (i == 4 && mode == EXIT ? 16 : 0), false, n);
-            if (last && mode == HIT)
+            if (last && (mode == HIT || mode == WRAPPED))
                 total += 311;
             assert(d.activity.sum.pressure_x128 == total && !d.activity.second_unseen);
         }

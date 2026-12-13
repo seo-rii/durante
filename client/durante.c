@@ -1562,7 +1562,12 @@ SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned s
 /* For a short indexed update, the second stream slot holds three
  * register numbers. The first stream retains its ordinary stride. */
 SCALAR static inline bool is_indexed_update(uint32_t word, unsigned count) {
-  return count < 4 * ACT_UPDATE_CYCLES && (word & 255) == ACT_INDEXED_UPDATE;
+  return count < 4 * ACT_UPDATE_CYCLES && (word & (255u ^ (3u << 1))) == ACT_INDEXED_UPDATE;
+}
+
+SCALAR static inline uint64_t update_offset(const thread_data_t *d, uint32_t word) {
+  /* The high bits lost in a scaled x86 index cannot distinguish slots. */
+  return (uint64_t)sampled_reg(d, word >> 28) << ((word >> 1) & 3);
 }
 
 SCALAR static void observe_region(activity_state_t *s, uint64_t value, bool write) {
@@ -1609,7 +1614,7 @@ SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsi
   unsigned fields = word >> 8;
   if (is_indexed_update(word, count)) {
     fields &= 4095;
-    s->stream_base[1] = sampled_reg(d, word >> 28);
+    s->stream_base[1] = update_offset(d, word);
     if (!previous)
       s->repeated_updates = 0;
   }
@@ -1638,7 +1643,7 @@ SCALAR static void finish_stream(thread_data_t *d) {
     /* Most isolated read-after-write pairs can overlap other keys.
      * Reserve six cycles for a store, reload and integer update after
      * six consecutive sampled back edges agree on same-key feedback. */
-    if (s->stream_base[1] != sampled_reg(d, word >> 28) ||
+    if (s->stream_base[1] != update_offset(d, word) ||
         sampled_reg(d, (word >> ACT_BASE) & 15) != sampled_reg(d, (word >> ACT_INDEX) & 15))
       s->repeated_updates = 0;
     else if (s->repeated_updates < ACT_UPDATE_MATCHES - 1)

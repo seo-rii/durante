@@ -274,8 +274,9 @@ static bool vector_update(instr_t *read, instr_t *write) {
  * for disjoint streams, independently capped like the usual excess.
  * Below 64 instructions, bit 6 with bit 7 clear marks two direct reads
  * in distinct moving streams without a positive loop excess. In
- * short loops the adjacent code 65 marks an indexed update instead
- * of a second moving stream. Both encodings retain two reads.
+ * short loops the odd codes 65..71 mark an indexed update instead
+ * of a second moving stream. Bits 1..2 hold the index shift. Both
+ * encodings retain two reads.
  * Keep the instruction-count thresholds separate from the full-width
  * tags. A bit-31 tag can give the whole enum unsigned type on GCC 14. */
 enum {
@@ -964,7 +965,9 @@ static unsigned indexed_update(instr_t *read, instr_t *write, instr_t *branch,
     if (!written || (read != write &&
         (stored_path(read, write, to | from, &work) <= 1 || !work)))
       return 0;
-    return ACT_INDEXED_UPDATE | (base << ACT_BASE) | (store << ACT_INDEX) | (key << 28);
+    unsigned shift = activity_address(dst) >> ACT_SCALE;
+    return ACT_INDEXED_UPDATE | (shift << 1) | (base << ACT_BASE) | (store << ACT_INDEX) |
+           (key << 28);
   }
   return 0;
 }
