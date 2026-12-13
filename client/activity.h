@@ -273,9 +273,15 @@ static bool vector_update(instr_t *read, instr_t *write) {
  * compare the two bases. In that case the low seven bits are the excess
  * for disjoint streams, independently capped like the usual excess.
  * Below 64 instructions, bit 6 with bit 7 clear marks two direct reads
- * in distinct moving streams without a positive loop excess. */
+ * in distinct moving streams without a positive loop excess.
+ * Keep the instruction-count thresholds separate from the full-width
+ * tags. A bit-31 tag can give the whole enum unsigned type on GCC 14. */
 enum {
-  ACT_COMPARE_BASES = 1u << 7, ACT_READ_PAIR = 1u << 6,
+  ACT_COMPARE_BASES = 1 << 7, ACT_READ_PAIR = 1 << 6,
+  ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
+};
+
+enum {
   ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_SCALED_READ = 1u << 22,
   ACT_REMAINDER = 1u << 23, ACT_PARITY = 1u << 24, ACT_EXIT = 1u << 31,
   ACT_TRIP = 1u << 25, ACT_TRIP_RDX = 1u << 26, ACT_TRIP_EARLY = 1u << 27,
@@ -309,8 +315,7 @@ enum {
   ACT_ROW = ACT_LOOKUP | (4u << ACT_DENSE_SHIFT),
   ACT_FORWARD = ACT_LOOKUP | (5u << ACT_DENSE_SHIFT),
   /* Codes 16..31 can retain a small group count with a final store. */
-  ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT),
-  ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
+  ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT)
 };
 
 /* At the immediate successor we can still observe the address of a

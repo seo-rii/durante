@@ -1053,7 +1053,9 @@ tail:
 
     # Page strides of 16 MiB and 4 MiB both collide in one four-way set.
     # Each page starts with index zero, so the dependent load always
-    # yields 21 and the unsigned quotient is seven.
+    # yields 21 and the unsigned quotient is seven. Keep all vector
+    # registers live across hits, promotions and evictions.
+    loads, checks, data = vector_guards()
     rounds = 1 << 19
     for name, pages, stride in (("one-page", 1, 1 << 24), ("two-pages", 2, 1 << 24),
                                 ("eight-pages", 8, 1 << 22)):
@@ -1062,6 +1064,7 @@ tail:
     .text
     .global _start
 _start:
+    {chr(10).join(loads)}
     mov ${rounds}, %r8d
     lea table(%rip), %r12
     xor %r13d, %r13d
@@ -1081,18 +1084,24 @@ again:
     cmp ${7 * rounds}, %edi
     setne %dil
     movzbl %dil, %edi
+    {chr(10).join(checks)}
     mov $60, %eax
     syscall
+failed:
+    ud2
     .bss
     .balign 4096
 table:
     .skip {mask + 8}
+    {chr(10).join(data)}
 """)
-        sample = check_modes(args, name, binary, 11 + 9 * rounds)["activity"]
+        subprocess.run([binary], check=True, timeout=10)
+        instructions = 11 + len(loads) + len(checks) + 9 * rounds
+        sample = check_modes(args, name, binary, instructions)["activity"]
         addresses, regions = sample["addresses"], sample["regions"]
         expected = regions == pages if pages <= 4 else 0.35 * addresses < regions < 0.65 * addresses
         if (addresses < 700 or not expected or
-                abs(sample["divides"] - loop_samples(6, 9, rounds, 8)) > 2 or
+                abs(sample["divides"] - loop_samples(6 + len(loads), 9, rounds, 8)) > 2 or
                 any(abs(sample[k] - addresses) > 2 for k in ("blocks", "indirect"))):
             raise ValueError(f"{name}: unexpected memory sample {sample}")
         print(name, "region replacements", regions, "/", addresses)

@@ -1544,8 +1544,11 @@ SCALAR static inline bool touch_region(uint64_t tags[][REGION_WAYS], unsigned se
     if (evictions && (set[i] & pending))
       ++*evictions;
   }
+  /* At most three scalar stores. As in remember_paths, the compiler
+   * must not turn this shift into a call to libc on the live boundary. */
+  volatile uint64_t *dest = set;
   for (; i; --i)
-    set[i] = set[i - 1];
+    dest[i] = set[i - 1];
   set[0] = tag | (write && !read_before ? pending : 0);
   return !read_before;
 }
