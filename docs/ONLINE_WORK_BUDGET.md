@@ -56,7 +56,13 @@ running and publish in the parent. An exec checkpoint publishes only the
 outstanding delta. A failed exec therefore continues against the
 same baseline. Publication at the next block entry leaves the current block
 available for replay correction. The client batches each component up to a
-4096-unit publication threshold. Before each application syscall it flushes
+4096-unit publication threshold. On the ordinary raw TLS path a sampling
+callback can also publish the completed prefix when at least 256 instructions
+are pending and including the current block would still leave fewer than
+4096. It flushes the settled byte counts at the same time. The next batch
+starts at this new baseline, so a particular intermediate budget crossing
+can become visible earlier or later. The threshold, sample targets and
+terminal counts are unchanged. Before each application syscall it flushes
 eligible pending work, including when a thread is about to wait, exit or exec.
 A thread that another thread's `exit_group` stops publishes its remainder from
 its exit event, so the total includes the final block prefix that its terminal

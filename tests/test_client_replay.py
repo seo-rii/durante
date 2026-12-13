@@ -1835,6 +1835,65 @@ static void check_tls_targets(byte *entry, byte *routine) {
     live_work = NULL;
 }
 
+/* Opportunistic publication uses the completed prefix only. Exercise
+ * both raw entry layouts, the lowest eligible delta, exact batch
+ * boundaries and a sample at the end of the current entry. */
+static void check_sample_publication(byte *entry, byte *routine) {
+    const unsigned deltas[] = {0, 255, 256, 257, 3973, 4090, 4091, 4092, 4095, 4096};
+    activity_tables_t tables = {0};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    assert(!live_work);
+    for (unsigned i = 0; i < sizeof(deltas)/sizeof(deltas[0]); ++i) {
+        unsigned delta = deltas[i];
+        for (unsigned pos = 0; pos <= 5; ++pos) {
+            unsigned before = 17 + delta;
+            unsigned target = before + pos;
+            thread_data_t d = {.activity.tables = &tables,
+                               .instructions = before, .published_instructions = 17,
+                               .rep_movs_bytes = 33, .published_movs = 3,
+                               .rep_stos_bytes = 55, .published_stos = 5,
+                               .locality.next = target};
+            live_work_t page = {.ready = 1, .instructions = 17, .movs = 3, .stos = 5};
+            live_work = &page;
+            tls_slots_for(slots, &d, -1, routine);
+            run_with_slots(entry, slots);
+            bool due = pos < 5;
+            bool publish = delta >= 4096 || (due && delta >= 256 && delta + 5 < 4096);
+            assert(!page.invalid && page.instructions == (publish ? before : 17));
+            assert(page.movs == (publish ? 33u : 3u) && page.stos == (publish ? 55u : 5u));
+            assert(d.published_instructions == page.instructions && d.instructions == before + 5);
+            assert(d.published_movs == page.movs && d.published_stos == page.stos);
+            assert(d.activity.sum.blocks == (unsigned)due && d.entry_base == before);
+            assert(d.locality.next == target + (due ? 4096 : 0));
+            uint64_t stop = d.published_instructions + 4097;
+            if (d.locality.next + 1 < stop)
+                stop = d.locality.next + 1;
+            assert(d.fast_until == stop);
+            if (delta < 4096 && delta + 5 >= 4096) {
+                run_with_slots(entry, slots);
+                assert(page.instructions == before + 5);
+            }
+            publish_live_work(&d, true);
+            assert(!page.invalid && page.instructions == d.instructions);
+            assert(page.movs == 33 && page.stos == 55);
+            live_work = NULL;
+        }
+    }
+    /* An outstanding REP restart can still need correction. The
+     * sample will be retried and must not force a flush here. */
+    thread_data_t d = {.instructions = 3990, .published_instructions = 17,
+                       .locality.next = 3990, .activity.tables = &tables,
+                       .restart_base = 3990, .restart_pc = ENTRY_PC, .restart_rep = true};
+    live_work_t page = {.ready = 1, .instructions = 17};
+    live_work = &page;
+    tls_slots_for(slots, &d, -1, routine);
+    tls_callback(&d, 5, 5, ENTRY_PC);
+    assert(d.restart_entered && !page.invalid && page.instructions == 17);
+    assert(d.instructions == 3995 && d.locality.next == 3990 && !d.activity.sum.blocks);
+    assert(!d.fast_until && !d.replay_error);
+    live_work = NULL;
+}
+
 /* Relocate a thread stopped at each boundary the taken path reaches, then
  * let it enter the block again: it is charged exactly once. A query changes
  * nothing, every restore recovers RCX while it is spilled, and restoring the
@@ -2087,6 +2146,7 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
     for (int phase = 0; phase < 3; ++phase)
         sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, phase, spill, 5);
     check_tls_targets(entry, routine);
+    check_sample_publication(entry, routine);
     assert(munmap(code, page) == 0);
 }
 
@@ -6986,6 +7046,7 @@ static void check_tls_live_entries(void *ctx) {
     for (int phase = 0; phase < 3; ++phase)
         sweep_tls_relocation(ctx, entry, end, copy, branch, fast, jump, routine, phase, entry, 5);
     check_tls_targets(entry, routine);
+    check_sample_publication(entry, routine);
     check_tls_dead_entries(ctx, routine, copy);
     check_chain_prefix(ctx, routine);
     check_locality_sites(ctx);

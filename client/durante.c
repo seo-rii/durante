@@ -1490,8 +1490,18 @@ SCALAR static thread_data_t *charge_block_state(thread_data_t *data, int instruc
     }
   }
   clear_write_checkpoint(data);
-  if (live_work)
-    publish_settled_work(data, false);
+  if (live_work) {
+    /* Use an existing sample callback to publish the completed prefix
+     * when at least 1/16 of a batch has accumulated. This may save a
+     * separate callback. Keep the current block available for replay.
+     * If it reaches a full batch, keep publication at the next entry. */
+    uint64_t end = data->instructions + (uint64_t)instructions;
+    bool align = tls_live && !data->restart_pc && end > data->instructions &&
+                 end > data->locality.next &&
+                 data->instructions - data->published_instructions >= LIVE_WORK_BATCH / 16 &&
+                 end - data->published_instructions < LIVE_WORK_BATCH;
+    publish_settled_work(data, align);
+  }
   if (UINT64_MAX - data->instructions < (uint64_t)instructions) {
     /* Sticky invalidity: subsequent blocks cannot make an overflow usable. */
     data->counter_overflows = 1;
@@ -3822,7 +3832,7 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
     if (sample) {
       /* A fixed period can sample just one phase of a periodic chain.
        * Vary the gap around a batch with a deterministic per-thread
-       * xorshift32 stream. Never move a publication deadline. */
+       * xorshift32 stream. Keep the sample targets independent of publication. */
       /* Advance from the target. Rounding down to the containing block
        * on every step would sample more often in longer blocks. Consume
        * any additional targets in a single oversized block only once. */
@@ -4319,8 +4329,8 @@ static void set_boundary_state(void *ctx, thread_data_t *d) {
 }
 
 /* Live clock: the flag-free entry also counts live_room down and takes the
- * existing boundary callback when it is negative, so publication happens at
- * the same block entries as on the callback path. The prefix checkpoints
+ * existing boundary callback when it is negative. On this non-TLS path
+ * publication follows the original batch threshold. The prefix checkpoints
  * the count while the scratch registers are spilled. Relocation can roll
  * either path back until the suffix restores RCX. The slow path passes this
  * block's arguments to the boundary routine, which resumes at the suffix.
