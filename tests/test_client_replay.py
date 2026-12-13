@@ -1881,7 +1881,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             d.activity.candidate_periods = 2;
             d.activity.index_site.pc = ENTRY_PC;
             d.activity.periodic_pending = true;
-            d.activity.period.pc = d.activity.division.pc = ENTRY_PC;
+            d.activity.period.pc = d.activity.division.pc = d.activity.companion.pc = ENTRY_PC;
             d.activity.probe = (loop_probe_t){.pc = ENTRY_PC, .gap = 1, .value = 77};
             thread_data_t stopped = d;
             reg_t stopped_word = slots[RAW_TLS_WRITE];
@@ -1907,6 +1907,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             assert(!d.activity.guard_sites && !d.activity.traversal && !d.activity.fragment_head.pc);
             assert(!d.activity.regular_branch && !d.activity.candidate_periods);
             assert(!d.activity.periodic_pending && !d.activity.period.pc && !d.activity.division.pc);
+            assert(!d.activity.companion.pc);
             assert(!d.activity.probe.gap && !d.activity.probe.value && !d.activity.probe.pc);
             assert(d.instructions == (stop < end ? 4100u : 4100u + count));
             if (stop < end)
@@ -3292,6 +3293,62 @@ static void check_rotation_paths(void *ctx) {
     }
 }
 
+/* A single moving narrow operand feeds an accumulator. The prior
+ * accumulator must reach the update, and the updated value must
+ * survive to the next iteration. */
+static void check_vector_reductions(void *ctx) {
+    enum { MIN, SUM, XOR, THREE_REGS, WIDE, INVARIANT, DISCARD, KILL_INPUT,
+           RESET_BEFORE, RESET_AFTER, UNRELATED, NOT_LOOP };
+    opnd_t index = opnd_create_reg(DR_REG_RCX);
+    opnd_t input = opnd_create_reg(DR_REG_XMM1), acc = opnd_create_reg(DR_REG_XMM0);
+    opnd_t other = opnd_create_reg(DR_REG_XMM2);
+    for (unsigned mode = MIN; mode <= NOT_LOOP; ++mode) {
+        for (unsigned n = 5; n <= 8; ++n) {
+            instrlist_t *bb = instrlist_create(ctx);
+            if (mode == SUM)
+                instrlist_append(bb, INSTR_CREATE_movq(ctx, input, OPND_CREATE_MEM64(DR_REG_RCX, 0)));
+            else if (mode == WIDE)
+                instrlist_append(bb, INSTR_CREATE_movdqu(ctx, input,
+                    opnd_create_base_disp(DR_REG_RCX, DR_REG_NULL, 0, 0, OPSZ_16)));
+            else {
+                reg_id_t base = mode == INVARIANT ? DR_REG_RDX : DR_REG_RCX;
+                instrlist_append(bb, INSTR_CREATE_movd(ctx, input, OPND_CREATE_MEM32(base, 0)));
+            }
+            instrlist_append(bb, INSTR_CREATE_add(ctx, index, OPND_CREATE_INT8(4)));
+            if (mode == RESET_BEFORE)
+                instrlist_append(bb, INSTR_CREATE_pxor(ctx, acc, acc));
+            if (mode == KILL_INPUT)
+                instrlist_append(bb, INSTR_CREATE_pxor(ctx, input, input));
+            if (mode == SUM)
+                instrlist_append(bb, INSTR_CREATE_paddd(ctx, acc, input));
+            else if (mode == THREE_REGS || mode == DISCARD)
+                instrlist_append(bb, INSTR_CREATE_vpxor(ctx, acc, mode == DISCARD ? other : acc, input));
+            else if (mode == XOR || mode == UNRELATED)
+                instrlist_append(bb, INSTR_CREATE_pxor(ctx, acc, mode == UNRELATED ? other : input));
+            else
+                instrlist_append(bb, INSTR_CREATE_pminsd(ctx, acc, input));
+            if (mode == RESET_AFTER)
+                instrlist_append(bb, INSTR_CREATE_pxor(ctx, acc, acc));
+            unsigned used = 4 + (mode == RESET_AFTER || mode == RESET_BEFORE || mode == KILL_INPUT);
+            while (used++ < n)
+                instrlist_append(bb, INSTR_CREATE_nop(ctx));
+            app_pc target = mode == NOT_LOOP ? ENTRY_PC + 64 : ENTRY_PC;
+            instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(target)));
+            instr_set_translation(instrlist_first(bb), ENTRY_PC);
+            uint32_t reads;
+            uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &reads);
+            assert((reads & 255) == 1);
+            /* The independent v1 latency counter keeps the old false
+             * dependency through self-XOR. */
+            if (mode == RESET_BEFORE || mode == RESET_AFTER)
+                assert(durante_latency_bound_x16(ctx, ENTRY_PC, bb, n) == 32);
+            unsigned expected = mode <= THREE_REGS && n >= 6 ? 8 - n : 0;
+            assert(((desc >> ACT_EXCESS) & 127) == expected);
+            instrlist_clear_and_destroy(ctx, bb);
+        }
+    }
+}
+
 static void check_shift_tags(void *ctx, byte *routine) {
     opnd_t dst = opnd_create_reg(DR_REG_EAX), src = opnd_create_reg(DR_REG_EDX);
     opnd_t amount = OPND_CREATE_INT8(5), target = opnd_create_pc(ENTRY_PC + 64);
@@ -4290,6 +4347,58 @@ static void check_guarded_branches(byte *routine) {
     }
 }
 
+/* Two separate loaded values behind bounds checks. Both address
+ * expressions are computed within their respective blocks. */
+static void check_two_read_guards(void) {
+    uint32_t branch = ACT_TAG | ACT_NO_ADDRESS | ACT_BRANCH | 4;
+    uint32_t jump = ACT_TAG | ACT_NO_ADDRESS | 2;
+    enum { VARIABLE, PERIODIC, STORED, SEPARATE, KEYED, SINGLE, THREE, MIXED, CHANGED };
+    for (unsigned mode = VARIABLE; mode <= CHANGED; ++mode) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t};
+        /* Five blocks per visit. Either the third or fourth block
+         * follows the comparison. A final site supplies the last edge. */
+        uint64_t bits = mode == PERIODIC ? UINT64_C(0xaaaaaaaaaaaaaaaa)
+                                        : UINT64_C(0x7c3d095d33a013bc);
+        unsigned changes = 0;
+        for (unsigned i = 0; i < 51; ++i) {
+            unsigned arm = (bits >> i) & 1;
+            if (i && arm != ((bits >> (i-1)) & 1))
+                ++changes;
+            activity_site_t *a = t.circuit + 5*i;
+            a[0] = (activity_site_t){ENTRY_PC, branch, mode == THREE};
+            a[1] = (activity_site_t){ENTRY_PC+4, mode == KEYED ? branch & ~ACT_ADDRESS_MASK : branch, 1};
+            a[2] = (activity_site_t){ENTRY_PC+8, branch, mode != SINGLE};
+            if (mode == SEPARATE) {
+                activity_site_t tmp = a[0];
+                a[0] = a[1];
+                a[1] = tmp;
+            }
+            if (mode == MIXED && arm) {
+                activity_site_t tmp = a[1];
+                a[1] = a[2];
+                a[2] = tmp;
+            }
+            if (mode == CHANGED && i == 49)
+                a[2].desc++;
+            a[3] = (activity_site_t){ENTRY_PC+12+4*arm, mode == STORED ? branch : jump,
+                                    mode == STORED ? ACT_LOOP_STORE : ACT_DIRECT_JUMP};
+            a[4] = (activity_site_t){ENTRY_PC+20, branch, 0};
+        }
+        t.circuit[255] = t.circuit[0];
+        guard_trace(&s, CIRCUIT_LENGTH);
+        if (mode > STORED) {
+            assert(!s.guard_sites);
+            continue;
+        }
+        unsigned miss = mode == PERIODIC ? 0 : branch_penalty(51, changes);
+        unsigned work = 4 * miss + (mode == STORED ? 0 : ACT_TRANSFER_X4);
+        unsigned count = mode == STORED ? 20 : 18;
+        assert(s.guard_sites == 6 && s.guard_regular == (mode == PERIODIC ? 4u : 0u));
+        assert(s.guard_pressure == (128 * work + count/2) / count);
+    }
+}
+
 static void check_indirect_fragments(byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8;
     uint32_t indirect = branch | (1u << ACT_INDIRECT);
@@ -5066,6 +5175,46 @@ static void check_loop_probes(byte *routine) {
     }
 }
 
+/* A second, correlated loop can be proved in a separate observation.
+ * A contrary length pair removes only the affected record. */
+static void check_period_companion(byte *routine) {
+    thread_data_t d = {0};
+    activity_state_t *s = &d.activity;
+    uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 5;
+    app_pc first = ENTRY_PC, second = first + 16;
+    for (unsigned step = 0; step < 4; ++step) {
+        app_pc pc = step == 0 || step == 2 ? first : second;
+        s->sum.blocks = 10 + step;
+        s->probe = (loop_probe_t){ .pc = pc, .other = pc == first ? second : first,
+            .desc = desc, .first_visits = 4, .first_repeats = 5, .first_gap = 6,
+            .visits = step == 2 ? 8 : 6, .repeats = 3, .gap = 4 };
+        follow_loop(&d, pc + 4, desc);
+        assert(!s->probe.pc);
+        assert(s->period.pc == pc || step == 2);
+        assert(recent_loop(branch_period(s, first), first, desc, 0, 20) == (step <= 1));
+        assert(recent_loop(branch_period(s, second), second, desc, 0, 20) == (step >= 1));
+    }
+    assert(s->period.pc == second && !s->companion.pc);
+    assert(recent_loop(&s->period, second, desc, 0, 13 + 512));
+    assert(!recent_loop(&s->period, second, desc, 0, 13 + 513));
+    s->period = (loop_history_t){.pc = first, .desc = desc};
+    s->companion = (loop_history_t){.pc = second, .desc = desc};
+    s->probe = (loop_probe_t){.pc = second, .desc = desc, .gap = 1, .first_gap = 1,
+                              .visits = 32, .checking = true};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    tls_slots_for(slots, &d, -1, routine);
+    follow_loop(&d, second, desc);
+    assert(!s->companion.pc && s->period.pc == first && !s->probe.pc);
+
+    /* The current pair cannot reuse evidence for a third loop. */
+    s->period.partner = second + 16;
+    s->probe = (loop_probe_t){.pc = second, .other = first, .desc = desc,
+                              .first_visits = 3, .first_repeats = 4, .first_gap = 5,
+                              .visits = 4, .repeats = 3, .gap = 4};
+    follow_loop(&d, second + 4, desc);
+    assert(s->period.pc == second && s->period.partner == first && !s->companion.pc);
+}
+
 static void check_loop_periods(byte *routine) {
     const uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 5;
     enum { PAIRED, EQUAL, FIXED, OTHER, NO_SELF, VARY_PATH, LIMIT, OVER, LAST };
@@ -5580,6 +5729,7 @@ static void check_tls_live_entries(void *ctx) {
     check_update_samples(ctx, routine);
     check_compute_tags(ctx, routine);
     check_loop_copies(ctx);
+    check_vector_reductions(ctx);
     check_shift_tags(ctx, routine);
     check_rotation_paths(ctx);
     check_computed_vectors(ctx, routine);
@@ -5601,6 +5751,7 @@ static void check_tls_live_entries(void *ctx) {
     check_loop_probes(routine);
     check_tls_debit_widths(ctx);
     check_loop_periods(routine);
+    check_period_companion(routine);
     check_divide_latch(ctx, routine);
     check_division_tags(ctx);
     check_remainder_inputs(ctx);
@@ -5609,6 +5760,7 @@ static void check_tls_live_entries(void *ctx) {
     check_conditional_paths(ctx, routine);
     check_branch_circuits(routine);
     check_guarded_branches(routine);
+    check_two_read_guards();
     check_indirect_fragments(routine);
     check_branch_patterns_replay(routine);
     check_lookup_history(routine);

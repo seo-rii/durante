@@ -149,6 +149,19 @@ static inline bool durante_clears_gpr(instr_t *ins) {
          opnd_get_reg(a) == opnd_get_reg(b);
 }
 
+/* Self-XOR breaks the vector dependency just as it does for an
+ * integer register. The separate version-1 counter stays unchanged. */
+static inline bool durante_clears_vector(instr_t *ins) {
+  switch (instr_get_opcode(ins)) {
+  case OP_pxor: case OP_xorps: case OP_xorpd: case OP_vpxor:
+  case OP_vxorps: case OP_vxorpd: case OP_vpxord: case OP_vpxorq:
+    return instr_num_srcs(ins) == 2 && opnd_is_reg(instr_get_src(ins, 0)) &&
+           opnd_same(instr_get_src(ins, 0), instr_get_src(ins, 1));
+  default:
+    return false;
+  }
+}
+
 /* A full-width copy can be eliminated during register renaming. Partial
  * writes and moves to the same architectural register do not qualify. */
 static inline bool durante_register_copy(instr_t *ins) {
@@ -170,7 +183,8 @@ static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bo
   uint32_t finish = 0;
   for (instr_t *ins = instrlist_first_app(bb); ins; ins = instr_get_next_app(ins)) {
     uint flags = instr_get_eflags(ins, DR_QUERY_DEFAULT);
-    uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready, bytes);
+    bool clear = activity && (durante_clears_gpr(ins) || durante_clears_vector(ins));
+    uint32_t start = clear ? 0 : durante_latency_start(ins, ready, bytes);
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
     uint32_t done = start;

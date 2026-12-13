@@ -1677,6 +1677,61 @@ cells:
         raise ValueError(f"unexpected update pressure: {errors}")
 
 
+def check_vector_reduction(args, root):
+    # Each reset replaces one NOP. Clearing after extraction leaves
+    # the current scalar intact, but the next pass starts from zero.
+    # The high XMM registers also exercise bits above the low byte.
+    rounds = 1 << 16
+    clear = "pxor %xmm9, %xmm9"
+    cases = [(n, width, "carry", "\n    ".join(["nop"] * (n - 5)), "", 3 * rounds)
+             for n, width in ((5, 4), (6, 4), (7, 8), (8, 4))]
+    cases += [(6, 4, "reset", "movd %ecx, %xmm9", "", 4),
+              (6, 4, "clear-before", clear, "", 3),
+              (6, 4, "clear-after", "", clear, 3)]
+    for n, size, mode, before, after, answer in cases:
+        name = f"vector-reduction-{n}-{mode}"
+        suffix, result = ("d", "%eax") if size == 4 else ("q", "%rax")
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table-{size}(%rip), %rsi
+    pxor %xmm9, %xmm9
+    mov ${rounds}, %ecx
+    jmp again
+again:
+    mov{suffix} (%rsi,%rcx,{size}), %xmm8
+    {before}
+    padd{suffix} %xmm8, %xmm9
+    mov{suffix} %xmm9, {result}
+    {after}
+    dec %ecx
+    jnz again
+    cmp ${answer}, {result}
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+    .balign 4096
+table:
+    .fill {rounds}, {size}, 3
+""")
+        a = check_modes(args, name, binary, 4 + n * rounds + 5)["activity"]
+        # A single load costs two units plus one entry. Pressure uses
+        # every loop hit, while only offsets 0..3 count residual excess.
+        hits = loop_samples(4, n, rounds, n)
+        extra = 8 - n if n in (6, 7) and mode == "carry" else 0
+        # The four-instruction entry is always sampled. The six-op
+        # variant also has a target in the five-instruction exit.
+        exit_hit = any(t >= 4 + n * rounds for t in sample_positions(4 + n * rounds + 5))
+        pressure = 32 + 26 * exit_hit + hits * ((128 * (3 + extra) + n // 2) // n)
+        expected = dict(addresses=hits, branch_pairs=hits - 1, changes=0,
+                        excess_x4=extra * loop_samples(4, n, rounds, 4), pressure_x128=pressure)
+        if not hits or any(a[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: expected {expected}, got {a}")
+
+
 def check_scalar_stores(args, root):
     rounds = 1 << 16
 
@@ -1972,14 +2027,110 @@ second:
                     # A sampled exit following a sampled self-edge can
                     # reveal a period before the next regular sample.
                     if toggle and exit_loop and key != "tail" and not phase % 8:
-                        # The thread has one recent period, even when
-                        # both loops qualify.
-                        observed = {key: index}
+                        # Either partner can retain a recent period
+                        # when the other one qualifies.
+                        observed[key] = index
             previous[key] = exit_loop
         expected = dict(branch_pairs=pairs, changes=changes, periodic_changes=periodic)
         if not changes or bool(periodic) != bool(toggle) or any(activity[k] != v for k, v in expected.items()):
             raise ValueError(f"{name}: expected {expected} got {activity}")
         print(name, expected)
+
+
+def check_branch_samples(name, activity, edges, addresses):
+    # The sampled instruction selects a whole conditional block.
+    # Each site has its own first observation without a predecessor.
+    pairs = sum(len(edge) - 1 for edge in edges)
+    changes = sum(a != b for edge in edges for a, b in zip(edge, edge[1:]))
+    expected = dict(branch_pairs=pairs, changes=changes, addresses=addresses, indirect=0, divides=0)
+    if not all(edges) or not changes or any(activity[k] != v for k, v in expected.items()):
+        raise ValueError(f"{name}: expected {expected}, got {activity}")
+
+
+def check_paired_trips(args, root):
+    # Every trip count from 2 through 14 occurs equally often on both
+    # sides. Only the paired order completes exactly 16 trips per row.
+    first = bytearray(range(2, 15)) * (1 << 14)
+    random.Random(401).shuffle(first)
+    second = bytearray(16 - x for x in first)
+    rounds = len(first)
+    instructions = 5 + rounds * (4 + 3 * 16 + 2) + 7
+    samples = []
+    for order in ("paired", "shuffled"):
+        name = "trips-" + order
+        if order == "shuffled":
+            random.Random(409).shuffle(second)
+        data = root / (name + ".bin")
+        table = bytearray(2 * rounds)
+        table[::2], table[1::2] = first, second
+        data.write_bytes(table)
+        # Weight both trip counts by the decreasing outer counter.
+        left, right = (sum((rounds - i) * x for i, x in enumerate(row)) & 0xffffffff for row in (first, second))
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rsi
+    mov ${rounds}, %ebx
+    xor %r10d, %r10d
+    xor %r11d, %r11d
+    jmp pair
+pair:
+    movzbl (%rsi), %ecx
+    movzbl 1(%rsi), %edx
+    add $2, %rsi
+    jmp first
+first:
+    add %ebx, %r10d
+    dec %ecx
+    jnz first
+second:
+    add %ebx, %r11d
+    dec %edx
+    jnz second
+    dec %ebx
+    jnz pair
+    sub ${left}, %r10d
+    sub ${right}, %r11d
+    or %r10d, %r11d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+table:
+    .incbin "{data}"
+""")
+        activity = check_modes(args, name, binary, instructions)["activity"]
+        # The shuffled arm also varies the location of the next pair.
+        edges = ([], [], [])
+        addresses = i = 0
+        start = 5
+        for target in sample_positions(instructions):
+            if not 5 <= target < instructions - 7:
+                continue
+            while target >= start + 6 + 3 * (first[i] + second[i]):
+                start += 6 + 3 * (first[i] + second[i])
+                i += 1
+            split = start + 4 + 3 * first[i]
+            tail = split + 3 * second[i]
+            if target < start + 4:
+                addresses += 1
+            elif target < split:
+                edges[0].append(target >= split - 3)
+            elif target < tail:
+                edges[1].append(target >= tail - 3)
+            else:
+                edges[2].append(i == rounds - 1)
+        check_branch_samples(name, activity, edges, addresses)
+        samples.append(activity)
+    paired, shuffled = samples
+    # A probe of the second loop sees its partner from the same row.
+    # A probe of the first straddles rows. Compare shares, allowing
+    # accidental matches in short probes of the shuffled input.
+    if paired["periodic_changes"] * shuffled["changes"] <= shuffled["periodic_changes"] * paired["changes"]:
+        raise ValueError(f"paired trips: {samples}")
+    print("paired trips", paired["periodic_changes"], "periodic changes vs", shuffled["periodic_changes"])
 
 
 def check_conditional_paths(args, root):
@@ -2156,6 +2307,96 @@ stream:
         if not regular["periodic_changes"] or mixed["pressure_x128"] - regular["pressure_x128"] <= 2048 * heads:
             raise ValueError(f"guard pressure {label}: {samples}")
         print("guarded", label, regular["periodic_changes"], "periodic changes vs", mixed["changes"], "irregular")
+
+
+def check_two_read_guards(args, root):
+    # Two adjacent blocks each sign-extend their index before the load.
+    # Neither address is available to the entry-time lookup observer.
+    # Both bounds checks always pass. Only the signed comparison varies.
+    rows, rounds = 1 << 13, 1 << 20
+    instructions = 9 + 16 * rounds + 7
+    flags = bytearray([0] * 4 + [1] * 4) * (rows // 8)
+    samples = []
+    for order in ("periodic", "shuffled"):
+        name = "two-reads-" + order
+        if order == "shuffled":
+            random.Random(823601).shuffle(flags)
+        data = root / (name + ".bin")
+        data.write_bytes(b"".join(((i + 1) * (-1 if flag == side else 1)).to_bytes(4, "little", signed=True)
+                                  for side in (0, 1) for i, flag in enumerate(flags)))
+        # The smaller element is always -(i + 1). Check each winning
+        # side independently so a changed decision affects the exit.
+        left, right = (-(rounds // rows) * sum(i for i, bit in enumerate(flags, 1) if bit == side)
+                       for side in (0, 1))
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rows}, %r8d
+    mov ${rows}, %r9d
+    lea table(%rip), %r10
+    lea table+{4 * rows}(%rip), %r11
+    mov ${rounds}, %ebx
+    xor %ecx, %ecx
+    xor %r12d, %r12d
+    xor %r13d, %r13d
+    jmp head
+head:
+    cmp %r8d, %ecx
+    jae error
+    movslq %ecx, %rax
+    mov (%r10,%rax,4), %edi
+    cmp %r9d, %ecx
+    jae error
+    movslq %ecx, %rdx
+    mov (%r11,%rdx,4), %esi
+    cmp %edi, %esi
+    jl smaller
+    add %edi, %r12d
+    jmp latch
+smaller:
+    add %esi, %r13d
+    jmp latch
+error:
+    ud2
+latch:
+    inc %ecx
+    and ${rows - 1}, %ecx
+    dec %ebx
+    jnz head
+    sub ${left & 0xffffffff}, %r12d
+    sub ${right & 0xffffffff}, %r13d
+    or %r12d, %r13d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .section .rodata
+table:
+    .incbin "{data}"
+""")
+        activity = check_modes(args, name, binary, instructions)["activity"]
+        edges = ([], [], [], [])
+        for target in sample_positions(instructions):
+            visit, pos = divmod(target - 9, 16)
+            if not 0 <= visit < rounds:
+                continue
+            if pos < 2:
+                edges[0].append(False)
+            elif pos < 6:
+                edges[1].append(False)
+            elif pos < 10:
+                edges[2].append(flags[visit % rows])
+            elif pos >= 12:
+                edges[3].append(visit == rounds - 1)
+        check_branch_samples(name, activity, edges, 0)
+        samples.append(activity)
+    regular, mixed = samples
+    # The first probe must warm up before a discount is possible.
+    if (not 0 < regular["periodic_changes"] < regular["changes"] or mixed["periodic_changes"]
+            or mixed["pressure_x128"] <= regular["pressure_x128"]):
+        raise ValueError(f"two-read guards: {samples}")
+    print("two-read guards", regular["periodic_changes"], "periodic changes vs", mixed["changes"], "irregular")
 
 
 def check_indirect_fragments(args, root):
@@ -2924,11 +3165,14 @@ def main():
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))
         check_updates(args, Path(tmp))
+        check_vector_reduction(args, Path(tmp))
         check_scalar_stores(args, Path(tmp))
         check_division_visits(args, Path(tmp))
         check_periodic_changes(args, Path(tmp))
+        check_paired_trips(args, Path(tmp))
         check_conditional_paths(args, Path(tmp))
         check_guarded_branches(args, Path(tmp))
+        check_two_read_guards(args, Path(tmp))
         check_indirect_fragments(args, Path(tmp))
         check_leaf_branches(args, Path(tmp))
         check_deferred_activity(args, Path(tmp))

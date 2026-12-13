@@ -170,8 +170,11 @@ with the top two bits `11` describe load chains. For other blocks with up
 to 255 instructions, a tag with top bits `10` packs the count in the low
 byte, a conditional-branch flag, two saturated two-bit counts, a seven-bit
 loop cost and two four-bit register indices plus a two-bit scale. The
-loop cost accounts for independent register clears and two overlapping
-ten-cycle integer divisions. The target's offset limits how much longer
+loop cost accounts for independent register clears, including vector
+self-XOR, and two overlapping ten-cycle integer divisions. A short
+reduction can combine one moving four- or eight-byte vector load with a
+separate accumulator that survives the loop edge. A six- or seven-
+instruction body has a nominal lower bound of two cycles. The target's offset limits how much longer
 blocks contribute to divide and excess totals. The divide window
 narrows from 16 to 8 instructions as the loop excess increases from
 zero to eight quarter cycles. Pressure uses the complete
@@ -273,13 +276,19 @@ rotates in this group. These cases reuse the existing read word
 and the same per-sample pressure cap. With at least two rotates
 a chain of dependent GPR operations can increase their cost.
 
+When the lengths of two adjacent loops vary together or by opposite
+amounts, a complete probe can identify a pattern in one loop.
+The client remembers both directions only after a separate complete
+probe of each. A contradictory measurement cancels that direction.
+
 The short path check accepts both forward jumps and a direct call
 followed by a return block. Both have to be observed during the same
 traversal. A longer trace can identify a conditional whose outcomes
 repeat despite occasional mismatches. This needs a common lag in two
 successive traces, and it leaves the base entry cost intact.
-For short chains of tests on one loaded value, the same trace
-measures how frequently each branch runs. Individual outcomes can
+The same trace measures how frequently each branch runs for short
+chains of tests on one loaded value or adjacent comparisons with two
+locally computed read addresses. Individual outcomes can
 repeat at different lags. A complete 256-entry trace is required
 to apply that estimate. Recurrent 24-block fragments of an indirect
 traversal can also mark a predictable route. The client checks for

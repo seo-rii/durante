@@ -1850,6 +1850,10 @@ SCALAR static void stop_probe(loop_probe_t *p) {
   p->value = 0;
 }
 
+SCALAR static loop_history_t *branch_period(activity_state_t *s, app_pc pc) {
+  return pc == s->companion.pc ? &s->companion : &s->period;
+}
+
 /* A divide probe admits eight intervening entries and 32 iterations.
  * A pair of non-dividing loops gets 32 entries in total per traversal. */
 SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
@@ -1874,7 +1878,7 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
     if (pc == p->pc) {
       if (desc == p->desc && p->word == boundary_reads(d) && ++p->visits <= 32)
         return;
-      loop_history_t *h = division ? &s->division : &s->period;
+      loop_history_t *h = division ? &s->division : branch_period(s, p->pc);
       h->pc = NULL;
     }
     goto done;
@@ -1931,8 +1935,19 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
       /* Require the other self-loop to account for the whole change
        * in the gap. A different path around a fixed loop is not enough. */
       if (!change || gap != p->repeats - p->first_repeats ||
-          (gap != change && gap != -change))
+          (gap != change && gap != -change)) {
+        loop_history_t *other = branch_period(s, p->pc);
+        if (p->pc == other->pc)
+          other->pc = NULL;
         goto done;
+      }
+      /* Only keep the opposite direction of this same pair. Each
+       * loop needs a complete observation of its own. */
+      if (s->period.pc == p->other && s->period.partner == p->pc)
+        s->companion = s->period;
+      else if (s->companion.pc != p->other || s->companion.partner != p->pc)
+        s->companion.pc = NULL;
+      h->partner = p->other;
     }
     h->pc = p->pc;
     h->desc = p->desc;
@@ -2383,18 +2398,20 @@ SCALAR static bool regular_guard(uint64_t seq, unsigned visits, unsigned changes
   return false;
 }
 
-/* Observe a short chain of conditional guards on one input read.
- * Count each branch at its observed frequency. A trace can
+/* Observe guards on one addressable read, or a pair of adjacent
+ * reads whose addresses are computed in their blocks. A trace can
  * start mid-iteration, so a latch may have one extra visit.
  * The site offsets remain valid until we start the next trace. */
 SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
   struct guard_slot {
     app_pc first, last;
-    unsigned visits, changes;
+    unsigned visits, changes, adjacent;
     uint64_t outcomes;
   } stats[GUARD_SITES];
   const activity_site_t *sites = s->tables->circuit;
-  unsigned used = 0, instructions = 0, header = GUARD_SITES;
+  unsigned used = 0, instructions = 0, header = GUARD_SITES, second = GUARD_SITES;
+  bool stored = false;
+  unsigned jumps = 0;
   for (unsigned i = 0; i + 1 < count; ++i) {
     const activity_site_t *a = sites + i;
     uint32_t desc = a->desc;
@@ -2402,7 +2419,10 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
         ((desc >> ACT_EXCESS) & 127) || a->pc == a[1].pc)
       return;
     bool branch = (desc & ACT_BRANCH) != 0;
-    if (branch ? a->word > 1 && (a->word & ~ACT_ADDRESS_MASK) != ACT_COMPUTE
+    stored |= branch && a->word == ACT_LOOP_STORE;
+    jumps += !branch;
+    if (branch ? a->word > 1 && a->word != ACT_LOOP_STORE &&
+                     (a->word & ~ACT_ADDRESS_MASK) != ACT_COMPUTE
                : a->word != ACT_DIRECT_JUMP)
       return;
     unsigned k = 0;
@@ -2412,9 +2432,12 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
       if (used == GUARD_SITES)
         return;
       if (a->word == 1) {
-        if (header != GUARD_SITES || (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS)
+        if (second != GUARD_SITES)
           return;
-        header = k;
+        if (header == GUARD_SITES)
+          header = k;
+        else
+          second = k;
       }
       s->guards[k] = i;
       stats[used++] = (struct guard_slot){0};
@@ -2423,6 +2446,7 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
     }
     instructions += desc & 255;
     struct guard_slot *g = &stats[k];
+    g->adjacent += a->word == 1 && a[1].word == 1;
     if (!g->visits)
       g->first = a[1].pc;
     else if (g->last != a[1].pc)
@@ -2431,7 +2455,22 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
     g->outcomes = (g->outcomes << 1) | (g->last != g->first);
     ++g->visits;
   }
-  if (header == GUARD_SITES || stats[header].visits < PATH_MIN)
+  if (header == GUARD_SITES)
+    return;
+  bool hidden = (sites[s->guards[header]].desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS;
+  if (second != GUARD_SITES) {
+    if (!hidden || (sites[s->guards[second]].desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS ||
+        stats[header].visits < PATH_MIN || stats[second].visits < PATH_MIN)
+      return;
+    /* Require one consistent order. Mixing A->B and B->A edges
+     * can also add up to the observed visit count by chance. */
+    unsigned a = stats[header].visits, b = stats[second].visits;
+    unsigned pairs = a < b ? a : b;
+    if (stats[header].adjacent < pairs && stats[second].adjacent < pairs)
+      return;
+    if (b > a)
+      header = second;
+  } else if (hidden || stored || stats[header].visits < PATH_MIN)
     return;
   /* Only the complete trace contributes a price. A candidate
    * keeps the remaining entries active until completion or abort. */
@@ -2439,7 +2478,9 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
     s->guard_sites = used;
     return;
   }
-  unsigned work = ACT_TRANSFER_X4 * (count - 1);
+  /* For the paired path keep the read pressure already charged at
+   * entry. Add transfers for the unconditional jumps only. */
+  unsigned work = ACT_TRANSFER_X4 * (second == GUARD_SITES ? count - 1 : jumps);
   unsigned regular = 0;
   for (unsigned k = 0; k < used; ++k) {
     struct guard_slot *g = &stats[k];
@@ -2570,9 +2611,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   if (last) {
     if (s->probe.pc == last && !s->probe.gap) {
-      loop_history_t *h = divides_in(s->probe.desc) ? &s->division : &s->period;
+      loop_history_t *h = divides_in(s->probe.desc) ? &s->division : branch_period(s, last);
       if (!due && pc != last) {
-        if (last == h->pc)
+        /* A new exit starts the next comparison for a loop pair.
+         * Keep its last complete result until we have new evidence. */
+        if (last == h->pc && divides_in(s->probe.desc))
           h->pc = NULL;
         loop_exit(d, pc);
       } else if (!due && last == h->pc && desc == h->desc && boundary_reads(d) == h->word) {
@@ -2735,7 +2778,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       s->stream_step[0] && stream_distance(s->stream_step[0], 0) <= 32;
   unsigned overlap = 0;
   bool recent = recent_loop(&s->division, pc, desc, raw, s->sum.blocks);
-  bool periodic = recent_loop(&s->period, pc, desc, raw, s->sum.blocks);
+  bool periodic = recent_loop(branch_period(s, pc), pc, desc, raw, s->sum.blocks);
   if (late == ACT_REMAINDER) {
     s->long_division = recent;
     if (!recent && s->quotient_pc == pc && s->quotient_run >= 2 &&
@@ -4105,7 +4148,7 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.paths.sites.head.pc = NULL;
   d->activity.scan.active = false;
   stop_probe(&d->activity.probe);
-  d->activity.period.pc = d->activity.division.pc = NULL;
+  d->activity.period.pc = d->activity.division.pc = d->activity.companion.pc = NULL;
   d->activity.scaled_pc = NULL;
 }
 

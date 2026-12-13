@@ -197,20 +197,31 @@ is an observation. Absence means the capability was unavailable.
 The ordinary self-loop estimate uses the recurrence calculation from the
 [latency bound](LATENCY_BOUND.md) with the following changes. XOR or SUB of
 a general-purpose register with itself defines the written bits independently
-of their previous value. In loops with partial writes the model tracks the
+of their previous value. The same independence holds for vector XOR
+instructions with two identical register operands. In loops with partial
+writes the model tracks the
 low byte, the next byte and the remaining bits separately. A read waits
 for the parts it consumes. For example, MOVZX from DL after SETcc to DL
 can ignore the old high bits of EDX, while DIV by a 32-bit operand still
 needs the rest of EDX. A 32-bit write defines the entire register.
 The model allows a new integer divide every five cycles with a nominal
 latency of ten cycles. For `n` instructions and `d` DIV or IDIV operations, take
-the maximum of `n`, `20*d`, the recurrence and the scalar bound below,
+the maximum of `n`, `20*d`, the recurrence and the bounds below,
 all in quarter cycles. If both issue bounds are below twelve quarter
 cycles, the first MOV between distinct GPRs of equal width (32 or 64
 bits) has zero latency in each pass. Its source still has to be ready.
 Subtract `n` and cap at 127. This uses the full static divide count before
 the cap of three in `activity_divides`. The independent optional
 `-latency_bound` counter keeps its original version-1 calculation.
+
+A six- or seven-instruction direct self-loop can perform a reduction.
+Require one moving four- or eight-byte read into a vector register,
+no stores, divides or indirect reads, and a separate vector register
+written by a two-input operation. Its sources must be the loaded
+value and its own previous value. Reject another write to the
+accumulator or an overwrite of the input before use. Reserve eight
+quarter cycles for this loop, allowing a shorter compare and latch to
+share one issue slot. This rule does not add to a larger recurrence.
 
 The scalar bound considers a direct self-loop with fewer than 128
 instructions, no division, emulation region or separate load-chain
@@ -447,7 +458,12 @@ several checks counts once.
   a second conditional block repeating at the same location in the gap.
   The number of visits to the first loop must vary, and the entire gap
   change must be accounted for by the other loop changing by the same
-  amount in either direction. Keep one observation for up to 512 samples.
+  amount in either direction. Keep an observation for up to 512
+  samples. A second complete probe from the other loop of the same
+  pair can identify the opposite direction. Keep each observation
+  across a new exit, removing it on an incompatible complete pair,
+  a run exceeding 32 visits, or a change in the sampled description.
+  A successful observation of a different pair replaces the old one.
 * For a short conditional with no divide or excess, a CMP or TEST
   can use a direct read or the result of a dependent table lookup.
   Hash the low 32 bits of the displacement-free entry address relative
@@ -549,8 +565,17 @@ register-only conditional blocks or direct jumps. Even if the whole
 route has no short period, a qualifying prefix can continue to the
 256-entry cap. Only the complete trace supplies a price.
 
-Count each of the 255 transfers at seven quarter cycles. Add the
-miss allowance above for each changing site separately, using its
+For that single head count each of the 255 transfers at seven
+quarter cycles. The trace also admits two distinct read heads when
+each computes its address within the block so that neither can
+record a direct address. Require at least 16 visits to each, with
+adjacent reads in one consistent order at least as often as the less
+frequent head. Use the more frequent head for the visit bound.
+In this case a conditional store site can also occur. Keep the
+existing read pressure and count only direct jumps at seven quarter
+cycles each.
+
+In both cases add the miss allowance for each changing site, using its
 own visits and transitions. With at least 32 visits and four changes,
 check the last up to 64 outcomes for a lag of at most 32 with at
 least 20 overlapping pairs. Require an exact repeat unless at least
@@ -562,7 +587,7 @@ matching sites within 1,024 samples of the start, replacing the
 isolated successor allowance. A matching shorter path takes priority.
 
 A longer route can also repeat shorter fragments. If the trace has
-no period of at most 128 and does not qualify for the single-read
+no period of at most 128 and does not qualify for either guard
 check, consider its first 128 transitions. Require all sources to
 be short conditionals without a self-edge, division or positive excess.
 At least 16 must have an indirect read. Require two distinct conditional

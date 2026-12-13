@@ -217,6 +217,30 @@ static unsigned vector_bit(opnd_t op) {
   return 0;
 }
 
+/* For a narrow input, look for a separate vector accumulator
+ * consuming both that input and its own previous value. Ignore a
+ * reset elsewhere in the block, including a self-XOR. */
+static bool vector_accumulator(instrlist_t *bb, instr_t *read) {
+  unsigned input = vector_bit(instr_get_dst(read, 0));
+  unsigned live = 0, written = 0, carry = 0;
+  for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
+    unsigned dst = 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      dst |= vector_bit(instr_get_dst(in, i));
+    if (!dst)
+      continue;
+    carry &= ~dst;
+    if (live && instr_num_srcs(in) == 2) {
+      unsigned src = vector_bit(instr_get_src(in, 0)) | vector_bit(instr_get_src(in, 1));
+      if (src & live)
+        carry |= src & dst & ~written;
+    }
+    live = in == read ? input : live & ~dst;
+    written |= dst;
+  }
+  return carry != 0;
+}
+
 /* Only trace a matching read and write. Follow register dependencies
  * through copies and arithmetic, without claiming to resolve individual
  * vector lanes. A self-XOR breaks the dependency. */
@@ -231,10 +255,7 @@ static bool vector_update(instr_t *read, instr_t *write) {
     unsigned src = 0;
     for (int j = 0; j < instr_num_srcs(in); ++j)
       src |= vector_bit(instr_get_src(in, j));
-    int op = instr_get_opcode(in);
-    if ((op == OP_pxor || op == OP_xorps || op == OP_xorpd || op == OP_vpxor ||
-         op == OP_vxorps || op == OP_vxorpd || op == OP_vpxord || op == OP_vpxorq) &&
-        instr_num_srcs(in) == 2 && opnd_same(instr_get_src(in, 0), instr_get_src(in, 1)))
+    if (durante_clears_vector(in))
       src = 0;
     live = (live & ~dst) | (live & src ? dst : 0);
   }
@@ -1129,6 +1150,15 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
         excess = bound - count;
       }
     }
+    /* Reserve two four-wide issue cycles for a six- or seven-
+     * instruction reduction with a narrow memory-to-vector load.
+     * A compare and latch can share one slot in the shorter bodies.
+     * Use the maximum with the ordinary recurrence, never both. */
+    if (vector_read && count > 5 && count + excess < 8 && (*loads & ACT_FIRST_STREAM) &&
+        (*loads & 255) == 1 && !stores && !divs && !indirect &&
+        (opnd_get_size(selected) == OPSZ_4 || opnd_get_size(selected) == OPSZ_8) &&
+        vector_accumulator(bb, vector_read))
+      excess = 8 - count;
     if (two_reads && count < ACT_READ_PAIR && !divs && !indirect && !excess &&
         (*loads & 255) == 2)
       *loads |= ACT_READ_PAIR;

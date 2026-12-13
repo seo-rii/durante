@@ -97,7 +97,7 @@ typedef struct {
 } loop_probe_t;
 
 typedef struct {
-  app_pc pc;
+  app_pc pc, partner;
   uint64_t at;
   uint32_t desc, word;
   uint8_t mean;
@@ -107,7 +107,7 @@ typedef struct {
 typedef struct {
   activity_counts_t sum;
   loop_probe_t probe;
-  loop_history_t division, period;
+  loop_history_t division, period, companion;
   path_probe_t scan;
   path_history_t paths;
   uint64_t circuit_at, circuit_changes;
