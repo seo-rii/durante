@@ -2633,14 +2633,70 @@ static void check_compute_tags(void *ctx, byte *routine) {
     }
 }
 
+static void check_loop_copies(void *ctx) {
+    /* The recurrence is MOV (1), IMUL (3), ADD (1). Only the first eligible
+     * copy can disappear, even when it is outside the recurrence. */
+    enum { COPY32, COPY64, TWO, UNRELATED, SELF, BYTE_COPY, WORD_COPY, LOAD, PREFIX, ELEVEN, TWELVE };
+    for (int mode = COPY32; mode <= TWELVE; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t a = opnd_create_reg(mode == COPY32 ? DR_REG_EAX : DR_REG_RAX);
+        opnd_t b = opnd_create_reg(mode == COPY32 ? DR_REG_EBX : DR_REG_RBX);
+        opnd_t c = opnd_create_reg(mode == COPY32 ? DR_REG_ECX : DR_REG_RCX);
+        if (mode == TWO || mode == UNRELATED)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RDX), a));
+        if (mode == PREFIX) {
+            /* Ineligible copies must leave the rename available. */
+            opnd_t d = opnd_create_reg(DR_REG_RDX);
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, d, OPND_CREATE_MEMPTR(DR_REG_RSI, 0)));
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, d, d));
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_DL), opnd_create_reg(DR_REG_CL)));
+        }
+        if (mode == COPY32)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, b, a));
+        else if (mode == BYTE_COPY || mode == WORD_COPY)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(mode == BYTE_COPY ? DR_REG_BL : DR_REG_BX),
+                                                     opnd_create_reg(mode == BYTE_COPY ? DR_REG_AL : DR_REG_AX)));
+        else {
+            if (mode == SELF)
+                b = a;
+            opnd_t src = mode == TWO ? opnd_create_reg(DR_REG_RDX) :
+                         mode == LOAD ? OPND_CREATE_MEMPTR(DR_REG_RAX, 0) : a;
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, b, src));
+        }
+        instrlist_append(bb, INSTR_CREATE_imul(ctx, b, c));
+        instrlist_append(bb, INSTR_CREATE_add(ctx, a, b));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+        unsigned n = mode == PREFIX ? 7 : mode == TWO || mode == UNRELATED ? 5 : 4;
+        if (mode == ELEVEN || mode == TWELVE) {
+            while (n < (mode == ELEVEN ? 11u : 12u)) {
+                instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
+                ++n;
+            }
+        }
+        unsigned legacy = mode == LOAD ? 9 : mode == TWO ? 6 : 5;
+        assert(durante_latency_bound_x16(ctx, ENTRY_PC, bb, n) == 16 * legacy);
+        bool renamed = mode == COPY32 || mode == COPY64 || mode == TWO || mode == PREFIX || mode == ELEVEN;
+        unsigned cycles = legacy - renamed;
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+        assert(((desc >> ACT_EXCESS) & 127) == 4 * cycles - n);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 static void check_shift_tags(void *ctx, byte *routine) {
     opnd_t dst = opnd_create_reg(DR_REG_EAX), src = opnd_create_reg(DR_REG_EDX);
     opnd_t amount = OPND_CREATE_INT8(5), target = opnd_create_pc(ENTRY_PC + 64);
-    enum { ONE, PAIR, READ, META, BRANCH, ALL };
-    for (int mode = ONE; mode <= ALL; ++mode) {
+    enum { ONE, PAIR, READ, META, ALL, BRANCH, FORWARD_ROL, SELF, SELF_ROL,
+           BACK, BACK_ONE, BACK_DIV, BACK_META };
+    for (int mode = ONE; mode <= BACK_META; ++mode) {
         instrlist_t *bb = instrlist_create(ctx);
+        if (mode == BACK_DIV)
+            instrlist_append(bb, INSTR_CREATE_div_4(ctx, opnd_create_reg(DR_REG_ECX)));
         instrlist_append(bb, INSTR_CREATE_rol(ctx, dst, amount));
-        if (mode != ONE)
+        if (mode == FORWARD_ROL || mode == SELF_ROL)
+            instrlist_append(bb, INSTR_CREATE_ror(ctx, dst, amount));
+        else if (mode != ONE && mode != BACK_ONE)
             instrlist_append(bb, INSTR_CREATE_shr(ctx, dst, amount));
         if (mode == ALL) {
             instrlist_append(bb, INSTR_CREATE_shl(ctx, dst, amount));
@@ -2651,19 +2707,23 @@ static void check_shift_tags(void *ctx, byte *routine) {
             instrlist_append(bb, INSTR_CREATE_sarx(ctx, dst, dst, src));
             instrlist_append(bb, INSTR_CREATE_rorx(ctx, dst, dst, amount));
         }
-        if (mode == META)
+        if (mode == META || mode == BACK_META)
             instrlist_meta_preinsert(bb, instrlist_last(bb), INSTR_CREATE_nop(ctx));
         if (mode == READ)
             instrlist_append(bb, INSTR_CREATE_ret(ctx));
-        else
-            instrlist_append(bb, mode == BRANCH ? INSTR_CREATE_jcc(ctx, OP_jne, target)
-                                                 : INSTR_CREATE_jmp(ctx, target));
-        unsigned n = mode == ONE ? 2 : mode == ALL ? 10 : 3;
+        else if (mode >= BRANCH) {
+            opnd_t dest = mode <= FORWARD_ROL ? target
+                          : opnd_create_pc(mode <= SELF_ROL ? ENTRY_PC : ENTRY_PC - 64);
+            instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, dest));
+        } else
+            instrlist_append(bb, INSTR_CREATE_jmp(ctx, target));
+        unsigned n = mode == ONE || mode == BACK_ONE ? 2 : mode == ALL ? 10 : mode == BACK_DIV ? 4 : 3;
         uint32_t word;
         activity_tag(ctx, bb, n, ENTRY_PC, false, &word);
         assert(word == (mode == READ));
         uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
-        unsigned extra = mode == ALL ? 461 : mode == PAIR || mode == READ ? 341 : 0;
+        unsigned extra = mode == ALL ? 461
+                         : mode == PAIR || mode == READ || mode == BACK || mode == FORWARD_ROL ? 341 : 0;
         uint32_t expected = extra ? ACT_COMPUTE | (extra << ACT_BASE) : 0;
         assert(word == (expected | (mode == READ)));
         activity_tables_t tables = {0};
@@ -2672,9 +2732,10 @@ static void check_shift_tags(void *ctx, byte *routine) {
         tls_slots_for(slots, &d, 0, routine);
         slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
         observe_activity(&d, desc, ENTRY_PC, true, n);
-        assert(d.activity.sum.pressure_x128 == (128 * (mode == READ ? 3 : 1) + n/2) / n + extra);
+        unsigned base = mode == SELF || mode == SELF_ROL ? 6 : mode == READ ? 3 : 1;
+        assert(d.activity.sum.pressure_x128 == (128 * base + n/2) / n + extra);
         assert(!d.activity.stream_word && !d.activity.exit_word);
-        assert(!!d.activity.pending == (mode == BRANCH));
+        assert(!!d.activity.pending == (mode >= BRANCH));
         if (mode == READ) {
             while (n < 255) {
                 instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
@@ -2685,6 +2746,52 @@ static void check_shift_tags(void *ctx, byte *routine) {
             instrlist_prepend(bb, INSTR_CREATE_nop(ctx));
             assert(activity_tag(ctx, bb, n + 1, ENTRY_PC, true, &word) == 256 && word == 1);
         }
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+static void check_parity_branches(void *ctx, byte *routine) {
+    /* Compare the real successors of each tagged block. The shortest
+     * branches saturate at 2048 including their entry and read costs. */
+    const struct { reg_id_t reg; int mask, branch; unsigned n, reads, extra; } cases[] = {
+        {DR_REG_AL, 1, OP_je, 2, 0, 1984}, {DR_REG_EAX, 1, OP_jne, 3, 1, 1920},
+        {DR_REG_RAX, 1, OP_je_short, 4, 1, 1536}, {DR_REG_AL, 1, OP_jne_short, 11, 0, 559},
+        {DR_REG_AL, 1, OP_jne, 12, 0, 0}, {DR_REG_AH, 1, OP_je, 2, 0, 0},
+        {DR_REG_EAX, 2, OP_je, 2, 0, 0}, {DR_REG_AL, 3, OP_jne, 2, 0, 0},
+        {DR_REG_AL, 1, OP_js, 2, 0, 0}, {DR_REG_EAX, 1, OP_jne, 4, 2, 0},
+        {DR_REG_EAX, 1, OP_js, 4, 1, 1024} /* ordinary short-read charge */
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        instrlist_t *bb = instrlist_create(ctx);
+        unsigned n = cases[i].n, reads = cases[i].reads;
+        for (unsigned j = 0; j < n - 2; ++j) {
+            opnd_t reg = opnd_create_reg(j ? DR_REG_EDX : DR_REG_EAX);
+            instrlist_append(bb, j < reads ? INSTR_CREATE_mov_ld(ctx, reg, OPND_CREATE_MEM32(DR_REG_RCX, 4 * j))
+                                           : INSTR_CREATE_nop(ctx));
+        }
+        reg_id_t reg = cases[i].reg;
+        opnd_t mask = reg == DR_REG_AL || reg == DR_REG_AH ? OPND_CREATE_INT8(cases[i].mask)
+                                                           : OPND_CREATE_INT32(cases[i].mask);
+        instrlist_append(bb, INSTR_CREATE_test(ctx, opnd_create_reg(reg), mask));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, cases[i].branch, opnd_create_pc(ENTRY_PC + 64)));
+        uint32_t word;
+        activity_tag(ctx, bb, n, ENTRY_PC, false, &word);
+        assert(word == reads);
+        uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        unsigned base = (128 * (1 + 2 * reads) + n/2) / n;
+        for (unsigned j = 0; j < 4; ++j) {
+            observe_activity(&d, desc, ENTRY_PC, true, n);
+            assert(!d.activity.stream_word && !d.activity.exit_word);
+            assert(d.activity.sum.pressure_x128 == (j + 1) * base + (j > 2 ? cases[i].extra : 0));
+            observe_activity(&d, 0, ENTRY_PC + (j < 2 ? 8 : 64), false, 1);
+            assert(d.activity.sum.pressure_x128 == (j + 1) * base + (j >= 2 ? cases[i].extra : 0));
+        }
+        assert(d.activity.sum.branch_pairs == 3 && d.activity.sum.changes == 1);
         instrlist_clear_and_destroy(ctx, bb);
     }
 }
@@ -2722,6 +2829,111 @@ static void check_changed_reads(byte *routine) {
         clear_pending_samples(&d);
         observe_activity(&d, 0, ENTRY_PC + 4, false, 1);
         assert(d.activity.sum.pressure_x128 == 4 * tests[i].base + tests[i].change);
+    }
+}
+
+static void check_deferred_activity(byte *routine) {
+    activity_tables_t tables = {0};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    const uint32_t address = ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
+                             ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX);
+    uint32_t tag = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8 | (10u << ACT_EXCESS);
+    thread_data_t d = {.instructions = 8, .activity.tables = &tables};
+    tls_slots_for(slots, &d, 0, routine);
+    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_TABLE | address | 1) << 32;
+    /* A comparison using a computed address. Charge only the base cost
+     * at entry. Two long moves restore the recurrence. Exercise both
+     * size thresholds, the residual window, and a wrap through zero. */
+    const uint64_t distances[] = {0, 32768, 32768, 524287, 524288, 1048575, 1048576, 32767, 32768};
+    const unsigned extras[] = {0, 0, 160, 160, 416, 416, 1440, 0, 0};
+    uint64_t pressure = 0, excess = 0, position = UINT64_MAX - 40960;
+    for (unsigned i = 0; i < sizeof(distances) / sizeof(distances[0]); ++i) {
+        d.locality.next = i % 2 ? 4 : 3;
+        observe_activity(&d, tag, ENTRY_PC, true, 8);
+        pressure += 48;
+        assert(d.activity.sum.pressure_x128 == pressure && d.activity.sum.excess_x4 == excess);
+        slots[RAW_TLS_SPILL_RCX] = position += distances[i];
+        observe_activity(&d, 0, ENTRY_PC + 8, false, 1);
+        if (extras[i] && i % 2 == 0)
+            excess += 10;
+        pressure += extras[i];
+        assert(d.activity.sum.pressure_x128 == pressure && d.activity.sum.excess_x4 == excess);
+        assert(!d.activity.exit_word && !d.activity.sum.addresses);
+    }
+    observe_activity(&d, tag, ENTRY_PC, true, 8);
+    clear_pending_samples(&d);
+    slots[RAW_TLS_SPILL_RCX] = position + 1048576;
+    observe_activity(&d, 0, ENTRY_PC, false, 1);
+    assert(d.activity.sum.pressure_x128 == pressure + 48 && d.activity.sum.excess_x4 == excess);
+
+    /* Multi-read comparisons after division use the last address.
+     * At 32 instructions the per-cycle increment is exactly 16.
+     * Probe both sides of each cutoff and interrupt the streak. */
+    const uint64_t steps[] = {0, 32768, 524287, 524288, 1048575, 1048576, 4194303, 4194304, 1, 4194304};
+    const unsigned costs[] = {0, 0, 0, 736, 736, 992, 992, 1504, 0, 0};
+    memset(&tables, 0, sizeof(tables));
+    thread_data_t lookup = {.instructions = 32, .activity.tables = &tables};
+    reg_t lookup_slots[RAW_TLS_LIVE_SLOTS];
+    tls_slots_for(lookup_slots, &lookup, 0, routine);
+    lookup_slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_EXIT | address | 2) << 32;
+    uint32_t divided = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 32 | (3u << ACT_DIV);
+    uint64_t total = 0, at = UINT64_MAX - 100000;
+    for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i) {
+        observe_activity(&lookup, divided, ENTRY_PC, true, 32);
+        total += 20;
+        assert(lookup.activity.sum.pressure_x128 == total && lookup.activity.sum.divides == 3 * (i + 1));
+        lookup_slots[RAW_TLS_SPILL_RCX] = at += steps[i];
+        observe_activity(&lookup, 0, ENTRY_PC + 32, false, 1);
+        total += costs[i];
+        assert(lookup.activity.sum.pressure_x128 == total && !lookup.activity.sum.addresses);
+    }
+    observe_activity(&lookup, divided, ENTRY_PC, true, 32);
+    clear_pending_samples(&lookup);
+    lookup_slots[RAW_TLS_SPILL_RCX] = at + 4194304;
+    observe_activity(&lookup, 0, ENTRY_PC, false, 1);
+    assert(lookup.activity.sum.pressure_x128 == total + 20);
+
+    /* Only the current and preceding two samples at one PC count.
+     * A different PC, any non-unit quotient, or relocation breaks the run. */
+    d = (thread_data_t){.instructions = 8, .activity.tables = &tables};
+    tls_slots_for(slots, &d, 0, routine);
+    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)ACT_REMAINDER << 32;
+    const uint64_t quotients[] = {1, 1, 1, UINT64_C(0x100000001), 1, 1, 1, 1, 1, 1, 1, 1};
+    pressure = excess = 0;
+    for (unsigned i = 0; i < sizeof(quotients) / sizeof(quotients[0]); ++i) {
+        if (i == 9)
+            clear_pending_samples(&d);
+        app_pc pc = ENTRY_PC + (i >= 6 ? 4 : 0);
+        observe_activity(&d, tag | (1u << ACT_DIV), pc, true, 8);
+        ((reg_t *)d.boundary_stack_top)[-2] = quotients[i];
+        observe_activity(&d, 0, pc + 8, false, 1);
+        pressure += 16;
+        if (i != 2 && i != 8 && i != 11) {
+            pressure += 160;
+            excess += 10;
+        }
+        assert(d.activity.sum.pressure_x128 == pressure && d.activity.sum.excess_x4 == excess);
+        assert(d.activity.sum.divides == i + 1 && !d.activity.exit_word);
+    }
+    /* Repeated large moves of the source of a scaled indirect read.
+     * Require four moves even after an interruption, a close pair, or
+     * a change of PC. */
+    d = (thread_data_t){.instructions = 8, .activity.tables = &tables};
+    tls_slots_for(slots, &d, 0, routine);
+    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_SCALED_READ | 2) << 32;
+    tag = ACT_TAG | ACT_BRANCH | address | 8 | (1u << ACT_INDIRECT);
+    pressure = 0;
+    position = 0;
+    for (unsigned i = 0; i < 20; ++i) {
+        if (i == 10)
+            clear_pending_samples(&d);
+        slots[RAW_TLS_SPILL_RCX] = position += (i == 5 ? 32767 : 32768);
+        app_pc pc = ENTRY_PC + (i >= 15 ? 8 : 0);
+        observe_activity(&d, tag, pc, true, 8);
+        observe_activity(&d, 0, pc + 8, false, 1);
+        pressure += 80 + (i % 5 == 4 ? 1024 : 0);
+        assert(d.activity.sum.pressure_x128 == pressure && d.activity.sum.indirect == i + 1);
+        assert(d.activity.sum.addresses == i + 1 && !d.activity.stream_word);
     }
 }
 
@@ -3424,8 +3636,11 @@ static void check_tls_live_entries(void *ctx) {
     check_update_tags(ctx);
     check_update_samples(ctx, routine);
     check_compute_tags(ctx, routine);
+    check_loop_copies(ctx);
     check_shift_tags(ctx, routine);
+    check_parity_branches(ctx, routine);
     check_changed_reads(routine);
+    check_deferred_activity(routine);
     check_exit_samples(routine);
     check_store_samples(ctx, routine);
     check_tls_rep_deadline(routine);

@@ -1626,6 +1626,39 @@ SCALAR static inline uint32_t boundary_reads(const thread_data_t *d) {
   return (uint32_t)(slots[RAW_TLS_BOUNDARY_COUNT] >> 32);
 }
 
+/* The base contribution was already counted at entry. Only a confirmed
+ * sample can spend its remaining pressure and excess. Round each total
+ * once, including for a block that reaches the pressure cap. */
+SCALAR static void finish_recurrence(activity_state_t *s, unsigned extra) {
+  unsigned n = s->deferred_count;
+  unsigned cost = 1 + 2 * (s->exit_word & 255) + s->deferred_excess + extra;
+  unsigned pressure = (128 * cost + n / 2) / n;
+  if (pressure > PRESSURE_LIMIT)
+    pressure = PRESSURE_LIMIT;
+  s->sum.pressure_x128 += pressure - s->successor_pressure;
+  if (s->deferred_window)
+    s->sum.excess_x4 += s->deferred_excess;
+}
+
+/* A sustained unit quotient can make a serial remainder recurrence
+ * considerably cheaper. Keep the divide count even on this path.
+ * Register zero in the saved frame is RAX. Retain only the streak. */
+SCALAR static void finish_division(thread_data_t *d, app_pc pc) {
+  activity_state_t *s = &d->activity;
+  bool unit = sampled_reg(d, 0) == 1;
+  if (s->quotient_pc != pc || !unit)
+    s->quotient_run = 0;
+  if (unit && s->quotient_run < 3)
+    ++s->quotient_run;
+  s->quotient_pc = pc;
+  if (s->quotient_run < 3)
+    finish_recurrence(s, 0);
+}
+
+SCALAR static inline bool select_sample(uint32_t word) {
+  return (word & (ACT_TABLE | 255)) == (ACT_TABLE | 1);
+}
+
 /* A calculated address can first become available at the next entry.
  * Keep it separate from the direct read history. Two successive long
  * moves at one site incur the extra cost for an update or comparison.
@@ -1637,12 +1670,31 @@ SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
   uint32_t word = s->exit_word;
   uint64_t value = sampled_reg(d, (word >> ACT_BASE) & 15) +
                    (sampled_reg(d, (word >> ACT_INDEX) & 15) << ((word >> ACT_SCALE) & 3));
-  bool table = (word & ACT_TABLE) == ACT_TABLE;
+  bool select = select_sample(word);
+  bool table = !select && (word & ACT_TABLE) == ACT_TABLE;
+  uint64_t distance = stream_distance(value, s->tables->exits[slot].address);
   bool step = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc &&
-              ((stream_distance(value, s->tables->exits[slot].address) < 32768) == table);
+              ((distance < 32768) == table);
   bool pair = step && (s->exit_step & bit);
-  if (table ? !pair : pair)
+  if (select) {
+    /* Short moves can stay local even across many comparisons.
+     * Larger moves can serialize on the load feeding the select. */
+    if (pair)
+      finish_recurrence(s, (distance >= 524288 ? 16 : 0) + (distance >= 1048576 ? 64 : 0));
+  } else if (s->exit_divides) {
+    /* A divide and a lookup can overlap at small distances. Only
+     * charge the divider latency and a distance-dependent memory
+     * cost after the observed address has moved far twice. */
+    if (pair && distance >= 524288) {
+      unsigned memory = distance >= 4194304 ? 64 : distance >= 1048576 ? 32 : 16;
+      unsigned cycles = memory + s->exit_divides * ACT_DIVIDE_CYCLES;
+      unsigned n = s->deferred_count;
+      unsigned extra = (128 * 4 * cycles + n / 2) / n;
+      s->sum.pressure_x128 += s->successor_pressure < extra ? s->successor_pressure : extra;
+    }
+  } else if (table ? !pair : pair) {
     s->sum.pressure_x128 += s->successor_pressure;
+  }
   s->exit_seen |= bit;
   s->exit_step = (s->exit_step & ~bit) | (step ? bit : 0);
   s->tables->exits[slot].pc = pc;
@@ -1660,7 +1712,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (!pc || invalid_thread_work(d) || d->restart_pc)
     return;
   if (last) {
-    if (s->exit_word)
+    if (s->exit_word == ACT_REMAINDER)
+      finish_division(d, last);
+    else if (s->exit_word)
       finish_exit_address(d, last);
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     if (s->tables->history[i].from == last) {
@@ -1685,7 +1739,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool special = count <= 255 && !(word & ACT_FIRST_STREAM);
   uint32_t late = special && (word & ACT_EXIT) ? word : 0;
   uint32_t compute = special && !late && (word & ACT_COMPUTE) ? word : 0;
-  if (store || update || late || compute)
+  bool scaled = special && (word & ~255u) == ACT_SCALED_READ;
+  if (special && word == ACT_REMAINDER)
+    late = word;
+  bool parity = special && (word & ~255u) == ACT_PARITY;
+  if (store || update || late || compute || scaled || parity)
     word &= 255;
   if (same && pc == s->stream_pc && word == s->stream_word && count == s->stream_count)
     finish_stream(d);
@@ -1698,21 +1756,40 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * keeps this sum below the instructions limit at the shortest gap. */
   unsigned excess = (desc >> ACT_EXCESS) & 127;
   uint64_t loads = count <= 255 ? (word & 255) : word;
-  uint64_t numerator = UINT64_C(128) * (1 + 2 * loads + excess);
+  if (count < ACT_COMPARE_BASES && (loads & ACT_COMPARE_BASES) &&
+      (word & ACT_FIRST_STREAM) && (word >> 20)) {
+    /* Both expressions have the same varying index and scale. The
+     * two saved sums differ exactly when the invariant bases do. */
+    if (stream_address(d, word >> 8) != stream_address(d, word >> 20))
+      excess = word & 127;
+    loads = 1;
+  }
+  bool defer = late == ACT_REMAINDER || select_sample(late);
+  uint64_t numerator = UINT64_C(128) * (1 + 2 * loads + (defer ? 0 : excess));
   uint64_t pressure = (numerator + count / 2) / count;
   if (compute)
     pressure += (compute & ACT_ADDRESS_MASK) >> ACT_BASE;
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
 
+  bool computed = (late & ACT_TABLE) == ACT_EXIT && !excess &&
+                  (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS;
+  s->exit_divides = computed ? (desc >> ACT_DIV) & 3 : 0;
   s->exit_word = late;
   s->successor_pressure = 0;
-  if ((late & ACT_TABLE) == ACT_TABLE && loads >= 2 && loads <= count && !excess) {
+  if (defer) {
+    s->successor_pressure = pressure;
+    s->deferred_count = count;
+    s->deferred_excess = excess;
+  } else if ((late & ACT_TABLE) == ACT_TABLE && loads >= 2 && loads <= count && !excess) {
     /* Defer one read, rounding each total independently. With no loop
      * excess and at most n reads, neither total can reach the cap. */
     unsigned reduced = (numerator - 2 * 128 + count / 2) / count;
     s->successor_pressure = pressure - reduced;
     pressure = reduced;
+  } else if (s->exit_divides) {
+    s->deferred_count = count;
+    s->successor_pressure = PRESSURE_LIMIT - pressure;
   } else if (late) {
     /* A nominal 16 cycles, on the same four-wide scale as excess. */
     unsigned extra = (128 * 64 + count / 2) / count;
@@ -1722,11 +1799,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   s->sum.pressure_x128 += pressure;
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
-  /* Only a change of successor adds this cost, and only for a
-   * short direct read with no separate update or stream charge. */
-  if ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
-      count < ACT_BRANCH_WINDOW && !late && !update && !(word >> 8)) {
-    unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - count) + count / 2) / count;
+  /* Only a change of successor spends this allowance. Use a fixed
+   * twelve cycles for a short low-bit test. For an isolated direct
+   * read, taper the allowance as the block gets longer. */
+  if (parity || ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
+                 count < ACT_BRANCH_WINDOW && !late && !update && !(word >> 8))) {
+    unsigned cycles = parity ? 12 : ACT_BRANCH_WINDOW - count;
+    unsigned extra = (128 * 4 * cycles + count / 2) / count;
     unsigned room = PRESSURE_LIMIT - pressure;
     s->successor_pressure = extra < room ? extra : room;
   }
@@ -1749,7 +1828,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint64_t offset = d->locality.next > before ? d->locality.next - before : 0;
   if (offset < (excess ? 8u : 16u))
     s->sum.divides += (desc >> ACT_DIV) & 3;
-  if (offset < 4)
+  if (defer)
+    s->deferred_window = offset < 4;
+  else if (offset < 4)
     s->sum.excess_x4 += excess;
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
   if (no_address)
@@ -1769,6 +1850,21 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   ++s->sum.addresses;
   s->sum.regions += region_replacement(s->tables, value);
+  if (scaled) {
+    /* The scaled lookup may overwrite its own address. Use the first
+     * direct read as a proxy and require four successive long moves. */
+    if (s->scaled_pc != pc || stream_distance(value, s->scaled_at) < 32768)
+      s->scaled_run = 0;
+    else if (s->scaled_run < 4)
+      ++s->scaled_run;
+    s->scaled_pc = pc;
+    s->scaled_at = value;
+    if (s->scaled_run >= 4) {
+      unsigned extra = (128 * 64 + count / 2) / count;
+      unsigned room = PRESSURE_LIMIT - pressure;
+      s->sum.pressure_x128 += extra < room ? extra : room;
+    }
+  }
   if (update) {
     /* A repeated narrow range of vector updates can serialize through
      * memory even across a multi-block loop. Bring the larger of issue
@@ -2746,6 +2842,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.exit_seen = d->activity.exit_step = 0;
   d->activity.update_pc = NULL;
   d->activity.store_pc = NULL;
+  d->activity.quotient_pc = NULL;
+  d->activity.scaled_pc = NULL;
 }
 
 /* The runtime can translate a thread stopped inside this client's inline

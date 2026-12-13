@@ -40,6 +40,11 @@ typedef struct {
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_step;
   uint16_t successor_pressure;
+  uint8_t deferred_count, deferred_excess, exit_divides;
+  bool deferred_window;
+  app_pc quotient_pc, scaled_pc;
+  uint64_t scaled_at;
+  uint8_t quotient_run, scaled_run;
   /* The previous regular sample and its immediate successor. Never
    * serialize register values, PCs or derived addresses. */
   app_pc stream_pc;

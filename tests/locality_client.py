@@ -538,10 +538,41 @@ rotate:
         raise ValueError(f"rotates: {heads} calls, {increase} extra pressure, {shifted}")
     print("rotate pair pressure", increase)
 
+    # At a forward conditional edge a pair of rotates contributes.
+    # A shift paired with a rotate does not. Zero stays zero either way.
+    heads = loop_samples(2, 7, rounds, 5)
+    shifted = []
+    for op in ("shl", "rol"):
+        name = "rotate-forward-" + op
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    jmp head
+head:
+    xor %eax, %eax
+    ror $3, %eax
+    {op} $3, %eax
+    test %ecx, %ecx
+    jz fail
+    dec %ecx
+    jnz head
+    mov %eax, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+""")
+        shifted.append(check_modes(args, name, binary, 5 + 7 * rounds)["activity"])
+    increase = shifted[1].pop("pressure_x128") - shifted[0].pop("pressure_x128")
+    if heads < 100 or increase != heads * 205 or shifted[0] != shifted[1]:
+        raise ValueError(f"forward rotates: {heads} samples, {increase} extra pressure, {shifted}")
+
     # Both arms run the same number of instructions. Vary the flags
     # without changing the address, the target schedule or loop length.
     seen = []
-    for mask in (0, 1):
+    for mask in (0, 1, 2):
         name = f"read-branch-{mask}"
         binary = assemble(root, name, f"""
     .text
@@ -568,11 +599,17 @@ cell:
     .long 13
 """)
         seen.append(check_modes(args, name, binary, 6 + 6 * rounds)["activity"])
-    changes = seen[1].pop("changes") - seen[0].pop("changes")
-    pressure = seen[1].pop("pressure_x128") - seen[0].pop("pressure_x128")
-    if changes < 40 or pressure != 1536 * changes or seen[0] != seen[1]:
-        raise ValueError(f"read branch: {changes} changes, {pressure} pressure, {seen}")
-    print("read branch pressure", pressure)
+    baseline = seen[0]
+    unchanged = baseline.pop("changes")
+    cost = baseline.pop("pressure_x128")
+    # The parity surcharge leaves room for 2048 - 128 units. Bit one
+    # retains the original three-instruction direct-read allowance.
+    for mask, extra in ((1, 1920), (2, 1536)):
+        changes = seen[mask].pop("changes") - unchanged
+        pressure = seen[mask].pop("pressure_x128") - cost
+        if changes < 40 or pressure != extra * changes or baseline != seen[mask]:
+            raise ValueError(f"mask {mask}: {changes} changes, {pressure} pressure, {seen}")
+        print("read branch", mask, "pressure", pressure)
 
 
 def check_activity(args, root):
@@ -969,6 +1006,222 @@ cells:
         raise ValueError(f"unexpected update pressure: {errors}")
 
 
+def check_scalar_stores(args, root):
+    rounds = 1 << 16
+
+    def exercise(name, arithmetic, bound, *, destination="%r8", other=False, distance=4, before="",
+                 step="inc %rbx", first=0, stop=rounds, index="%rbx", suffix="", bits=32, reads=1):
+        table = "other" if other else "source"
+        value, size = ("%eax", 4) if bits == 32 else ("%rax", 8)
+        body = [before, f"mov (%r8,{index},{size}), {value}", *arithmetic,
+                f"mov {value}, {distance}({destination},{index},{size})", suffix, step,
+                f"cmp ${stop}, %ebx", "jne again"]
+        body = [op for op in body if op]
+        loop = "\n    ".join(body)
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea source(%rip), %r8
+    lea {table}(%rip), %r9
+    mov ${first}, %ebx
+    jmp again
+again:
+    {loop}
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .align 4096
+source:
+    .skip 1048576
+other:
+    .skip 1048576
+""")
+        width = len(body)
+        end = 4 + rounds * width
+        report = check_modes(args, name, binary, end + 3)
+        targets = list(sample_positions(end + 3))[1:]
+        if not targets or targets[-1] >= end - width:
+            raise ValueError("fixture expects every nonzero target before the last iteration")
+        excess = min(127, max(0, bound - width))
+        offsets = sum((t - 4) % width < 4 for t in targets)
+        sample = report["activity"]
+        per_iteration = (128 * (1 + 2 * reads + excess) + width // 2) // width
+        expected = {"excess_x4": excess * offsets, "pressure_x128": 32 + len(targets) * per_iteration,
+                    "changes": 0, "divides": 0, "indirect": 0}
+        if any(sample[k] != v for k, v in expected.items()):
+            raise ValueError(f"{name}: {sample} expected {expected}")
+        return sample
+
+    add = ["add $1, %eax"] * 4
+    # Four cycles of arithmetic plus six quarter cycles for forwarding.
+    same = exercise("next", add, 22)
+    alias = exercise("different-base-same-buffer", add, 22, destination="%r9")
+    separate = exercise("different-base-other-buffer", add, 16, destination="%r9", other=True)
+    four = exercise("later-read", add, 16, distance=16)
+    if same != alias or separate != four:
+        raise ValueError("the store dependency must follow the effective address")
+    exercise("reverse", ["add $1, %rax"] * 4, 22, bits=64, distance=-8, step="dec %rbx", first=rounds, stop=0)
+    exercise("copied-index", add, 22, before="mov %rbx, %rcx", index="%rcx", step="lea 1(%rcx), %rbx")
+    exercise("copied-other", add, 16, destination="%r9", other=True, before="mov %rbx, %rcx",
+             index="%rcx", step="lea 1(%rcx), %rbx")
+    exercise("conditional", ["cmp $2, %eax", "cmova %ebx, %eax", "inc %eax"], 18)
+    exercise("conditional-alias", ["cmp $2, %eax", "cmova %ebx, %eax", "inc %eax"], 18, destination="%r9")
+    exercise("conditional-independent", ["cmp $2, %eax", "cmova %ebx, %eax", "inc %eax"], 0,
+             destination="%r9", other=True)
+    exercise("different-condition", ["cmp $2, %eax", "cmova %ebx, %eax", "inc %eax"], 0,
+             destination="%r9", other=True, distance=0)
+    exercise("cleared", add[:3] + ["xor %eax, %eax"], 14)
+    exercise("overwritten", ["mov %ebx, %eax", "add $4, %eax"], 0)
+    exercise("partial", ["inc %ah", "inc %eax"], 0)
+    exercise("two-writes", add, 0, suffix="mov %eax, (%r9,%rbx,4)", other=True)
+    exercise("narrow-step", add, 0, step="inc %ebx")
+    exercise("unchanged-index", add, 0, before="mov $0, %ecx", index="%rcx")
+    exercise("plain-copy", [], 0, destination="%r9", other=True, distance=0)
+    # Saturation of the carried path must not change the disjoint bound.
+    deep = ["inc %eax"] * 55
+    exercise("deep-alias", deep, 226, destination="%r9")
+    exercise("deep-independent", deep, 118, destination="%r9", other=True)
+    # A real count with the high bit set and two recorded streams
+    # must never be decoded as the one-read address comparison.
+    exercise("many-reads", ["mov (%r9,%rbx,4), %eax"] * 128, 0, destination="%r9", other=True, reads=129)
+
+
+def check_deferred_activity(args, root):
+    rounds = 1 << 17
+
+    def exercise(name, setup, body, start, width):
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    {setup}
+    jmp again
+again:
+    {body}
+    jnz again
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .align 4096
+table:
+    .skip 8388608
+""")
+        end = start + rounds * width
+        report = check_modes(args, name, binary, end + 3)
+        targets = list(sample_positions(end + 3))[1:]
+        if not targets or targets[-1] >= end:
+            raise ValueError("test expects all nonzero targets in the loop")
+        return report["activity"], [divmod(t - start, width) for t in targets]
+
+    # The same number of divisions and the same branch outcomes. RAX
+    # holds a unit, a different quotient, or a near miss in the high bits.
+    for quotient, size in ((0, 32), (1, 32), (2, 32), (1, 64), ((1 << 32) + 1, 64)):
+        counter, dividend = ("%ecx", "%eax") if size == 32 else ("%rcx", "%rax")
+        initial = quotient * rounds + rounds - 1
+        name = f"quotient-{size}-{quotient}"
+        src, rem = ("%esi", "%edx") if size == 32 else ("%rsi", "%rdx")
+        sample, targets = exercise(name, f"mov ${initial}, {counter}; mov ${rounds}, %esi",
+                                   f"mov {counter}, {dividend}; dec {counter}; xor %edx, %edx; "
+                                   f"div {src}; test {rem}, {rem}", 3, 6)
+        charged = targets[:2] if quotient == 1 else targets
+        # Issue interval of 20 quarter cycles, with six instructions.
+        expected = 43 + 320 * len(charged) + 21 * (len(targets) - len(charged))
+        if (sample["pressure_x128"] != expected or sample["divides"] != len(targets)
+                or sample["excess_x4"] != 14 * sum(off < 4 for _, off in charged)):
+            raise ValueError(f"{name}: expected {expected} pressure, got {sample}")
+
+    # A second read from the stack cannot supply an entry address.
+    # The last comparison observes a remainder, either via a direct
+    # operand or a MOV. Overwriting the index must cancel the latter.
+    setup = f"lea table(%rip), %r8; mov $8388608, %esi; xor %ebx, %ebx; mov ${rounds}, %ecx"
+    for step in (16, 1536, 3072, 8192):
+        for mode, test in (("memory", "nop; cmpl $0, (%r8,%rdx)"),
+                           ("register", "mov (%r8,%rdx), %edi; test %edi, %edi"),
+                           ("clobber", "mov (%r8,%rdx), %edx; test %edx, %edx")):
+            name = f"divide-address-{step}-{mode}"
+            sample, targets = exercise(name, setup,
+                                       f"mov (%rsp), %r15; add ${step}, %ebx; mov %ebx, %eax; "
+                                       f"xor %edx, %edx; div %esi; {test}; jne fail; dec %ecx", 5, 10)
+            pressure, divides, previous, far = 26, 0, None, False
+            for iteration, off in targets:
+                if off >= 8:
+                    pressure += 64
+                    continue
+                divides += 1
+                pressure += 80
+                value = ((iteration + 1) * step) % (8 << 20)
+                delta = 0 if previous is None else abs(value - previous)
+                if mode != "clobber" and far and delta >= (512 << 10):
+                    cycles = 26 if delta < (1 << 20) else 42 if delta < (4 << 20) else 74
+                    pressure += min(2048 - 80, 64 * cycles)
+                previous, far = value, delta >= 32768
+            if (sample["pressure_x128"] != pressure or sample["divides"] != divides
+                    or sample["addresses"] or sample["excess_x4"]):
+                raise ValueError(f"{name}: expected {pressure} pressure, {divides} divides, got {sample}")
+
+    # The direct self-loop computes its address after entry. Make the
+    # compare always equal. A CMOV to an address component must suppress
+    # deferral even if the write never happens in these runs.
+    mask = (8 << 20) - 1
+    setup = f"lea table(%rip), %r8; xor %edx, %edx; xor %eax, %eax; xor %esi, %esi; mov ${rounds}, %ecx"
+    for step in (4, 64, 1024, 2048):
+        for dest in ("%eax", "%edx"):
+            name = f"select-{step}-{dest[1:]}"
+            sample, targets = exercise(name, setup, f"add ${step}, %edx; and ${mask}, %edx; "
+                                       f"cmp %eax, (%r8,%rdx); cmovne %esi, {dest}; dec %ecx", 6, 6)
+            pressure, excess, run, previous = 21, 0, 0, None
+            for iteration, off in targets:
+                address = ((iteration + 1) * step) & mask
+                distance = abs(address - previous) if previous is not None else 0
+                run = run + 1 if distance >= 32768 else 0
+                previous = address
+                defer = dest == "%eax"
+                # CMOV to EDX feeds the load address back through ADD
+                # and AND. Its static path takes eight cycles (32 - 6).
+                # CMOV to EAX leaves just the two-cycle recurrence.
+                residual = (2 if run >= 2 else 0) if defer else 26
+                extra = 0
+                if defer and run >= 2:
+                    extra = 20 if distance >= 1048576 else 4 if distance >= 524288 else 0
+                pressure += (128 * (3 + residual + 4 * extra) + 3) // 6
+                if off < 4:
+                    excess += residual
+            if (sample["pressure_x128"] != pressure or sample["excess_x4"] != excess
+                    or sample["addresses"]):
+                raise ValueError(f"{name}: expected pressure {pressure}, excess {excess}, got {sample}")
+
+    # Address multiplication in SHL and in the addressing mode should
+    # agree. A fresh constant drops the dependency altogether.
+    for step in (4, 256):
+        for kind, operation, scale in (("shift", "shl $2, %eax", 1), ("index", "nop", 4),
+                                       ("copy", "mov %eax, %eax", 1), ("clear", "xor %eax, %eax", 4)):
+            name = f"scaled-read-{step}-{kind}"
+            sample, targets = exercise(name, setup,
+                                       f"mov (%r8,%rdx), %eax; {operation}; mov (%r8,%rax,{scale}), %eax; "
+                                       f"test %ecx, %ecx; jz fail; add ${step}, %edx; and ${mask}, %edx; dec %ecx",
+                                       6, 9)
+            pressure, reads, run, previous = 21, 0, 0, None
+            for iteration, off in targets:
+                if off >= 5:
+                    pressure += 32
+                    continue
+                pressure += 128
+                reads += 1
+                address = (iteration * step) & mask
+                run = run + 1 if previous is not None and abs(address - previous) >= 32768 else 0
+                previous = address
+                if run >= 4 and kind in ("shift", "index"):
+                    pressure += 1638
+            if (sample["pressure_x128"] != pressure or sample["addresses"] != reads
+                    or sample["indirect"] != (0 if kind == "clear" else reads)):
+                raise ValueError(f"{name}: expected {pressure} pressure, {reads} reads, got {sample}")
+
+
 def check_exit_addresses(args, root):
     # Only the immediate successor sees the computed pointer. The
     # control after INC overwrites that pointer. No application data,
@@ -1304,6 +1557,8 @@ def main():
         check_sample_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))
         check_updates(args, Path(tmp))
+        check_scalar_stores(args, Path(tmp))
+        check_deferred_activity(args, Path(tmp))
         check_exit_addresses(args, Path(tmp))
         check_streams(args, Path(tmp))
         check_store_pages(args, Path(tmp))

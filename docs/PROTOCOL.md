@@ -187,10 +187,37 @@ can ignore the old high bits of EDX, while DIV by a 32-bit operand still
 needs the rest of EDX. A 32-bit write defines the entire register.
 The model allows a new integer divide every five cycles with a nominal
 latency of ten cycles. For `n` instructions and `d` DIV or IDIV operations, take
-the maximum of `n`, `20*d` and the recurrence, all in quarter cycles.
+the maximum of `n`, `20*d`, the recurrence and the scalar bound below,
+all in quarter cycles. If both issue bounds are below twelve quarter
+cycles, the first MOV between distinct GPRs of equal width (32 or 64
+bits) has zero latency in each pass. Its source still has to be ready.
 Subtract `n` and cap at 127. This uses the full static divide count before
 the cap of three in `activity_divides`. The independent optional
 `-latency_bound` counter keeps its original version-1 calculation.
+
+The scalar bound considers a direct self-loop with fewer than 128
+instructions, no division, emulation region or separate load-chain
+measurement, and one 32-bit or 64-bit register-to-memory MOV. Look
+for a preceding memory-to-register MOV of the same width using the
+same index and scale. Exclude stack addresses. The address components
+must survive from the read through the write. Trace immediate 64-bit
+increments, decrements, additions, subtractions, base-only LEAs and MOV
+copies across the edge to establish a nonzero step. For different bases
+require two invariant registers, a single read and two recorded streams.
+Compare the saved sums without displacement at the sample.
+
+Track the loaded value through GPRs and arithmetic flags up to the
+store. Count full register copies as zero cycles, terminate a dependency
+at a self XOR or SUB, and drop partial and indirect paths involving
+the value. If the store feeds the next iteration's read and its value
+depends on the load through `k > 0` cycles, allow `6 + 4*k` quarter cycles.
+This includes a nominal 1.5 cycles for store forwarding. With one read,
+a recorded stream and no consumption of dependent flags, also allow
+`8 + 2*p` quarter cycles for a longest dependent GPR path of `p > 0`
+cycles before the store. This allows two iterations to overlap. Use
+the greater applicable bound. When comparing different bases, cap the
+excess for each outcome separately. This limited check does not try
+to resolve arbitrary memory aliases.
 
 The first sampling target is instruction zero. Each regular sample
 selects the block containing the target. Each gap advances the target
@@ -205,7 +232,8 @@ zero-based position of the target in the sampled block. Count excess
 when the position is below 4. Count integer divides when the position
 is below 8 if the loop has positive excess or below 16 otherwise.
 These cutoffs correspond to one, two and four cycles at four-wide issue.
-Pressure uses the full capped excess at **every** regular sample.
+Pressure uses the full capped excess at each regular sample, subject
+to the deferred checks below.
 The position windows do not affect indirect reads, branches or locality.
 
 For each sampled block, let `n` be its charged instruction count, `r` the
@@ -217,6 +245,27 @@ Integer division rounds the scaled cost to nearest, with ties up. One
 unit for entry and two per read are fixed proxy weights, not measured
 cycle costs. Blocks longer than 255 instructions contribute to `blocks`
 and `pressure_x128` with zero excess.
+
+Two self-loop cases defer `e` to the immediate successor. Start with
+`e = 0` and restore the difference of the independently rounded
+contributions only if the check confirms the cost. In that event
+also include the original excess in the below-four position window.
+Keep the divide count and its original position window in either case.
+
+* For one unsigned DIV by a 32-bit or 64-bit operand and no reads,
+  require a TEST or CMP of the matching EDX or RDX immediately after
+  the division and immediately before the flag-consuming branch.
+  Suppress the excess from the third consecutive sampled quotient of
+  one at that division site until a different site or quotient interrupts
+  this history. The callback only compares the saved RAX with one.
+* With no division and one read, a memory CMP immediately before CMOVcc
+  may use a computed address unavailable at entry. Require no stream,
+  a non-stack address and no later change of the address registers.
+  Use the successor-address history below. Restore the excess only
+  on two consecutive moves of at least 32 KiB. In the pressure formula,
+  add 16 more quarter cycles if the latest move reaches 512 KiB and a
+  further 64 if it reaches 1 MiB. Keep the pressure cap. These extra
+  terms do not change `activity_excess_x4`.
 
 Short conditional blocks (at most 255 instructions) can record a
 contribution for integer execution resources if they have no counted
@@ -245,12 +294,24 @@ When there are at least two, apply the same `(512*u + n//2) // n` cost
 with this group size as `u`. Exclude emulation regions and blocks with
 a SIMD update descriptor. Memory reads, including the implicit one in
 RET, retain their usual contribution. The total cap remains 2,048.
+The same grouping applies to a conditional branch targeting a block
+at an earlier address if the source block has no integer division
+and its descriptor is otherwise free. At a higher target address use
+only ROL, ROR and RORX under those conditions. One rotate and one
+shift therefore give no rotate cost on a forward branch. A self-loop
+uses its recurrence alone for these operations.
 
 For a conditional block of fewer than 12 instructions with one direct
 read address, one counted read and no positive excess, stream, SIMD
 update or successor address, a change of successor at the same PC adds
 `(512*(12-n) + n//2) // n`, subject to the same total cap. A forced
 successor can settle the preceding sample without starting a new one.
+For an adjacent register TEST with immediate mask one feeding JE or
+JNE, use `(512*12 + n//2) // n` for a changed successor. This case
+allows zero or one read and needs no entry address. It requires
+`n < 12`, no division, no excess, no emulation region and no other
+encoded stream or special observation. Exclude AH through BH. The
+cap still applies and neither rule changes the successor counts.
 
 A direct conditional branch back to the start of a block with at most
 255 instructions can add a stride cost. Blocks measured as self-fed
@@ -299,7 +360,11 @@ client checks two patterns.
 
 * A CMP or TEST immediately before a branch that reads its flags is
   the block's only counted memory read. Its address was unavailable
-  at entry.
+  at entry. With a DIV or IDIV, no entry address and no excess, allow
+  other reads. Under these conditions also accept a load by a 32-bit
+  or 64-bit MOV immediately before the comparison when it uses the
+  loaded register at the same width. Exclude a load that overwrites
+  its own address.
 * The last indirect read described below has a matching write in this
   block, at or after the read, with the same address expression and
   operand width. None of its address registers can change from the
@@ -317,6 +382,20 @@ is separate from `addresses` and `regions`. Replay, signal transfer
 or accounting relocation cancels pending checks and breaks both the
 stream and successor-address histories.
 
+For the comparisons and matching writes above in a block with a
+division, no entry address and no excess, replace the fixed 16-cycle
+charge with a distance-dependent one. Require the same two successive
+moves of at least 32 KiB. Let `d` be the number of DIV and IDIV
+instructions capped at three. Below 512 KiB for the latest move,
+charge no extra pressure. Otherwise use `10*d + m` cycles, where
+`m` is 16 at 512 KiB, 32 at 1 MiB and 64 at 4 MiB, taking the
+highest threshold reached. Convert to pressure with
+`(512 * cycles + n//2) // n` and keep the total cap of 2,048.
+This assumes that the arithmetic and distant access can serialize.
+It does not establish that the quotient or remainder was part of the
+address. The divide count, excess and region history keep their
+ordinary definitions.
+
 The same history can detect repeated lookups in a small table. The
 block must have an entry address, at least two counted reads, zero
 excess, and an indirect read with its address registers still intact
@@ -328,6 +407,18 @@ Charge the difference at the successor unless two successive moves at
 that PC were each **less than** 32 KiB. No calculation changes the
 count of indirect reads or the region history. Two nearby observations
 do not establish cache residency.
+
+For a conditional block with at least two reads and no excess, stream
+or special observation, identify an indirect read using a scaled
+loaded index. A nontrivial constant left shift, a scaled index in a
+LEA or an indexed read with scale greater than one can establish the
+scaling. Follow full-width MOV and LEA copies. Use the first direct
+read as a proxy for movement, since the lookup may overwrite its
+own address registers. From the fourth consecutive move of at least
+32 KiB at the same qualifying PC, add `(128 * 64 + n//2) // n`, up to
+the pressure cap. A closer move or a different qualifying PC resets
+this run. The quotient and scaled-read histories are thread-private
+and clear on the same interruptions as the stream history.
 
 For short blocks without a recorded stream or load chain the client also
 checks for a possible memory dependency between SIMD updates. The first

@@ -194,31 +194,54 @@ static bool vector_update(instr_t *read, instr_t *write) {
  * Bits 20..29 hold an exit address (bit 31), a static pressure
  * contribution (bit 30) or the address of a possible small table
  * (both bits). A real second stream or a long read count can also
- * have these bits set. */
+ * have these bits set.
+ *
+ * A self-loop with fewer than 128 instructions cannot have 128 reads.
+ * With two streams and exactly one read, bit 7 can ask the sampler to
+ * compare the two bases. In that case the low seven bits are the excess
+ * for disjoint streams, independently capped like the usual excess. */
 enum {
-  ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_EXIT = 1u << 31,
+  ACT_COMPARE_BASES = 1u << 7,
+  ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_SCALED_READ = 1u << 22,
+  ACT_REMAINDER = 1u << 23, ACT_PARITY = 1u << 24, ACT_EXIT = 1u << 31,
   ACT_COMPUTE = 1u << 30, ACT_COST_LIMIT = ACT_ADDRESS_MASK >> ACT_BASE,
   ACT_TABLE = ACT_EXIT | ACT_COMPUTE, ACT_FIRST_STREAM = 0xfffu << 8,
   ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
 };
 
 /* At the immediate successor we can still observe the address of a
- * lone memory compare feeding the branch or of the last dependent
+ * memory compare feeding the branch or of the last dependent
  * load. Distinguish a write back to the same operand from a lookup
  * without a subsequent store. Reject any intervening register change.
  * activity_tag excludes emulation regions and blocks with streams. */
-static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read, bool table) {
+static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read, bool table,
+                             bool divided) {
   instr_t *prev = instr_get_prev(branch);
   if (!prev || instr_num_dsts(branch))
     return 0;
   int op = instr_get_opcode(prev);
-  if (lone_read && (op == OP_cmp || op == OP_test) &&
+  if ((lone_read || divided) && (op == OP_cmp || op == OP_test) &&
       (instr_get_arith_flags(branch, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6)) {
     for (int i = 0; i < instr_num_srcs(prev); ++i) {
       opnd_t src = instr_get_src(prev, i);
       unsigned bits = address_bits(src);
       if (bits && !(bits & activity_reg_bit(DR_REG_RSP)))
         return ACT_EXIT | activity_address(src);
+    }
+    /* Also recognize a split load and comparison after division.
+     * The comparison must read the exact destination and the load
+     * must leave all address components available at the branch. */
+    instr_t *load = instr_get_prev(prev);
+    if (divided && load && instr_get_opcode(load) == OP_mov_ld &&
+        instr_num_srcs(load) == 1 && instr_num_dsts(load) == 1) {
+      opnd_t value = instr_get_dst(load, 0), src = instr_get_src(load, 0);
+      unsigned bits = address_bits(src), dst = gpr_bit(value);
+      if (bits && dst && !(bits & (dst | activity_reg_bit(DR_REG_RSP))) &&
+          !durante_partial_gpr(opnd_get_reg(value))) {
+        for (int i = 0; i < instr_num_srcs(prev); ++i)
+          if (opnd_same(value, instr_get_src(prev, i)))
+            return ACT_EXIT | activity_address(src);
+      }
     }
   }
   if (!dependent)
@@ -247,6 +270,55 @@ static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read
       return ACT_TABLE | activity_address(src);
   }
   return 0;
+}
+
+/* A single memory compare can feed a conditional move long before
+ * the back edge. Its computed address is observable only if none of
+ * its components changed after the compare. ACT_TABLE with one read
+ * is reserved for this case. Small-table lookups have at least two. */
+static uint32_t select_address(instr_t *branch) {
+  unsigned clobbered = activity_reg_bit(DR_REG_RSP);
+  for (instr_t *in = branch; in; in = instr_get_prev(in)) {
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      clobbered |= gpr_bit(instr_get_dst(in, i));
+    int op = instr_get_opcode(in);
+    if (op < OP_cmovo || op > OP_cmovnle)
+      continue;
+    instr_t *cmp = instr_get_prev(in);
+    if (!cmp || instr_get_opcode(cmp) != OP_cmp)
+      continue;
+    for (int i = 0; i < instr_num_srcs(cmp); ++i) {
+      opnd_t src = instr_get_src(cmp, i);
+      unsigned bits = address_bits(src);
+      if (bits && !(bits & clobbered))
+        return ACT_TABLE | activity_address(src);
+    }
+  }
+  return 0;
+}
+
+/* A wide unsigned DIV writes the whole quotient register, even with
+ * a 32-bit operand. Inspect it only when a test of the remainder
+ * immediately supplies the loop branch. */
+static bool tests_remainder(instr_t *branch) {
+  instr_t *test = instr_get_prev(branch);
+  if (!test || (instr_get_opcode(test) != OP_test && instr_get_opcode(test) != OP_cmp) ||
+      !(instr_get_arith_flags(branch, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return false;
+  instr_t *div = instr_get_prev(test);
+  if (!div || instr_get_opcode(div) != OP_div)
+    return false;
+  for (int i = 0; i < instr_num_dsts(div); ++i) {
+    opnd_t dst = instr_get_dst(div, i);
+    if (!opnd_is_reg(dst) || (opnd_get_reg(dst) != DR_REG_RDX && opnd_get_reg(dst) != DR_REG_EDX))
+      continue;
+    for (int j = 0; j < instr_num_srcs(test); ++j) {
+      opnd_t src = instr_get_src(test, j);
+      if (opnd_is_reg(src) && opnd_get_reg(src) == opnd_get_reg(dst))
+        return true;
+    }
+  }
+  return false;
 }
 
 /* A loop split across branches has no local recurrence bound. Walk
@@ -283,8 +355,161 @@ static unsigned division_delay(instr_t *branch) {
   return 0;
 }
 
-/* The low byte of a short block's read word holds the number of reads.
- * Two 12-bit stream descriptors fit above it.
+/* Recover the displacement between the store and the next iteration's
+ * read. Across the back edge, follow only exact full-width updates. */
+static bool loop_step(instrlist_t *bb, instr_t *read, instr_t *store,
+                      reg_id_t start, int64_t *step) {
+  *step = 0;
+  if (start == DR_REG_NULL)
+    return true;
+  reg_id_t reg = start;
+  instr_t *in = read;
+  while (true) {
+    instr_t *prev = instr_get_prev(in);
+    in = prev ? prev : instrlist_last(bb);
+    if (in == store)
+      return reg == start;
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dst = instr_get_dst(in, i);
+      if (gpr_bit(dst) != activity_reg_bit(reg))
+        continue;
+      if (instr_num_dsts(in) != 1 || opnd_get_size(dst) != OPSZ_8 || !instr_num_srcs(in))
+        return false;
+      int op = instr_get_opcode(in);
+      opnd_t src = instr_get_src(in, 0);
+      if (op == OP_inc || op == OP_dec) {
+        *step += op == OP_inc ? 1 : -1;
+      } else if ((op == OP_add || op == OP_sub) && opnd_is_immed_int(src)) {
+        int64_t immediate = (int32_t)opnd_get_immed_int(src);
+        *step += op == OP_add ? immediate : -immediate;
+      } else if (durante_register_copy(in)) {
+        reg = opnd_get_reg(src);
+      } else if (op == OP_lea && address_bits(src) && opnd_get_index(src) == DR_REG_NULL) {
+        reg = opnd_get_base(src);
+        *step += opnd_get_disp(src);
+      } else {
+        return false;
+      }
+    }
+  }
+}
+
+static unsigned scalar_slot(reg_id_t r) {
+  return reg_resize_to_opsz(r, OPSZ_8) - DR_REG_RAX;
+}
+
+/* Track only the data originating at this load. Zero means independent,
+ * one denotes the loaded value, larger numbers include dependent cycles.
+ * Drop ambiguous partial-register and indirect paths. The longest
+ * unconditional path also gives a throughput proxy for disjoint streams. */
+static unsigned stored_path(instr_t *read, instr_t *write, unsigned components, unsigned *work) {
+  if (gpr_bit(instr_get_dst(read, 0)) & components)
+    return 0;
+  unsigned ready[16] = {0};
+  ready[scalar_slot(opnd_get_reg(instr_get_dst(read, 0)))] = 1;
+  unsigned flag_mask = 0, flag_delay = 0, peak = 1;
+  bool conditional = false;
+  for (instr_t *in = instr_get_next(read); in != write; in = instr_get_next(in)) {
+    unsigned flags = instr_get_arith_flags(in, DR_QUERY_INCLUDE_ALL);
+    unsigned delay = (flags & flag_mask) ? flag_delay : 0;
+    conditional |= delay != 0;
+    if (!durante_clears_gpr(in)) {
+      for (int i = 0; i < instr_num_srcs(in); ++i) {
+        opnd_t src = instr_get_src(in, i);
+        for (int j = 0; j < opnd_num_regs_used(src); ++j) {
+          reg_id_t reg = opnd_get_reg_used(src, j);
+          if (!reg_is_gpr(reg))
+            continue;
+          unsigned dep = ready[scalar_slot(reg)];
+          if (dep && (durante_partial_gpr(reg) ||
+                      (opnd_is_memory_reference(src) && instr_get_opcode(in) != OP_lea)))
+            return 0;
+          if (dep > delay)
+            delay = dep;
+        }
+      }
+    }
+    if (delay && !durante_register_copy(in))
+      delay += durante_latency_cycles(in, true);
+    if (flags & EFLAGS_WRITE_6) {
+      flag_mask = EFLAGS_WRITE_TO_READ(flags & EFLAGS_WRITE_6);
+      flag_delay = delay;
+    }
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dst = instr_get_dst(in, i);
+      unsigned bits = gpr_bit(dst);
+      if (!bits)
+        continue;
+      if (bits & components)
+        return 0;
+      reg_id_t reg = opnd_get_reg(dst);
+      unsigned slot = scalar_slot(reg);
+      if (durante_partial_gpr(reg) && (delay || ready[slot]))
+        return 0;
+      ready[slot] = delay;
+      if (peak < delay)
+        peak = delay;
+    }
+  }
+  if (!conditional)
+    *work = peak - 1;
+  return ready[scalar_slot(opnd_get_reg(instr_get_src(write, 0)))];
+}
+
+/* A single scalar store may supply the very next load. Measure in
+ * quarter cycles. With one read and two distinct invariant bases, use
+ * the saved stream values at the sample to resolve equality. */
+static unsigned scalar_loop_bound(instrlist_t *bb, instr_t *write, unsigned modified,
+                                  unsigned word, unsigned *disjoint) {
+  if (instr_get_opcode(write) != OP_mov_st || instr_num_dsts(write) != 1 ||
+      instr_num_srcs(write) != 1 || !gpr_bit(instr_get_src(write, 0)))
+    return 0;
+  opnd_t to = instr_get_dst(write, 0);
+  unsigned components = address_bits(to), stack = activity_reg_bit(DR_REG_RSP);
+  if (!components || (components & stack) ||
+      (opnd_get_size(to) != OPSZ_4 && opnd_get_size(to) != OPSZ_8))
+    return 0;
+  for (instr_t *in = instrlist_first(bb); in != write; in = instr_get_next(in)) {
+    if (instr_get_opcode(in) != OP_mov_ld || instr_num_srcs(in) != 1 ||
+        instr_num_dsts(in) != 1 || !gpr_bit(instr_get_dst(in, 0)))
+      continue;
+    opnd_t src = instr_get_src(in, 0);
+    unsigned from = address_bits(src);
+    if (!from || (from & stack) || opnd_get_size(to) != opnd_get_size(src) ||
+        opnd_get_index(src) != opnd_get_index(to) || opnd_get_scale(src) != opnd_get_scale(to))
+      continue;
+    reg_id_t r = opnd_get_base(src), w = opnd_get_base(to);
+    if (r != w && (r == DR_REG_NULL || w == DR_REG_NULL || (word & 255) != 1 || !(word >> 20) ||
+                   (modified & (activity_reg_bit(r) | activity_reg_bit(w)))))
+      continue;
+    int64_t base, index;
+    if (!loop_step(bb, in, write, r, &base) ||
+        !loop_step(bb, in, write, opnd_get_index(src), &index))
+      continue;
+    int64_t step = base + index * opnd_get_scale(src);
+    if (!step)
+      continue;
+    unsigned work = 0, path = stored_path(in, write, components | from, &work);
+    /* Without feedback allow two iterations to overlap, with a pair
+     * of memory operations per iteration. Exclude plain copies. */
+    unsigned independent = work && (word & 255) == 1 && (word & ACT_FIRST_STREAM)
+                               ? 8 + 2 * work : 0;
+    if (path > 1 && step == (int64_t)opnd_get_disp(to) - opnd_get_disp(src)) {
+      /* One and a half cycles for forwarding plus the carried path. */
+      if (r != w)
+        *disjoint = independent;
+      unsigned carried = 6 + 4 * (path - 1);
+      return carried > independent ? carried : independent;
+    }
+    if (independent)
+      return independent;
+  }
+  return 0;
+}
+
+/* The low byte of a short block's read word holds the number of reads
+ * or the one-read ACT_COMPARE_BASES encoding described above. Two
+ * 12-bit stream descriptors fit above it.
  * Count app instructions with at least one read, including implicit reads,
  * once each. Prefetch hints affect the address proxy but add no read cost. */
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
@@ -295,9 +520,12 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   /* Each address must still have its block-entry value. Also count
    * intra-block uses of a memory instruction's result as an address. */
   unsigned divs = 0, units = 0, shifts = 0, indirect = 0, modified = 0, loaded = 0;
-  bool partial = false, stack_store = false;
+  unsigned scaled = 0;
+  bool scaled_read = false, partial = false, stack_store = false;
   uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
   uint32_t hint = ACT_NO_ADDRESS;
+  instr_t *writer = NULL;
+  unsigned stores = 0;
   instr_t *vector_read = NULL;
   instr_t *dependent = NULL;
   opnd_t selected = opnd_create_null();
@@ -305,16 +533,16 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   bool update = false;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
-  bool backedge = streams && conditional && opnd_is_pc(instr_get_target(last)) &&
-                  opnd_get_pc(instr_get_target(last)) &&
-                  (ptr_uint_t)opnd_get_pc(instr_get_target(last)) < (ptr_uint_t)first_pc;
+  app_pc target = conditional && opnd_is_pc(instr_get_target(last))
+                      ? opnd_get_pc(instr_get_target(last)) : NULL;
+  bool backedge = streams && target && (ptr_uint_t)target < (ptr_uint_t)first_pc;
   const unsigned stack_bit = activity_reg_bit(DR_REG_RSP);
   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
     if (!instr_is_app(in)) {
       /* An emulation region can redefine registers in a clean call.
        * Never sample an address across one. */
       modified = UINT32_MAX;
-      loaded = 0;
+      loaded = scaled = 0;
       continue;
     }
     bool reads = instr_reads_memory(in);
@@ -323,12 +551,18 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
     if (count > 255)
       continue;
     int op = instr_get_opcode(in);
+    if (streams && conditional && instr_writes_memory(in)) {
+      ++stores;
+      writer = in;
+    }
     divs += op == OP_div || op == OP_idiv;
     units += op == OP_imul || op == OP_mul || op == OP_mulx || op == OP_popcnt ||
              op == OP_bsr || op == OP_bsf || op == OP_tzcnt || op == OP_lzcnt;
-    if (!conditional)
+    if (!conditional || backedge)
       shifts += op == OP_rol || op == OP_ror || op == OP_rorx || op == OP_shl ||
                 op == OP_shr || op == OP_sar || op == OP_shlx || op == OP_shrx || op == OP_sarx;
+    else if (target && target != first_pc)
+      shifts += op == OP_rol || op == OP_ror || op == OP_rorx;
     if (reads) {
       for (int j = 0; j < instr_num_srcs(in); ++j) {
         opnd_t a = instr_get_src(in, j);
@@ -336,6 +570,9 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
         if (!prefetch && (loaded & bits)) {
           ++indirect;
           dependent = in;
+          if ((scaled & bits) ||
+              (opnd_get_scale(a) > 1 && (loaded & activity_reg_bit(opnd_get_index(a)))))
+            scaled_read = true;
         }
         if (address == ACT_NO_ADDRESS && bits && !(bits & (modified | stack_bit))) {
           if (prefetch) {
@@ -385,13 +622,31 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
         from_load = (op == OP_lods || op == OP_rep_lods) && bit == activity_reg_bit(DR_REG_RAX);
       /* Copies and address arithmetic carry a load to the next
        * address. Query the source before replacing a possible alias. */
-      if (!reads && loaded && !narrow && instr_num_srcs(in) == 1) {
-        opnd_t src = instr_get_src(in, 0);
-        if (op == OP_mov_ld || op == OP_mov_st)
-          from_load = (loaded & gpr_bit(src)) != 0;
-        else if (op == OP_lea)
-          from_load = (loaded & address_bits(src)) != 0;
+      bool from_scaled = false;
+      if (!reads && loaded && !narrow) {
+        if (instr_num_srcs(in) == 1) {
+          opnd_t src = instr_get_src(in, 0);
+          if (op == OP_mov_ld || op == OP_mov_st) {
+            from_load = (loaded & gpr_bit(src)) != 0;
+            from_scaled = (scaled & gpr_bit(src)) != 0;
+          } else if (op == OP_lea) {
+            unsigned bits = address_bits(src);
+            from_load = (loaded & bits) != 0;
+            from_scaled = (scaled & bits) || (from_load && opnd_get_scale(src) > 1 &&
+                          (loaded & activity_reg_bit(opnd_get_index(src))));
+          }
+        } else if (op == OP_shl && (loaded & bit) && instr_num_srcs(in) == 2) {
+          opnd_t amount = instr_get_src(in, 0);
+          if (opnd_is_immed_int(amount)) {
+            /* A constant shift preserves a dependence on the low bits
+             * of the loaded index. Use the architectural count mask. */
+            unsigned mask = opnd_get_size(dst) == OPSZ_8 ? 63 : 31;
+            from_load = true;
+            from_scaled = (opnd_get_immed_int(amount) & mask) || (scaled & bit);
+          }
+        }
       }
+      scaled = (scaled & ~bit) | (from_scaled ? bit : 0);
       loaded = (loaded & ~bit) | (from_load ? bit : 0);
     }
   }
@@ -399,15 +654,14 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
    * read. Otherwise it could falsely confirm an earlier chain hop. */
   if (!*loads && address == ACT_NO_ADDRESS)
     address = hint;
-  /* A straight-line block without a conditional transfer has no
-   * recurrence or successor-change cost. Repeated shifts and rotates
-   * can still serialize. Preserve the read count in the low byte. */
-  bool shifting = streams && shifts > 1 && modified != UINT32_MAX;
+  /* Repeated rotates can serialize across a forward branch. Include
+   * shifts on a backward edge or outside conditional blocks. Leave
+   * self-loops to the recurrence calculation below. */
+  bool shifting = streams && shifts > 1 && modified != UINT32_MAX && (!conditional || !divs);
   if (count > 255 || (!conditional && !divs && !indirect && !shifting && address == ACT_NO_ADDRESS))
     return (uint32_t)count;
   uint32_t excess = 0;
-  if (conditional && opnd_is_pc(instr_get_target(last)) &&
-      opnd_get_pc(instr_get_target(last)) == first_pc) {
+  if (target == first_pc) {
     /* Meta instructions can change register values invisibly. Chains
      * already account for their own motion in the locality counters. */
     if (streams && modified && modified != UINT32_MAX)
@@ -422,6 +676,25 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
                                                  true, partial ? bytes : NULL);
     if (value != UINT32_MAX)
       excess = (value - issue) / 4;
+    if (streams && !divs && count < ACT_COMPARE_BASES && modified != UINT32_MAX &&
+        stores == 1 && (*loads & 255) && value != UINT32_MAX) {
+      unsigned disjoint = UINT32_MAX;
+      unsigned bound = scalar_loop_bound(bb, writer, modified, *loads, &disjoint);
+      if (bound > count + excess) {
+        if (disjoint != UINT32_MAX) {
+          /* Preserve the ordinary register bound on either outcome. */
+          unsigned other = disjoint > count + excess ? disjoint - count : excess;
+          *loads = (*loads & ~255u) | ACT_COMPARE_BASES | (other > 127 ? 127 : other);
+        }
+        excess = bound - count;
+      }
+    }
+  }
+  if (streams && excess && modified != UINT32_MAX) {
+    if (!divs && *loads == 1 && address == ACT_NO_ADDRESS)
+      *loads |= select_address(last);
+    if (divs == 1 && !*loads && tests_remainder(last))
+      *loads = ACT_REMAINDER;
   }
   /* A store at the end of a multi-block loop has no immediate
    * successor stride. Only specialize blocks without reads. */
@@ -431,13 +704,31 @@ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first
   }
   if (update && *loads <= 255 && modified != UINT32_MAX)
     *loads |= ACT_SIMD_UPDATE;
-  if (streams && conditional && *loads && *loads <= 255 && modified != UINT32_MAX &&
-      ((address == ACT_NO_ADDRESS && *loads == 1) || dependent))
-    *loads |= exit_address(last, dependent, *loads == 1,
-                           !excess && *loads >= 2 && address != ACT_NO_ADDRESS);
-  /* Use the vacant stream field for sustained integer pressure. Shift
-   * blocks cannot have streams, exit addresses or self-loop cost and
-   * may contain reads. The other case requires no reads. A single
+  if (streams && conditional && *loads && *loads <= 255 && modified != UINT32_MAX) {
+    bool lone_read = *loads == 1 && address == ACT_NO_ADDRESS;
+    bool divided = divs && !excess && address == ACT_NO_ADDRESS;
+    if (lone_read || divided || dependent)
+      *loads |= exit_address(last, dependent, lone_read,
+                             !excess && *loads >= 2 && address != ACT_NO_ADDRESS, divided);
+  }
+  if (streams && conditional && scaled_read && !excess && *loads >= 2 && *loads <= 255 &&
+      modified != UINT32_MAX && address != ACT_NO_ADDRESS)
+    *loads |= ACT_SCALED_READ;
+  if (streams && conditional && count < ACT_BRANCH_WINDOW && !excess && !divs &&
+      modified != UINT32_MAX && *loads <= 1) {
+    instr_t *test = instr_get_prev(last);
+    int branch = instr_get_opcode(last);
+    if (test && instr_get_opcode(test) == OP_test &&
+        (branch == OP_je || branch == OP_jne || branch == OP_je_short || branch == OP_jne_short)) {
+      opnd_t src = instr_get_src(test, 0), mask = instr_get_src(test, 1);
+      if (gpr_bit(src) && !durante_high_byte(opnd_get_reg(src)) &&
+          opnd_is_immed_int(mask) && opnd_get_immed_int(mask) == 1)
+        *loads |= ACT_PARITY;
+    }
+  }
+  /* Use the vacant stream field for sustained integer pressure. Only
+   * count shifts where no stream or special observation was selected.
+   * Cases other than shifts require no reads. A single
    * multiply or bit scan can overlap the other instructions. For a
    * tested division, taper the delay to zero over three issue cycles.
    * Take the larger contribution, once, for this block. */

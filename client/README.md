@@ -178,7 +178,11 @@ of instructions that read memory. For a block of at most 255 instructions
 the count fits in the low byte. A direct self-loop outside the load-chain
 path can use the remaining bits for two 12-bit descriptions of moving
 read or write operands. Each holds two register numbers, two zero-extension
-bits and a scale. The client resolves the operands from the saved registers
+bits and a scale. A scalar self-loop under 128 instructions with one read
+and two streams can use bit 7 of the low byte to select a base comparison.
+The other seven bits then hold a second capped excess. If the bases differ
+the client uses this alternative. Both costs retain any register recurrence.
+The client resolves the operands from the saved registers
 on two regular samples and their forced successors, up to eight sample
 intervals apart. Two large steps in the same direction across a large
 area can raise `pressure_x128`. Write-only loops need a fixed step.
@@ -211,17 +215,36 @@ motion of the saved registers at the same PC. It never follows a pointer.
 If a dependent read instead ends a series of reads with no further
 writes, the callback can defer its cost. Two successive moves of less
 than 32 KiB at that PC suppress the deferred cost. The read and indirect
-counts still include that instruction.
+counts still include that instruction. When a division occurs in a
+block with no entry address or loop excess, the client can observe
+a memory comparison even with other reads. A separate register
+load immediately before the comparison also qualifies if the address
+survives. These observations use the saved distance to distinguish
+wide movements from repeated lookups in a small table.
+
+The client also checks for a scalar store that supplies the next
+iteration's load. It traces the movement of address registers across
+the loop edge and the data path from the load through the store.
+A plain copy can have zero latency. A computed memory comparison
+feeding a conditional move can defer recurrence pressure until the
+address moves repeatedly. A scaled indirect lookup can use the motion
+of the first direct read. A division whose remainder controls the loop
+can defer the excess until the successor reveals whether the quotient
+continues a run of ones. These observations share the ordinary sample
+schedule and never export register values.
 
 For short conditional blocks, a change of successor can raise the cost
-of an isolated direct read. Blocks with no reads can encode a fixed
-cost for multiple integer multiplies or bit scans, or for a branch that
+of an isolated direct read or a test of the lowest bit. Blocks with
+no reads can encode a fixed cost for multiple integer multiplies or
+bit scans, or for a branch that
 tests the quotient or remainder of a division. Static analysis distinguishes
 a dividend supplied by the current block from a possible dependency on
 the preceding iteration. In blocks without a conditional branch,
 multiple shifts and rotates can add pressure even when a load or a RET
-also reads memory. These cases reuse the existing read word and the
-same per-sample pressure cap.
+also reads memory. This can also apply to an earlier branch target
+outside the block. At a forward conditional branch, count only
+rotates in this group. These cases reuse the existing read word
+and the same per-sample pressure cap.
 The protocol gives the [exact conditions and weights](../docs/PROTOCOL.md#block-activity).
 
 With `-rep_bytes`, the same ordinary counter also reports

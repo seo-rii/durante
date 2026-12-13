@@ -149,17 +149,35 @@ static inline bool durante_clears_gpr(instr_t *ins) {
          opnd_get_reg(a) == opnd_get_reg(b);
 }
 
-/* One pass over the block's application instructions with persistent ready
- * times. Returns the latest finish time. */
+/* A full-width copy can be eliminated during register renaming. Partial
+ * writes and moves to the same architectural register do not qualify. */
+static inline bool durante_register_copy(instr_t *ins) {
+  int op = instr_get_opcode(ins);
+  if ((op != OP_mov_ld && op != OP_mov_st) || instr_num_srcs(ins) != 1 || instr_num_dsts(ins) != 1)
+    return false;
+  opnd_t dst = instr_get_dst(ins, 0), src = instr_get_src(ins, 0);
+  return opnd_is_reg(dst) && opnd_is_reg(src) && reg_is_gpr(opnd_get_reg(dst)) &&
+         reg_is_gpr(opnd_get_reg(src)) && opnd_get_reg(dst) != opnd_get_reg(src) &&
+         (opnd_get_size(dst) == OPSZ_4 || opnd_get_size(dst) == OPSZ_8) &&
+         opnd_get_size(dst) == opnd_get_size(src);
+}
+
+/* One pass with persistent ready times. Ordinary activity can remove
+ * the latency of one copy per pass below three issue cycles. Keep the
+ * separate version-1 counter unchanged. */
 static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bool activity,
-                                            durante_gpr_bytes_t *bytes) {
+                                            bool rename, durante_gpr_bytes_t *bytes) {
   uint32_t finish = 0;
   for (instr_t *ins = instrlist_first_app(bb); ins; ins = instr_get_next_app(ins)) {
     uint flags = instr_get_eflags(ins, DR_QUERY_DEFAULT);
     uint32_t start = activity && durante_clears_gpr(ins) ? 0 : durante_latency_start(ins, ready, bytes);
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
-    uint32_t done = start + (uint32_t)durante_latency_cycles(ins, activity);
+    uint32_t done = start;
+    if (rename && durante_register_copy(ins))
+      rename = false;
+    else
+      done += (uint32_t)durante_latency_cycles(ins, activity);
     for (int i = 0; i < instr_num_dsts(ins); ++i) {
       opnd_t o = instr_get_dst(ins, i);
       if (opnd_is_reg(o)) {
@@ -203,7 +221,7 @@ static inline uint32_t durante_self_loop_bound_x16(void *drcontext, instrlist_t 
   memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
   uint32_t t4 = 0, t8 = 0;
   for (int i = 0; i < 8; ++i) {
-    uint32_t t = durante_latency_pass(bb, ready, activity, bytes);
+    uint32_t t = durante_latency_pass(bb, ready, activity, activity && issue < 3 * 16, bytes);
     if (i == 3)
       t4 = t;
     else if (i == 7)
