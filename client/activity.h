@@ -101,12 +101,12 @@ static unsigned stream_origin(opnd_t reg, const byte origins[16]) {
 }
 
 static unsigned stream_operands(instrlist_t *bb, unsigned modified, bool stack_store,
-                                bool *two_reads) {
+                                opnd_t preferred, bool *two_reads) {
   byte origins[16];
   for (unsigned i = 0; i < 16; ++i)
     origins[i] = i;
-  unsigned first = 0;
-  bool read = false;
+  unsigned first = opnd_is_null(preferred) ? 0 : stream_expression(preferred, origins, modified);
+  bool read = first != 0;
   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
     for (unsigned store = 0; store < 2; ++store) {
       bool access = store ? instr_writes_memory(in) : instr_reads_memory(in) && !instr_is_prefetch(in);
@@ -1085,7 +1085,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
   unsigned stores = 0, narrow_writes = 0;
   instr_t *vector_read = NULL;
   instr_t *dependent = NULL, *first_scaled = NULL, *last_scaled = NULL;
-  opnd_t selected = opnd_create_null();
+  opnd_t selected = opnd_create_null(), compact = opnd_create_null();
   unsigned vector_address = 0, retained_bits = 0, lost = 0;
   instr_t *retained_read = NULL;
   uint32_t retained = ACT_NO_ADDRESS;
@@ -1194,6 +1194,17 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
             copied = (activity_address(a) & (3u << ACT_SCALE)) |
                      (b << ACT_BASE) | (x << ACT_INDEX);
         }
+        /* With a shared index, observe a densely packed extending
+         * read before a wider stream regardless of load scheduling.
+         * The second stream can still account for wider page steps. */
+        if (streams && target == first_pc && !prefetch && address != ACT_NO_ADDRESS &&
+            bits && !(bits & (modified | stack_bit)) && (op == OP_movzx || op == OP_movsx) &&
+            opnd_get_index(a) != DR_REG_NULL &&
+            address_reg(opnd_get_index(a)) == ((address >> ACT_INDEX) & 15) &&
+            (unsigned)opnd_get_scale(a) == opnd_size_in_bytes(opnd_get_size(a)) &&
+            opnd_get_scale(a) < (1 << (address >> ACT_SCALE)) &&
+            (opnd_is_null(compact) || opnd_get_scale(a) < opnd_get_scale(compact)))
+          compact = a;
         if (address == ACT_NO_ADDRESS && bits && !(bits & (modified | stack_bit))) {
           if (prefetch) {
             if (hint == ACT_NO_ADDRESS)
@@ -1321,8 +1332,18 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     /* Meta instructions can change register values invisibly. Chains
      * already account for their own motion in the locality counters. */
     bool two_reads = false;
-    if (streams && modified && modified != UINT32_MAX)
-      *loads |= stream_operands(bb, modified, stack_store, &two_reads) << 8;
+    if (streams && modified && modified != UINT32_MAX) {
+      if (!opnd_is_null(compact)) {
+        unsigned bases = (1u << ((address >> ACT_BASE) & 15)) |
+                         activity_reg_bit(opnd_get_base(compact));
+        if (!divs && !indirect && !vector_read && !(modified & bases) &&
+            (modified & activity_reg_bit(opnd_get_index(compact))))
+          address = activity_address(compact);
+        else
+          compact = opnd_create_null();
+      }
+      *loads |= stream_operands(bb, modified, stack_store, compact, &two_reads) << 8;
+    }
     /* The four-wide proxy allows a new integer divide every five
      * cycles. Use all divides before capping their reported count.
      * Both bounds below are in sixteenths of a cycle. */

@@ -2869,6 +2869,57 @@ static void check_update_tags(void *ctx) {
     }
 }
 
+/* Swapping direct loads with a shared induction variable must not
+ * choose a different region stream. Keep both stride observations.
+ * Bases have to be invariant and the index must still be visible. */
+static void check_compact_reads(void *ctx) {
+    enum { BYTE, HALF, SIGNED, LARGE_INDEX, THIRD, LOST_BASE, LOST_INDEX, OTHER,
+           FIXED_INDEX, PADDED, MODIFY_BASE, OTHER_EDGE, NO_STREAM, META };
+    for (int mode = BYTE; mode <= META; ++mode) {
+        uint32_t saved = 0, saved_desc = 0;
+        for (unsigned reverse = 0; reverse <= 1; ++reverse) {
+            instrlist_t *bb = instrlist_create(ctx);
+            reg_id_t key = mode == LARGE_INDEX ? DR_REG_R15 : DR_REG_RCX;
+            opnd_t big = opnd_create_base_disp(DR_REG_RSI, key, 4, 0, OPSZ_4);
+            opnd_t small = opnd_create_base_disp(DR_REG_RDI, mode == OTHER ? DR_REG_R8 : key,
+                mode == HALF || mode == PADDED ? 2 : 1, 17, mode == HALF ? OPSZ_2 : OPSZ_1);
+            opnd_t eax = opnd_create_reg(mode == LOST_BASE ? DR_REG_EDI :
+                                         mode == LOST_INDEX ? DR_REG_ECX : DR_REG_EAX);
+            opnd_t edx = opnd_create_reg(DR_REG_EDX);
+            instr_t *wide = INSTR_CREATE_mov_ld(ctx, eax, big);
+            instr_t *narrow = mode == SIGNED ? INSTR_CREATE_movsx(ctx, edx, small)
+                                             : INSTR_CREATE_movzx(ctx, edx, small);
+            instrlist_append(bb, reverse ? narrow : wide);
+            if (mode == META)
+                instrlist_meta_append(bb, INSTR_CREATE_label(ctx));
+            if (mode == THIRD && !reverse)
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, edx,
+                    opnd_create_base_disp(DR_REG_R9, key, 4, 0, OPSZ_4)));
+            instrlist_append(bb, reverse ? wide : narrow);
+            if (mode == THIRD && reverse)
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax,
+                    opnd_create_base_disp(DR_REG_R9, key, 4, 0, OPSZ_4)));
+            if (mode == MODIFY_BASE)
+                instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_RSI)));
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(mode == FIXED_INDEX ? DR_REG_R9 : key)));
+            instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + (mode == OTHER_EDGE ? 16 : 0))));
+            uint32_t reads;
+            int n = 4 + (mode == THIRD || mode == MODIFY_BASE);
+            instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+            uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, mode != NO_STREAM, &reads);
+            if (!reverse) {
+                assert((desc & ACT_ADDRESS_MASK) == activity_address(mode <= THIRD ? small : big));
+                saved_desc = desc;
+                saved = reads;
+            } else if (mode <= THIRD) {
+                assert(desc == saved_desc && reads == saved && (reads >> 20));
+                assert((reads & (ACT_READ_PAIR - 1)) == (unsigned)(2 + (mode == THIRD)));
+            }
+            instrlist_clear_and_destroy(ctx, bb);
+        }
+    }
+}
+
 /* A write to the same indexed word can feed the next visit even if
  * the value was updated in a register. The address must survive. */
 static void check_indexed_updates(void *ctx, byte *routine) {
@@ -6625,6 +6676,7 @@ static void check_tls_live_entries(void *ctx) {
     check_paired_reads(ctx, routine);
     check_entry_copies(ctx, routine);
     check_update_tags(ctx);
+    check_compact_reads(ctx);
     check_indexed_updates(ctx, routine);
     check_update_samples(ctx, routine);
     check_compute_tags(ctx, routine);

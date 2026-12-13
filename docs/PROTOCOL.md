@@ -952,7 +952,17 @@ A direct conditional branch back to the start of a block with at most
 255 instructions can add a stride cost. Blocks measured as self-fed
 load chains already have their own distance counters and skip this step.
 The client considers the first two distinct moving base/index expressions
-for memory reads or writes, excluding prefetch hints. It follows 32- and
+for memory reads or writes, excluding prefetch hints. A later MOVZX or
+MOVSX from a packed byte or word array takes the first slot and
+supplies the regular region address if it uses the first eligible
+read's index at a smaller scale. Its scale must equal its width.
+Require both addresses to be available at entry, both bases invariant
+and the index modified in the loop. Exclude divisions, indirect reads
+and a first read into a vector register. Prefer the smallest eligible
+scale, breaking ties in program order. Resume the ordinary search at
+the start of the block for the second distinct expression.
+
+The stride check follows 32- and
 64-bit register MOV copies to their block-entry values, including zero
 extension. It also follows INC, DEC, ADD and SUB by a constant at these
 widths and a 64-bit LEA adding a displacement to its own base. The
@@ -1116,7 +1126,8 @@ not count as an indirect read. Implicit pointer updates by stack and
 string instructions do not carry the loaded value.
 
 For `addresses` and `regions` take the first eligible near read with
-unchanged 64-bit base and/or index registers. A prefetch can supply this
+unchanged 64-bit base and/or index registers, subject to the preference
+for a packed extending read in the stride check. A prefetch can supply this
 address only in a block with no counted read. A load chain uses only its
 first chain address. A stack base disables region sampling for that
 chain and leaves the distance test intact. For a conditional with one

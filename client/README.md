@@ -189,7 +189,11 @@ of instructions that read memory. For a block of at most 255 instructions
 the count fits in the low byte. A direct self-loop outside the load-chain
 path can use the remaining bits for two 12-bit descriptions of moving
 read or write operands. Each holds two register numbers, two zero-extension
-bits and a scale. A scalar self-loop under 128 instructions with one read
+bits and a scale. In a direct loop over arrays with a common index,
+a packed extending byte or word load can precede a wider stream in
+both the region and stride observations, regardless of instruction
+order. This leaves the wider stream eligible for the dense secondary
+page check. A scalar self-loop under 128 instructions with one read
 and two streams can use bit 7 of the low byte to select a base comparison.
 The other seven bits then hold a second capped excess. If the bases differ
 the client uses this alternative. Both costs retain any register recurrence.
