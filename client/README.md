@@ -1,6 +1,12 @@
 # Durante DynamoRIO client
 
 Build `libdurante.so` using the [repository instructions](../README.md).
+Release builds inline DynamoRIO's instruction and operand accessors
+with `DR_FAST_IR` to reduce translation time. These accessors depend on
+the SDK's in-memory layout. Keep the exact SDK and runtime together
+and rebuild the client when changing versions. The entry tests exercise
+both the inline and library accessors against the SDK.
+
 Launch it with `-outdir ABSOLUTE_PRIVATE_DIRECTORY`, optionally followed by
 `-rep_bytes`. Add `-protect_meter` to isolate the counters, code cache and
 records from the measured application; this requires the prepared runtime

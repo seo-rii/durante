@@ -6,7 +6,8 @@ configure_DynamoRIO_client(count_locations)
 use_DynamoRIO_extension(count_locations drmgr)
 set_target_properties(count_locations PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 target_compile_options(count_locations PRIVATE -Wall -Wextra -Werror)
-target_compile_definitions(count_locations PRIVATE DURANTE_TEST_COUNT_LOCATIONS DURANTE_SDK_VERSION="11.3.0")
+target_compile_definitions(count_locations PRIVATE DURANTE_TEST_COUNT_LOCATIONS DURANTE_SDK_VERSION="11.3.0"
+                           $<$<CONFIG:Release>:DR_FAST_IR>)
 
 # Independent static instruction oracle: two setup instructions, seven loop
 # iterations of three instructions, then three exit instructions = 26.

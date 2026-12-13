@@ -8,4 +8,5 @@ configure_DynamoRIO_client(checkpoint_identity)
 use_DynamoRIO_extension(checkpoint_identity drmgr)
 set_target_properties(checkpoint_identity PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 target_compile_options(checkpoint_identity PRIVATE -Wall -Wextra -Werror)
-target_compile_definitions(checkpoint_identity PRIVATE DURANTE_TEST_CHECKPOINT_IDENTITY DURANTE_SDK_VERSION="11.3.0")
+target_compile_definitions(checkpoint_identity PRIVATE DURANTE_TEST_CHECKPOINT_IDENTITY DURANTE_SDK_VERSION="11.3.0"
+                           $<$<CONFIG:Release>:DR_FAST_IR>)

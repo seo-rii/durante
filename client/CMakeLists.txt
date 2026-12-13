@@ -11,4 +11,6 @@ use_DynamoRIO_extension(durante drmgr)
 # SDK 11.3 defines bool itself; GCC 15 defaults to C23, where it is a keyword.
 set_target_properties(durante PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS YES)
 target_compile_options(durante PRIVATE -Wall -Wextra -Werror)
-target_compile_definitions(durante PRIVATE DURANTE_SDK_VERSION="11.3.0")
+# Inline the IR accessors only in the exact-SDK release build.
+target_compile_definitions(durante PRIVATE DURANTE_SDK_VERSION="11.3.0"
+                           $<$<CONFIG:Release>:DR_FAST_IR>)

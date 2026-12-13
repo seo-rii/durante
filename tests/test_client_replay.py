@@ -4303,13 +4303,21 @@ class ClientReplayStateTests(unittest.TestCase):
         self.run_case("vfork-local")
 
     def test_emitted_flat_entry_latches_wrap_and_preserves_flags(self):
+        self.check_emitted_flat_entry("flat-entry")
+
+    def test_emitted_flat_entry_with_inline_ir(self):
+        # Only this harness links real SDK objects. The state-function
+        # harness supplies its own accessors for a minimal instruction list.
+        self.check_emitted_flat_entry("flat-entry-inline", "-DDR_FAST_IR")
+
+    def check_emitted_flat_entry(self, directory, *flags):
         if not (self.sdk_lib / "libdynamorio.so").is_file():
             self.skipTest("encoding flat instrumentation requires the SDK standalone library")
-        build = self.directory / "flat-entry"
+        build = self.directory / directory
         build.mkdir()
         source, binary = build / "emit.c", build / "emit"
         source.write_text(FLAT_ENTRY_HARNESS)
-        command = [*self.compile_flags, str(source), "-L" + str(self.sdk_lib),
+        command = [*self.compile_flags, *flags, str(source), "-L" + str(self.sdk_lib),
                    "-Wl,-rpath," + str(self.sdk_lib), "-ldynamorio", "-o", str(binary)]
         row = run_process(command, build, 30000, self.limiter)
         self.assertTrue(row["infrastructure_ok"], row)
