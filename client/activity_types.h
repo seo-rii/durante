@@ -124,6 +124,7 @@ typedef struct {
   uint64_t circuit_at, circuit_changes;
   unsigned circuit_next, guard_pressure;
   uint8_t guards[GUARD_SITES], guard_sites, guard_regular;
+  uint16_t circuit_wait;
   activity_site_t candidate;
   unsigned candidate_periods;
   bool repeating, regular_branch;

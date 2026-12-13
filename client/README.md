@@ -308,6 +308,15 @@ consistently reads another stream with the same short stride, the
 reads can overlap. Equal register addresses or a possible dependency
 on a store from the last visit prevent this discount.
 
+A long trace can keep landing on the same part of a repeating
+workload even when individual instruction samples move. The first
+trace still requires 1,024 regular samples. At a trace start, the next
+minimum separation is 128 plus the high byte of the thread's current
+sampling phase. Every trace also requires 32 new changes. The phase is
+read once, without consuming an extra random number or changing the
+underlying instruction targets. An earlier trace can supply evidence
+for at most 1,024 samples and is superseded when a new trace starts.
+
 The longer trace measures how frequently each branch runs for short
 chains of tests on one loaded value or adjacent comparisons with two
 locally computed read addresses. Individual outcomes can

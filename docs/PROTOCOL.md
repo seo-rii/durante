@@ -584,9 +584,16 @@ seven quarter cycles, capped at 127 extra quarter cycles. The combined
 pressure stays capped at 2,048 per sample.
 
 The additional callbacks never advance the regular sample schedule.
-After at least 1,024 regular samples and 32 changes since the previous
-trace started, a change between two non-self successors can trigger a
-longer check. Observe up to 256 consecutive entries. An online prefix
+After at least 1,024 regular samples and 32 changes, a change between
+two non-self successors can trigger a longer check. At each start,
+set the next minimum interval to 128 plus the high eight bits of the
+current per-thread xorshift32 phase. Thus later starts require 128 to
+383 more regular samples and at least 32 new changes since the last
+start. A new trace supersedes the previous one, even when it aborts.
+Varying the interval reduces aliasing with repeating workloads and
+does not advance the xorshift32 sequence or the live work clock.
+
+Observe up to 256 consecutive entries. An online prefix
 function rules out periods above 128. A match needs two full copies and
 agreement on PC and both descriptors through entry 256. Two distinct
 conditional sites in that period must each have two non-self successors.

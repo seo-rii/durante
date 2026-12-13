@@ -4513,6 +4513,44 @@ static void check_indirect_fragments(byte *routine) {
     }
 }
 
+/* A burst reuses the current phase. It must not consume a target,
+ * lower the evidence threshold, or give another thread a head start. */
+static void check_circuit_spacing(byte *routine) {
+    uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
+    app_pc trigger = ENTRY_PC + 900;
+    unsigned slot = ((ptr_uint_t)trigger >> 2) % BRANCH_SLOTS;
+    for (unsigned top = 0; top <= 255; top += 85) {
+        for (unsigned test = 0; test != 3; ++test) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.instructions = 4094, .activity.tables = &tables,
+                               .locality = {.next = 4094, .phase = 1}};
+            activity_state_t *s = &d.activity;
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, -1, routine);
+            live_work_t page = {.ready = 1};
+            live_work = &page;
+            for (unsigned first = 1;; first = 0) {
+                unsigned wait = first ? CIRCUIT_GAP : CIRCUIT_LENGTH / 2 + top;
+                s->sum.blocks = s->circuit_at + wait - 1 - (!first && test == 1);
+                s->sum.changes = s->circuit_changes + CIRCUIT_CHANGES - 1 - (!first && test == 2);
+                s->sum.branch_pairs = s->sum.changes;
+                tables.history[slot].from = trigger;
+                tables.history[slot].to = trigger + 4;
+                d.locality.next = d.instructions;
+                tls_callback(&d, (int)branch, 2, trigger);
+                uint64_t target = d.locality.next;
+                uint32_t phase = d.locality.phase = (top << 24) | 7;
+                tls_callback(&d, 2, 2, trigger + 8);
+                assert(d.locality.next == target && d.locality.phase == phase);
+                assert(s->circuit_next == (first || !test));
+                if (!first)
+                    break;
+            }
+        }
+    }
+    live_work = NULL;
+}
+
 static void check_branch_circuits(byte *routine) {
     enum { SHORT, EXACT, LONGER, ONE_BRANCH, SELF, ALTERED_WORD, ALTERED_DESC,
            COLLISION, EARLY_SAMPLE, TOO_FEW, TOO_SOON, SINGLE, SINGLE_SHORT,
@@ -6071,6 +6109,7 @@ static void check_tls_live_entries(void *ctx) {
     check_forward_paths(ctx, routine);
     check_split_reads(routine);
     check_branch_circuits(routine);
+    check_circuit_spacing(routine);
     check_link_deadlines(routine);
     check_guarded_branches(routine);
     check_two_read_guards();

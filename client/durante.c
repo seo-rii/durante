@@ -2913,12 +2913,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       if (slot->to != pc) {
         ++s->sum.changes;
         if (!due && last != pc && last != slot->to &&
-            s->sum.blocks - s->circuit_at >= CIRCUIT_GAP &&
+            s->sum.blocks - s->circuit_at >= (s->circuit_wait ? s->circuit_wait : CIRCUIT_GAP) &&
             s->sum.changes - s->circuit_changes >= CIRCUIT_CHANGES) {
           if (s->sum.blocks - s->circuit_at > 2 * CIRCUIT_GAP)
             s->candidate_periods = 0;
           s->regular_branch = false;
           s->circuit_at = s->sum.blocks;
+          /* A trace can repeatedly land at the same point in an outer
+           * loop even with jittered instruction samples. Keep the first
+           * gate and the evidence lifetime. For each later start, vary
+           * the minimum separation around one trace length in regular
+           * samples. Reuse the existing phase without advancing it. */
+          s->circuit_wait = CIRCUIT_LENGTH / 2 + (d->locality.phase >> 24);
           s->circuit_changes = s->sum.changes;
           s->guard_sites = 0;
           s->circuit_next = 1;
