@@ -23,7 +23,7 @@ typedef struct {
    * at a downstream branch. Register codes here are one-based. */
   uint64_t indexed_at;
   uint32_t origin, index_origin;
-  uint8_t stable, streak, index_reg, index_confidence;
+  uint8_t stable, streak, index_reg, index_confidence, checks;
   bool lookup, nested;
 } branch_slot_t;
 
@@ -49,6 +49,7 @@ typedef struct {
 
 typedef struct {
   branch_paths_t sites;
+  uint32_t head_word;
   unsigned history, flips, instructions, entries, span;
   uint64_t head_read, latch_read, stride;
   uint8_t visits, step, side;
@@ -130,7 +131,7 @@ typedef struct {
   bool repeating, regular_branch, variable_fragment;
   activity_site_t fragment_head;
   uint64_t fragment_at;
-  bool periodic_pending, lookup_active;
+  bool periodic_pending, lookup_active, compare_pending, check_pending;
   uint64_t trace_value, trace_stack;
   uint32_t lookup_key, pending_index;
   uint16_t jump_pressure, jump_room;
@@ -151,7 +152,7 @@ typedef struct {
   uint32_t stream_word, completed_stream;
   uint64_t stream_tick;
   uint16_t stream_room;
-  uint8_t stream_count, stream_active;
+  uint8_t stream_count, stream_active, repeated_updates;
   bool stream_needs_address, second_unseen, sampled_first;
   activity_site_t index_site;
   uint64_t index_at, index_value, second_index;

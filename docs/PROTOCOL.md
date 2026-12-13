@@ -445,6 +445,11 @@ successor address, a change of successor at the same PC adds
 single stream in a block without division. A stream confirmed by the
 same successor can spend only the remaining allowance. A forced
 successor can settle the preceding sample without starting a new one.
+If the single read is a comparison whose address is only available on
+exit, apply the same taper when both successors differ from the head.
+Exclude divisions and comparisons already priced by a guard trace.
+Two long address moves can use the allowance for the memory access
+instead. Charge at most one of these costs to the same sample.
 For an adjacent register TEST with immediate mask one feeding JE or
 JNE, use `(512*12 + n//2) // n` for a changed successor. This case
 allows zero or one read and needs no entry address. It requires
@@ -513,16 +518,34 @@ several checks counts once.
   correct prediction and subtract two on a contradiction, saturating
   at 64 and zero. Require confidence of at least 16 and an actual
   match. These relative positions can also vary outside recursion.
+  At sites where the depth has varied and the last successor was not
+  the same PC, request a new plain branch observation only for targets
+  in the first 12 instructions. This limits length bias. Retain the
+  ordinary block, read and address samples. Always keep the first
+  observation, divisions, streams and special successor checks.
+* Two consecutive short tests can overlap the entry cost of the first.
+  Both must have fewer than 12 instructions, a conditional target
+  within −512 to +511 bytes of their first PC, zero excess, no divide
+  or indirect read, and either zero reads or two plain reads with an
+  entry address. At the first test, the previous successor must lie
+  ahead by at most 15 bytes per instruction and differ from the branch
+  target. Require 16 consecutive observations confirming the same
+  successor and a qualifying second test. Exclude a second branch
+  targeting the first block, a two-block loop. On subsequent samples omit
+  the first block's single entry unit, preserving the read and outcome
+  charges. A changed edge, slot collision or failed check resets this
+  run. A first change after a long run can still receive the discount.
 * One in 16 phases can start a separate check from a short conditional
   with no positive excess, no divide and at most one read. A self-loop
-  check has priority. Follow at most two distinct paths, each with up
+  check has priority. Two direct reads or a store-only loop descriptor
+  are also eligible for the single-jump path described below.
+  Follow at most two distinct paths, each with up
   to three intermediate blocks of fewer than 12 instructions. A path
   may end with a conditional latch. While one arm is observed,
   a head with a single plain read can continue through consecutive
   conditionals with no additional reads. At least one completed
   traversal must have multiple intermediate blocks, a direct
-  forward jump or a direct near call
-  immediately followed by a block ending in a near return. The
+  jump or a direct near call immediately followed by a block ending in a near return. The
   latter two blocks need no divide, counted shift group or observed
   address. The only counted read is the implicit stack read of the
   return. A call needs two observed arms, since a single repeated
@@ -570,7 +593,17 @@ windows. The score requires the same recent source and description.
 
 Each sampled block on a recorded path shares the normalized allowance.
 Paths with jumps, calls or multiple intermediate blocks use seven
-quarter cycles per transfer. The common miss term uses a nominal
+quarter cycles per transfer. For a single path through one direct jump
+back to the head, use the actual transfer count when the conditional
+destination is known. Plain heads can retain an offset from −512 to
++511 bytes, excluding zero, and some isolated reads already retain a
+forward offset. Check the destination on each return. Count the jump
+and count the conditional only when it led to its target. On this
+route reduce the transfer term by two quarter cycles per direct read
+in the head, up to two reads. A backward jump qualifies only as the
+sole intermediate block of one such path.
+
+The common miss term uses a nominal
 24 cycles per estimated miss. The miss fraction for a regular path
 is zero. Otherwise
 for transition fraction `t`, use `min(1/2, t/(2*(1-t)))`, taking one half
@@ -626,9 +659,11 @@ It uses the membership table to preselect sites and checks exact
 identities before admitting a match. Collisions can hide a pattern.
 
 The same trace can measure successive tests of a single loaded
-value. Consider at most eight distinct short sites, with no division,
-excess or self-edge. Require one conditional head with one plain
-addressable read, at least 16 visits to that head, and no other site
+value. Consider at most eight distinct sites, with no division,
+excess or self-edge. Require one conditional head with one observed
+read at entry or a single computed comparison at exit. Only this head
+can reach 12 instructions or more. Require at least 16 visits to it
+and no other site
 with more than one additional visit. Other sites can be simple
 register-only conditional blocks or direct jumps. Even if the whole
 route has no short period, a qualifying prefix can continue to the
@@ -644,8 +679,8 @@ In this case a conditional store site can also occur. Keep the
 existing read pressure and count only direct jumps at seven quarter
 cycles each.
 
-In both cases add the miss allowance for each changing site, using its
-own visits and transitions. With at least 32 visits and four changes,
+In both cases add the miss allowance for each changing site shorter
+than 12 instructions, using its own visits and transitions. With at least 32 visits and four changes,
 check the last up to 64 outcomes for a lag of at most 32 with at
 least 20 overlapping pairs. Require an exact repeat unless at least
 one quarter of the visits changed direction, in which case allow
@@ -729,6 +764,28 @@ expressions, length and read count within eight samples. The previous
 immediate successor must have confirmed identical signed steps with
 magnitude 1–8 bytes. Then use one read in pressure. This leaves the
 address counts unchanged.
+
+A short conditional self-loop can also use the second stream field for
+an indexed update. Require fewer than 24 instructions, two reads, one
+indirect read, one store, no division or positive excess, and exactly one
+moving expression. The second operation must be a four- or eight-byte
+integer read, arithmetic and store, or an unlocked memory INC, DEC, ADD
+or SUB. For a split operation the stored value must depend on arithmetic
+using the load. Match width, displacement, scale and index. Exclude
+stack addressing and emulation. A computed address in a single surviving
+register serves as the key. Otherwise both base registers must be
+invariant. The key register must survive the rest of the loop body.
+
+Keep the key at the sampled entry. At its immediate successor require
+the same self-loop, the same key and equal read and write bases. This
+compares the previous iteration with the sampled iteration. Count six
+consecutive confirmations with the same PC, length and description and
+no more than eight regular sample intervals between confirmations. From
+the sixth match, add `(128 * (24 - n) + n//2) // n` for the earlier
+sample, subject to the remaining pressure budget. A mismatch or an
+unconfirmed sample breaks the run. Keep both reads and the first
+stream's ordinary stride checks. This is a proxy for store forwarding.
+Changes between samples can go unseen.
 
 When a conditional block loads a base pointer and indexes through it,
 the index may still be observable at entry. Follow 32- and 64-bit
@@ -1020,7 +1077,10 @@ between individual lanes.
 Keep the previous such sample per thread until replay or signal delivery.
 If the PC matches and the register sums differ by at most 64 bytes in
 either direction, use a nominal ten-cycle bound for the current sample.
-Add `(128 * max(0, 40 - n - e) + n//2) // n` and cap the total at 2,048.
+For a matching register sum, allow up to fourteen cycles including
+the ordinary read charges. Set `q = max(40, 56 - 2 * reads)` for an
+exact match and `q = 40` for other nearby updates. Add
+`(128 * max(0, q - n - e) + n//2) // n` and cap the total at 2,048.
 This permits intervening samples of other block types. It cannot prove
 that two dynamic accesses use the same byte.
 

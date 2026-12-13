@@ -1738,6 +1738,75 @@ table:
         print(name, len(visits), "samples, delay", delay)
 
 
+def check_indexed_updates(args, root):
+    # Compare the two most recent *iterations* at each sample. A
+    # frequently reused key at successive samples is insufficient.
+    rounds = 1 << 18
+    for direct, width in ((False, 7), (True, 5)):
+        samples = [divmod(t - 5, width)[0] for t in sample_positions(10 + width * rounds)
+                   if 5 <= t < 5 + width * (rounds - 1)]
+        for run in (1, 4, 16, rounds):
+            name = f"indexed-{'inc' if direct else 'mov'}-{run}"
+            keys = root / f"{name}.keys"
+            pattern = bytes(4 * run) + b"\x01\x00\x00\x00" * run
+            keys.write_bytes((pattern * max(rounds // (2 * run), 1))[:4 * rounds])
+            streak = charged = 0
+            for visit in samples:
+                streak = streak + 1 if visit % run else 0
+                charged += streak >= 6
+            controls = []
+            for separate in (True, False):
+                # The extra address register in the INC arm is unused.
+                # Both arms read the same key stream and verify the result.
+                kernel = ("incl (%r11,%rax,4)" if direct else
+                          "mov (%r10,%rax,4), %edx\n    inc %edx\n    mov %edx, (%r11,%rax,4)")
+                count = rounds if run == rounds else rounds // 2
+                expected = 1 if separate and not direct else count
+                binary = assemble(root, f"{name}-{int(separate)}", f"""
+    .global _start
+    .text
+_start:
+    lea keys(%rip), %rsi
+    mov ${rounds}, %ecx
+    lea counters+{64 * separate}(%rip), %r10
+    lea counters(%rip), %r11
+    jmp again
+again:
+    mov (%rsi), %eax
+    {kernel}
+    add $4, %rsi
+    dec %ecx
+    jnz again
+    cmpl ${expected}, (%r11)
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+counters:
+    .skip 128
+    .section .rodata
+    .balign 4096
+keys:
+    .incbin "{keys}"
+""")
+                report = check_modes(args, name, binary, 10 + width * rounds)
+                sample = report["activity"].copy()
+                if sample["indirect"] != len(samples) or sample["excess_x4"]:
+                    raise ValueError(f"{name}: unexpected sample {sample}")
+                due = charged if direct or not separate else 0
+                sample["pressure_x128"] -= due * ((128 * (24 - width) + width // 2) // width)
+                controls.append((sample, report["locality"]))
+            if controls[0] != controls[1]:
+                raise ValueError(f"{name}: unequal adjusted controls {controls}")
+            # One initial five-instruction entry, then two reads per loop.
+            base = (128 + 2) // 5 + len(samples) * ((128 * 5 + width // 2) // width)
+            if controls[0][0]["pressure_x128"] != base:
+                raise ValueError(f"{name}: unexpected adjusted pressure {controls[0]}")
+            print(name, len(samples), "samples,", charged, "confirmed")
+
+
 def check_updates(args, root):
     # Only the store displacement changes within a pair. Split the loop
     # after the store to check that updates need no direct self-edge.
@@ -3318,6 +3387,7 @@ def main():
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))
+        check_indexed_updates(args, Path(tmp))
         check_updates(args, Path(tmp))
         check_vector_reduction(args, Path(tmp))
         check_scalar_stores(args, Path(tmp))

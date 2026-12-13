@@ -273,11 +273,14 @@ static bool vector_update(instr_t *read, instr_t *write) {
  * compare the two bases. In that case the low seven bits are the excess
  * for disjoint streams, independently capped like the usual excess.
  * Below 64 instructions, bit 6 with bit 7 clear marks two direct reads
- * in distinct moving streams without a positive loop excess.
+ * in distinct moving streams without a positive loop excess. In
+ * short loops the adjacent code 65 marks an indexed update instead
+ * of a second moving stream. Both encodings retain two reads.
  * Keep the instruction-count thresholds separate from the full-width
  * tags. A bit-31 tag can give the whole enum unsigned type on GCC 14. */
 enum {
   ACT_COMPARE_BASES = 1 << 7, ACT_READ_PAIR = 1 << 6,
+  ACT_INDEXED_UPDATE = ACT_READ_PAIR | 1, ACT_UPDATE_CYCLES = 6, ACT_UPDATE_MATCHES = 6,
   ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
 };
 
@@ -296,6 +299,7 @@ enum {
   ACT_SIGNED_PAIR = 2u << ACT_SCALE,
   ACT_DIV_BASE = 127u << 20, ACT_LATCH = 1u << 29,
   ACT_DIRECT_JUMP = ACT_LATCH | ACT_TRIP, ACT_TRANSFER_X4 = 7,
+  ACT_BACK_JUMP = ACT_DIRECT_JUMP | ACT_TRIP_RDX,
   ACT_CALL = ACT_LATCH | ACT_TRIP_RDX, ACT_RETURN = ACT_LATCH | ACT_TRIP_EARLY,
   /* Outside divisions, zero units flag a branch keyed by a direct
    * address. A nonzero scale in the high two bits indicates a loaded
@@ -314,6 +318,10 @@ enum {
   ACT_NEXT = ACT_LOOKUP | (3u << ACT_DENSE_SHIFT),
   ACT_ROW = ACT_LOOKUP | (4u << ACT_DENSE_SHIFT),
   ACT_FORWARD = ACT_LOOKUP | (5u << ACT_DENSE_SHIFT),
+  ACT_TARGET = ACT_LOOKUP | (6u << ACT_DENSE_SHIFT),
+  ACT_TARGET_STORE = ACT_LOOKUP | (7u << ACT_DENSE_SHIFT),
+  ACT_EXIT_UPDATE = ACT_LOOKUP | (8u << ACT_DENSE_SHIFT),
+  ACT_TARGET_BIAS = (ACT_COST_LIMIT + 1) / 2,
   /* Codes 16..31 can retain a small group count with a final store. */
   ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT)
 };
@@ -374,7 +382,9 @@ static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read
       }
     }
     if (stored)
-      return ACT_EXIT | activity_address(src);
+      /* Only CMP or TEST can use the branch allowance for a lone
+       * exit address. Keep the memory delay on an update. */
+      return (lone_read && !divided ? ACT_EXIT_UPDATE : ACT_EXIT) | activity_address(src);
     if (table)
       return ACT_TABLE | activity_address(src);
   }
@@ -893,6 +903,67 @@ static unsigned scalar_loop_bound(instrlist_t *bb, instr_t *write, unsigned modi
   return 0;
 }
 
+/* A loaded key may be used directly as an index, or become the whole
+ * address through LEA. If that register survives until the next entry,
+ * the entry and successor values describe consecutive indexed updates.
+ * An independent write to a different table must not count. Require
+ * equal displacement, index and scale, then compare invariant bases
+ * from the saved registers. The low tag replaces exactly two reads. */
+static unsigned indexed_update(instr_t *read, instr_t *write, instr_t *branch,
+                               unsigned modified) {
+  if (!instr_num_dsts(write) || instr_num_dsts(branch) ||
+      instr_get_prefix_flag(write, PREFIX_LOCK))
+    return 0;
+  opnd_t dst = instr_get_dst(write, 0);
+  unsigned to = address_bits(dst);
+  if (!to || (to & activity_reg_bit(DR_REG_RSP)) ||
+      (opnd_get_size(dst) != OPSZ_4 && opnd_get_size(dst) != OPSZ_8))
+    return 0;
+  if (read != write) {
+    if (instr_get_opcode(read) != OP_mov_ld || instr_get_opcode(write) != OP_mov_st ||
+        instr_num_dsts(read) != 1 || instr_num_srcs(write) != 1 ||
+        !gpr_bit(instr_get_dst(read, 0)) || !gpr_bit(instr_get_src(write, 0)))
+      return 0;
+  } else {
+    int op = instr_get_opcode(write);
+    if (op != OP_inc && op != OP_dec && op != OP_add && op != OP_sub)
+      return 0;
+  }
+  for (int k = 0; k < instr_num_srcs(read); ++k) {
+    opnd_t src = instr_get_src(read, k);
+    unsigned from = address_bits(src);
+    if (!from || (from & activity_reg_bit(DR_REG_RSP)) ||
+        opnd_get_index(src) != opnd_get_index(dst) || opnd_get_scale(src) != opnd_get_scale(dst) ||
+        opnd_get_size(src) != opnd_get_size(dst) || opnd_get_disp(src) != opnd_get_disp(dst))
+      continue;
+    unsigned base = address_reg(opnd_get_base(src)), store = address_reg(opnd_get_base(dst));
+    unsigned key = address_reg(opnd_get_index(dst));
+    if (key == STREAM_NULL && base == store) {
+      key = base;
+      base = store = STREAM_NULL;
+    } else if (key == STREAM_NULL || (modified & (activity_reg_bit(opnd_get_base(src)) |
+                                                   activity_reg_bit(opnd_get_base(dst)))))
+      return 0;
+    bool written = false;
+    for (instr_t *p = read; p != branch; p = instr_get_next(p)) {
+      /* Even a conditional move with independent flags can discard
+       * the loaded value before the store. */
+      if (!written && (instr_get_arith_flags(p, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+        return 0;
+      written |= p == write;
+      for (int i = 0; i < instr_num_dsts(p); ++i)
+        if (gpr_bit(instr_get_dst(p, i)) & (1u << key))
+          return 0;
+    }
+    unsigned work = 0;
+    if (!written || (read != write &&
+        (stored_path(read, write, to | from, &work) <= 1 || !work)))
+      return 0;
+    return ACT_INDEXED_UPDATE | (base << ACT_BASE) | (store << ACT_INDEX) | (key << 28);
+  }
+  return 0;
+}
+
 /* The divide window and the residual count saturate independently.
  * Carry the missing issue or recurrence cost in pressure. For each
  * additional divide, allow one issue interval with recurrence. Without
@@ -983,7 +1054,7 @@ static unsigned entry_index(instr_t *read, opnd_t op) {
 }
 
 /* The low byte of a short block's read word holds the number of reads
- * or the ACT_COMPARE_BASES / ACT_READ_PAIR encoding above. Two
+ * or a comparison, read pair or indexed update tag. Two
  * 12-bit stream descriptors fit above it.
  * Count app instructions with at least one read, including implicit reads,
  * once each. Prefetch hints affect the address proxy but add no read cost. */
@@ -1035,6 +1106,11 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (count > 255)
       continue;
     int op = instr_get_opcode(in);
+    /* A later store may replace the result before the next load. */
+    if (update && instr_writes_memory(in)) {
+      vector_read = NULL;
+      update = false;
+    }
     if (streams && (conditional || jump) && instr_writes_memory(in)) {
       ++stores;
       writer = in;
@@ -1211,14 +1287,14 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       return ACT_TAG | address | (unsigned)count;
     }
   }
-  /* A direct forward jump can be one arm of a branch. The low
+  /* A direct jump can be one arm of a branch. The low
    * bit retains its one possible read. For a register-only body
    * reserve bits 1..7 for serial work above issue and the transfer
    * itself. A sample has to observe the return before pricing it. */
   if (jump && count < ACT_BRANCH_WINDOW && *loads <= 1 && !stores && !divs && !shifting &&
       (*loads || address == ACT_NO_ADDRESS) && modified != UINT32_MAX &&
-      opnd_is_pc(instr_get_target(last)) &&
-      (ptr_uint_t)opnd_get_pc(instr_get_target(last)) > (ptr_uint_t)first_pc) {
+      opnd_is_pc(instr_get_target(last)) && first_pc && opnd_get_pc(instr_get_target(last)) &&
+      (ptr_uint_t)opnd_get_pc(instr_get_target(last)) != (ptr_uint_t)first_pc) {
     unsigned delay = 0;
     if (count > 4 && !*loads) {
       unsigned base = 4 * count;
@@ -1227,7 +1303,10 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       if (bound != UINT32_MAX && bound > base + 4 * ACT_TRANSFER_X4)
         delay = (bound - base) / 4 - ACT_TRANSFER_X4;
     }
-    *loads |= ACT_DIRECT_JUMP | ((delay > 127 ? 127 : delay) << 1);
+    /* A backward jump can close a two-block loop. Keep it out of
+     * the separate forward-arm and conditional-guard counters. */
+    bool back = (ptr_uint_t)opnd_get_pc(instr_get_target(last)) < (ptr_uint_t)first_pc;
+    *loads |= (back ? ACT_BACK_JUMP : ACT_DIRECT_JUMP) | ((delay > 127 ? 127 : delay) << 1);
     return ACT_TAG | address | (unsigned)count;
   }
   if (count > 255 || (!conditional && !divs && !indirect && !shifting && address == ACT_NO_ADDRESS))
@@ -1486,6 +1565,25 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     else if (count < ACT_BRANCH_WINDOW && *loads == 1 && !stores && !excess &&
              address != ACT_NO_ADDRESS)
       *loads |= tested_load(bb, last, count, address, first_pc, target);
+  }
+  if (streams && conditional && target == first_pc && !divs && !excess &&
+      count < 4 * ACT_UPDATE_CYCLES && stores == 1 && (*loads & 255) == 2 &&
+      (*loads & ACT_FIRST_STREAM) && !(*loads >> 20) && (*loads & ACT_DENSE_MASK) != ACT_DENSE &&
+      dependent && indirect == 1 && modified != UINT32_MAX) {
+    unsigned update_word = indexed_update(dependent, writer, last, modified);
+    if (update_word)
+      *loads = (*loads & ACT_FIRST_STREAM) | update_word;
+  }
+  /* A short route may have a conditional branch to a separate
+   * jump back to the head. Retain the signed target displacement,
+   * biased by 512. The path check will decide which edges were taken. */
+  if (streams && conditional && first_pc && target && target != first_pc && !divs && !indirect &&
+      !excess && count < ACT_BRANCH_WINDOW && modified != UINT32_MAX &&
+      (*loads <= 2 || *loads == ACT_LOOP_STORE)) {
+    ptr_uint_t gap = (ptr_uint_t)target - (ptr_uint_t)first_pc + ACT_TARGET_BIAS;
+    if (gap <= ACT_COST_LIMIT)
+      *loads = (*loads == ACT_LOOP_STORE ? ACT_TARGET_STORE : ACT_TARGET | *loads) |
+               ((unsigned)gap << ACT_BASE);
   }
   if (streams && divs && modified != UINT32_MAX) {
     /* Preserve the first moving operand when only the second slot is free. */

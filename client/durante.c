@@ -1559,6 +1559,12 @@ SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned s
   return touch_region(tags, sets, value, false, NULL);
 }
 
+/* For a short indexed update, the second stream slot holds three
+ * register numbers. The first stream retains its ordinary stride. */
+SCALAR static inline bool is_indexed_update(uint32_t word, unsigned count) {
+  return count < 4 * ACT_UPDATE_CYCLES && (word & 255) == ACT_INDEXED_UPDATE;
+}
+
 SCALAR static void observe_region(activity_state_t *s, uint64_t value, bool write) {
   bool first = touch_region(s->tables->tags, REGION_SETS, value, write, &s->sum.write_evictions);
   if (!write) {
@@ -1566,7 +1572,8 @@ SCALAR static void observe_region(activity_state_t *s, uint64_t value, bool writ
     s->sum.regions += first;
     /* A hot sampled read may hide a second, growing stream. The
      * regular address and insertion counts still cover one read. */
-    if (!first && (s->stream_word >> 20)) {
+    if (!first && (s->stream_word >> 20) &&
+        !is_indexed_update(s->stream_word, s->stream_count)) {
       s->second_unseen = s->stream_base[1] != value;
       s->sampled_first = s->stream_base[0] == value;
     }
@@ -1599,7 +1606,14 @@ SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsi
   s->stream_tick = s->sum.blocks;
   s->stream_active = 0;
   s->second_unseen = false;
-  for (unsigned i = 0, stream = word >> 8; stream; ++i, stream >>= 12) {
+  unsigned fields = word >> 8;
+  if (is_indexed_update(word, count)) {
+    fields &= 4095;
+    s->stream_base[1] = sampled_reg(d, word >> 28);
+    if (!previous)
+      s->repeated_updates = 0;
+  }
+  for (unsigned i = 0, stream = fields; stream; ++i, stream >>= 12) {
     uint64_t now = stream_address(d, stream);
     if (previous && stream_distance(now, s->stream_base[i]) >= 32768)
       s->stream_active |= 1u << i;
@@ -1617,7 +1631,22 @@ SCALAR static void finish_stream(thread_data_t *d) {
   activity_state_t *s = &d->activity;
   unsigned extra = 0;
   bool cold = false;
-  for (unsigned i = 0, stream = s->stream_word >> 8; stream; ++i, stream >>= 12) {
+  uint32_t word = s->stream_word;
+  unsigned fields = word >> 8;
+  if (is_indexed_update(word, s->stream_count)) {
+    fields &= 4095;
+    /* Most isolated read-after-write pairs can overlap other keys.
+     * Reserve six cycles for a store, reload and integer update after
+     * six consecutive sampled back edges agree on same-key feedback. */
+    if (s->stream_base[1] != sampled_reg(d, word >> 28) ||
+        sampled_reg(d, (word >> ACT_BASE) & 15) != sampled_reg(d, (word >> ACT_INDEX) & 15))
+      s->repeated_updates = 0;
+    else if (s->repeated_updates < ACT_UPDATE_MATCHES - 1)
+      ++s->repeated_updates;
+    else
+      extra = 128 * (4 * ACT_UPDATE_CYCLES - s->stream_count);
+  }
+  for (unsigned i = 0, stream = fields; stream; ++i, stream >>= 12) {
     uint64_t step = stream_address(d, stream) - s->stream_base[i];
     uint64_t old_step = s->stream_step[i];
     s->stream_step[i] = step;
@@ -1735,6 +1764,10 @@ SCALAR static inline uint64_t layer_offset(uint64_t reg, unsigned code, uint32_t
   return reg << (code >> 5);
 }
 
+SCALAR static inline bool computed_compare(uint32_t word) {
+  return (word & ~ACT_ADDRESS_MASK) == (ACT_EXIT | 1u);
+}
+
 /* A calculated address can first become available at the next entry.
  * Keep it separate from the direct read history. Two successive long
  * moves at one site incur the extra cost for an update or comparison.
@@ -1835,6 +1868,7 @@ SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
     }
   } else if (table ? !pair : pair) {
     s->sum.pressure_x128 += s->successor_pressure;
+    s->successor_pressure = 0;
   }
   s->exit_seen |= bit;
   s->exit_near = (s->exit_near & ~bit) | (near ? bit : 0);
@@ -2207,6 +2241,34 @@ SCALAR static inline uint64_t read_base(const thread_data_t *d, uint32_t desc) {
   return sampled_reg(d, base) + (sampled_reg(d, index) << ((desc >> ACT_SCALE) & 3));
 }
 
+/* Remove target metadata before comparing observations with the
+ * other loop and circuit checks. A long read count or divider can
+ * also set this field. */
+SCALAR static inline uint32_t path_reads(uint32_t word, uint32_t desc) {
+  if ((desc & ACT_BRANCH) && (desc & 255) < ACT_BRANCH_WINDOW && !divides_in(desc)) {
+    uint32_t kind = word & ~ACT_ADDRESS_MASK;
+    if (kind >= ACT_TARGET && kind <= ACT_TARGET + 2)
+      return word & 255;
+    if (kind == ACT_TARGET_STORE)
+      return ACT_LOOP_STORE;
+  }
+  return word;
+}
+
+/* Two consecutive short tests can fall through without a transfer.
+ * Keep single-read and computed-address paths on their own checks. */
+SCALAR static inline bool straight_check(uint32_t word, uint32_t desc) {
+  unsigned kind = word & ~ACT_ADDRESS_MASK;
+  if (kind != ACT_TARGET &&
+      (kind != (ACT_TARGET | 2u) || (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS))
+    return false;
+  return (desc & ACT_BRANCH) && (desc & 255) < ACT_BRANCH_WINDOW && !divides_in(desc);
+}
+
+SCALAR static inline bool direct_jump(uint32_t word) {
+  return (word & ~255u) == ACT_DIRECT_JUMP || (word & ~255u) == ACT_BACK_JUMP;
+}
+
 /* Spread the measured transfer density across all members of the loop. */
 SCALAR static void remember_paths(activity_state_t *s) {
   path_probe_t *p = &s->scan;
@@ -2242,8 +2304,22 @@ SCALAR static void remember_paths(activity_state_t *s) {
           (ptr_uint_t)p->sites.head.pc == (p->sites.head.word >> ACT_BASE))
         work += 4 * (arm ? right : p->visits - right);
   }
-  if (p->jumped)
+  if (p->jumped) {
     work += ACT_TRANSFER_X4 * p->entries;
+    /* A single jump back to the header need not mean the preceding
+     * conditional was taken. Up to two direct reads can overlap the
+     * transfers. Every completed pair has a taken jump. */
+    const activity_site_t *to = p->sites.path[0];
+    uint32_t head = p->sites.head.word;
+    if (p->sites.length[0] == 1 && !p->sites.length[1] && direct_jump(to->word) &&
+        (head != p->head_word || forward_read(head))) {
+      ptr_uint_t target = (ptr_uint_t)p->sites.head.pc + (p->head_word >> ACT_BASE);
+      if (head != p->head_word)
+        target -= ACT_TARGET_BIAS;
+      unsigned saved = (target != (ptr_uint_t)to->pc ? ACT_TRANSFER_X4 : 0) + 2 * (head & 255);
+      work -= saved * p->visits;
+    }
+  }
   s->paths.pressure = (128 * work + p->instructions / 2) / p->instructions;
   s->paths.at = s->sum.blocks;
   s->paths.regular = !pair && !flips;
@@ -2265,7 +2341,8 @@ SCALAR static void remember_paths(activity_state_t *s) {
 }
 
 SCALAR static void start_path(path_probe_t *p, app_pc pc, uint32_t desc, uint32_t word) {
-  p->sites.head = (activity_site_t){pc, desc, word};
+  p->head_word = word;
+  p->sites.head = (activity_site_t){pc, desc, path_reads(word, desc)};
   p->sites.length[0] = p->sites.length[1] = 0;
   p->history = p->flips = p->instructions = p->entries = 0;
   p->visits = p->step = 0;
@@ -2273,19 +2350,20 @@ SCALAR static void start_path(path_probe_t *p, app_pc pc, uint32_t desc, uint32_
   p->active = true;
 }
 
-/* One optional conditional latch per path. A forward jump or
+/* One optional conditional latch per path. A direct jump or
  * direct call and return provides evidence even when the window
  * ends at an early exit. Only use completed traversals. */
 SCALAR static void follow_path(thread_data_t *d, app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
   path_probe_t *p = &s->scan;
-  uint32_t word = boundary_reads(d);
+  uint32_t encoded = boundary_reads(d);
+  uint32_t word = path_reads(encoded, desc);
   p->active = false;
   bool after_call = p->step && p->sites.path[p->side][p->step - 1].word == ACT_CALL;
   if (pc == p->sites.head.pc) {
     if (after_call)
       return;
-    if (!p->step || !matching_site(&p->sites.head, pc, desc, word))
+    if (!p->step || encoded != p->head_word || !matching_site(&p->sites.head, pc, desc, word))
       return;
     unsigned side = p->side;
     if (p->sites.length[side] && p->sites.length[side] != p->step)
@@ -2313,6 +2391,17 @@ SCALAR static void follow_path(thread_data_t *d, app_pc pc, uint32_t desc) {
     else
       p->active = true;
     return;
+  }
+  /* A backward jump is evidence only on a one-step return to
+   * this header. No other arms or intervening blocks may use it. */
+  bool back = !(desc & ACT_BRANCH) && (word & ~255u) == ACT_BACK_JUMP;
+  bool returning = (p->visits || p->step) &&
+                   (p->sites.path[0][0].word & ~255u) == ACT_BACK_JUMP;
+  if (back || returning || p->sites.head.word == 2 || p->sites.head.word == ACT_LOOP_STORE) {
+    if (p->step || (desc & ACT_BRANCH) || !direct_jump(word) ||
+        (p->head_word == p->sites.head.word && !forward_read(p->head_word)) ||
+        (p->visits && pc != p->sites.path[0][0].pc))
+      return;
   }
   /* A single path can pass through consecutive checks of a
    * loaded value. Stop extending it once both arms have run. */
@@ -2351,7 +2440,7 @@ SCALAR static void follow_path(thread_data_t *d, app_pc pc, uint32_t desc) {
       return;
     }
     p->latch = true;
-  } else if ((word & ~255u) != ACT_DIRECT_JUMP && word != ACT_CALL) {
+  } else if (!direct_jump(word) && word != ACT_CALL) {
     return;
   }
   if (!p->step) {
@@ -2569,8 +2658,8 @@ SCALAR static bool regular_guard(uint64_t seq, unsigned visits, unsigned changes
   return false;
 }
 
-/* Observe guards on one addressable read, or a pair of adjacent
- * reads whose addresses are computed in their blocks. A trace can
+/* Observe guards on one read with an entry or exit address, or two
+ * adjacent reads with addresses hidden from both observations. A trace can
  * start mid-iteration, so a latch may have one extra visit.
  * The site offsets remain valid until we start the next trace. */
 SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
@@ -2586,13 +2675,16 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
   for (unsigned i = 0; i + 1 < count; ++i) {
     const activity_site_t *a = sites + i;
     uint32_t desc = a->desc;
-    if (!(desc & 255) || (desc & 255) >= ACT_BRANCH_WINDOW || divides_in(desc) ||
+    /* Only the observed load may be in a longer block. */
+    bool observed = (a->word == 1 && (desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) ||
+                    computed_compare(a->word);
+    if (!(desc & 255) || ((desc & 255) >= ACT_BRANCH_WINDOW && !observed) || divides_in(desc) ||
         ((desc >> ACT_EXCESS) & 127) || a->pc == a[1].pc)
       return;
     bool branch = (desc & ACT_BRANCH) != 0;
     stored |= branch && a->word == ACT_LOOP_STORE;
     jumps += !branch;
-    if (branch ? a->word > 1 && !forward_read(a->word) && a->word != ACT_LOOP_STORE &&
+    if (branch ? a->word > 1 && !observed && !forward_read(a->word) && a->word != ACT_LOOP_STORE &&
                      (a->word & ~ACT_ADDRESS_MASK) != ACT_COMPUTE
                : a->word != ACT_DIRECT_JUMP)
       return;
@@ -2602,7 +2694,7 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
     if (k == used) {
       if (used == GUARD_SITES)
         return;
-      if (a->word == 1 || forward_read(a->word)) {
+      if (observed || a->word == 1 || forward_read(a->word)) {
         if (second != GUARD_SITES)
           return;
         if (header == GUARD_SITES)
@@ -2628,7 +2720,8 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
   }
   if (header == GUARD_SITES)
     return;
-  bool hidden = (sites[s->guards[header]].desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS;
+  const activity_site_t *first = sites + s->guards[header];
+  bool hidden = (first->desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS && !computed_compare(first->word);
   if (second != GUARD_SITES) {
     if (!hidden || (sites[s->guards[second]].desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS ||
         stats[header].visits < PATH_MIN || stats[second].visits < PATH_MIN)
@@ -2661,7 +2754,9 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
       continue;
     if (regular_guard(g->outcomes, g->visits, g->changes))
       regular |= 1u << k;
-    else
+    else if ((sites[s->guards[k]].desc & 255) < ACT_BRANCH_WINDOW)
+      /* A long guard already contributes ordinary change samples
+       * across its full length. It keeps the transfer term only. */
       work += 4 * g->visits * branch_penalty(g->visits, g->changes);
   }
   s->guard_pressure = (128 * work + instructions / 2) / instructions;
@@ -2734,7 +2829,7 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
   activity_state_t *s = &d->activity;
   activity_tables_t *t = s->tables;
   unsigned i = s->circuit_next - 1;
-  uint32_t word = boundary_reads(d);
+  uint32_t word = path_reads(boundary_reads(d), desc);
   t->circuit[i] = (activity_site_t){pc, desc, word};
   if (!i)
     s->trace_reg = 0;
@@ -2908,6 +3003,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       finish_exit_address(d, last);
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     branch_slot_t *slot = &s->tables->history[i];
+    /* A conditional latch back to this same head is a two-block
+     * loop. Preserve its transfer and arithmetic allowances. */
+    uint32_t next = s->check_pending && slot->from == last && slot->to == pc
+                        ? boundary_reads(d) : 0;
+    if (!straight_check(next, desc) ||
+        (ptr_uint_t)pc - (ptr_uint_t)last + (next >> ACT_BASE) == ACT_TARGET_BIAS)
+      slot->checks = 0;
+    else if (slot->checks < 16)
+      ++slot->checks;
+    s->check_pending = false;
     bool predictable = repeated_outcome(s, slot, last, pc);
     if (slot->index_reg)
       predictable |= indexed_outcome(s, slot, last, pc);
@@ -2940,13 +3045,20 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         }
         if (s->periodic_pending || predictable)
           ++s->sum.periodic_changes;
-        else if (!s->exit_word) {
+        else if (s->compare_pending && last != pc && last != slot->to) {
+          /* Only an unused address allowance may cover the changing
+           * outcome. Use the taper of a direct comparison. */
+          unsigned n = s->deferred_count;
+          unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - n) + n / 2) / n;
+          s->sum.pressure_x128 += s->successor_pressure < extra ? s->successor_pressure : extra;
+        } else if (!s->exit_word) {
           s->sum.pressure_x128 += s->successor_pressure;
           if (last == pc && s->stream_word)
             s->stream_room -= s->successor_pressure;
         }
       }
     }
+    s->compare_pending = false;
     s->periodic_pending = false;
     slot->from = last;
     slot->to = pc;
@@ -2956,8 +3068,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
   if (!due && !same)
     return;
-  uint32_t word = boundary_reads(d);
+  uint32_t encoded = boundary_reads(d);
+  uint32_t word = path_reads(encoded, desc);
   uint32_t raw = word;
+  if (count <= 255 && !divides_in(desc) && (word & ~ACT_ADDRESS_MASK) == (ACT_EXIT_UPDATE | 1u))
+    word = ACT_EXIT | (word & ACT_ADDRESS_MASK) | 1u;
   if (count <= 7 && !divides_in(desc) && forward_read(word))
     word = 1;
   bool indexable = count <= 255 && !divides_in(desc) && (word & ACT_DENSE_MASK) == ACT_LOOKUP;
@@ -2979,7 +3094,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   unsigned rotations = vector ? offset_code & 63 : scatter ? offset_code & 15 : 0;
   if (vector || twin || traversal || scatter)
     offset_code = 0;
-  bool jump = count < ACT_BRANCH_WINDOW && (word & ~255u) == ACT_DIRECT_JUMP;
+  bool jump = count < ACT_BRANCH_WINDOW && direct_jump(word);
   if (count < ACT_BRANCH_WINDOW && (word == ACT_CALL || word == (ACT_RETURN | 1)))
     word &= 1;
   if (indexable)
@@ -3055,7 +3170,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * keeps this sum below the instructions limit at the shortest gap. */
   unsigned excess = (desc >> ACT_EXCESS) & 127;
   uint64_t loads = count <= 255 ? (word & 255) : word;
-  if (count < ACT_COMPARE_BASES && (loads & ACT_COMPARE_BASES) &&
+  if (is_indexed_update(word, count))
+    loads = 2;
+  else if (count < ACT_COMPARE_BASES && (loads & ACT_COMPARE_BASES) &&
       (word & ACT_FIRST_STREAM) && (word >> 20)) {
     /* Both expressions have the same varying index and scale. The
      * two saved sums differ exactly when the invariant bases do. */
@@ -3101,6 +3218,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool circuit = circuit_member(s, pc, desc, raw);
   bool cycle = circuit && s->repeating;
   unsigned entry = cycle && !defer && !divides_in(desc) && count < ACT_BRANCH_WINDOW ? 0 : 1;
+  s->check_pending = false;
+  if (straight_check(encoded, desc)) {
+    /* Exclude taken edges and distances beyond the longest possible
+     * fall-through. Keep the reads and all successor observations. */
+    const branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+    ptr_uint_t gap = (ptr_uint_t)h->to - (ptr_uint_t)pc;
+    s->check_pending = h->from == pc && gap && gap <= 15 * count &&
+                       gap + ACT_TARGET_BIAS != (encoded >> ACT_BASE);
+    if (s->check_pending && h->checks >= 16)
+      entry = 0;
+  }
   uint64_t numerator = UINT64_C(128) *
       (entry + (streaming || overlap_read ? 0 : 2 * loads) + (defer ? 0 : excess - overlap));
   uint64_t pressure = (numerator + count / 2) / count;
@@ -3126,6 +3254,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         periodic |= (s->guard_regular >> k) & 1;
         break;
       }
+  }
+  if (update && (desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) {
+    /* Nearby vector updates can serialize across blocks. Allow ten
+     * cycles, or fourteen including reads for a stationary address.
+     * Apply this before reserving room for a change of successor. */
+    uint64_t value = read_base(d, desc);
+    unsigned bound = count + excess;
+    unsigned target = value == s->update_at && loads < 8 ? 56 - 2 * loads : 40;
+    if (bound < target && pc == s->update_pc && stream_distance(value, s->update_at) <= 64)
+      pressure += (128 * (target - bound) + count / 2) / count;
+    s->update_pc = pc;
+    s->update_at = value;
   }
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
@@ -3217,13 +3357,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       s->probe.other = NULL;
     }
     if (!s->probe.pc && !excess && !divides_in(desc) && count < ACT_BRANCH_WINDOW &&
-        loads <= 1 && !late && !compute && !store && !(word >> 8) && !(d->locality.phase & 15)) {
+        ((loads <= 1 && !store) || encoded != raw) && !late && !compute &&
+        !(word >> 8) && !(d->locality.phase & 15)) {
       if (s->paths.paired_reads && matching_site(&s->paths.sites.head, pc, desc, raw))
         s->paths.sites.head.pc = NULL;
-      start_path(&s->scan, pc, desc, raw);
+      start_path(&s->scan, pc, desc, encoded);
     }
     /* The path term already includes a miss allowance. */
-    if (header || guard)
+    s->compare_pending = !guard && computed_compare(raw) &&
+                         count < ACT_BRANCH_WINDOW && !divides_in(desc);
+    if (header || (guard && !computed_compare(raw)))
       s->successor_pressure = 0;
     s->periodic_pending = cycle || periodic || (header && s->paths.regular) ||
         (s->regular_branch && s->sum.blocks - s->circuit_at <= CIRCUIT_GAP &&
@@ -3262,6 +3405,14 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * quarter cycles. Avoid an eight-position jump at zero excess. */
   uint64_t before = d->instructions - count;
   uint64_t offset = d->locality.next > before ? d->locality.next - before : 0;
+  /* Instruction sampling otherwise overweights a branch at the
+   * end of a long recursive block. Keep the first observation,
+   * self-loops and every deferred address or stream callback. */
+  if (s->pending && raw <= 255 && offset >= ACT_BRANCH_WINDOW && !divides_in(desc)) {
+    const branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+    if (h->from == pc && h->to != pc && h->nested)
+      s->pending = NULL;
+  }
   unsigned divide_window = excess >= 8 ? 8 : 16 - excess;
   if (offset < divide_window) {
     unsigned divides = (desc >> ACT_DIV) & 3;
@@ -3311,19 +3462,6 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       unsigned room = PRESSURE_LIMIT - pressure;
       s->sum.pressure_x128 += extra < room ? extra : room;
     }
-  }
-  if (update) {
-    /* A repeated narrow range of vector updates can serialize through
-     * memory even across a multi-block loop. Bring the larger of issue
-     * and register recurrence up to a nominal ten cycles, once. */
-    unsigned bound = count + excess;
-    if (bound < 40 && pc == s->update_pc && stream_distance(value, s->update_at) <= 64) {
-      unsigned extra = (128 * (40 - bound) + count / 2) / count;
-      unsigned room = PRESSURE_LIMIT - pressure;
-      s->sum.pressure_x128 += extra < room ? extra : room;
-    }
-    s->update_pc = pc;
-    s->update_at = value;
   }
 }
 
@@ -4476,6 +4614,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.update_pc = NULL;
   d->activity.store_pc = NULL;
   d->activity.quotient_pc = NULL;
+  d->activity.check_pending = false;
+  d->activity.compare_pending = false;
   d->activity.periodic_pending = false;
   d->activity.lookup_active = false;
   d->activity.guard_sites = 0;

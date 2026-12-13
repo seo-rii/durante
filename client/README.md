@@ -201,6 +201,13 @@ In a block with reads but no eligible entry address, a step of 1 to 64
 bytes in the first expression can supply the earlier address once.
 This covers register copies and a moving index next to a fixed stack
 reload. A dense write-only loop leaves the read footprint unchanged.
+A 32- or 64-bit indexed scalar update in a short self-loop can use a
+free second stream field to save three register numbers. It must
+update the loaded operand directly or unconditionally store a result
+computed from it. The sampler checks that the read and write
+bases agree and that the key repeats on the next iteration. Six
+consecutive confirmations at one loop can raise pressure. The first
+moving stream, both read costs and the indirect count remain intact.
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
 `overlapped_divides` separately and retains the full `divides` count.
@@ -213,10 +220,13 @@ current even when the first misses. The extra history never increments
 the ordinary address or region counters.
 
 If no moving expression is encoded, a second descriptor without a first
-can instead mark a SIMD read whose value reaches a store back to the
-same operand. A thread keeps the PC and effective register sum of the last
+can instead mark a SIMD read whose value reaches the final store back
+to the same operand. A thread keeps the PC and effective register sum of the last
 such sample. Nearby repetitions can increase pressure, including across
-blocks in the same loop. This uses no new callback, raw TLS slot or
+blocks in the same loop. When the register sum stays fixed, the client
+allows extra time for the read after the preceding store, accounting
+for the ordinary reads already charged. This shares the pressure limit
+with a change of successor and uses no new callback, raw TLS slot or
 fast-path instruction.
 Another reserved descriptor identifies a store in the final block of a
 multi-block loop with no reads in that block. Repeated insertions in a
@@ -288,9 +298,12 @@ amounts, a complete probe can identify a pattern in one loop.
 The client remembers both directions only after a separate complete
 probe of each. A contradictory measurement cancels that direction.
 
-The short path check accepts both forward jumps and a direct call
-followed by a return block. Both have to be observed during the same
-traversal. A longer trace can identify a conditional whose outcomes
+The short path check accepts direct jumps and a direct call followed
+by a return block in the same traversal. For a jump straight back to
+the head, the client can distinguish whether the preceding conditional
+was taken. It retains the target offset and checks the completed path.
+A backward jump must be the only intermediate block on a single path.
+A nearby head can overlap up to two direct reads with the transfers. A longer trace can identify a conditional whose outcomes
 repeat despite occasional mismatches. This needs a common lag in two
 successive traces, and it leaves the base entry cost intact.
 An indexed table lookup may share an index register with other
@@ -308,6 +321,12 @@ consistently reads another stream with the same short stride, the
 reads can overlap. Equal register addresses or a possible dependency
 on a store from the last visit prevent this discount.
 
+When two short conditional blocks occur in sequence, the first may
+fall through repeatedly without a transfer. After 16 confirmations
+the sampler can omit that block's entry cost. This leaves memory
+and branch observations in place. A different successor or loss of
+the second check resets the evidence.
+
 A long trace can keep landing on the same part of a repeating
 workload even when individual instruction samples move. The first
 trace still requires 1,024 regular samples. At a trace start, the next
@@ -317,10 +336,18 @@ read once, without consuming an extra random number or changing the
 underlying instruction targets. An earlier trace can supply evidence
 for at most 1,024 samples and is superseded when a new trace starts.
 
-The longer trace measures how frequently each branch runs for short
-chains of tests on one loaded value or adjacent comparisons with two
-locally computed read addresses. Individual outcomes can
-repeat at different lags. A complete 256-entry trace is required
+When the stack depth has varied at a branch with a distinct successor,
+ordinary successor pairs use only the first 12 instruction positions
+of a block. Long blocks otherwise contribute more changes just because
+they contain more sampling targets. Address and stream checks retain
+their own callbacks.
+
+The longer trace measures how frequently each branch runs for chains
+of tests on one loaded value or adjacent comparisons with two locally
+computed read addresses. A single comparison can supply its address
+at the successor. If no guard covers it, a short comparison can use
+an unspent memory allowance for a change of outcome. Individual
+outcomes can repeat at different lags. A complete 256-entry trace is required
 to apply that estimate. For a longer route with several changing
 conditionals and indirect reads, compare overlapping 64-block fragments.
 One match may be a single stretch of a large shuffled traversal visited
