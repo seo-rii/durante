@@ -1928,9 +1928,9 @@ def check_scalar_stores(args, root):
                  step="inc %rbx", first=0, stop=rounds, index="%rbx", suffix="", bits=32, reads=1,
                  signed=False):
         table = "other" if other else "source"
-        value, size = {16: ("%ax", 2), 32: ("%eax", 4), 64: ("%rax", 8)}[bits]
-        load = ("movswl" if signed else "movzwl") if bits == 16 else "mov"
-        result = "%eax" if bits == 16 else value
+        value, size = {8: ("%al", 1), 16: ("%ax", 2), 32: ("%eax", 4), 64: ("%rax", 8)}[bits]
+        load = {8: "movsbl" if signed else "movzbl", 16: "movswl" if signed else "movzwl"}.get(bits, "mov")
+        result = "%eax" if bits < 32 else value
         body = [before, f"{load} (%r8,{index},{size}), {result}", *arithmetic,
                 f"mov {value}, {distance}({destination},{index},{size})", suffix, step,
                 f"cmp ${stop}, %ebx", "jne again"]
@@ -1976,12 +1976,18 @@ other:
     # Four cycles of arithmetic plus six quarter cycles for forwarding.
     # A second read stream already contributes two quarter cycles.
     exercise("two-loads", add, 20, before="mov (%r9,%rbx,4), %edx", other=True, reads=2)
-    # A narrow reload must extend the same stored word to a full register.
-    exercise("word", add, 38, bits=16, distance=2)
-    exercise("signed-word", add, 38, bits=16, distance=2, signed=True)
-    exercise("word-not-next", add, 0, bits=16, distance=4)
-    exercise("word-overwritten", ["mov %ebx, %eax", *add], 0, bits=16, distance=2)
-    exercise("word-unverified-alias", add, 0, destination="%r9", bits=16, distance=2)
+    # Extending reloads must consume the stored byte or word on the
+    # next visit. Arithmetic independent of the store can still overlap.
+    for name, width in (("byte", 1), ("word", 2)):
+        opts = dict(bits=8 * width, distance=width)
+        exercise(name, add, 50, **opts)
+        exercise("signed-" + name, add, 54, signed=True, **opts)
+        exercise(name + "-reverse", add, 50, bits=8 * width, distance=-width,
+                 step="dec %rbx", first=rounds, stop=0)
+        exercise(name + "-not-next", add, 16, bits=8 * width, distance=2 * width)
+        exercise(name + "-overwritten", ["mov %ebx, %eax", *add], 0, **opts)
+        exercise(name + "-alias", add, 50, destination="%r9", **opts)
+        exercise(name + "-separate", add, 16, destination="%r9", other=True, **opts)
     same = exercise("next", add, 22)
     alias = exercise("different-base-same-buffer", add, 22, destination="%r9")
     separate = exercise("different-base-other-buffer", add, 16, destination="%r9", other=True)

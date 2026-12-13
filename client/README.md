@@ -258,8 +258,9 @@ The client also checks for a scalar store that supplies the next
 iteration's load. It traces the movement of address registers across
 the loop edge and the data path from the load through the store.
 With two read streams the cost already attributed to extra reads
-can overlap store forwarding. A 16-bit store followed by a signed
-or unsigned extending reload instead gets a separate reload allowance.
+can overlap store forwarding. An 8- or 16-bit store followed by an
+extending reload gets a separate allowance, including an extra cycle
+for sign extension.
 In a loop with a hot sampled page, a denser first stream can hide
 growth of the second. The successor can confirm a wider step and
 a new page there without changing the address sample count.
@@ -425,7 +426,7 @@ for stack depth, 1,024 pages for indexed pairs and 256 for linked
 updates. There are 256 more pages for calculated comparisons and
 keyed lookups, 4,096 bits for serial chain pages, 128 recent chain
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
-in those traversals. The tables take 108 KiB on Linux x86-64 in addition to the
+in those traversals. The tables take 125,056 bytes on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

@@ -855,7 +855,7 @@ static unsigned scalar_loop_bound(instrlist_t *bb, instr_t *write, unsigned modi
     return 0;
   opnd_t to = instr_get_dst(write, 0);
   unsigned components = address_bits(to), stack = activity_reg_bit(DR_REG_RSP);
-  bool subword = opnd_get_size(to) == OPSZ_2;
+  bool subword = opnd_get_size(to) == OPSZ_2 || opnd_get_size(to) == OPSZ_1;
   if (!components || (components & stack) ||
       (!subword && opnd_get_size(to) != OPSZ_4 && opnd_get_size(to) != OPSZ_8))
     return 0;
@@ -864,13 +864,15 @@ static unsigned scalar_loop_bound(instrlist_t *bb, instr_t *write, unsigned modi
     if ((subword ? op != OP_movzx && op != OP_movsx : op != OP_mov_ld) ||
         instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1 || !gpr_bit(instr_get_dst(in, 0)))
       continue;
+    if (subword && durante_partial_gpr(opnd_get_reg(instr_get_dst(in, 0))))
+      continue;
     opnd_t src = instr_get_src(in, 0);
     unsigned from = address_bits(src);
     if (!from || (from & stack) || opnd_get_size(to) != opnd_get_size(src) ||
         opnd_get_index(src) != opnd_get_index(to) || opnd_get_scale(src) != opnd_get_scale(to))
       continue;
     reg_id_t r = opnd_get_base(src), w = opnd_get_base(to);
-    if (r != w && (subword || r == DR_REG_NULL || w == DR_REG_NULL ||
+    if (r != w && (r == DR_REG_NULL || w == DR_REG_NULL ||
                    (word & 255) != 1 || !(word >> 20) ||
                    (modified & (activity_reg_bit(r) | activity_reg_bit(w)))))
       continue;
@@ -884,16 +886,19 @@ static unsigned scalar_loop_bound(instrlist_t *bb, instr_t *write, unsigned modi
     unsigned work = 0, path = stored_path(in, write, components | from, &work);
     /* Without feedback allow two iterations to overlap, with a pair
      * of memory operations per iteration. Exclude plain copies. */
-    unsigned independent = !subword && work && (word & 255) == 1 && (word & ACT_FIRST_STREAM)
+    unsigned independent = work && (word & 255) == 1 && (word & ACT_FIRST_STREAM)
                                ? 8 + 2 * work : 0;
     if (path > 1 && step == (int64_t)opnd_get_disp(to) - opnd_get_disp(src)) {
       /* The read terms of two streams can cover the ordinary
-       * forwarding allowance. Extending a stored word to a full
-       * register instead reserves another four cycles for reload. */
+       * forwarding allowance. Extending a stored byte or word back
+       * to a full register reserves seven cycles for a reload and
+       * one more for sign extension. */
       if (r != w)
         *disjoint = independent;
       unsigned overlap = two_reads ? 2 * ((word & 255) - 1) : 0;
-      unsigned penalty = subword ? 6 + 16 : overlap < 6 ? 6 - overlap : 0;
+      unsigned penalty = overlap < 6 ? 6 - overlap : 0;
+      if (subword)
+        penalty = 6 + 4 * (op == OP_movsx ? 8 : 7);
       unsigned carried = penalty + 4 * (path - 1);
       return carried > independent ? carried : independent;
     }

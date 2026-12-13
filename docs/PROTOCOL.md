@@ -225,13 +225,12 @@ share one issue slot. This rule does not add to a larger recurrence.
 
 The scalar bound considers a direct self-loop with fewer than 128
 instructions, no division, emulation region or separate load-chain
-measurement, and one 16-bit, 32-bit or 64-bit register-to-memory MOV.
+measurement, and one 8-, 16-, 32- or 64-bit register-to-memory MOV.
 Look for a preceding load of the same width using the same index
-and scale. Require a MOV for a 32-bit or 64-bit access. For a 16-bit
-access require a MOVZX or MOVSX, the same base register and a
-confirmed dependency across the loop edge. Exclude stack addresses.
-The address components
-must survive from the read through the write. Trace immediate 64-bit
+and scale. Require MOV for a 32- or 64-bit load and MOVZX or MOVSX
+into a full 32- or 64-bit register for a narrower load. Exclude stack
+addresses. The address components must survive from the read through
+the write. Trace immediate 64-bit
 increments, decrements, additions, subtractions, base-only LEAs and MOV
 copies across the edge to establish a nonzero step. For different bases
 require two invariant registers, a single read and two recorded streams.
@@ -245,9 +244,9 @@ depends on the load through `k > 0` cycles, allow `6 + 4*k` quarter cycles.
 This includes a nominal 1.5 cycles for store forwarding. When both
 recorded streams are reads, subtract two quarter cycles per read
 after the first, up to six quarter cycles. Those reads already
-contribute to pressure. For a 16-bit extending reload, instead retain
-the full forwarding term and add four cycles for the reload.
-With one 32-bit or 64-bit read, a recorded stream and no consumption
+contribute to pressure. For an 8- or 16-bit extending reload, retain
+the full forwarding term and add seven nominal cycles for zero extension
+or eight for sign extension. With one read, a recorded stream and no consumption
 of dependent flags, also allow
 `8 + 2*p` quarter cycles for a longest dependent GPR path of `p > 0`
 cycles before the store. This allows two iterations to overlap. Use
