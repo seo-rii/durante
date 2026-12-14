@@ -20,13 +20,24 @@ also accept complete version 1 trees.
 These diagnostic fields leave the instruction and REP clock unchanged.
 The [native timing study](experiments/locality/README.md) provides a single
 offline CPU estimate for ordinary v15 reports and compares it with native
-CPU measurements and actual time limits on C++ and Rust programs. Run
-`OPENBLAS_NUM_THREADS=1 python3 -B -m experiments.locality --brief`
-with Python 3.11+ and NumPy to replay the comparison from local data.
+CPU measurements and actual time limits on C++ and Rust programs.
+Use Python 3.11+ from this checkout to price a completed ordinary
+instruction and REP report. One fixed model targets the registered
+GCE Milan workers across problems. The optional limit only affects
+the comparison.
 
-This is **diagnostic measurement**, not CPU milliseconds, exact hardware-retired
-instructions, a memory limit, or a trusted security boundary. Its counters share
-the measured program's address space. A caller must retain its own sandbox,
+```sh
+python3 -S -B experiments/locality/default_model.py --report result.json --limit-ms 1000
+```
+
+The command also accepts a completed Aonohako v15 measurement.
+The estimate has no verdict authority. For the measured errors and
+counterexamples, install NumPy and replay the local evidence with
+`OPENBLAS_NUM_THREADS=1 python3 -B -m experiments.locality --brief`.
+
+Use these counters for **diagnostic measurement**. They differ from actual
+CPU time and hardware-retired instructions. The sampler shares the
+measured program's address space. A caller must retain its own sandbox,
 resource limits, output validation and complete-tree cleanup.
 
 The optional isolation profile supports bounded stdout/stderr capture with

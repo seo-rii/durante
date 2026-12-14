@@ -139,8 +139,12 @@ target so block lengths cannot shift later samples. The first gap is
 4,096 instructions.
 Subsequent gaps vary from 3,584 to 4,607 using a per-thread xorshift32
 sequence seeded with 1. This avoids locking onto one phase of a periodic
-loop. The client takes at most one regular sample per block. Publication
-keeps its own deadline.
+loop. Loader work can still move all later samples. On a successful
+first stdin read after startup, the sampler keeps its next target
+and adjusts five or six gaps within the same range. The new sequence
+starts 24,576 instructions after that read. Publication keeps its own
+deadline. The [protocol](../docs/PROTOCOL.md#block-activity) specifies
+which reads qualify and how the adjustment reaches its target.
 
 A candidate self-loop contains a scalar load through its own destination
 register, or a single read that reaches the next iteration's address
@@ -236,15 +240,17 @@ stride within a few pages from a longer sweep. Keep both expressions
 current even when the first misses. The extra history never increments
 the ordinary address or region counters.
 
-If no moving expression is encoded, a second descriptor without a first
-can instead mark a SIMD read whose value reaches the final store back
-to the same operand. A thread keeps the PC and effective register sum of the last
-such sample. Nearby repetitions can increase pressure, including across
-blocks in the same loop. When the register sum stays fixed, the client
-allows extra time for the read after the preceding store, accounting
-for the ordinary reads already charged. This shares the pressure limit
-with a change of successor and uses no new callback, raw TLS slot or
-fast-path instruction.
+If no moving expression is encoded, a SIMD read that feeds a store
+back to the same operand can describe a dependency across updates.
+The sampler follows the low 128 bits and the upper part separately.
+It counts up to three dependent operations on the stored value.
+It compares destinations at regular samples and occasionally at the
+next update. Repeated use of one word can expose the full store delay.
+Two alternating words can hide half the delay. A continuing sweep
+can hide the whole delay. A short run of equal addresses after a
+sweep prompts an adjacent check. No new raw TLS slot or fast-path
+instruction is needed.
+
 Another reserved descriptor identifies a store in the final block of a
 multi-block loop with no reads in that block. Repeated insertions in a
 separate page table at the same PC can increase pressure. They never
@@ -320,14 +326,30 @@ amounts, a complete probe can identify a pattern in one loop.
 The client remembers both directions only after a separate complete
 probe of each. A contradictory measurement cancels that direction.
 
+A single short register loop can also restart regularly. The sampler
+compares two traversals in each of two separate probes. Similar lengths
+can explain regular branch outcomes. Overlapping two recurrences
+additionally requires evidence that all tracked operands are reset.
+Changing an accumulator in the intervening code can preserve the
+dependency, so a change alone is insufficient.
+
+In a short self-loop with one read and no address or other special
+cost, the excess above issue applies only on a confirmed self-edge.
+The entry and read costs remain even if the branch exits immediately.
+
 The short path check accepts direct jumps and a direct call followed
 by a return block in the same traversal. For a jump straight back to
 the head, the client can distinguish whether the preceding conditional
 was taken. It retains the target offset and checks the completed path.
 A backward jump must be the only intermediate block on a single path.
-A nearby head can overlap up to two direct reads with the transfers. A longer trace can identify a conditional whose outcomes
-repeat despite occasional mismatches. This needs a common lag in two
-successive traces, and it leaves the base entry cost intact.
+A nearby head can overlap up to two direct reads with the transfers.
+A longer trace can identify a conditional whose outcomes repeat
+despite occasional mismatches. This needs a common lag in two
+successive traces, and it leaves the base entry cost intact. Use up to
+64 outcomes to reject a misleading prefix. Two traces of an irregular
+branch with a single direct read can instead expose extra latency.
+When an address comparison at a changing branch also incurs a memory
+delay, the independent branch cost can use the load delay counter.
 An indexed table lookup may share an index register with other
 branches in the trace. Those branches need their own history of
 correctly predicted changes before receiving a discount. Only the
@@ -408,9 +430,11 @@ sampled hops. A new bucket on a hop of at least 16 MiB adds delay.
 The separate `bounded_hops` subset distinguishes runs of short
 steps and single-load chains with recent steps below 8 MiB. At
 16 KiB or more, the delay depends on the largest of the last eight
-steps. A small rotation can revisit distant addresses. The client
-checks for a repeated pair or a recent match on the full source
-address before charging the delay. Raw distance counts are unchanged.
+steps at that site. The client keeps up to sixteen recent site
+histories so interleaved traversals can retain different ranges.
+A small rotation can revisit distant addresses. The client checks
+for a repeated pair or a recent match on the full source address at
+that site before charging the delay. Raw distance counts are unchanged.
 The `load_delay_x4` field has its own limit of 2,048 per regular sample. It counts
 quarter units of the four-wide instruction equivalent. Table hits,
 misses and the sampled delays are approximations.

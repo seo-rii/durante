@@ -197,9 +197,10 @@ is an observation. Absence means the capability was unavailable.
 The ordinary self-loop estimate uses the recurrence calculation from the
 [latency bound](LATENCY_BOUND.md) with the following changes. XOR or SUB of
 a general-purpose register with itself defines the written bits independently
-of their previous value. The same independence holds for vector XOR
-instructions with two identical register operands. In loops with partial
-writes the model tracks the
+of their previous value. Two identical register sources also yield
+constant results for the supported vector XOR, AND-NOT, packed integer
+subtraction and packed integer equality and greater-than operations.
+For partial writes the model tracks the
 low byte, the next byte and the remaining bits separately. A read waits
 for the parts it consumes. For example, MOVZX from DL after SETcc to DL
 can ignore the old high bits of EDX, while DIV by a 32-bit operand still
@@ -265,8 +266,25 @@ The first sampling target is instruction zero. Each regular sample
 selects the block containing the target. Each gap advances the target
 by the same varied interval as locality, independently of block length.
 An oversized block consumes all targets it spans in one observation.
-A forced successor check alone does not
-advance the target. Live publication has a separate deadline.
+A forced successor check alone leaves the target in place.
+Live publication has a separate deadline.
+
+The first gap is 4,096 instructions. Thereafter xorshift32, seeded
+with one, supplies the high ten bits of each new state after shifts
+left 13, right 17 and left 5. Add them to 3,584 for a gap between
+3,584 and 4,607 instructions. On the first successful read
+of at least one byte from descriptor zero by read or readv, let `b`
+be the thread's settled instruction count. In ordinary raw TLS mode
+allow one alignment if `b >= 4096`, no replay or invalidation is
+pending and the next target is 0–4,607 instructions away. Keep that
+target. Aim for `b + 6*4096` in six more gaps if the distance is at
+most 2,048, or five otherwise. At each step clamp the random gap to
+the interval that leaves a feasible sum for the remaining gaps.
+Reseed with one at the aligned target. Skip alignment on overflow
+or if a skipped target has made the adjustment infeasible. A short
+read counts. An empty or failed read leaves the opportunity open.
+This can reduce the influence of loader work without fixing the
+positions of any data, threads or later reads.
 
 Longer blocks are more likely to contain an instruction sampling target.
 Bound the influence of their length on per-entry counts using the
@@ -278,6 +296,16 @@ A one-unit change from zero excess now removes only the last position.
 Pressure uses the full capped excess at each regular sample, subject
 to the deferred checks below.
 The position windows do not affect indirect reads, branches or locality.
+
+For a direct self-loop of fewer than 12 instructions with one read,
+positive excess and no other observation in its read word, the
+immediate successor must return to the same PC to confirm that excess.
+Require no tracked address, store, division, SETcc materialization or
+emulation. Charge the normal entry and read even on an exit. Reserve
+the difference between the rounded pressure contributions with and
+without the excess, respecting the cap. Add that difference and any
+eligible excess only on a confirmed edge. Interruptions discard the
+pending difference.
 
 For each sampled block, let `n` be its charged instruction count, `r` the
 number of application instructions that read memory (including implicit
@@ -481,8 +509,11 @@ successor can settle the preceding sample without starting a new one.
 If the single read is a comparison whose address is only available on
 exit, apply the same taper when both successors differ from the head.
 Exclude divisions and comparisons already priced by a guard trace.
-Two long address moves can use the allowance for the memory access
-instead. Charge at most one of these costs to the same sample.
+When two long address moves already consume the computed comparison's
+pressure allowance, a changing outcome can still expose a separate
+delay. In that case add `12 - n` nominal cycles through the normalized
+`load_delay_x4` counter. A predictable change incurs neither branch
+surcharge.
 For an adjacent register TEST with immediate mask one feeding JE or
 JNE, use `(512*12 + n//2) // n` for a changed successor. This case
 allows zero or one read and needs no entry address. It requires
@@ -510,6 +541,30 @@ several checks counts once.
   across a new exit, removing it on an incompatible complete pair,
   a run exceeding 32 visits, or a change in the sampled description.
   A successful observation of a different pair replaces the old one.
+* The same exit probe can find a single restarting register loop.
+  Require a direct self-loop with positive recurrence, no loads,
+  stores, dividers or other special cost, and at most two carried
+  general registers, excluding RSP. Exclude partial writes and
+  incoming arithmetic flags. Require two complete traversals with
+  the same exit and the same gap of one to eight entries, no second
+  self-loop, at least four visits each and at most 32 entries per
+  traversal including the gap. Compare with the preceding probe of
+  that site, exit and gap within 512 samples. If both probes found
+  lengths differing by at most one within each pair, allow periodic
+  changes for this site.
+
+  Separately, two such probes can support recurrence overlap,
+  including for irregular lengths. Compare each register's low
+  half on exit and reentry. Every value must change across each gap.
+  In each pair require each operand to start at the same value both
+  times or equal the corresponding trip count both times. Let `w`
+  be the most recent pair's mean length rounded up times the block
+  instruction count. Subtract
+  `(e * max(0, min(160, 320 - w)) + 160) // 320` from the excess
+  before computing pressure and the residual window charge. This
+  permits up to two independent recurrences. An observed carry
+  retains the full charge. Repeated values are evidence and cannot
+  prove that the intervening code broke every dependency.
 * For a short conditional with no divide or excess, a CMP or TEST
   can use a direct read or the result of a dependent table lookup.
   Hash the low 32 bits of the displacement-free entry address relative
@@ -677,19 +732,33 @@ the base pressure. An unknown transfer such as an indirect call
 prevents this shortcut.
 
 If the shortest period exceeds 128, use the first 128 complete
-transitions to check for a short period at one frequent conditional.
-Consider its first 32 visits at the same PC with the same descriptors.
-Require two non-self successors with at least eight visits each.
-Compare the bits denoting the successors at lags 1 through 16. Keep a
-lag if at most two of the overlapping pairs differ. All qualifying
-conditionals in this window must have a common lag. The first site
-to reach 32 visits must match again, with at least one common lag,
-in a second trace starting within 2,048 samples of the first. A
-cancelled trace breaks the comparison. For up to 1,024 samples from
-the second start, only that matching site can use this test to mark
-changes as periodic. This test leaves base entry pressure intact.
-It uses the membership table to preselect sites and checks exact
-identities before admitting a match. Collisions can hide a pattern.
+transitions. Group conditionals by their exact PC, including
+collisions in the lookup table. Collect up to 64 visits to each
+candidate with identical descriptors and two non-self successors.
+Require at least eight uses of each successor in the first 32 visits.
+For lags 1–16 allow at most two disagreements in the first 32
+outcomes and at most one per eight comparisons across all outcomes.
+For longer lags require at least 20 comparisons, at most one
+disagreement per twelve comparisons and at least one matching pair
+per eight comparisons for each successor. Round these allowances
+and minimum counts down.
+
+All qualifying conditionals must share a lag. The first eligible
+site to reach 32 visits must match again, with a common lag, in a
+second trace starting within 2,048 samples. A cancelled trace breaks
+the comparison. For up to 1,024 samples from the second start, only
+that site can use this test to mark changes as periodic. Preserve
+base entry pressure.
+
+If that first site has no qualifying lag in either trace, the same
+comparison can identify a short irregular branch. Require at least
+48 visits, with changes between one third and two thirds of adjacent
+outcomes, inclusive. Require one direct read with a known entry
+address, fewer than 12 instructions, no excess, indirect read or
+divider. For `f` changes and `s` equal pairs allow the smaller of
+12 and `(12*f + s//2)//s` nominal cycles from the second trace,
+normalized in pressure. Skip this allowance for an active guard,
+short path, repeating circuit or periodic branch.
 
 The same trace can measure successive tests of a single loaded
 value. Consider at most eight distinct sites, with no division,
@@ -770,9 +839,13 @@ branch sequences are emitted.
 
 #### Memory access patterns
 
-For each sampled serial hop keep eight bits per distance threshold,
-including near hops. A change of PC or description, or more than
-eight regular samples since the previous hop, starts a new history.
+Keep eight bits per distance threshold for each serial hop site,
+including near hops. Hash the low twelve PC bits times
+`0x9e3779b97f4a7c15` modulo 2⁶⁴ and use the high three bits to
+select one of eight sets. Keep two sites per set and replace the
+older one. A changed description, replacement or gap of more than
+256 regular samples starts a fresh history. After a gap of more than
+eight sampling intervals the immediate pair check also expires.
 Require at least four observations. Count a distant pair as one
 `bounded_hops` event in either of these two ranges, using the
 largest distance in that history.
@@ -785,7 +858,8 @@ largest distance in that history.
 
 On a direct back edge with a non-stack base, omit the delay for the
 same pair of addresses in either order on successive observations.
-Also keep 128 direct-mapped source addresses. Index them by the high
+Also keep two source addresses in each of 128 sets, replacing
+the older entry on a miss. Require the same PC for reuse. Index them by the high
 seven bits of the relative line number times `0x9e3779b97f4a7c15`
 modulo 2⁶⁴. Subtract the first changing component of this history
 before scaling and shifting right six bits. Compare the entire source
@@ -1132,24 +1206,49 @@ this run. The quotient and scaled-read histories are thread-private
 and clear on the same interruptions as the stream history.
 
 For short blocks without a recorded stream or load chain the client also
-checks for a possible memory dependency between SIMD updates. The first
-eligible direct read must feed a vector register, then a store to the
-same address with the same width in that block. Address registers must
-remain unchanged between the accesses. The check follows XMM, YMM and
-ZMM register dependencies through the block, treating a two-source
-self-XOR as a clear. It skips emulation regions, prefetches and stores
-with multiple sources. Register dependencies can overstate overlap
-between individual lanes.
+checks for a possible dependency between SIMD updates. A direct read
+into a vector register must feed a store to the same address with
+the same width. The address registers must survive until the store.
+Skip emulation, prefetches and multiple-source stores. Track the low
+128 bits and the upper part separately. A legacy SSE write preserves
+the upper part and a VEX or EVEX write to XMM clears it. VZEROUPPER
+and VZEROALL affect only registers 0–15. Propagate copies without
+adding depth and recognize constant results as above. Let `d` be the
+number of dependent multi-input operations after the first, capped at
+two. Use zero for a dividing block. Register tracking cannot resolve
+arbitrary lane permutations.
 
-Keep the previous such sample per thread until replay or signal delivery.
-If the PC matches and the register sums differ by at most 64 bytes in
-either direction, use a nominal ten-cycle bound for the current sample.
-For a matching register sum, allow up to fourteen cycles including
-the ordinary read charges. Set `q = max(40, 56 - 2 * reads)` for an
-exact match and `q = 40` for other nearby updates. Add
-`(128 * max(0, q - n - e) + n//2) // n` and cap the total at 2,048.
-This permits intervening samples of other block types. It cannot prove
-that two dynamic accesses use the same byte.
+Keep the PC, description and displacement-free address. A new site,
+a gap of more than eight regular samples, replay or signal delivery
+breaks this history. On one in sixteen phases of a conditional update
+without division, compare with the next visit, allowing one other
+conditional of fewer than twelve instructions with at most one read
+and no division between them. A different update, failed check or
+new sample during the probe cancels the adjacent evidence. Count
+consecutive adjacent matches. Separately, track the most recent two
+distinct words, including adjacent visits. A third restarts the
+two-word interval. Count regular transitions, including the one
+starting a new interval.
+
+After observing an adjacent move, three regular visits in a row to
+one word prompt an immediate adjacent check. Skip this extra check
+if twenty adjacent checks matched or the two-word interval has
+reached twenty transitions. An adjacent match confirms the return
+to a stationary word on the next equal sample. Twenty consecutive
+equal regular transitions also suffice. Movement breaks that run.
+
+* Before observing a move or twenty adjacent matches, require
+  distance at most 64 bytes. Use `q = 40 + 4*d`, or
+  `q = 56 + 4*d - 2*r` for an exact match with fewer than eight reads.
+* With twenty adjacent matches or a confirmed stationary word, use
+  `q = 56 + 4*d - 2*r` even when regular samples are far apart.
+* Otherwise after a move, use `q = 28 + 2*d - 2*r` if the two-word
+  interval covers at least twenty transitions. For a broader sweep
+  retain just the ordinary issue and read costs.
+
+Add `(128 * max(0, q - n - e) + n//2) // n` for a qualifying update
+and cap total pressure at 2,048. These checks cannot establish that
+a particular store actually delayed a later read.
 
 For a conditional branch to an earlier block, a sampled block with zero
 counted reads and no eligible read address may describe its first eligible
