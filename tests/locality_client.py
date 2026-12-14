@@ -77,7 +77,7 @@ table:
     """)
 
 
-def report_for(args, name, binary, live, *, profile=False, latency=False, rep=True):
+def report_for(args, name, binary, live, *, profile=False, latency=False, rep=True, stdin=None):
     with tempfile.TemporaryDirectory() as tmp:
         records = Path(tmp) / "records"
         records.mkdir()
@@ -92,9 +92,10 @@ def report_for(args, name, binary, live, *, profile=False, latency=False, rep=Tr
         if live:
             page.write_bytes(bytes(PAGE.size))
             cmd.extend(["-live_work_v1", page, "-live_work_require_eligible"])
-        with subprocess.Popen([*cmd, "--", binary], stdout=subprocess.PIPE, start_new_session=True) as child:
+        with subprocess.Popen([*cmd, "--", binary], stdin=subprocess.PIPE if stdin is not None else None,
+                              stdout=subprocess.PIPE, start_new_session=True) as child:
             try:
-                stdout, _ = child.communicate(timeout=60)
+                stdout, _ = child.communicate(input=stdin, timeout=60)
             except subprocess.TimeoutExpired:
                 os.killpg(child.pid, signal.SIGKILL)
                 raise
@@ -1105,6 +1106,106 @@ table:
                 any(abs(sample[k] - addresses) > 2 for k in ("blocks", "indirect"))):
             raise ValueError(f"{name}: unexpected memory sample {sample}")
         print(name, "region replacements", regions, "/", addresses)
+
+
+def check_input_phase(args, root):
+    # Test a chosen instruction total on either side of each transition.
+    # Each delay iteration is one tiny block. Loop length cannot affect
+    # the mapping from an instruction position to a sampled block count.
+    def delay(count):
+        assert count >= 3
+        return (f"mov ${(count - 1) // 2}, %r10d\n1: dec %r10d\njnz 1b\n"
+                + ("nop\n" if count % 2 == 0 else ""))
+
+    def fixture(mode, first, end):
+        # Include the syscall in 'first'. Check each result before moving on.
+        fd = "mov %eax, %edi" if mode == "other" else "xor %edi, %edi"
+        if mode == "upper":
+            fd = "movabs $0x100000000, %rdi"  # Linux consumes the low 32 bits.
+        dup = "mov $32, %eax\nxor %edi, %edi\nsyscall\n" if mode == "other" else ""
+        vector = mode == "readv"
+        fault = mode in ("fault", "retry")
+        expect = -14 if fault else 0 if mode == "eof" else 1
+        lead = delay(first - 5 - (3 if dup else 0)) + dup
+        code = f"""{lead}{fd}
+            mov ${19 if vector else 0}, %eax
+            {"mov $1, %esi" if fault else "lea vector(%rip), %rsi" if vector else "lea byte(%rip), %rsi"}
+            mov $1, %edx
+            syscall
+            cmp ${expect}, %rax
+            jne failed
+        """
+        charged = first + 2
+        if mode in ("retry", "again"):
+            code += delay(8192 - 7) + """
+            xor %edi, %edi
+            xor %eax, %eax
+            lea byte(%rip), %rsi
+            mov $1, %edx
+            syscall
+            cmp $1, %rax
+            jne failed
+            """
+            charged += 8192
+        return assemble(root, "input-phase", f"""
+            .text
+            .global _start
+        _start:
+            {code}
+            {delay(end - charged - 3)}
+            xor %edi,%edi
+            mov $60,%eax
+            syscall
+        failed:
+            mov $1,%edi
+            mov $60,%eax
+            syscall
+            .section .rodata
+        vector: .quad byte, 1
+            .bss
+        byte: .skip 1
+        """)
+
+    def check(mode, first, end, count):
+        binary = fixture(mode, first, end)
+        label = f"input-phase-{mode}-{first}-{end}"
+        readings = [report_for(args, label, binary, live, stdin=b"" if mode == "eof" else b"AB")
+                    for live in (False, True)]
+        for report in readings:
+            observed = report["instructions"], report["activity"]["blocks"]
+            if observed != (end, count):
+                raise ValueError(f"{label}: work and samples {observed}, expected {(end, count)}")
+        for key in ("activity", "locality", "rep_locality"):
+            if readings[0][key] != readings[1][key]:
+                raise ValueError(f"{label}: live clock changed {key}")
+
+    # Neither moving the read by one instruction nor reading exactly on
+    # the second sample can remove an observation from a short program.
+    for first in (4095, 4096, 4097):
+        check("read", first, 6000, 2)
+    for mode, first in (("fault", 4096), ("eof", 4096), ("other", 4096),
+                        ("read", 2048), ("readv", 4095), ("again", 4095)):
+        for end in (28500, 30208, 32000):
+            check(mode, first, end, len(list(sample_positions(end))))
+    # The same pending target leaves 2049 or 2048 instructions after
+    # the read. Both cases clamp some gaps but in opposite directions.
+    for first, targets in (
+            (5631, [7680, 11779, 16386, 20993, 25600, 30207]),
+            (5632, [7680, 11280, 15495, 19152, 23040, 26624, 30208])):
+        for previous, target in enumerate(targets, 2):
+            check("read", first, target, previous)
+            check("read", first, target + 1, previous + 1)
+    # The prior targets through the first pending sample stay in place.
+    # Count the intervening steps independently of their precise spacing.
+    for mode, first in (("read", 4096), ("readv", 4097), ("readv", 7680),
+                        ("upper", 8873), ("again", 17321), ("retry", 22991)):
+        success = first + (8192 if mode == "retry" else 0)
+        prior, target = next((i, t) for i, t in enumerate(sample_positions(success + 4608))
+                             if t >= success)
+        count = prior + (6 if target - success <= 2048 else 5)
+        aligned = success + 6 * 4096
+        for delta, extra in ((0, 0), (1, 1), (3584, 1), (3585, 2)):
+            check(mode, first, aligned + delta, count + extra)
 
 
 def check_sample_phase(args, root):
@@ -3391,6 +3492,7 @@ def main():
         check_split_arithmetic(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_sample_phase(args, Path(tmp))
+        check_input_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))
         check_chain_pages(args, Path(tmp))
         check_link_delay(args, Path(tmp))

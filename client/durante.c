@@ -3843,7 +3843,25 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
           x ^= x << 13;
           x ^= x >> 17;
           x ^= x << 5;
-          next += LIVE_WORK_BATCH - 512 + (x >> 22);
+          uint64_t gap = LIVE_WORK_BATCH - 512 + (x >> 22);
+          if (d->locality.align_steps) {
+            /* Leave a feasible gap for every remaining step. On the
+             * final step, both constraints select the exact target. */
+            unsigned left = --d->locality.align_steps;
+            uint64_t span = d->locality.align_target - next;
+            if (span >= (left + 1) * (LIVE_WORK_BATCH - 512) &&
+                span <= (left + 1) * (LIVE_WORK_BATCH + 511)) {
+              if (gap + left * (LIVE_WORK_BATCH + 511) < span)
+                gap = span - left * (LIVE_WORK_BATCH + 511);
+              if (gap + left * (LIVE_WORK_BATCH - 512) > span)
+                gap = span - left * (LIVE_WORK_BATCH - 512);
+              if (!left)
+                x = 1;
+            } else {
+              d->locality.align_steps = 0; /* A skipped target exhausted the slack. */
+            }
+          }
+          next += gap;
         } else {
           x = 1;
           next += LIVE_WORK_BATCH;
@@ -5558,13 +5576,12 @@ static bool lifecycle_syscall(int number) {
 #endif
       ;
 }
+static bool input_syscall(int number) {
+  return (tls_live || static_text_end) && (number == SYS_read || number == SYS_readv);
+}
 static bool filter_syscall(void *ctx, int number) {
   (void)ctx;
-  return protect_meter || live_work || lifecycle_syscall(number);
-}
-/* Only the ordinary static-image live clock initializes static_text_end. */
-static bool static_input_syscall(int number) {
-  return static_text_end && (number == SYS_read || number == SYS_readv);
+  return protect_meter || live_work || input_syscall(number) || lifecycle_syscall(number);
 }
 static bool pre_syscall_body(void *ctx, int number) {
   if (static_text_end && !__atomic_load_n(&static_text_revoked, __ATOMIC_ACQUIRE) &&
@@ -5573,14 +5590,15 @@ static bool pre_syscall_body(void *ctx, int number) {
   thread_data_t *d = thread_state(ctx);
   if (!d)
     fail("syscall without TLS");
-  if (live_work && !lifecycle_syscall(number)) {
-    if (static_input_syscall(number))
-      d->pending_stdin_read = !d->child_pid && dr_syscall_get_param(ctx, 0) == STDIN_FILENO;
+  if (input_syscall(number) || (live_work && !lifecycle_syscall(number))) {
+    if (input_syscall(number) && !d->received_stdin)
+      d->pending_stdin_read = !d->child_pid && (uint32_t)dr_syscall_get_param(ctx, 0) == STDIN_FILENO;
     /* An intercepted syscall terminates its basic block. All prior charges
      * have passed replay correction and the syscall itself has been reached.
      * Flush before it can block indefinitely, even below the usual batch size.
      * Ordinary syscalls have no process lifecycle state to update. */
-    publish_live_work(d, true);
+    if (live_work)
+      publish_live_work(d, true);
     return true;
   }
   /* These transitions can escape the native x86-64 client. Reject them before
@@ -5704,16 +5722,30 @@ static void post_syscall(void *ctx, int number) {
       fail("post syscall without TLS");
     protect_post_syscall(ctx, protected_state);
   }
-  bool ordinary = live_work && !lifecycle_syscall(number);
-  if (ordinary && !static_input_syscall(number))
+  bool input = input_syscall(number);
+  if (live_work && !input && !lifecycle_syscall(number))
     return;
   thread_data_t *d = thread_state(ctx);
   if (!d)
     fail("post syscall without TLS");
   ptr_int_t result = (ptr_int_t)dr_syscall_get_result(ctx);
-  if (ordinary) {
-    if (d->pending_stdin_read && result > 0)
+  if (input) {
+    if (d->pending_stdin_read && result > 0) {
       d->received_stdin = true;
+      /* Align targets to the first successful stdin read, independently
+       * of loader startup work. Keep the original grid for reads during
+       * the initial fixed period. Leave the next sample and live publication
+       * untouched. The following five or six gaps have room to reach the
+       * same target without exceeding either limit on sampling density. */
+      locality_state_t *s = &d->locality;
+      if (tls_live && d->instructions >= LIVE_WORK_BATCH && !d->restart_pc &&
+          !invalid_thread_work(d) &&
+          d->instructions <= UINT64_MAX - 6 * LIVE_WORK_BATCH &&
+          s->next - d->instructions <= LIVE_WORK_BATCH + 511) {
+        s->align_target = d->instructions + 6 * LIVE_WORK_BATCH;
+        s->align_steps = s->next - d->instructions <= LIVE_WORK_BATCH / 2 ? 6 : 5;
+      }
+    }
     d->pending_stdin_read = false;
     return;
   }
@@ -6010,8 +6042,7 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
   raw_tls_enabled = need_slots &&
                     dr_raw_tls_calloc(&raw_tls_register, &raw_tls_offset, raw_tls_slots, 0);
   flat_inline = flat_candidate && raw_tls_enabled;
-  /* Only the adaptive fallback selects entries by static text and stdin.
-   * Keeping static_text_end zero also skips those checks on each syscall. */
+  /* Only the adaptive fallback selects entries by static text. */
   if (!flat_inline && live_work && !latency_bound_enabled && !cache_probe_enabled()) {
     module_data_t *main = dr_get_main_module();
     if (main) {

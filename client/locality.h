@@ -16,6 +16,8 @@ typedef struct {
   uint32_t phase;
   int pending_tag;
   uint16_t pending_prefix;
+  uint8_t align_steps;
+  uint64_t align_target;
   /* Recent hop ranges and the last completed pair for one serial site. */
   app_pc span_pc;
   uint64_t span_start, span_origin, span_tick, prior_from, prior_to;
