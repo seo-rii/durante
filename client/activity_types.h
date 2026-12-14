@@ -151,6 +151,8 @@ typedef struct {
   uint16_t successor_pressure;
   uint8_t deferred_count, deferred_excess, exit_divides;
   bool deferred_window, input_pair, input_pair_unit, long_division, traversal;
+  uint16_t carried_pressure;
+  uint8_t carried_excess;
   app_pc quotient_pc, scaled_pc;
   uint64_t scaled_at;
   uint8_t quotient_run, scaled_run;

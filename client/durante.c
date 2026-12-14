@@ -3057,6 +3057,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   }
   if (last) {
+    if (last == pc && !due) {
+      s->sum.pressure_x128 += s->carried_pressure;
+      s->sum.excess_x4 += s->carried_excess;
+    }
     if (s->probe.pc == last && !s->probe.gap) {
       loop_history_t *h = divides_in(s->probe.desc) ? &s->division : branch_period(s, last);
       if (!due && pc != last) {
@@ -3155,6 +3159,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint32_t encoded = path_encoding(boundary_reads(d), &desc);
   uint32_t word = path_reads(encoded, desc);
   uint32_t raw = word;
+  bool carried = count < ACT_BRANCH_WINDOW && word == ACT_CARRIED_READ;
+  if (carried)
+    word = 1;
   if (count <= 255 && !divides_in(desc) && (word & ~ACT_ADDRESS_MASK) == (ACT_EXIT_UPDATE | 1u))
     word = ACT_EXIT | (word & ACT_ADDRESS_MASK) | 1u;
   if (count <= 7 && !divides_in(desc) && forward_read(word))
@@ -3246,6 +3253,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (!due)
     return;
   ++s->sum.blocks;
+  s->carried_pressure = 0;
+  s->carried_excess = 0;
   if (next_row) {
     uint64_t width = sampled_reg(d, (raw >> ACT_INDEX) & 15) << ((raw >> ACT_SCALE) & 3);
     if (width) {
@@ -3358,6 +3367,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     s->update_pc = pc;
     s->update_at = value;
   }
+  if (carried) {
+    /* A search can repeatedly fall through the conditional block
+     * without ever following its self-edge. Keep the base work even
+     * then. Reserve only the difference of rounded, capped costs. */
+    unsigned full = (numerator + count / 2) / count;
+    unsigned base = (numerator - 128 * excess + count / 2) / count;
+    uint64_t without = pressure - (full - base);
+    if (without < PRESSURE_LIMIT)
+      s->carried_pressure = (pressure < PRESSURE_LIMIT ? pressure : PRESSURE_LIMIT) - without;
+  }
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
 
@@ -3401,7 +3420,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     unsigned room = PRESSURE_LIMIT - pressure;
     s->successor_pressure = extra < room ? extra : room;
   }
-  s->sum.pressure_x128 += pressure;
+  s->sum.pressure_x128 += pressure - s->carried_pressure;
   unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
   bool no_address = base == DR_REG_RSP - DR_REG_RAX && index == base;
   /* Only a change of successor spends this allowance. Use a fixed
@@ -3516,8 +3535,12 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   if (defer)
     s->deferred_window = offset < 4;
-  else if (offset < 4)
-    s->sum.excess_x4 += excess;
+  else if (offset < 4) {
+    if (carried)
+      s->carried_excess = excess;
+    else
+      s->sum.excess_x4 += excess;
+  }
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
   if (no_address) {
     if (entry_desc != desc) {

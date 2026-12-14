@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from live_work_client import PAGE, compare_page
+from locality_carried import check_carried_reads
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from collect import collect
@@ -3491,6 +3492,7 @@ def main():
         check_divider_lanes(args, Path(tmp))
         check_split_arithmetic(args, Path(tmp))
         check_activity(args, Path(tmp))
+        check_carried_reads(args, Path(tmp), assemble, check_modes, sample_positions)
         check_sample_phase(args, Path(tmp))
         check_input_phase(args, Path(tmp))
         check_exit_chain(args, Path(tmp))

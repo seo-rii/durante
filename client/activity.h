@@ -303,6 +303,7 @@ enum {
   ACT_DIRECT_JUMP = ACT_LATCH | ACT_TRIP, ACT_TRANSFER_X4 = 7,
   ACT_BACK_JUMP = ACT_DIRECT_JUMP | ACT_TRIP_RDX,
   ACT_CALL = ACT_LATCH | ACT_TRIP_RDX, ACT_RETURN = ACT_LATCH | ACT_TRIP_EARLY,
+  ACT_CARRIED_READ = ACT_LATCH | ACT_TRIP_RDX | ACT_TRIP_EARLY | 1,
   /* Outside divisions, zero units flag a branch keyed by a direct
    * address. A nonzero scale in the high two bits indicates a loaded
    * base plus an entry index. Preserve any second-field table tag. */
@@ -1737,6 +1738,13 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
              !excess && *loads >= divs && *loads <= 255)
       *loads |= division_lookups(bb, modified);
   }
+  /* With one read and no other allowance, the self-loop excess is
+   * solely a recurrence. Preserve SETcc costs, stores, divider work
+   * and every existing address or stream observation. */
+  if (streams && target == first_pc && excess && !divs && !stores && !materialized &&
+      count < ACT_BRANCH_WINDOW && modified != UINT32_MAX && *loads == 1 &&
+      address == ACT_NO_ADDRESS)
+    *loads = ACT_CARRIED_READ;
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;

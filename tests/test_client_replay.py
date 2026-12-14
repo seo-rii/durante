@@ -3276,6 +3276,25 @@ static void check_update_samples(void *ctx, byte *routine) {
             assert(!d.activity.update_pc && !d.activity.pending);
         }
     }
+    /* Credit a carried read only on its immediate self-edge. A replay
+     * to that very address still breaks the observation. */
+    for (unsigned clear = 0; clear < 2; ++clear) {
+        memset(&tables, 0, sizeof(tables));
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)ACT_CARRIED_READ << 32;
+        uint32_t desc = tag | 8 | (16u << ACT_EXCESS);
+        observe_activity(&d, desc, ENTRY_PC, true, 8);
+        assert(d.activity.pending == ENTRY_PC && d.activity.carried_pressure == 256);
+        assert(d.activity.sum.pressure_x128 == 48 && !d.activity.sum.excess_x4);
+        if (clear)
+            clear_pending_samples(&d);
+        observe_activity(&d, desc, ENTRY_PC, false, 8);
+        assert(d.activity.sum.pressure_x128 == (clear ? 48 : 304));
+        assert(d.activity.sum.excess_x4 == (clear ? 0 : 16));
+    }
+
     /* A changing successor and a stationary update share one cap. */
     {
         memset(&tables, 0, sizeof(tables));
