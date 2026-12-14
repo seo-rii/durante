@@ -149,12 +149,23 @@ static inline bool durante_clears_gpr(instr_t *ins) {
          opnd_get_reg(a) == opnd_get_reg(b);
 }
 
-/* Self-XOR breaks the vector dependency just as it does for an
- * integer register. The separate version-1 counter stays unchanged. */
+/* Equal vector inputs yield a constant for these bitwise and integer
+ * operations. Exclude merged lanes and floating-point arithmetic.
+ * The separate version-1 counter stays unchanged. */
 static inline bool durante_clears_vector(instr_t *ins) {
   switch (instr_get_opcode(ins)) {
   case OP_pxor: case OP_xorps: case OP_xorpd: case OP_vpxor:
   case OP_vxorps: case OP_vxorpd: case OP_vpxord: case OP_vpxorq:
+  case OP_pandn: case OP_vpandn: case OP_vpandnd: case OP_vpandnq:
+  case OP_andnps: case OP_andnpd: case OP_vandnps: case OP_vandnpd:
+  case OP_psubb: case OP_psubw: case OP_psubd: case OP_psubq:
+  case OP_vpsubb: case OP_vpsubw: case OP_vpsubd: case OP_vpsubq:
+  case OP_psubsb: case OP_psubsw: case OP_psubusb: case OP_psubusw:
+  case OP_vpsubsb: case OP_vpsubsw: case OP_vpsubusb: case OP_vpsubusw:
+  case OP_pcmpeqb: case OP_pcmpeqw: case OP_pcmpeqd: case OP_pcmpeqq:
+  case OP_vpcmpeqb: case OP_vpcmpeqw: case OP_vpcmpeqd: case OP_vpcmpeqq:
+  case OP_pcmpgtb: case OP_pcmpgtw: case OP_pcmpgtd: case OP_pcmpgtq:
+  case OP_vpcmpgtb: case OP_vpcmpgtw: case OP_vpcmpgtd: case OP_vpcmpgtq:
     return instr_num_srcs(ins) == 2 && opnd_is_reg(instr_get_src(ins, 0)) &&
            opnd_same(instr_get_src(ins, 0), instr_get_src(ins, 1));
   default:

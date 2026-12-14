@@ -241,25 +241,72 @@ static bool vector_accumulator(instrlist_t *bb, instr_t *read) {
   return carry != 0;
 }
 
-/* Only trace a matching read and write. Follow register dependencies
- * through copies and arithmetic, without claiming to resolve individual
- * vector lanes. A self-XOR breaks the dependency. */
-static bool vector_update(instr_t *read, instr_t *write) {
+/* Trace the low 128 bits and, on wide updates, the upper part
+ * separately. A legacy SSE write preserves the upper bits. VEX and
+ * EVEX writes to an XMM register clear them. This is still a register
+ * dependency check and does not try to decode arbitrary shuffles. */
+static unsigned vector_path(instr_t *read, instr_t *write, bool upper) {
   unsigned live = vector_bit(instr_get_dst(read, 0));
+  /* Track at least one, two or three dependent combines. Register
+   * copies propagate each level without extending the path. */
+  unsigned one = 0, two = 0, three = 0;
   for (instr_t *in = instr_get_next(read); in != write && live; in = instr_get_next(in)) {
-    unsigned dst = 0;
-    for (int j = 0; j < instr_num_dsts(in); ++j)
-      dst |= vector_bit(instr_get_dst(in, j));
+    int opcode = instr_get_opcode(in);
+    if (opcode == OP_vzeroall || (upper && opcode == OP_vzeroupper)) {
+      /* The operand-free AVX instructions only affect registers 0..15. */
+      live &= ~0xffffu;
+      one &= live;
+      two &= live;
+      three &= live;
+      continue;
+    }
+    unsigned dst = 0, zero = 0;
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      opnd_t out = instr_get_dst(in, j);
+      unsigned bit = vector_bit(out);
+      if (upper && bit && reg_is_strictly_xmm(opnd_get_reg(out))) {
+        if (cpu_policy_avx_opcode(in))
+          zero |= bit;
+      } else
+        dst |= bit;
+    }
+    if (zero) {
+      live &= ~zero;
+      one &= live;
+      two &= live;
+      three &= live;
+    }
     if (!dst)
       continue;
     unsigned src = 0;
-    for (int j = 0; j < instr_num_srcs(in); ++j)
-      src |= vector_bit(instr_get_src(in, j));
+    for (int j = 0; j < instr_num_srcs(in); ++j) {
+      opnd_t input = instr_get_src(in, j);
+      unsigned bit = vector_bit(input);
+      if (!upper || (bit && !reg_is_strictly_xmm(opnd_get_reg(input))))
+        src |= bit;
+    }
     if (durante_clears_vector(in))
       src = 0;
+    bool combine = instr_num_srcs(in) > 1;
+    three = (three & ~dst) | ((combine ? two : three) & src ? dst : 0);
+    two = (two & ~dst) | ((combine ? one : two) & src ? dst : 0);
+    one = (one & ~dst) | ((combine ? live : one) & src ? dst : 0);
     live = (live & ~dst) | (live & src ? dst : 0);
   }
-  return (live & vector_bit(instr_get_src(write, 0))) != 0;
+  unsigned stored = vector_bit(instr_get_src(write, 0));
+  return (live & stored) ? 1 + !!(two & stored) + !!(three & stored) : 0;
+}
+
+static unsigned vector_update(instr_t *read, instr_t *write) {
+  unsigned depth = vector_path(read, write, false);
+  if (depth < 3 && vector_bit(instr_get_src(write, 0)) &&
+      !reg_is_strictly_xmm(opnd_get_reg(instr_get_dst(read, 0))) &&
+      !reg_is_strictly_xmm(opnd_get_reg(instr_get_src(write, 0)))) {
+    unsigned upper = vector_path(read, write, true);
+    if (upper > depth)
+      depth = upper;
+  }
+  return depth;
 }
 
 /* A second stream without a first is reserved for special samples.
@@ -286,6 +333,7 @@ enum {
 };
 
 enum {
+  ACT_SIMD_SHIFT = 26, ACT_SIMD_DEPTH = 3u << ACT_SIMD_SHIFT,
   ACT_SIMD_UPDATE = 1u << 20, ACT_LOOP_STORE = 1u << 21, ACT_SCALED_READ = 1u << 22,
   ACT_REMAINDER = 1u << 23, ACT_PARITY = 1u << 24, ACT_EXIT = 1u << 31,
   ACT_TRIP = 1u << 25, ACT_TRIP_RDX = 1u << 26, ACT_TRIP_EARLY = 1u << 27,
@@ -1171,7 +1219,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
   unsigned vector_address = 0, retained_bits = 0, lost = 0;
   instr_t *retained_read = NULL;
   uint32_t retained = ACT_NO_ADDRESS;
-  bool update = false;
+  unsigned update = 0;
   instr_t *last = instrlist_last_app(bb);
   bool conditional = last && instr_is_cbr(last);
   bool jump = streams && last && instr_is_ubr(last);
@@ -1196,7 +1244,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     /* A later store may replace the result before the next load. */
     if (update && instr_writes_memory(in)) {
       vector_read = NULL;
-      update = false;
+      update = 0;
     }
     if (streams && (conditional || jump) && instr_writes_memory(in)) {
       ++stores;
@@ -1328,8 +1376,8 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
           opnd_is_near_base_disp(dst) && !opnd_is_disp_short_addr(dst) &&
           opnd_get_segment(dst) == DR_REG_NULL && instr_writes_memory(in) &&
           instr_num_srcs(in) == 1 && opnd_get_size(selected) == opnd_get_size(dst) &&
-          opnd_same_address(selected, dst) && vector_update(vector_read, in))
-        update = true;
+          opnd_same_address(selected, dst))
+        update = vector_update(vector_read, in);
       unsigned bit = gpr_bit(dst);
       if (!bit)
         continue;
@@ -1507,7 +1555,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     *loads = ACT_LOOP_STORE;
   }
   if (update && *loads <= 255 && modified != UINT32_MAX)
-    *loads |= ACT_SIMD_UPDATE;
+    *loads |= ACT_SIMD_UPDATE | ((divs ? 0u : update - 1) << ACT_SIMD_SHIFT);
   /* Prefer two record bases with equal displacements over the
    * last lookup alone. Use the successor registers when available,
    * saving the second base only if a subsequent write kills it.

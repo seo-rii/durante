@@ -183,8 +183,11 @@ typedef struct {
   activity_site_t index_site;
   uint64_t index_at, index_value, second_index;
   uint8_t index_far; /* One bit per observed index. */
-  app_pc update_pc;
-  uint64_t update_at;
+  activity_site_t update;
+  uint64_t update_at, update_other, update_tick;
+  uint8_t update_run, update_span, update_wait;
+  uint8_t update_still;
+  bool update_moved;
   app_pc store_pc;
   uint64_t store_tick;
   activity_tables_t *tables;

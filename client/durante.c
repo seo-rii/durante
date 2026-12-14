@@ -3046,6 +3046,55 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
     add_load_delay(s, cycles, n);
 }
 
+/* A sweep can wrap between samples. Require a run of repeated
+ * addresses before extending the forwarding charge beyond the range
+ * of the usual proximity check. */
+enum { UPDATE_PAIRS = 20 };
+
+/* After a sweep, three ordinary visits to the same word warrant
+ * one adjacent check. Keep the longer window where a two-word
+ * history already makes this coincidence likely. A confirmed
+ * stationary chain needs no extra check. */
+SCALAR static inline bool confirm_update(const activity_state_t *s) {
+  return s->update_moved && s->update_still == 2 &&
+         s->update_span < UPDATE_PAIRS && s->update_run < UPDATE_PAIRS;
+}
+
+/* Compare adjacent iterations on a subset of vector updates. An index
+ * block can separate them. A pair that spans another sample, a restart,
+ * a different update, or more than one short branch is inconclusive. */
+SCALAR static void follow_update(thread_data_t *d, app_pc pc, uint32_t desc, bool due) {
+  activity_state_t *s = &d->activity;
+  if (!due && pc && !invalid_thread_work(d)) {
+    uint32_t raw = boundary_reads(d);
+    if (matching_site(&s->update, pc, desc, raw)) {
+      uint64_t next = read_base(d, desc);
+      if (s->update_at != next) {
+        s->update_moved = true;
+        s->update_still = s->update_run = 0;
+        if (next != s->update_other) {
+          s->update_other = next;
+          s->update_span = 0;
+        }
+      } else {
+        if (confirm_update(s))
+          s->update_still = UPDATE_PAIRS;
+        if (s->update_run < UPDATE_PAIRS)
+          ++s->update_run;
+      }
+      s->update_wait = 0;
+      return;
+    }
+    if (s->update_wait == 2 && pc != s->update.pc && (desc & ACT_BRANCH) &&
+        (desc & 255) < ACT_BRANCH_WINDOW && !divides_in(desc) && path_reads(raw, desc) <= 1) {
+      s->update_wait = 1;
+      return;
+    }
+  }
+  s->update_wait = s->update_span = s->update_run = s->update_still = 0;
+  s->update_moved = false;
+}
+
 SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due,
                                     unsigned count) {
   activity_state_t *s = &d->activity;
@@ -3218,7 +3267,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   } else if (count == 2 && word == ACT_LATCH) {
     word = 0;
   }
-  bool update = count <= 255 && (word & ~255u) == ACT_SIMD_UPDATE;
+  bool update = count <= 255 && (word & ~(255u | ACT_SIMD_DEPTH)) == ACT_SIMD_UPDATE;
   bool store = count <= 255 && word == ACT_LOOP_STORE;
   bool special = count <= 255 && !(word & ACT_FIRST_STREAM);
   uint32_t late = (vector || (special && (word & ACT_EXIT))) ? word : 0;
@@ -3356,16 +3405,53 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       }
   }
   if (update && (desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) {
-    /* Nearby vector updates can serialize across blocks. Allow ten
-     * cycles, or fourteen including reads for a stationary address.
-     * Apply this before reserving room for a change of successor. */
+    /* Track the last two distinct destinations. A third breaks the
+     * evidence for two independent forwarding chains. */
     uint64_t value = read_base(d, desc);
+    bool same_update = s->sum.blocks - s->update_tick <= 8 &&
+                       matching_site(&s->update, pc, desc, raw);
+    /* A sweep may become stationary. Check both consecutive
+     * sample locations and an adjacent iteration in the same run. */
+    if (!same_update || s->update_at != value)
+      s->update_still = 0;
+    else if (s->update_still < UPDATE_PAIRS)
+      ++s->update_still;
+    if (!same_update) {
+      s->update_moved = false;
+      s->update_run = s->update_span = 0;
+      s->update_other = value;
+    } else {
+      if (value != s->update_at) {
+        if (value != s->update_other)
+          s->update_span = 0;
+        s->update_other = s->update_at;
+      }
+      if (s->update_span < UPDATE_PAIRS)
+        ++s->update_span;
+    }
     unsigned bound = count + excess;
-    unsigned target = value == s->update_at && loads < 8 ? 56 - 2 * loads : 40;
-    if (bound < target && pc == s->update_pc && stream_distance(value, s->update_at) <= 64)
+    unsigned depth = (raw & ACT_SIMD_DEPTH) >> ACT_SIMD_SHIFT;
+    unsigned target = 0;
+    if (s->update_run >= UPDATE_PAIRS || s->update_moved) {
+      /* Allow the issue and read costs to overlap forwarding. A
+       * changing destination can hide the latency entirely unless
+       * we see just two words over a sustained interval. */
+      unsigned work = 4 * (14 + depth);
+      if (s->update_run < UPDATE_PAIRS && s->update_still < UPDATE_PAIRS)
+        work = s->update_span >= UPDATE_PAIRS ? work / 2 : 0;
+      if (work > 2 * loads)
+        target = work - 2 * loads;
+    } else if (same_update && stream_distance(value, s->update_at) <= 64) {
+      target = (value == s->update_at && loads < 8 ? 56 - 2 * loads : 40) + 4 * depth;
+    }
+    if (bound < target)
       pressure += (128 * (target - bound) + count / 2) / count;
-    s->update_pc = pc;
+    s->update = (activity_site_t){pc, desc, raw};
+    s->update_tick = s->sum.blocks;
     s->update_at = value;
+    if ((desc & ACT_BRANCH) && !divides_in(desc) &&
+        (!(d->locality.phase & 15) || confirm_update(s)))
+      s->update_wait = 2;
   }
   if (carried) {
     /* A search can repeatedly fall through the conditional block
@@ -3869,6 +3955,8 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
   }
   if (tls_live && d->activity.link.site.pc)
     follow_link(d, tag < 0 ? NULL : first_pc, desc, sample);
+  if (tls_live && d->activity.update_wait)
+    follow_update(d, first_pc, desc, sample);
   if (tls_live && (sample || d->activity.pending))
     observe_activity(d, desc, first_pc, sample, (unsigned)count);
   /* Keep the sampling cadence independent of whether syscall/REP work
@@ -3920,7 +4008,7 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
       goto blocked;
   }
   if (tls_live && (d->activity.pending || d->activity.probe.gap || d->activity.scan.active ||
-                   d->activity.circuit_next || d->activity.link.site.pc))
+                   d->activity.circuit_next || d->activity.update_wait || d->activity.link.site.pc))
     goto blocked;
   /* A permanently invalid thread can no longer publish. Other threads sharing
    * its page still publish their own deltas. Reserve room for the largest BB. */
@@ -4806,7 +4894,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.successor_pressure = 0;
   d->activity.exit_seen = d->activity.exit_near = d->activity.exit_far = 0;
   d->activity.index_site.pc = NULL;
-  d->activity.update_pc = NULL;
+  d->activity.update.pc = NULL;
+  d->activity.update_wait = 0;
   d->activity.store_pc = NULL;
   d->activity.quotient_pc = NULL;
   d->activity.check_pending = false;
