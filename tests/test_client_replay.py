@@ -2226,9 +2226,9 @@ static void check_bounded_hops(void) {
     const unsigned step = 1u << 18;
     unsigned hits = 0, cost = 0;
     for (unsigned i = 0; i < 24; ++i) {
-        /* Gaps of eight samples preserve a site. Nine do not.
-         * Reset after a PC change, a tag change and replay. */
-        d.activity.sum.blocks += i == 4 ? 8 : i == 9 ? 9 : 1;
+        /* Reuse a hot pair across eight samples. Preserve the range
+         * across 256 but reset on 257, a new site, another tag or replay. */
+        d.activity.sum.blocks += i == 4 ? 8 : i == 8 ? 256 : i == 9 ? 257 : 1;
         if (i == 21)
             clear_pending_samples(&d);
         app_pc pc = i < 13 ? ENTRY_PC : ENTRY_PC + 8;

@@ -3601,6 +3601,32 @@ SCALAR static bool first_chain_page(activity_tables_t *t, uint64_t address) {
   return first;
 }
 
+/* Hash just the page offset so relocating the executable cannot
+ * change which sites compete. Two interleaved walks can keep both
+ * histories even if the offsets collide. Forget idle histories. */
+SCALAR static hop_window_t *recent_hops(activity_tables_t *t, app_pc pc, int tag,
+                                        uint64_t index, uint64_t tick) {
+  uint64_t hash = ((ptr_uint_t)pc & 4095) * UINT64_C(0x9e3779b97f4a7c15);
+  hop_window_t *pair = t->hop[hash >> (64 - HOP_SET_BITS)];
+  hop_window_t *w = pair;
+  if (pair[0].pc != pc && (pair[1].pc == pc ||
+      (pair[0].pc && (!pair[1].pc || pair[1].tick < pair[0].tick))))
+    ++w;
+  if (w->pc != pc || w->tag != tag || tick - w->tick > HOP_AGE) {
+    w->pc = pc;
+    w->tag = tag;
+    w->origin = index;
+    w->start = tick;
+    w->span_16k = w->span_64k = w->span_256k = w->span_512k = w->span_1m = 0;
+    w->span_8m = 1u << 4;
+    w->prior_pair = false;
+  }
+  if (tick - w->tick > 8)
+    w->prior_pair = false;
+  w->tick = tick;
+  return w;
+}
+
 /* Use the sampled register only while on the private boundary stack. A
  * fixed base and displacement cancel, so no application address is exposed
  * or dereferenced. Compare the byte distance on the 64-bit address ring. */
@@ -3707,25 +3733,17 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
     /* A long traversal may stay within one small part of a large
      * allocation at a time. Track the largest range in the last eight
      * completed hops at this site, including near ones. Require four
-     * observations after any gap before discounting a distant hop. */
+     * observations after a reset before discounting a distant hop. */
     uint64_t distance = delta < 0 - delta ? delta : 0 - delta;
     uint64_t tick = d->activity.sum.blocks;
-    if (s->span_pc != pending || s->span_tag != s->pending_tag || tick - s->span_tick > 8) {
-      s->prior_pair = false;
-      s->span_16k = s->span_64k = s->span_256k = s->span_512k = s->span_1m = 0;
-      s->span_start = tick;
-      s->span_origin = s->pending_index;
-      s->span_8m = 1u << 4;
-      s->span_pc = pending;
-      s->span_tag = s->pending_tag;
-    }
-    s->span_tick = tick;
-    s->span_16k = (s->span_16k << 1) | (distance >= 16384);
-    s->span_64k = (s->span_64k << 1) | (distance >= 65536);
-    s->span_256k = (s->span_256k << 1) | (distance >= 262144);
-    s->span_512k = (s->span_512k << 1) | (distance >= 524288);
-    s->span_1m = (s->span_1m << 1) | (distance >= 1048576);
-    s->span_8m = (s->span_8m << 1) | (distance >= 8388608);
+    activity_tables_t *t = d->activity.tables;
+    hop_window_t *w = recent_hops(t, pending, s->pending_tag, s->pending_index, tick);
+    w->span_16k = (w->span_16k << 1) | (distance >= 16384);
+    w->span_64k = (w->span_64k << 1) | (distance >= 65536);
+    w->span_256k = (w->span_256k << 1) | (distance >= 262144);
+    w->span_512k = (w->span_512k << 1) | (distance >= 524288);
+    w->span_1m = (w->span_1m << 1) | (distance >= 1048576);
+    w->span_8m = (w->span_8m << 1) | (distance >= 8388608);
     /* A pair of hot nodes can be far apart. Compare both addresses
      * at the same instruction, in either order. Include the invariant
      * register so equal indices in different arrays do not alias.
@@ -3737,37 +3755,42 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
       uint64_t to = sampled_reg(d, (payload >> ACT_BASE) & 15) +
                     (sampled_reg(d, (payload >> ACT_INDEX) & 15) << ((payload >> ACT_SCALE) & 3));
       uint64_t from = to - delta;
-      hot = s->prior_pair && ((s->prior_from == from && s->prior_to == to) ||
-                              (s->prior_from == to && s->prior_to == from));
+      hot = w->prior_pair && ((w->prior_from == from && w->prior_to == to) ||
+                              (w->prior_from == to && w->prior_to == from));
       /* Hash relative lines so relocating the array does not change
        * collisions. Require the complete source address before treating
        * a short rotation as local. A collision can only lose a hit. */
-      uint64_t line = ((s->pending_index - s->span_origin) << shift) >> 6;
+      uint64_t line = ((s->pending_index - w->origin) << shift) >> 6;
       unsigned slot = line * UINT64_C(0x9e3779b97f4a7c15) >> (64 - CHAIN_LINE_BITS);
-      activity_tables_t *t = d->activity.tables;
-      uint64_t before = t->chain_lines[slot].tick;
-      if (before && before >= s->span_start && t->chain_lines[slot].source == from) {
-        hot |= tick - before <= 8;
-        reused = tick - before <= 256;
+      /* Two walks with the same shape produce identical relative
+       * lines. Retain their histories without sharing reuse credit. */
+      hop_line_t *pair = t->chain_lines[slot], *entry = pair;
+      if ((pair[0].pc != pending || pair[0].source != from) &&
+          ((pair[1].pc == pending && pair[1].source == from) || pair[1].tick < pair[0].tick))
+        ++entry;
+      if (entry->pc == pending && entry->source == from && entry->tick >= w->start) {
+        hot |= tick - entry->tick <= 8;
+        reused = tick - entry->tick <= HOP_AGE;
       }
-      t->chain_lines[slot].source = from;
-      t->chain_lines[slot].tick = tick;
-      s->prior_from = from;
-      s->prior_to = to;
-      s->prior_pair = true;
+      entry->pc = pending;
+      entry->source = from;
+      entry->tick = tick;
+      w->prior_from = from;
+      w->prior_to = to;
+      w->prior_pair = true;
     } else {
-      s->prior_pair = false;
+      w->prior_pair = false;
     }
-    if (far && !s->span_8m) {
-      if (!s->span_16k) {
+    if (far && !w->span_8m) {
+      if (!w->span_16k) {
         ++d->activity.sum.bounded_hops;
       } else if (!(payload & LOCALITY_UNROLLED)) {
         /* One dependent load per block. Use an instruction-normalized
          * delay instead of multiplying by unrelated region insertions. */
         ++d->activity.sum.bounded_hops;
         if (!hot) {
-          unsigned cycles = s->span_1m ? 64 : s->span_512k ? 48 : s->span_256k ? 32 :
-                            s->span_64k ? 16 : 8;
+          unsigned cycles = w->span_1m ? 64 : w->span_512k ? 48 : w->span_256k ? 32 :
+                            w->span_64k ? 16 : 8;
           if (reused && cycles > 8)
             cycles = 8;
           add_load_delay(&d->activity, cycles, 1 + ((payload & 255) >> LOCALITY_COUNT_SHIFT));
@@ -4771,7 +4794,9 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
 
 static void clear_pending_samples(thread_data_t *d) {
   d->locality.pending_pc = NULL;
-  d->locality.span_pc = NULL;
+  if (d->activity.tables)
+    for (unsigned i = 0; i < (1 << HOP_SET_BITS); ++i)
+      d->activity.tables->hop[i][0].pc = d->activity.tables->hop[i][1].pc = NULL;
   d->activity.pending = NULL;
   d->activity.link.site.pc = NULL;
   d->activity.stream_word = 0;

@@ -12,7 +12,7 @@ typedef struct {
 enum {
   BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
   EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048,
-  CHAIN_LINE_BITS = 7, ROW_BITS = 6
+  CHAIN_LINE_BITS = 7, ROW_BITS = 6, HOP_SET_BITS = 3, HOP_AGE = 256
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
 
@@ -77,6 +77,21 @@ enum { GUARD_SITES = 8, CIRCUIT_LENGTH = 256, CIRCUIT_GAP = 1024, CIRCUIT_CHANGE
 _Static_assert(CIRCUIT_LENGTH - 1 <= UINT8_MAX, "prefix lengths must fit");
 
 typedef struct {
+  /* Recent hop ranges and the last completed pair for one serial site. */
+  app_pc pc;
+  uint64_t start, origin, tick, prior_from, prior_to;
+  int tag;
+  uint8_t span_16k, span_64k, span_256k, span_512k, span_1m, span_8m;
+  bool prior_pair;
+} hop_window_t;
+
+typedef struct {
+  app_pc pc;
+  uint64_t source, tick;
+} hop_line_t;
+
+typedef struct {
+  hop_window_t hop[1 << HOP_SET_BITS][2];
   activity_site_t circuit[CIRCUIT_LENGTH];
   uint8_t prefix[CIRCUIT_LENGTH], member[BRANCH_SLOTS];
   branch_slot_t history[BRANCH_SLOTS];
@@ -91,7 +106,7 @@ typedef struct {
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   row_history_t rows[1 << ROW_BITS];
   uint64_t chain_pages[64];
-  struct { uint64_t source, tick; } chain_lines[1 << CHAIN_LINE_BITS];
+  hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
 } activity_tables_t;
 
 /* Only aggregate byte counts leave the client. Absolute addresses live

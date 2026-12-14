@@ -18,12 +18,6 @@ typedef struct {
   uint16_t pending_prefix;
   uint8_t align_steps;
   uint64_t align_target;
-  /* Recent hop ranges and the last completed pair for one serial site. */
-  app_pc span_pc;
-  uint64_t span_start, span_origin, span_tick, prior_from, prior_to;
-  int span_tag;
-  uint8_t span_16k, span_64k, span_256k, span_512k, span_1m, span_8m;
-  bool prior_pair;
 } locality_state_t;
 
 static bool add_locality(locality_counts_t *to, const locality_counts_t *from) {
