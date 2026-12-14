@@ -1904,14 +1904,29 @@ SCALAR static uint32_t loop_value(const thread_data_t *d, const loop_probe_t *p)
   return (uint32_t)sampled_reg(d, p->word & ACT_TRIP_RDX ? DR_REG_RDX - DR_REG_RAX : 0);
 }
 
+SCALAR static inline bool register_loop(uint32_t word) {
+  return (word & ~(255u << ACT_BASE)) == ACT_REGISTER_LOOP;
+}
+
 SCALAR static void loop_exit(thread_data_t *d, app_pc pc) {
   loop_probe_t *p = &d->activity.probe;
   p->gap = 1;
   p->visits = 0;
   p->prev = pc;
   p->repeats = 0;
-  if (divides_in(p->desc))
+  if (divides_in(p->desc)) {
     p->value = loop_value(d, p);
+  } else if (register_loop(p->word)) {
+    if (!p->first_visits) {
+      p->exit = pc;
+      p->reset = true;
+    } else {
+      p->first_operand[0] = p->operand[0];
+      p->first_operand[1] = p->operand[1];
+    }
+    p->operand[0] = (uint32_t)sampled_reg(d, (p->word >> ACT_BASE) & 15);
+    p->operand[1] = (uint32_t)sampled_reg(d, (p->word >> ACT_INDEX) & 15);
+  }
 }
 
 SCALAR static void stop_probe(loop_probe_t *p) {
@@ -1922,11 +1937,14 @@ SCALAR static void stop_probe(loop_probe_t *p) {
 }
 
 SCALAR static loop_history_t *branch_period(activity_state_t *s, app_pc pc) {
+  if (pc == s->restarted.pc)
+    return &s->restarted;
   return pc == s->companion.pc ? &s->companion : &s->period;
 }
 
 /* A divide probe admits eight intervening entries and 32 iterations.
- * A pair of non-dividing loops gets 32 entries in total per traversal. */
+ * A pair of loops or a register restart gets 32 entries per traversal,
+ * including the gap. A register restart allows at most eight gap entries. */
 SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
   loop_probe_t *p = &s->probe;
@@ -1970,10 +1988,21 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
     if (p->desc != desc || p->word != boundary_reads(d))
       goto done;
     if (!p->visits) {
-      /* A divider result surviving across the gap may still be on
-       * the critical path. Other loops need a second self-loop. */
-      if (division ? loop_value(d, p) == p->value : !p->repeats)
-        goto done;
+      /* Compare the low halves at exit and reentry. Preserve the
+       * entire latency when even one carried register survives. */
+      if (division) {
+        if (loop_value(d, p) == p->value)
+          goto done;
+      } else if (!p->repeats) {
+        if (!register_loop(p->word) || p->other || p->gap > 8)
+          goto done;
+        uint32_t a = (uint32_t)sampled_reg(d, (p->word >> ACT_BASE) & 15);
+        uint32_t b = (uint32_t)sampled_reg(d, (p->word >> ACT_INDEX) & 15);
+        if (p->operand[0] == a || p->operand[1] == b)
+          p->reset = false;
+        p->operand[0] = a;
+        p->operand[1] = b;
+      }
       p->value = 0;
     }
     if (++p->visits <= 32 && (division || p->gap + p->visits <= 32))
@@ -1992,15 +2021,49 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
     p->prev = pc;
     if (++p->gap <= (division ? 8 : 31))
       return;
+  } else if (register_loop(p->word) && !p->other && pc != p->exit) {
+    goto done;
   } else if (!p->first_visits) {
     p->first_visits = p->visits;
     p->first_gap = p->gap;
     p->first_repeats = p->repeats;
     loop_exit(d, pc);
     return;
+  } else if (!division && !p->other && register_loop(p->word)) {
+    /* Compare two complete traversals, then repeat the comparison
+     * at a separate target. Check both unrelated and carried starts. */
+    loop_history_t *h = &s->restarted;
+    int change = p->visits - p->first_visits;
+    bool regular = change >= -1 && change <= 1;
+    if (p->gap != p->first_gap || p->visits < 4 || p->first_visits < 4)
+      goto done;
+    /* A changed value can still depend on the previous result.
+     * Require each fresh operand to repeat its initial value or
+     * to equal the trip count in both complete traversals. */
+    for (unsigned i = 0; i < 2; ++i)
+      if (p->first_operand[i] != p->operand[i] &&
+          (p->first_operand[i] != p->first_visits || p->operand[i] != p->visits))
+        p->reset = false;
+    unsigned mean = (p->visits + p->first_visits + 1) / 2;
+    bool same = h->pc == p->pc && h->desc == p->desc && h->word == p->word &&
+                h->partner == pc && h->gap == p->gap && s->sum.blocks - h->at <= 512;
+    /* Do not revive an older paired-loop history on expiry. */
+    if (s->period.pc == p->pc)
+      s->period.pc = NULL;
+    if (s->companion.pc == p->pc)
+      s->companion.pc = NULL;
+    *h = (loop_history_t){ .pc = p->pc, .partner = pc, .at = s->sum.blocks,
+                           .desc = p->desc, .word = p->word, .mean = mean,
+                           .gap = p->gap, .stable = same && regular && h->regular,
+                           .regular = regular, .reset = p->reset,
+                           .overlap = same && h->reset && p->reset };
+    stop_probe(p);
+    return;
   } else {
     loop_history_t *h = division ? &s->division : &s->period;
     if (!division) {
+      if (!p->first_repeats)
+        goto done;
       int change = p->visits - p->first_visits;
       int gap = p->gap - p->first_gap;
       /* Require the other self-loop to account for the whole change
@@ -2028,6 +2091,10 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
     h->mean = (p->visits + p->first_visits + 1) / 2;
   }
 done:
+  /* A conflicting traversal revokes the previous result. A sampled
+   * self-edge merely checking for a long run cannot refresh it. */
+  if (!p->checking && s->restarted.pc == p->pc)
+    s->restarted.pc = NULL;
   stop_probe(p);
 }
 
@@ -3284,6 +3351,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   uint32_t encoded = path_encoding(boundary_reads(d), &desc);
   uint32_t word = path_reads(encoded, desc);
   uint32_t raw = word;
+  if (count < ACT_BRANCH_WINDOW && register_loop(word) && !divides_in(desc))
+    word = 0;
   bool carried = count < ACT_BRANCH_WINDOW && word == ACT_CARRIED_READ;
   if (carried)
     word = 1;
@@ -3422,7 +3491,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       s->stream_step[0] && stream_distance(s->stream_step[0], 0) <= 32;
   unsigned overlap = 0;
   bool recent = recent_loop(&s->division, pc, desc, raw, s->sum.blocks);
-  bool periodic = recent_loop(branch_period(s, pc), pc, desc, raw, s->sum.blocks);
+  loop_history_t *period = branch_period(s, pc);
+  bool periodic = recent_loop(period, pc, desc, raw, s->sum.blocks);
+  if (periodic && period == &s->restarted) {
+    periodic = period->stable;
+    if (period->overlap) {
+      /* At most two independent recurrences in the same pair of
+       * 160-instruction windows as the divider overlap calculation. */
+      unsigned window = period->mean * count;
+      unsigned spare = window >= 320 ? 0 : window > 160 ? 320 - window : 160;
+      excess -= (excess * spare + 160) / 320;
+    }
+  }
   if (late == ACT_REMAINDER) {
     s->long_division = recent;
     if (!recent && s->quotient_pc == pc && s->quotient_run >= 2 &&
@@ -4996,6 +5076,7 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.scan.active = false;
   stop_probe(&d->activity.probe);
   d->activity.period.pc = d->activity.division.pc = d->activity.companion.pc = NULL;
+  d->activity.restarted.pc = NULL;
   d->activity.scaled_pc = NULL;
 }
 

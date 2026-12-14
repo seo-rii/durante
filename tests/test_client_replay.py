@@ -4036,6 +4036,7 @@ static void check_shift_tags(void *ctx, byte *routine) {
         unsigned extra = mode == ALL ? 461
                          : mode == PAIR || mode == READ || mode == BACK || mode == FORWARD_ROL ? 341 : 0;
         uint32_t expected = extra ? ACT_COMPUTE | (extra << ACT_BASE)
+                                   : mode == SELF ? ACT_REGISTER_LOOP
                                    : mode == ONE ? ACT_DIRECT_JUMP : 0;
         assert(path_reads(word, desc) == (expected | (mode == READ)));
         activity_tables_t tables = {0};
@@ -6718,6 +6719,75 @@ static void check_loop_probes(byte *routine) {
 
 /* A second, correlated loop can be proved in a separate observation.
  * A contrary length pair removes only the affected record. */
+static void check_register_restarts(byte *routine) {
+    const uint32_t tag = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 6 | (10u << ACT_EXCESS);
+    const uint32_t word = ACT_REGISTER_LOOP | (1u << ACT_INDEX);
+    enum { FRESH, KEEP_A, KEEP_C, KEEP_FIRST, ADD, IRREGULAR, TOO_SHORT, DIFFERENT_GAP,
+           OTHER_EXIT, EXPIRED, LONG_RUN, LIMIT };
+    for (int mode = FRESH; mode < LIMIT; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *frame = (reg_t *)d.boundary_stack_top;
+        loop_history_t *h = &d.activity.restarted;
+        for (unsigned run = 0; run < 2; ++run) {
+            if (mode == EXPIRED && run)
+                d.activity.sum.blocks += 512;
+            unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            tables.history[i].from = tables.history[i].to = ENTRY_PC;
+            d.locality.next = d.instructions;
+            d.locality.phase = 0;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            tls_callback(&d, (int)tag, 6, ENTRY_PC);
+            assert(d.activity.probe.pc == ENTRY_PC && !d.activity.periodic_pending);
+            frame[-2] = 123;
+            slots[RAW_TLS_SPILL_RCX] = 0;
+            slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+            tls_callback(&d, 3, 3, ENTRY_PC + 16);
+            for (int pass = 0; pass < 2 && d.activity.probe.pc; ++pass) {
+                if (mode != DIFFERENT_GAP || !pass)
+                    tls_callback(&d, 2, 2, ENTRY_PC + 20);
+                unsigned visits = mode == TOO_SHORT ? 3 : mode == LONG_RUN ? 31 :
+                                  pass ? (mode == IRREGULAR ? 10 : 9) : 8;
+                frame[-2] = mode == KEEP_A || (mode == KEEP_FIRST && !run) ? 123 :
+                            mode == ADD ? 123 + visits : 7;
+                slots[RAW_TLS_SPILL_RCX] = mode == KEEP_C ? 0 : visits;
+                slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+                for (unsigned j = 0; j < visits; ++j)
+                    tls_callback(&d, (int)tag, 6, ENTRY_PC);
+                frame[-2] = 123;
+                slots[RAW_TLS_SPILL_RCX] = 0;
+                slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+                tls_callback(&d, 3, 3, ENTRY_PC + (mode == OTHER_EXIT && pass ? 32 : 16));
+            }
+            assert(!d.activity.probe.pc && !d.activity.probe.gap);
+            assert(h->pc == (mode <= IRREGULAR || mode == EXPIRED ? ENTRY_PC : NULL));
+            assert(h->stable == (run && mode < IRREGULAR));
+            assert(h->overlap == (run && (mode == FRESH || mode == IRREGULAR)));
+        }
+        assert(d.activity.sum.excess_x4 == 20 && d.activity.sum.pressure_x128 == 470);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        d.locality.next = d.instructions;
+        tls_callback(&d, (int)tag, 6, ENTRY_PC);
+        assert(d.activity.periodic_pending == (mode < IRREGULAR));
+        unsigned extra = mode == FRESH || mode == IRREGULAR ? 5 : 10;
+        assert(d.activity.sum.excess_x4 == 20 + extra);
+        assert(d.activity.sum.pressure_x128 == 470 + ((1 + extra) * 128 + 3) / 6);
+        assert(!d.activity.sum.addresses && !d.activity.stream_word && !d.activity.exit_word);
+
+        /* A new observation of an overlong gap at this PC invalidates
+         * the prior result immediately. Preserve an unrelated entry. */
+        if (mode == FRESH) {
+            d.activity.period.pc = ENTRY_PC + 32;
+            d.activity.probe = (loop_probe_t){.pc = ENTRY_PC, .desc = tag,
+                                              .word = word, .gap = 9};
+            follow_loop(&d, ENTRY_PC, tag);
+            assert(!h->pc && !d.activity.probe.pc && d.activity.period.pc == ENTRY_PC + 32);
+        }
+    }
+}
+
 static void check_period_companion(byte *routine) {
     thread_data_t d = {0};
     activity_state_t *s = &d.activity;
@@ -7067,7 +7137,8 @@ static void check_activity_counts(void *ctx, byte *routine) {
     instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
     instr_set_translation(instrlist_first(bb), ENTRY_PC);
     desc = activity_tag(ctx, bb, 2, ENTRY_PC, true, &reads);
-    assert(!reads);
+    assert(reads == ACT_REGISTER_LOOP);
+    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)reads << 32;
     instrlist_clear_and_destroy(ctx, bb);
     d.locality.next = 0;
     tls_callback(&d, (int)desc, 2, ENTRY_PC);
@@ -7418,6 +7489,7 @@ static void check_tls_live_entries(void *ctx) {
     check_loop_probes(routine);
     check_tls_debit_widths(ctx);
     check_loop_periods(routine);
+    check_register_restarts(routine);
     check_period_companion(routine);
     check_division_lookups(ctx, routine);
     check_divide_latch(ctx, routine);

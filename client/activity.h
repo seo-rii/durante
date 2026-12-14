@@ -352,6 +352,7 @@ enum {
   ACT_BACK_JUMP = ACT_DIRECT_JUMP | ACT_TRIP_RDX,
   ACT_CALL = ACT_LATCH | ACT_TRIP_RDX, ACT_RETURN = ACT_LATCH | ACT_TRIP_EARLY,
   ACT_CARRIED_READ = ACT_LATCH | ACT_TRIP_RDX | ACT_TRIP_EARLY | 1,
+  ACT_REGISTER_LOOP = ACT_LATCH | (1u << 28),
   /* Outside divisions, zero units flag a branch keyed by a direct
    * address. A nonzero scale in the high two bits indicates a loaded
    * base plus an entry index. Preserve any second-field table tag. */
@@ -1187,6 +1188,50 @@ static unsigned entry_index(instr_t *read, opnd_t op) {
   return reg | (shift << 5);
 }
 
+/* An integer recurrence may restart with new operands. Only retain
+ * loops where we can compare all loop-carried registers at a gap.
+ * There is no memory operand or stream in this word. */
+static unsigned loop_operands(instrlist_t *bb, unsigned modified) {
+  unsigned written = 0, live = 0, flags = 0;
+  for (instr_t *in = instrlist_first_app(bb); in; in = instr_get_next_app(in)) {
+    unsigned f = instr_get_arith_flags(in, DR_QUERY_INCLUDE_ALL);
+    if ((f & EFLAGS_READ_6) & ~flags)
+      return 0;
+    flags |= EFLAGS_WRITE_TO_READ(f & EFLAGS_WRITE_6);
+    if (!durante_clears_gpr(in)) {
+      for (int i = 0; i < instr_num_srcs(in); ++i) {
+        opnd_t src = instr_get_src(in, i);
+        for (int j = 0; j < opnd_num_regs_used(src); ++j) {
+          reg_id_t reg = opnd_get_reg_used(src, j);
+          if (!reg_is_gpr(reg))
+            return 0;
+          unsigned slot = scalar_slot(reg);
+          if (slot >= 16)
+            return 0;
+          live |= (1u << slot) & ~written;
+        }
+      }
+    }
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      unsigned bit = gpr_bit(instr_get_dst(in, i));
+      if (!bit)
+        return 0;
+      if (instr_get_opcode(in) >= OP_cmovo && instr_get_opcode(in) <= OP_cmovnle)
+        live |= bit & ~written;
+      written |= bit;
+    }
+  }
+  live &= modified;
+  if (!live || (live & activity_reg_bit(DR_REG_RSP)))
+    return 0;
+  unsigned first = __builtin_ctz(live);
+  live &= live - 1;
+  if (live & (live - 1))
+    return 0;
+  unsigned second = live ? (unsigned)__builtin_ctz(live) : first;
+  return ACT_REGISTER_LOOP | (first << ACT_BASE) | (second << ACT_INDEX);
+}
+
 /* The low byte of a short block's read word holds the number of reads
  * or a comparison, read pair or indexed update tag. Two
  * 12-bit stream descriptors fit above it.
@@ -1793,6 +1838,10 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       count < ACT_BRANCH_WINDOW && modified != UINT32_MAX && *loads == 1 &&
       address == ACT_NO_ADDRESS)
     *loads = ACT_CARRIED_READ;
+  if (streams && target == first_pc && excess && !divs && !stores && !materialized &&
+      count < ACT_BRANCH_WINDOW && modified != UINT32_MAX && !partial &&
+      !*loads && !indirect && address == ACT_NO_ADDRESS)
+    *loads = loop_operands(bb, modified);
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;

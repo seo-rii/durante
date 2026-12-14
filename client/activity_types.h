@@ -123,27 +123,30 @@ typedef struct {
 
 /* A separate latch takes two entries. After a sampled exit, follow
  * up to two more traversals. Value holds the deferred latch pressure
- * or the low half of a private divide result until reentry. */
+ * or the low half of a private divide result until reentry. For a
+ * register-only loop, operand holds the low halves at exit, then
+ * the new entry values until the end of that traversal. */
 typedef struct {
-  app_pc pc, prev, other;
+  app_pc pc, prev, other, exit;
   uint32_t desc, word, value;
   uint8_t gap, visits, first_gap, first_visits;
   uint8_t repeats, first_repeats;
-  bool checking;
+  uint32_t operand[2], first_operand[2];
+  bool checking, reset;
 } loop_probe_t;
 
 typedef struct {
   app_pc pc, partner;
   uint64_t at;
   uint32_t desc, word;
-  uint8_t mean;
-  bool stable;
+  uint8_t mean, gap;
+  bool stable, regular, reset, overlap;
 } loop_history_t;
 
 typedef struct {
   activity_counts_t sum;
   loop_probe_t probe;
-  loop_history_t division, period, companion;
+  loop_history_t division, period, companion, restarted;
   path_probe_t scan;
   path_history_t paths;
   uint64_t circuit_at, circuit_changes;
