@@ -234,10 +234,27 @@ def main():
                     if observed != quality:
                         raise ValueError(f"{name}: expected terminal quality {quality}, got {observed}")
             boundaries = work / "clock-boundaries"
-            subprocess.run(["cc", "-static", "-nostdlib", "-no-pie",
-                            ROOT / "experiments/l1d_probe/clock_control.S", "-o", boundaries], check=True)
-            for mode, argv in (("cold", []), ("warm", ["warm"])):
-                check_run(prefix, work, f"clock-boundaries-{mode}", [boundaries, *argv])
+            # The first getpid settles 21 instructions, or 262166 after
+            # warmup. The next one settles 4104 more. The ordinary clock
+            # publishes the completed prefix at the intervening samples
+            # (4096 and 7680 cold, 263491 and 267769 warm). The LOOP
+            # blocks at those positions contain just one instruction.
+            for mode, argv, baseline, first, second in (
+                    ("cold", [], 21, 4096, 7680),
+                    ("warm", ["warm"], 262166, 263491, 267769)):
+                cases = [("boundaries", [])]
+                if not args.latency_bound:
+                    # Keep the original 4096 and 4097 checks too. Starting
+                    # 64 before a sample puts both windows' first targets
+                    # below 256 and both second targets beyond 4097.
+                    target = 34489 if not argv else first
+                    cases = [("boundaries", [f"-DCLOCK_PAD={target - 64 - baseline}"]),
+                             ("samples", [f"-DCLOCK_FIRST={first - baseline}",
+                                          f"-DCLOCK_SECOND={second - baseline - 4104}"])]
+                for name, defines in cases:
+                    subprocess.run(["cc", "-static", "-nostdlib", "-no-pie", *defines,
+                                    ROOT / "experiments/l1d_probe/clock_control.S", "-o", boundaries], check=True)
+                    check_run(prefix, work, f"clock-{name}-{mode}", [boundaries, *argv])
             input_clock = work / "clock-input"
             subprocess.run(["cc", "-static", "-nostdlib", "-no-pie",
                             ROOT / "tests/clock_input.S", "-o", input_clock], check=True)

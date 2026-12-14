@@ -32,6 +32,13 @@ _start:
     js .Lfail
     mov %rax, %r15
 
+#ifdef CLOCK_PAD
+    /* Put the next sample near the baseline, before the minimum
+       early publication interval. Count the MOV as one instruction. */
+    mov $(CLOCK_PAD - 1), %ecx
+.Lpad:
+    loop .Lpad
+#endif
     mov $39, %eax
     syscall
     mov 16(%r15), %r12
@@ -46,10 +53,18 @@ _start:
     jrcxz .L4096
 .L4096:
     mov 16(%r15), %r9
+#ifdef CLOCK_FIRST
+    /* Both reads must see exactly the same completed prefix. */
+    cmp %r8, %r9
+    jne .Lfail
+    sub %r12, %r9
+    cmp $CLOCK_FIRST, %r9
+#else
     cmp %r8, %r12
     jne .Lfail
     sub %r12, %r9
     cmp $4096, %r9
+#endif
     jne .Lfail
 
     mov $39, %eax
@@ -62,10 +77,18 @@ _start:
     jrcxz .L4097
 .L4097:
     mov 16(%r15), %r9
+#ifdef CLOCK_SECOND
+    /* Both reads must see exactly the same completed prefix. */
+    cmp %r8, %r9
+    jne .Lfail
+    sub %r12, %r9
+    cmp $CLOCK_SECOND, %r9
+#else
     cmp %r8, %r12
     jne .Lfail
     sub %r12, %r9
     cmp $4097, %r9
+#endif
     jne .Lfail
 
     /* A large REP publishes its bytes at the following block even when
