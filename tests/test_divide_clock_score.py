@@ -17,9 +17,12 @@ class DividerStudy(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_historical_fit_and_operand_oracle(self):
-        self.check_script("score.py", "--verify")
-        self.check_script("check_operands.py", "--verify", DATA/"operand-profiles.json")
-        self.check_script("feasibility.py", "--verify")
+        root = registered_root(self, DATA.relative_to(ROOT) / "observations.json.gz")
+        study = root / STUDY.relative_to(ROOT)
+        directory = root / DATA.relative_to(ROOT)
+        self.check_script("score.py", "--verify", study=study)
+        self.check_script("check_operands.py", "--verify", directory/"operand-profiles.json", study=study)
+        self.check_script("feasibility.py", "--verify", study=study)
 
     def test_fresh_raw_evidence_and_frozen_predictions(self):
         root = registered_root(self, "experiments/divide_clock/fresh/protocol.json")

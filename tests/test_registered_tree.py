@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -42,6 +43,29 @@ class RegisteredTree(unittest.TestCase):
         self.git("clone", "--depth=1", self.root.as_uri(), str(shallow))
         with self.assertRaisesRegex(unittest.SkipTest, "fetch full history"):
             self.registered(shallow)
+
+    def test_reader_restored_only_for_the_production_collector(self):
+        reader = self.root / "collect.py"
+        study = self.root / "experiments/collect.py"
+        study.parent.mkdir()
+        reader.write_bytes(b"old production reader")
+        study.write_bytes(b"analysis")
+        manifest = {str(p.relative_to(self.root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in (self.source, reader, study)}
+        name = "observations.json.gz"
+        (self.root / name).write_bytes(gzip.compress(json.dumps({"sources_sha256": manifest}).encode()))
+        self.git("init")
+        self.git("add", ".")
+        self.git("commit", "-m", "Register capture and analysis sources")
+        reader.write_bytes(b"reader with new work counters")
+        self.source.write_bytes(b"new client")
+        with patch.object(registered_tree, "ROOT", self.root):
+            restored = registered_tree.registered_root(self, name)
+            self.assertEqual((restored / "collect.py").read_bytes(), b"old production reader")
+            self.assertEqual((restored / "client/counter.c").read_bytes(), b"archived client")
+            self.assertEqual(reader.read_bytes(), b"reader with new work counters")
+            study.write_bytes(b"changed analysis")
+            self.assertEqual(registered_tree.registered_root(self, name), self.root)
 
     def test_unregistered_digest_fails_in_full_history(self):
         self.source.write_bytes(b"different client")

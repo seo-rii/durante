@@ -8,6 +8,8 @@ import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 
+from registered_tree import registered_root
+
 ROOT = Path(__file__).resolve().parents[1]
 STUDY = ROOT / "experiments/divide_clock"
 RESULT = ROOT / "experiments/results/divide-clock"
@@ -15,8 +17,11 @@ RESULT = ROOT / "experiments/results/divide-clock"
 
 class DividerArchive(unittest.TestCase):
     def test_two_local_feature_replays_against_archived_gce_counters(self):
-        subprocess.run([sys.executable, STUDY/"coverage.py", RESULT/"observations.json.gz", RESULT/"receipts.tar.xz",
-                        "--verify", RESULT/"coverage.json"], cwd=ROOT, check=True, capture_output=True, timeout=60)
+        root = registered_root(self, RESULT.relative_to(ROOT) / "observations.json.gz")
+        study = root / STUDY.relative_to(ROOT)
+        result = root / RESULT.relative_to(ROOT)
+        subprocess.run([sys.executable, study/"coverage.py", result/"observations.json.gz", result/"receipts.tar.xz",
+                        "--verify", result/"coverage.json"], cwd=root, check=True, capture_output=True, timeout=60)
 
     def test_gce_baselines_match_the_original_meter_streams(self):
         from_archive = runpy.run_path(str(STUDY/"corpus.py"))

@@ -3,11 +3,11 @@
 A study protocol pins sha256 digests of its analysis code and of the client
 sources used for collection. The archived dataset is bound to the client builds
 through the protocol's tool digests, so later client changes do not alter that
-evidence. When only registered ``client/`` files differ from the working tree,
-this helper materializes a private copy of the tracked tree whose ``client/``
-files are the registered blobs from Git history. The verifier then runs the
-registered code exactly; every other registered file must still match live.
+evidence. A private copy can use registered versions of the ``client/``
+sources and the production reader ``collect.py`` from Git history. Study code
+and fixtures must still match the live files.
 """
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -44,11 +44,13 @@ def _registered_blob(path, digest):
 
 def registered_root(test, protocol):
     """Return a repository root whose registered sources match ``protocol``."""
-    sources = json.loads((ROOT / protocol).read_bytes())["sources_sha256"]
+    path = ROOT / protocol
+    raw = path.read_bytes()
+    sources = json.loads(gzip.decompress(raw) if path.suffix == ".gz" else raw)["sources_sha256"]
     drifted = {path: digest for path, digest in sources.items()
                if not (ROOT / path).is_file() or _sha((ROOT / path).read_bytes()) != digest}
-    if not drifted or any(not path.startswith("client/") for path in drifted):
-        return ROOT  # Unchanged, or the live verifier must report non-client drift.
+    if not drifted or any(path != "collect.py" and not path.startswith("client/") for path in drifted):
+        return ROOT  # Unchanged, or leave study code and fixture drift for the live verifier.
     if not (ROOT / ".git").exists():
         raise unittest.SkipTest("source archive has no Git history for registered client sources")
     blobs = {path: _registered_blob(path, digest) for path, digest in drifted.items()}
