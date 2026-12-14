@@ -1787,7 +1787,7 @@ SCALAR static inline bool computed_compare(uint32_t word) {
  * Keep it separate from the direct read history. Two successive long
  * moves at one site incur the extra cost for an update or comparison.
  * A lookup can hide one read only after two successive short moves. */
-SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
+SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   activity_state_t *s = &d->activity;
   unsigned slot = ((ptr_uint_t)pc >> 2) % EXIT_SLOTS;
   unsigned bit = 1u << slot;
@@ -1890,6 +1890,7 @@ SCALAR static void finish_exit_address(thread_data_t *d, app_pc pc) {
   s->exit_far = (s->exit_far & ~bit) | (far ? bit : 0);
   s->tables->exits[slot].pc = pc;
   s->tables->exits[slot].address = value;
+  return pair;
 }
 
 /* A branch can start at most one probe. A new regular target always
@@ -3199,10 +3200,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       if (s->successor_pressure > s->jump_room)
         s->successor_pressure = s->jump_room;
     }
+    bool pair = false;
     if (s->exit_word == ACT_REMAINDER)
       finish_division(d, last);
     else if (s->exit_word)
-      finish_exit_address(d, last);
+      pair = finish_exit_address(d, last);
     unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
     branch_slot_t *slot = &s->tables->history[i];
     /* A conditional latch back to this same head is a two-block
@@ -3251,11 +3253,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         if (s->periodic_pending || predictable)
           ++s->sum.periodic_changes;
         else if (s->compare_pending && last != pc && last != slot->to) {
-          /* Only an unused address allowance may cover the changing
-           * outcome. Use the taper of a direct comparison. */
+          /* On two far moves the computed load already consumed its
+           * address allowance. A changing outcome can expose another
+           * wait. Keep the same taper as for a direct comparison. */
           unsigned n = s->deferred_count;
-          unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - n) + n / 2) / n;
-          s->sum.pressure_x128 += s->successor_pressure < extra ? s->successor_pressure : extra;
+          if (pair) {
+            add_load_delay(s, ACT_BRANCH_WINDOW - n, n);
+          } else {
+            unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - n) + n / 2) / n;
+            s->sum.pressure_x128 += s->successor_pressure < extra ? s->successor_pressure : extra;
+          }
         } else if (!s->exit_word) {
           s->sum.pressure_x128 += s->successor_pressure;
           if (last == pc && s->stream_word)

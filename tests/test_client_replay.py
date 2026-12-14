@@ -4402,7 +4402,7 @@ static void check_straight_guards(byte *routine) {
 static void check_comparison_window(byte *routine) {
     uint32_t address = (1u << ACT_BASE) | (4u << ACT_INDEX);
     enum { CHANGED, OLD_SELF, NOW_SELF, STEADY, PERIODIC, DIVIDED, RMW, RMW_FAR, FAR,
-           GUARDED, GUARDED_FAR };
+           FAR_STEADY, FAR_PERIODIC, FAR_SELF, GUARDED, GUARDED_FAR };
     for (unsigned n = 3; n <= ACT_BRANCH_WINDOW + 1; ++n) {
         for (int mode = CHANGED; mode <= GUARDED_FAR; ++mode) {
             activity_tables_t tables = {0};
@@ -4418,7 +4418,7 @@ static void check_comparison_window(byte *routine) {
             unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
             tables.history[i].from = ENTRY_PC;
             tables.history[i].to = ENTRY_PC + (mode == OLD_SELF ? 0 : 32);
-            bool far = mode == FAR || mode == GUARDED_FAR || mode == RMW_FAR;
+            bool far = (RMW_FAR <= mode && mode <= FAR_SELF) || mode == GUARDED_FAR;
             if (far) {
                 unsigned k = i % EXIT_SLOTS;
                 tables.exits[k].pc = ENTRY_PC;
@@ -4433,16 +4433,21 @@ static void check_comparison_window(byte *routine) {
             observe_activity(&d, desc, ENTRY_PC, true, n);
             unsigned start = d.activity.sum.pressure_x128;
             unsigned room = PRESSURE_LIMIT - start;
-            if (mode == PERIODIC)
+            bool periodic = mode == PERIODIC || mode == FAR_PERIODIC;
+            bool steady = mode == STEADY || mode == FAR_STEADY;
+            if (periodic)
                 d.activity.periodic_pending = true;
-            app_pc to = ENTRY_PC + (mode == NOW_SELF ? 0 : mode == STEADY ? 32 : 64);
+            app_pc to = ENTRY_PC + (mode == NOW_SELF || mode == FAR_SELF ? 0 : steady ? 32 : 64);
             observe_activity(&d, 0, to, false, 1);
             unsigned extra = far ? (128 * 64 + n/2) / n :
                 mode == CHANGED && n < ACT_BRANCH_WINDOW ?
                     (512 * (ACT_BRANCH_WINDOW - n) + n/2) / n : 0;
             assert(d.activity.sum.pressure_x128 == start + (extra < room ? extra : room));
-            assert(d.activity.sum.branch_pairs == 1 && d.activity.sum.changes == (mode != STEADY));
-            assert(d.activity.sum.periodic_changes == (mode == PERIODIC));
+            assert(d.activity.sum.branch_pairs == 1 && d.activity.sum.changes == !steady);
+            assert(d.activity.sum.periodic_changes == (unsigned)periodic);
+            unsigned exposed = mode == FAR && n < ACT_BRANCH_WINDOW ?
+                               (16 * (ACT_BRANCH_WINDOW - n) + n / 2) / n : 0;
+            assert(d.activity.sum.load_delay_x4 == exposed);
         }
     }
     /* Retain the initial observation, non-recursive and self branches
