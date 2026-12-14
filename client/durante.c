@@ -2619,13 +2619,15 @@ SCALAR static bool repeated_circuit(activity_tables_t *t, unsigned period, activ
 
 /* A loop with several paths need not replay its full instruction
  * sequence to predict an individual branch. Check a window of 32
- * visits, accepting at most two disagreements with each possible
- * lag up to 16. Both successors must be frequent and neither may
+ * visits for lags up to 16. Also check longer lags in a dense
+ * trace with at least twenty comparisons per lag. Both successors
+ * must be frequent in the initial window and neither may
  * be a self-edge. Require the same lag in two disjoint probes.
- * UINT32_MAX means the site is ineligible. Zero rules out all lags. */
-SCALAR static unsigned branch_periods(const activity_site_t *head, const activity_tables_t *t) {
+ * UINT64_MAX means the site is ineligible. Zero rules out all lags. */
+SCALAR static uint64_t branch_periods(const activity_site_t *head, const activity_tables_t *t,
+                                       unsigned *irregular) {
   app_pc first = NULL, second = NULL;
-  uint32_t outcomes = 0;
+  uint64_t outcomes = 0;
   unsigned visits = 0, right = 0;
   for (unsigned i = 0; i < CIRCUIT_LENGTH / 2; ++i) {
     const activity_site_t *site = t->circuit + i;
@@ -2633,38 +2635,87 @@ SCALAR static unsigned branch_periods(const activity_site_t *head, const activit
       continue;
     app_pc to = t->circuit[i + 1].pc;
     if (to == site->pc || site->word != head->word || site->desc != head->desc)
-      return UINT32_MAX;
+      return UINT64_MAX;
     if (!first)
       first = to;
     else if (to != first && !second)
       second = to;
     else if (to != first && to != second)
-      return UINT32_MAX;
+      return UINT64_MAX;
     outcomes = (outcomes << 1) | (to != first);
-    right += to != first;
-    if (++visits == 32)
+    if (visits < 32)
+      right += to != first;
+    if (++visits == 64)
       break;
   }
-  if (visits != 32 || right < 8 || right > 24)
-    return UINT32_MAX;
-  unsigned periods = 0;
+  if (visits < 32 || right < 8 || right > 24)
+    return UINT64_MAX;
+  uint32_t initial = outcomes >> (visits - 32);
+  uint64_t periods = 0;
   for (unsigned lag = 1; lag <= 16; ++lag) {
     /* Clear one disagreement, then test for at most one more. */
-    uint32_t diff = (outcomes ^ (outcomes >> lag)) & (UINT32_MAX >> lag);
+    uint32_t diff = (initial ^ (initial >> lag)) & (UINT32_MAX >> lag);
     diff &= diff - 1;
-    if (!(diff & (diff - 1)))
+    if (diff & (diff - 1))
+      continue;
+    /* Later visits can disprove an early match. Across all pairs
+     * keep at least the agreement of the shortest window (14/16). */
+    unsigned pairs = visits - lag;
+    uint64_t full = (outcomes ^ (outcomes >> lag)) & (UINT64_MAX >> (64 - pairs));
+    for (unsigned i = 0; full && i < pairs / 8; ++i)
+      full &= full - 1;
+    if (!full)
       periods |= 1u << (lag - 1);
+  }
+  for (unsigned lag = 17; lag + 20 <= visits; ++lag) {
+    unsigned pairs = visits - lag;
+    uint64_t range = UINT64_MAX >> (64 - pairs);
+    uint64_t past = outcomes >> lag;
+    uint64_t diff = (outcomes ^ past) & range;
+    for (unsigned i = 0; diff && i < pairs / 12; ++i)
+      diff &= diff - 1;
+    if (diff)
+      continue;
+    /* The middle of a long period may have no matching partner.
+     * Require evidence for both successors among actual pairs,
+     * even if the first 32 outcomes looked balanced. */
+    uint64_t left = ~(outcomes | past) & range, right_pairs = outcomes & past;
+    for (unsigned i = 1; i < pairs / 8; ++i) {
+      left &= left - 1;
+      right_pairs &= right_pairs - 1;
+    }
+    if (left && right_pairs)
+      periods |= UINT64_C(1) << (lag - 1);
+  }
+  /* Prefer evidence of a regular pattern. Otherwise look for a short
+   * direct read with at least 48 visits and neither a strong tendency
+   * to alternate nor to stay on one arm. The trace sees intervening
+   * outcomes that a pair of regular samples cannot observe. */
+  if (irregular && !periods && visits >= 48 && (head->word & ~ACT_FIRST_STREAM) == 1 &&
+      (head->desc & 255) < ACT_BRANCH_WINDOW &&
+      !(head->desc & ((127u << ACT_EXCESS) | (3u << ACT_INDIRECT))) &&
+      !divides_in(head->desc) && (head->desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) {
+    uint64_t changes = (outcomes ^ (outcomes >> 1)) & (UINT64_MAX >> (65 - visits));
+    unsigned flips = 0;
+    for (; changes; changes &= changes - 1)
+      ++flips;
+    if (3 * flips >= visits - 1 && 3 * flips <= 2 * (visits - 1))
+      *irregular = branch_penalty(visits, flips);
   }
   return periods;
 }
 
 /* The first 128 edges are complete once the shortest period exceeds
- * 128. Reuse the spare member array to prefilter potential sites. */
+ * 128. The prefix search has finished, so its scratch space can
+ * hold a link and visit count for each of the first 128 sites.
+ * Separate sites which hash to the same bucket. In particular, a
+ * second conditional may veto a regular pattern at the first. */
 SCALAR static void check_branch_patterns(activity_state_t *s) {
   activity_tables_t *t = s->tables;
   s->regular_branch = false;
   activity_site_t *head = NULL;
-  unsigned periods = 0xffff;
+  uint64_t periods = UINT64_MAX;
+  unsigned irregular = 0;
   for (unsigned i = 0; i < BRANCH_SLOTS; ++i)
     t->member[i] = 0;
   for (unsigned i = 0; i < CIRCUIT_LENGTH / 2; ++i) {
@@ -2672,10 +2723,19 @@ SCALAR static void check_branch_patterns(activity_state_t *s) {
     if (!(a->desc & ACT_BRANCH))
       continue;
     unsigned slot = ((ptr_uint_t)a->pc >> 2) % BRANCH_SLOTS;
-    if (++t->member[slot] != 32)
+    uint8_t *links = t->prefix, *visits = links + CIRCUIT_LENGTH / 2;
+    unsigned site = t->member[slot];
+    while (site && t->circuit[site - 1].pc != a->pc)
+      site = links[site - 1];
+    if (!site) {
+      links[i] = t->member[slot];
+      visits[i] = 0;
+      site = t->member[slot] = i + 1;
+    }
+    if (++visits[site - 1] != 32)
       continue;
-    unsigned mask = branch_periods(a, t);
-    if (mask == UINT32_MAX)
+    uint64_t mask = branch_periods(a, t, head ? NULL : &irregular);
+    if (mask == UINT64_MAX)
       continue;
     if (!head)
       head = a;
@@ -2685,11 +2745,16 @@ SCALAR static void check_branch_patterns(activity_state_t *s) {
   }
   /* Another heavily visited conditional without a common lag makes
    * the route ambiguous. Keep the ordinary change allowance. */
-  if (head && periods) {
-    s->regular_branch = (periods & s->candidate_periods) &&
-                        matching_site(&s->candidate, head->pc, head->desc, head->word);
+  s->irregular_cycles = 0;
+  if (head && (periods || irregular)) {
+    if (matching_site(&s->candidate, head->pc, head->desc, head->word)) {
+      s->regular_branch = (periods & s->candidate_periods) != 0;
+      if (s->irregular_candidate)
+        s->irregular_cycles = irregular;
+    }
     s->candidate = *head;
   }
+  s->irregular_candidate = irregular != 0;
   s->candidate_periods = head ? periods : 0;
 }
 
@@ -2917,6 +2982,7 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
       s->repeating = recurring_fragments(s);
   } else {
     s->candidate_periods = 0;
+    s->irregular_candidate = false;
     s->repeating = repeated_circuit(t, period, s);
   }
   s->circuit_next = 0;
@@ -3163,8 +3229,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         if (!due && last != pc && last != slot->to &&
             s->sum.blocks - s->circuit_at >= (s->circuit_wait ? s->circuit_wait : CIRCUIT_GAP) &&
             s->sum.changes - s->circuit_changes >= CIRCUIT_CHANGES) {
-          if (s->sum.blocks - s->circuit_at > 2 * CIRCUIT_GAP)
+          if (s->sum.blocks - s->circuit_at > 2 * CIRCUIT_GAP) {
             s->candidate_periods = 0;
+            s->irregular_candidate = false;
+          }
+          s->irregular_cycles = 0;
           s->regular_branch = false;
           s->circuit_at = s->sum.blocks;
           /* A trace can repeatedly land at the same point in an outer
@@ -3404,6 +3473,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         break;
       }
   }
+  if (s->irregular_cycles && !guard && !live_paths && !cycle && !periodic &&
+      s->sum.blocks - s->circuit_at <= CIRCUIT_GAP &&
+      matching_site(&s->candidate, pc, desc, raw))
+    pressure += (128 * 4 * s->irregular_cycles + count / 2) / count;
   if (update && (desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) {
     /* Track the last two distinct destinations. A third breaks the
      * evidence for two independent forwarding chains. */
@@ -3937,6 +4010,7 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
       d->activity.guard_sites = 0;
       d->activity.circuit_next = 0;
       d->activity.candidate_periods = 0;
+      d->activity.irregular_candidate = false;
     } else {
       follow_circuit(d, first_pc, desc);
     }
@@ -4908,6 +4982,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.repeating = false;
   d->activity.variable_fragment = false;
   d->activity.regular_branch = false;
+  d->activity.irregular_cycles = 0;
+  d->activity.irregular_candidate = false;
   d->activity.candidate_periods = 0;
   d->activity.paths.sites.head.pc = NULL;
   d->activity.scan.active = false;

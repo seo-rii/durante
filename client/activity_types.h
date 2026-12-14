@@ -151,8 +151,9 @@ typedef struct {
   uint8_t guards[GUARD_SITES], guard_sites, guard_regular;
   uint16_t circuit_wait;
   activity_site_t candidate;
-  unsigned candidate_periods;
-  bool repeating, regular_branch, variable_fragment;
+  uint64_t candidate_periods;
+  bool repeating, regular_branch, variable_fragment, irregular_candidate;
+  uint8_t irregular_cycles;
   activity_site_t fragment_head;
   uint64_t fragment_at;
   bool periodic_pending, lookup_active, compare_pending, check_pending;

@@ -3381,7 +3381,7 @@ static void check_update_samples(void *ctx, byte *routine) {
         slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)raw << 32;
         d.locality.phase = 1;
         observe_activity(&d, tag | 8, ENTRY_PC, true, 8);
-        unsigned extra = mode == 7 ? 0 : mode == 2 ? 224 : 736;
+        unsigned extra = mode == 7 || mode == 2 ? 0 : 736;
         assert(d.activity.sum.pressure_x128 == initial + 48 + extra);
         assert(!d.activity.update_wait && d.activity.update_run ==
                ((mode < 2 || mode == 6) ? UPDATE_PAIRS : 0));
@@ -5105,15 +5105,153 @@ static void check_branch_patterns_replay(byte *routine) {
     }
     app_pc successor = a[1].pc;
     a[1].pc = ENTRY_PC;
-    assert(branch_periods(a, &tables) == UINT32_MAX);
+    assert(branch_periods(a, &tables, NULL) == UINT64_MAX);
     a[1].pc = ENTRY_PC + 12;
-    assert(branch_periods(a, &tables) == UINT32_MAX);
+    assert(branch_periods(a, &tables, NULL) == UINT64_MAX);
     a[1].pc = successor;
     a[124].word ^= 1;
-    assert(branch_periods(a, &tables) == UINT32_MAX);
+    assert(branch_periods(a, &tables, NULL) == UINT64_MAX);
     a[124].pc = ENTRY_PC + 4 * BRANCH_SLOTS;
     check_branch_patterns(s);
     assert(!s->candidate_periods && !s->regular_branch);
+
+    /* Dense changes get an allowance only for a confirmed, short
+     * single read. Replaying a compatible period drops it immediately. */
+    for (unsigned visits = 47; visits <= 64; visits += visits == 47 ? 1 : 16) {
+        for (unsigned mode = 0; mode < 9; ++mode) {
+            memset(&tables, 0, sizeof(tables));
+            memset(s, 0, sizeof(*s));
+            s->tables = &tables;
+            app_pc pc = ENTRY_PC;
+            unsigned tag = ACT_TAG | ACT_BRANCH | 4;
+            if (mode == 1) tag |= ACT_NO_ADDRESS;
+            if (mode == 2) tag |= 1u << ACT_EXCESS;
+            if (mode == 3) tag |= 1u << ACT_INDIRECT;
+            if (mode == 4) tag |= 1u << ACT_DIV;
+            unsigned word = mode == 5 ? 2 : 1;
+            if (mode == 7) word |= ACT_SIMD_UPDATE;
+            if (mode == 8) word |= ACT_EXIT;
+            for (unsigned pass = 0; pass < 3; ++pass) {
+                uint64_t bits = pass == 0 ? UINT64_C(0x8b399c7a612e42b5) :
+                                pass == 1 ? UINT64_C(0xe1cd7345cb8294d6) :
+                                            UINT64_C(0x5555555555555555);
+                if (mode == 6 && pass == 1)
+                    pc += 4 * BRANCH_SLOTS;
+                for (unsigned k = 0; k < visits; ++k) {
+                    a[2*k] = (activity_site_t){pc, tag, word};
+                    a[2*k+1].pc = pc + 4 + 4 * ((bits >> k) & 1);
+                }
+                check_branch_patterns(s);
+                unsigned cycles = visits >= 48 && !mode && pass == 1 ? 12 : 0;
+                assert(!s->regular_branch && s->irregular_cycles == cycles);
+                if (cycles) {
+                    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+                    observe_activity(&d, tag, pc, true, 4);
+                    assert(s->sum.pressure_x128 == 96 + 1536);
+                    s->sum.blocks = CIRCUIT_GAP;
+                    observe_activity(&d, tag, pc, true, 4);
+                    assert(s->sum.pressure_x128 == 2 * 96 + 1536);
+                    slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+                }
+            }
+        }
+    }
+    memset(s, 0, sizeof(*s));
+    s->tables = &tables;
+
+    /* The first 32 visits alternate perfectly. A disordered suffix
+     * contradicts every short lag, even across two matching traces. */
+    memset(&tables, 0, sizeof(tables));
+    memset(s, 0, sizeof(*s));
+    s->tables = &tables;
+    for (unsigned k = 0; k < 64; ++k) {
+        unsigned arm = (UINT64_C(0x8b399c7a55555555) >> k) & 1;
+        a[2*k] = (activity_site_t){ENTRY_PC, branch, 0};
+        a[2*k+1].pc = ENTRY_PC + 4 + 4 * arm;
+        if (k == 31)
+            assert(branch_periods(a, &tables, NULL) & 2);
+    }
+    assert(!branch_periods(a, &tables, NULL));
+    check_branch_patterns(s);
+    check_branch_patterns(s);
+    assert(!s->regular_branch && !s->candidate_periods);
+
+    /* A period can appear to match when all changes are in
+     * the gap between the two compared runs. Both ends here
+     * contain only zeros. The middle has eight ones in twelve. */
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        memset(a, 0, sizeof(tables.circuit));
+        uint64_t bits = (pass ? UINT64_C(0xdb6) : UINT64_C(0xeec)) << 20;
+        for (unsigned k = 0; k < 52; ++k) {
+            a[2*k] = (activity_site_t){ENTRY_PC, branch, 0};
+            a[2*k+1].pc = ENTRY_PC + 4 + 4 * ((bits >> k) & 1);
+        }
+        uint64_t periods = branch_periods(a, &tables, NULL);
+        assert(periods != UINT64_MAX && !(periods & (UINT64_C(1) << 31)));
+    }
+
+    /* Both heads occur at least 40 times. The first head's irregular
+     * outcomes must veto the second's lag even when they occupy
+     * the same branch history slot. */
+    for (unsigned collide = 0; collide <= 1; ++collide) {
+        app_pc second = ENTRY_PC + 4 * (BRANCH_SLOTS + 1 - collide);
+        unsigned j = 0, first_b = 0;
+        memset(a, 0, sizeof(tables.circuit));
+        for (unsigned k = 0; j < 128; ++k) {
+            a[j++] = (activity_site_t){ENTRY_PC, branch, 0};
+            if ((UINT64_C(0xb672d8de42) >> k) & 1)
+                a[j++].pc = ENTRY_PC + 16;
+            if (!k)
+                first_b = j;
+            a[j++] = (activity_site_t){second, branch, 0};
+            if ((0xb361u >> (k % 17)) & 1)
+                a[j++].pc = ENTRY_PC + 20;
+        }
+        if (j == 128)
+            a[j].pc = ENTRY_PC;
+        assert(!branch_periods(a, &tables, NULL));
+        assert(branch_periods(a + first_b, &tables, NULL) & (UINT64_C(1) << 16));
+        for (unsigned probe = 0; probe < 2; ++probe) {
+            check_branch_patterns(s);
+            assert(!s->candidate_periods && !s->regular_branch);
+        }
+    }
+
+    /* Twenty pairs are required beyond lag 16. Cover the first,
+     * last and a high-bit lag, both sides of a tolerance transition
+     * and a site which changes shape after the first 32 visits. */
+    const unsigned lags[] = {17, 24, 31, 32, 33, 40, 44};
+    const unsigned lengths[] = {19, 20, 23, 24, 35, 36, 47};
+    for (unsigned i = 0; i < sizeof(lags) / sizeof(lags[0]); ++i) {
+        unsigned lag = lags[i];
+        uint64_t mask = UINT64_C(1) << (lag - 1);
+        for (unsigned j = 0; j < sizeof(lengths) / sizeof(lengths[0]); ++j) {
+            unsigned pairs = lengths[j], visits = lag + pairs;
+            if (visits > 64)
+                continue;
+            for (unsigned errors = 0; errors <= pairs / 12 + 1; ++errors) {
+                memset(a, 0, sizeof(tables.circuit));
+                for (unsigned k = 0; k < visits; ++k) {
+                    unsigned bit = (0x94c7b361u >> (k % lag % 32)) & 1u;
+                    bit ^= k + errors >= visits;
+                    a[2*k] = (activity_site_t){ENTRY_PC, branch, 0};
+                    a[2*k+1].pc = ENTRY_PC + 4 + 4 * bit;
+                }
+                uint64_t observed = branch_periods(a, &tables, NULL);
+                assert(observed != UINT64_MAX);
+                assert(!!(observed & mask) == (pairs >= 20 && errors <= pairs / 12));
+                if (pairs == 20 && !errors) {
+                    s->candidate_periods = 0;
+                    check_branch_patterns(s);
+                    assert(!s->regular_branch && (s->candidate_periods & mask));
+                    check_branch_patterns(s);
+                    assert(s->regular_branch && (s->candidate_periods & mask));
+                }
+                a[2*visits-2].word ^= 1;
+                assert(branch_periods(a, &tables, NULL) == UINT64_MAX);
+            }
+        }
+    }
 }
 
 /* A load branches to one of two arithmetic blocks, then a common
