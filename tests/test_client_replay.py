@@ -4372,17 +4372,31 @@ static void check_comparison_pages(void) {
     }
 
     /* Make both indices collide. Refreshing page zero displaces one
-     * first. Recover one before writing two into the same slot. */
+     * first. Four has replaced one in the alternate slot. */
     activity_tables_t t = {0};
     const uint64_t stride = step * COMPARISON_SLOTS;
     for (unsigned i = 0; i < 4; ++i)
         assert(comparison_page(&t, i * stride));
     assert(!comparison_page(&t, 17));
     assert(comparison_page(&t, 4 * stride));
-    assert(!comparison_page(&t, stride));
+    assert(comparison_page(&t, stride));
     assert(comparison_page(&t, 5 * stride));
     assert(!comparison_page(&t, 0));
     assert(comparison_page(&t, 2 * stride));
+
+    /* A primary hit should refresh recency without overwriting a
+     * different alternate entry. Only a primary miss writes there. */
+    activity_tables_t u = {0};
+    assert(comparison_page(&u, 0));
+    assert(comparison_page(&u, (uint64_t)COMPARISON_SLOTS << 12));
+    assert(!comparison_page(&u, 0));
+    for (unsigned i = 1; i <= 4; ++i)
+        assert(comparison_page(&u, i * step));
+    assert(comparison_page(&u, 0));
+    /* An alternate hit also promotes to the main set. */
+    assert(!comparison_page(&u, step));
+    assert(comparison_page(&u, step + ((uint64_t)COMPARISON_SLOTS << 12)));
+    assert(!comparison_page(&u, step));
 }
 
 /* Two long address moves can still refer to a handful of pages.

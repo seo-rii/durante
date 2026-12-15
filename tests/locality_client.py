@@ -2029,22 +2029,22 @@ table:
 
 
 def comparison_pages():
-    # Use relative page numbers, oldest first. Both indices rotate with
-    # the base. Read the displaced tag before replacing its slot.
+    # The two indices rotate independently with a common base. Only
+    # insertions in the four-way table replace an alternate entry.
     sets = [[] for _ in range(64)]
-    displaced = [None] * 67
+    alternate = [None] * 67
 
     def cold(page):
         group = sets[page % len(sets)]
-        missing = page not in group
-        if not missing:
+        if page in group:
             group.remove(page)
+            group.append(page)
+            return False
         group.append(page)
-        if len(group) <= 4:
-            return missing
-        oldest = group.pop(0)
-        hit = displaced[page % len(displaced)] == page
-        displaced[oldest % len(displaced)] = oldest
+        del group[:-4]
+        key = page % len(alternate)
+        hit = alternate[key] == page
+        alternate[key] = page
         return not hit
 
     return cold

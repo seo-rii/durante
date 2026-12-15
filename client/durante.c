@@ -1569,20 +1569,18 @@ SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned s
   return touch_region(tags, sets, value, false, NULL);
 }
 
-/* A single power-of-two stride can churn one comparison set while
- * most sets are empty. Remember the last displaced tag in each of a
- * coprime number of slots. Common page shifts permute the indices in
- * both histories without changing the hit sequence. */
+/* A power-of-two stride can churn one set while most sets are
+ * empty. Also remember inserts in a table of coprime size. Recording
+ * the incoming tag in both tables keeps the additional history short
+ * on broad, irregular scans. A common page shift permutes each set of
+ * indices without changing the hit sequence. */
 SCALAR static inline bool comparison_page(activity_tables_t *tables, uint64_t value) {
-  uint64_t tag = (value >> 12) + 1;
-  const uint64_t *set = tables->comparisons[tag % LINK_SETS];
-  uint64_t displaced = set[REGION_WAYS - 1];
   if (!insert_region(tables->comparisons, LINK_SETS, value))
     return false;
-  if (!displaced)
-    return true;
-  bool cold = tables->displaced[tag % COMPARISON_SLOTS] != tag;
-  tables->displaced[displaced % COMPARISON_SLOTS] = displaced;
+  uint64_t tag = (value >> 12) + 1;
+  uint64_t *slot = &tables->alternate[tag % COMPARISON_SLOTS];
+  bool cold = *slot != tag;
+  *slot = tag;
   return cold;
 }
 

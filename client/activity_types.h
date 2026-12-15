@@ -116,7 +116,7 @@ typedef struct {
   uint64_t chain_pages[64];
   sparse_base_t distributed[LINK_SETS];
   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
-  uint64_t displaced[COMPARISON_SLOTS];
+  uint64_t alternate[COMPARISON_SLOTS];
 } activity_tables_t;
 
 /* Only aggregate byte counts leave the client. Absolute addresses live

@@ -1072,19 +1072,18 @@ The third page check covers keyed table lookups and single-read
 comparisons or updates at a computed address as described below. In
 a separate 64-set, four-way history, record the displacement-free
 address at each eligible successor. On a primary hit, move the page
-to the front of its set. On a miss, insert it at the front. If that
-evicts a page, check the incoming tag against slot `tag % 67` in a
-second table, then save the eviction at `evicted_tag % 67`. A match
-in either table counts as a hit, including when both tags select the
-same slot. Both tables use the full 4 KiB page number plus one, with
-zero denoting an empty slot. Shifting all pages by a common amount
-without wrapping just permutes the sets and slots. A stride of 4,288
-pages can still collide in both tables.
+to the front of its set and leave the second table alone. On a
+primary miss, insert the page at the front, check its tag against
+slot `tag % 67` in the second table, then write the tag there.
+Count a hit if either table contained the tag. Both tables store
+the 4 KiB page number plus one. Zero denotes an empty slot. Shifting
+all pages by a common amount without wrapping permutes the sets and
+slots. A stride of 4,288 pages can still collide in both tables.
 
-Require a new page and two
-successive moves of at least 32 KiB at the same site. A last move
-of at least 512 KiB, 1 MiB or 4 MiB qualifies for 32, 64 or 128
-nominal cycles respectively, choosing the highest threshold reached.
+Require a new page and two successive moves of at least 32 KiB at
+the same site. A last move of at least 512 KiB, 1 MiB or 4 MiB
+qualifies for 32, 64 or 128 nominal cycles respectively. Use the
+highest threshold reached.
 For a single read subtract 16 cycles, since its ordinary pressure
 already includes a charge of up to 16 cycles. Exclude the dedicated
 divider, conditional move and vector address checks.
