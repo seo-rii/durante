@@ -2716,6 +2716,31 @@ static void check_entry_copies(void *ctx, byte *routine) {
             instrlist_clear_and_destroy(ctx, bb);
         }
     }
+    /* A row check cannot replace a recoverable earlier address.
+     * The first index may be copied at full width, zero or sign extended. */
+    for (unsigned mode = WIDE; mode <= SIGN; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t ix = opnd_create_reg(DR_REG_R9D), copy = opnd_create_reg(DR_REG_R11);
+        instrlist_append(bb, mode == SIGN ? INSTR_CREATE_movsxd(ctx, copy, ix) :
+                            mode == WIDE ? INSTR_CREATE_mov_ld(ctx, copy, opnd_create_reg(DR_REG_R9)) :
+                            INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R11D), ix));
+        opnd_t a = opnd_create_base_disp(DR_REG_RSI, DR_REG_R11, 4, 0, OPSZ_4);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R10D), a));
+        opnd_t stride = opnd_create_base_disp(DR_REG_RCX, DR_REG_RCX, 2, 0, OPSZ_lea);
+        instrlist_append(bb, INSTR_CREATE_lea(ctx, rdx, stride));
+        opnd_t b = opnd_create_base_disp(DR_REG_RDI, DR_REG_RDX, 8, 0, OPSZ_8);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rcx, b));
+        instrlist_append(bb, INSTR_CREATE_test(ctx, rcx, rcx));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 64)));
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, 6, ENTRY_PC, true, &word);
+        unsigned ext = mode == WIDE ? 0 : mode == ZERO ? ACT_ENTRY_ZERO : ACT_ENTRY_SIGN;
+        assert((desc & ACT_ADDRESS_MASK) == ((DR_REG_RSI - DR_REG_RAX) << ACT_BASE |
+                (DR_REG_R9 - DR_REG_RAX) << ACT_INDEX | 2u << ACT_SCALE));
+        assert(recovered_index(word, desc) == ext && (word & 255) == 2);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
     /* The original register value is available at entry only. Include
      * an overwriting stack read and a later direct read, which takes
      * priority. The address proxy omits the constant displacement. */
@@ -6522,6 +6547,65 @@ static void check_link_deadlines(byte *routine) {
     }
 }
 
+/* A constant record width can survive a chain of LEA, MOV and ADD.
+ * Require an unchanged result across the comparison and the branch. */
+static void check_fixed_rows(void *ctx) {
+    enum { SIMPLE, DOUBLE, LINE, COPY, TWO_INPUTS, WRITE_BRANCH, PREDICATED,
+           CHANGED, PARTIAL, LARGER, WRONG_TEST, STACK, NO_FLAGS };
+    for (unsigned mode = SIMPLE; mode <= NO_FLAGS; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t row = opnd_create_reg(DR_REG_RCX), addr = opnd_create_reg(DR_REG_RAX);
+        opnd_t other = opnd_create_reg(DR_REG_RDX);
+        unsigned stride = (mode == LINE || mode == LARGER) ? 8 : 2;
+        opnd_t key = opnd_create_base_disp(DR_REG_NULL, DR_REG_RCX, stride, 0, OPSZ_lea);
+        instrlist_append(bb, INSTR_CREATE_lea(ctx, addr, key));
+        unsigned n = 4;
+        if (mode == PREDICATED) {
+            /* Both the original and replacement row base can reach the load. */
+            instrlist_append(bb, INSTR_CREATE_cmovcc(ctx, OP_cmovnz, addr, other));
+            ++n;
+        }
+        if (mode == COPY) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, other, addr));
+            addr = other;
+            ++n;
+        } else if (mode == CHANGED) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, addr, other));
+            ++n;
+        } else if (mode == PARTIAL) {
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_AL)));
+            ++n;
+        }
+        if (mode == DOUBLE || mode == LARGER || mode == PREDICATED || mode == TWO_INPUTS) {
+            instrlist_append(bb, INSTR_CREATE_add(ctx, addr, mode == TWO_INPUTS ? addr : row));
+            ++n;
+        }
+        opnd_t a = opnd_create_base_disp(mode == STACK ? DR_REG_RSP : DR_REG_RDI,
+                                         opnd_get_reg(addr), 8, 0, OPSZ_8);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, row, a));
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, mode == WRONG_TEST ? other : row, OPND_CREATE_INT8(1)));
+        opnd_t target = opnd_create_pc(ENTRY_PC + 64);
+        instr_t *branch = mode == WRITE_BRANCH ? INSTR_CREATE_loopne(ctx, target) :
+                          mode == NO_FLAGS ? INSTR_CREATE_jecxz(ctx, target) :
+                                             INSTR_CREATE_jcc(ctx, OP_jne, target);
+        instrlist_append(bb, branch);
+        instr_set_translation(instrlist_first(bb), ENTRY_PC);
+        unsigned width[] = {16, 24, 64, 16, 32};
+        uint32_t expect = mode <= TWO_INPUTS ? ACT_FIXED_ROW | (1u << ACT_BASE) |
+                          ((width[mode] - 1) << ACT_INDEX) : 0;
+        assert(constant_row(bb, branch) == expect);
+        uint32_t reads;
+        activity_tag(ctx, bb, n, ENTRY_PC, true, &reads);
+        assert(fixed_row(reads) == !!expect);
+        if (expect) {
+            assert(reads == (expect | 1u) && row_width(NULL, reads) == width[mode]);
+        }
+        activity_tag(ctx, bb, n, ENTRY_PC, false, &reads);
+        assert(reads == 1);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 /* Check both motion limits and expiration. One bad observation
  * must prevent a match at the next visit. A different hop can
  * replace the history only on a collision. */
@@ -7761,6 +7845,50 @@ static void check_division_lookups(void *ctx, byte *routine) {
     }
 }
 
+/* Changing upper bits can leave an identical scaled offset. The
+ * incoming and outgoing row numbers must agree before multiplication. */
+static void check_fixed_returns(byte *routine) {
+    const uint32_t body = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8;
+    const uint32_t guard = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
+    const uint32_t word = ACT_FIXED_ROW | (15u << ACT_BASE) | (63u << ACT_INDEX) | 1;
+    enum { VALID, SHORT, WRAPPED, LOST, EXTRA, OTHER, READ, RESAMPLED, RESTART };
+    for (unsigned k = VALID; k <= RESTART; ++k) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *row = (reg_t *)d.boundary_stack_top - 16;
+        *row = 1u << 18;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        tls_callback(&d, (int)body, 8, ENTRY_PC);
+        assert(d.activity.link.site.pc == ENTRY_PC && d.activity.link.row_bytes == 64);
+        assert(d.activity.link.origin == (1u << 24) && d.activity.sum.pressure_x128 == 48);
+        *row = 0;
+        slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+        tls_callback(&d, (int)(guard + 1), 3, ENTRY_PC + 64);
+        assert(d.activity.link.gap == 3 && d.activity.link.site.pc == ENTRY_PC);
+        if (k == LOST)
+            *row = UINT64_C(1) << 58;
+        if (k == RESTART)
+            d.restart_pc = ENTRY_PC;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(k == READ) << 32;
+        if (k != SHORT)
+            follow_link(&d, ENTRY_PC + 32, guard, k == RESAMPLED);
+        if (k == EXTRA)
+            follow_link(&d, ENTRY_PC + 48, guard, false);
+        if (k == LOST || k == READ || k >= RESAMPLED || k == EXTRA) {
+            assert(!d.activity.link.site.pc && !d.activity.sum.load_delay_x4);
+            continue;
+        }
+        assert(d.activity.link.gap == (k == SHORT ? 3u : 5u));
+        *row = k == WRAPPED ? UINT64_C(1) << 58 : 0;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(k == OTHER ? word ^ (1u << ACT_INDEX) : word) << 32;
+        follow_link(&d, ENTRY_PC, body, false);
+        assert(!d.activity.link.site.pc && !d.replay_error);
+        assert(d.activity.sum.load_delay_x4 == (k == VALID || k == SHORT ? 256u : 0u));
+    }
+}
+
 static void check_divide_latch(void *ctx, byte *routine) {
     /* Neither a fresh dividend nor a branch using old flags proves
      * that the body is followed by a plain counter latch. */
@@ -8276,6 +8404,7 @@ static void check_tls_live_entries(void *ctx) {
     check_period_companion(routine);
     check_division_lookups(ctx, routine);
     check_divide_latch(ctx, routine);
+    check_fixed_returns(routine);
     check_division_tags(ctx);
     check_remainder_inputs(ctx);
     check_loop_deadlines(ctx, routine);
@@ -8287,6 +8416,7 @@ static void check_tls_live_entries(void *ctx) {
     check_branch_circuits(routine);
     check_circuit_spacing(routine);
     check_link_deadlines(routine);
+    check_fixed_rows(ctx);
     check_row_progress(routine);
     check_guarded_branches(routine);
     check_observed_guards();

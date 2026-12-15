@@ -423,6 +423,7 @@ enum {
   ACT_ENTRY_ZERO = ACT_LOOKUP | (10u << ACT_DENSE_SHIFT),
   ACT_ENTRY_SIGN = ACT_LOOKUP | (11u << ACT_DENSE_SHIFT),
   ACT_ENTRY_TARGET = 4u << ACT_DENSE_SHIFT,
+  ACT_FIXED_ROW = ACT_LOOKUP | (12u << ACT_DENSE_SHIFT),
   ACT_TARGET_BIAS = (ACT_COST_LIMIT + 1) / 2,
   /* Codes 16..31 can retain a small group count with a final store. */
   ACT_SCATTER = ACT_TABLE | ACT_LOOKUP | (16u << ACT_DENSE_SHIFT)
@@ -869,6 +870,67 @@ static bool scalar_outputs(instr_t *in, unsigned *ready, unsigned delay, unsigne
       *peak = delay;
   }
   return true;
+}
+
+/* A bounds check often splits a fixed-width traversal at the
+ * load of the next row. Track the coefficient of the incoming row
+ * through full-width address arithmetic, allowing other independent
+ * operands (a base and a column). Never read application memory. */
+static unsigned row_scale(opnd_t a, const unsigned *weights) {
+  unsigned bits = address_bits(a);
+  if (!bits || (bits & activity_reg_bit(DR_REG_RSP)))
+    return 0;
+  unsigned base = address_reg(opnd_get_base(a)), index = address_reg(opnd_get_index(a));
+  return weights[base] + weights[index] * opnd_get_scale(a);
+}
+
+static uint32_t constant_row(instrlist_t *bb, instr_t *last) {
+  instr_t *test = instr_get_prev(last);
+  if (!test || (instr_get_opcode(test) != OP_cmp && instr_get_opcode(test) != OP_test) ||
+      instr_num_dsts(last) || !(instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return 0;
+  instr_t *load = instr_get_prev(test);
+  if (!load || instr_get_opcode(load) != OP_mov_ld || instr_num_srcs(load) != 1 ||
+      instr_num_dsts(load) != 1)
+    return 0;
+  opnd_t dst = instr_get_dst(load, 0);
+  unsigned row = gpr_bit(dst);
+  if (!row || row == activity_reg_bit(DR_REG_RSP) || durante_partial_gpr(opnd_get_reg(dst)) ||
+      instr_reads_memory(test) || instr_num_srcs(test) != 2 ||
+      (gpr_bit(instr_get_src(test, 0)) != row && gpr_bit(instr_get_src(test, 1)) != row))
+    return 0;
+  unsigned reg = scalar_slot(opnd_get_reg(dst)), weights[16] = {0}, peak = 0;
+  weights[reg] = 1;
+  for (instr_t *in = instrlist_first_app(bb); in != load; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    /* Even an independent conditional source may keep the old destination. */
+    if (op >= OP_cmovo && op <= OP_cmovnle)
+      return 0;
+    unsigned w = scalar_inputs(in, weights, true);
+    if (w) {
+      if (w == UINT32_MAX || instr_num_dsts(in) != 1 ||
+          !gpr_bit(instr_get_dst(in, 0)) || opnd_get_size(instr_get_dst(in, 0)) != OPSZ_8)
+        return 0;
+      if (op == OP_lea && instr_num_srcs(in) == 1) {
+        w = row_scale(instr_get_src(in, 0), weights);
+        if (!w)
+          return 0;
+      } else if (op == OP_add && instr_num_srcs(in) == 2 && gpr_bit(instr_get_src(in, 0))) {
+        w = weights[scalar_slot(opnd_get_reg(instr_get_src(in, 0)))] +
+            weights[scalar_slot(opnd_get_reg(instr_get_dst(in, 0)))];
+      } else if (!durante_register_copy(in)) {
+        return 0;
+      }
+      if (w > 64)
+        return 0;
+    }
+    if (!scalar_outputs(in, weights, w, activity_reg_bit(DR_REG_RSP), &peak))
+      return 0;
+  }
+  unsigned width = row_scale(instr_get_src(load, 0), weights);
+  if (width < 2 || width > 64)
+    return 0;
+  return ACT_FIXED_ROW | (reg << ACT_BASE) | ((width - 1) << ACT_INDEX);
 }
 
 /* Packed integer shifts compete for execution capacity even in
@@ -2037,9 +2099,13 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       *loads = ACT_LATCH;
   }
   if (streams && conditional && !divs && *loads && *loads <= 255 && modified != UINT32_MAX) {
-    if (count > 2 && address == ACT_NO_ADDRESS)
+    if (count > 2 && address == ACT_NO_ADDRESS) {
       *loads |= row_step(bb, last);
-    else if (count < ACT_BRANCH_WINDOW && *loads == 1 && !stores && !excess &&
+      /* Keep the first address when it can be recovered below. */
+      if (*loads <= 255 && !excess && !stores && !indirect && copied == ACT_NO_ADDRESS &&
+          target && target != first_pc)
+        *loads |= constant_row(bb, last);
+    } else if (count < ACT_BRANCH_WINDOW && *loads == 1 && !stores && !excess &&
              address != ACT_NO_ADDRESS)
       *loads |= tested_load(bb, last, count, address, first_pc, target);
   }

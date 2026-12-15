@@ -3212,9 +3212,19 @@ SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site
   return dense;
 }
 
+SCALAR static inline bool fixed_row(uint32_t word) {
+  return (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_FIXED_ROW;
+}
+
+SCALAR static inline uint64_t row_width(thread_data_t *d, uint32_t word) {
+  if (fixed_row(word))
+    return 1 + ((word >> ACT_INDEX) & 63);
+  return sampled_reg(d, (word >> ACT_INDEX) & 15) << ((word >> ACT_SCALE) & 3);
+}
+
 /* A pointer test can reach the loaded node either directly or on the
  * next loop entry. For a computed row, require the row index to feed
- * another multiply at this same site. No application memory is read. */
+ * the next address at this same site. No application memory is read. */
 SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool due) {
   activity_state_t *s = &d->activity;
   link_probe_t *p = &s->link;
@@ -3227,7 +3237,7 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
   uint64_t next = sampled_reg(d, reg);
   uint32_t word = boundary_reads(d);
   if (!p->gap) {
-    p->target = row ? next * p->row_bytes : next;
+    p->target = next;
     if (!p->target && !row)
       return;
   }
@@ -3238,15 +3248,26 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
       if (!due && !p->gap) {
         p->site.pc = site.pc;
         p->gap = desc & 255;
+        p->checked = false;
+      } else if (!due && fixed_row(site.word) && !p->checked &&
+                 desc == (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2) &&
+                 !path_reads(word, desc) && next == p->target) {
+        /* A separate register check can guard the next iteration.
+         * Keep at most one, with the original row still available. */
+        p->site.pc = site.pc;
+        p->gap += 2;
+        p->checked = true;
       }
       return;
     }
     if (!matching_site(&site, pc, desc, word))
       return;
     if (row) {
-      uint64_t width = sampled_reg(d, (word >> ACT_INDEX) & 15) << ((word >> ACT_SCALE) & 3);
-      if (width != p->row_bytes || next * width != p->target)
+      uint64_t width = row_width(d, word);
+      /* Compare the full indices before scaling can drop high bits. */
+      if (width != p->row_bytes || next != p->target)
         return;
+      p->target *= width;
     } else if (sampled_reg(d, (desc >> ACT_BASE) & 15) != p->target)
       return;
   }
@@ -3255,7 +3276,7 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
   /* A split, single-read recurrence has no self-loop excess. The
    * multiply, address generation and load take up to nine cycles
    * in the same four-wide model. Avoid stacking this on other reads. */
-  unsigned cycles = row && p->gap && (site.word & 255) == 1 && loop < 36
+  unsigned cycles = row && !fixed_row(site.word) && p->gap && (site.word & 255) == 1 && loop < 36
                         ? (36 - loop + 2) / 4 : 0;
   unsigned delay = link_cycles(s);
   cycles += row && row_progress(s, &site) && delay > 4 ? 4 : delay;
@@ -3477,7 +3498,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     word = (word & ~(ACT_FIRST_STREAM | ACT_EXIT)) | ACT_LOOKUP;
   unsigned offset_code = indexable ? (word >> ACT_DENSE_SHIFT) & 127 : 0;
   bool next_pointer = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_NEXT;
-  bool next_row = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_ROW;
+  bool next_row = indexable && (fixed_row(word) || (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_ROW);
   if (next_pointer || next_row) {
     word &= 255;
     offset_code = 0;
@@ -3566,7 +3587,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   s->carried_pressure = 0;
   s->carried_excess = 0;
   if (next_row) {
-    uint64_t width = sampled_reg(d, (raw >> ACT_INDEX) & 15) << ((raw >> ACT_SCALE) & 3);
+    uint64_t width = row_width(d, raw);
     if (width) {
       s->link.site = (activity_site_t){pc, desc, raw};
       s->link.row_bytes = width;

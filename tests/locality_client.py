@@ -1619,6 +1619,59 @@ nodes:
         print(name, expected)
 
 
+def check_constant_rows(args, root):
+    # A linear address calculation feeds the next row. The two offset
+    # values are far apart, but each line can be cold only once here.
+    rounds = 1 << 16
+    for kind in ("direct", "checked", "single", "near", "partial", "wrong", "reset", "extra"):
+        name = "fixed-row-" + kind
+        state = 2 if kind == "near" else 1 << 18
+        single = kind == "single"
+        guarded = kind != "direct"
+        pad = (2 if guarded else 0) + (2 if kind == "extra" else 0)
+        body = 8
+        gap = 3
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rdi
+    movl ${state}, (%rdi)
+    xor %r9d, %r9d
+    mov ${state + 1}, %r11d
+    xor %ecx, %ecx
+    mov ${rounds}, %edx
+    jmp again
+again:
+    {"cmp %r11, %rcx; jae fail" if guarded else ""}
+    {"nop" if single else "mov (%rsp), %r9"}
+    xor %r9d, %r9d
+    lea (,%rcx,2), %rax
+    {"add %cx, %ax" if kind == "partial" else "add %rcx, %rax"}
+    lea (%rdi,%rax,8), %rax
+    mov (%rax,%r9,4), %ecx
+    {"cmp %r11, %r9" if kind == "wrong" else "cmp %r11, %rcx"}
+    jae fail
+    {"xor %ecx, %ecx" if kind == "reset" else "nop"}
+    {"cmp %r11, %rcx; jae fail" if kind == "extra" else ""}
+    dec %edx
+    jnz again
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {24 * state + 16}
+""")
+        sample = check_modes(args, name, binary, 7 + (body + gap + pad) * rounds + 3)["activity"]
+        delay = 2 * ((16 * 128 + body // 2) // body) if kind in ("direct", "checked", "single") else 0
+        if sample["load_delay_x4"] != delay:
+            raise ValueError(f"{name} expected {delay} units of load delay, got {sample}")
+
+
 def check_row_recurrence(args, root):
     # A multiply and a column offset lead to a single read. Split
     # the loop with a carry check, or close it with a direct edge.
@@ -3667,6 +3720,7 @@ def main():
         check_link_delay(args, Path(tmp))
         check_tested_links(args, Path(tmp))
         check_row_recurrence(args, Path(tmp))
+        check_constant_rows(args, Path(tmp))
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))

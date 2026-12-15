@@ -980,11 +980,22 @@ extra load from the application or advance the sample schedule.
   load back into the original row register. Exclude divisions and
   previously classified reads or visible entry addresses. Require
   the same site and descriptors, the same scaled row width and the
-  returned row offset at the next entry or across one conditional
-  block. A split loop with one read adds the positive remainder of
+  full returned index before scaling at the next entry or across
+  one conditional block. A split loop with one read adds the positive remainder of
   nine nominal cycles after subtracting one quarter of the two block
   lengths, rounded to nearest. A self-loop already has a recurrence
   estimate.
+* A row can also have a fixed width. In a conditional block that
+  branches to another site, track the coefficient of the incoming
+  row through 64-bit LEA, register ADD and register copies. Require
+  a coefficient of 2 to 64 bytes in the final load back into the
+  row register, followed by a register comparison or TEST of the row
+  and a flag-consuming branch with no output. Exclude stores, division,
+  indirect reads, excess and earlier recoverable addresses. Require
+  the same complete index on return. One further two-instruction
+  conditional check can intervene if it has no observed reads,
+  address, division, indirect reads or excess and the index is still
+  available. Use only the row distance and reuse checks below.
 
 Measure the distance between the old and new bases or byte offsets
 modulo 2⁶⁴, using the shorter direction. For distances above 64 bytes

@@ -432,7 +432,11 @@ new pages with evidence of sufficient movement can add `load_delay_x4`.
 A null-tested pointer can also feed a read immediately or after one
 intervening conditional block. A row number that feeds a multiply,
 an optional column offset and an indexed read can carry a similar
-dependency. Compare register values on return to the same site and
+dependency. A fixed record width can instead come from a chain of
+full-width LEA, ADD and MOV instructions. Check the entire row number
+before scaling it, including when a separate bounds check intervenes.
+Preserve an earlier read whose address can be recovered from copies.
+Compare register values on return to the same site and
 track recent lines and pages to distinguish dispersed loads from a
 small ring. A series of long row jumps can also move like a scan.
 Compare origins for the same signed hop, site and width. Two local

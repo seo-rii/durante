@@ -43,6 +43,7 @@ typedef struct {
   activity_site_t site;
   uint64_t origin, target, row_bytes, recent[2];
   unsigned gap;
+  bool checked;
 } link_probe_t;
 
 typedef struct {
