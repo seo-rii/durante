@@ -2083,7 +2083,7 @@ def check_scalar_stores(args, root):
 
     def exercise(name, arithmetic, bound, *, destination="%r8", other=False, distance=4, before="",
                  step="inc %rbx", first=0, stop=rounds, index="%rbx", suffix="", bits=32, reads=1,
-                 signed=False):
+                 signed=False, copy_step=0):
         table = "other" if other else "source"
         value, size = {8: ("%al", 1), 16: ("%ax", 2), 32: ("%eax", 4), 64: ("%rax", 8)}[bits]
         load = {8: "movsbl" if signed else "movzbl", 16: "movswl" if signed else "movzwl"}.get(bits, "mov")
@@ -2125,6 +2125,15 @@ other:
         per_iteration = (128 * (1 + 2 * reads + excess) + width // 2) // width
         expected = {"excess_x4": excess * offsets, "pressure_x128": 32 + len(targets) * per_iteration,
                     "changes": 0, "divides": 0, "indirect": 0}
+        if copy_step:
+            # The page-aligned arrays fit together without evictions.
+            # A visit to a new output page costs two pressure units
+            # when the read and write streams advance in lockstep.
+            indexes = (first + copy_step * ((t - 4) // width) for t in targets)
+            pages = {i * size // 4096 for i in indexes}
+            expected.update(addresses=len(targets), regions=len(pages), write_evictions=0)
+            if other:
+                expected["pressure_x128"] += 256 * len(pages)
         if any(sample[k] != v for k, v in expected.items()):
             raise ValueError(f"{name}: {sample} expected {expected}")
         return sample
@@ -2167,7 +2176,10 @@ other:
     exercise("two-writes", add, 0, suffix="mov %eax, (%r9,%rbx,4)", other=True)
     exercise("narrow-step", add, 0, step="inc %ebx")
     exercise("unchanged-index", add, 0, before="mov $0, %ecx", index="%rcx")
-    exercise("plain-copy", [], 0, destination="%r9", other=True, distance=0)
+    exercise("plain-copy", [], 0, destination="%r9", other=True, distance=0, copy_step=1)
+    exercise("plain-copy-reverse", [], 0, destination="%r9", other=True, distance=0, bits=64,
+             step="dec %rbx", first=rounds - 1, stop=-1, copy_step=-1)
+    exercise("plain-copy-alias", [], 0, destination="%r9", distance=0, copy_step=1)
     # Saturation of the carried path must not change the disjoint bound.
     deep = ["inc %eax"] * 55
     exercise("deep-alias", deep, 226, destination="%r9")
@@ -3212,6 +3224,7 @@ table:
             delays = 0
             pages = [[] for _ in range(64)]
             steps = []
+            hidden = set()
             for pos in sample_positions(instructions):
                 iteration, offset = divmod(pos - 5, length_with_tail)
                 if not 0 <= iteration < rounds or offset >= length:
@@ -3221,12 +3234,20 @@ table:
                 group = pages[page % len(pages)]
                 if page in group:
                     group.remove(page)
-                elif (name in ("compare", "test", "computed-inc", "lookup") and steps and steps[-1] >= 32768
+                    # The first probe fixes the successor. After sixteen
+                    # more matches, a hit hides a lone comparison wait.
+                    probe = len(steps) + 1  # zero based, including the first probe
+                    if name in ("compare", "test") and probe >= 17:
+                        hidden.add(probe)
+                elif (name in ("compare", "test", "computed-inc", "lookup", "two-reads")
+                      and steps and steps[-1] >= 32768
                       and abs(now - prior) >= 524288):
                     # Here only a wrap across the 4 MiB table is large
                     # enough. A single read already pays 16 cycles.
                     assert 1 << 20 <= abs(now - prior) < 4 << 20
-                    cycles = 64 if name == "lookup" else 48
+                    # A loaded pointer followed by a comparison exposes
+                    # only the last sixteen cycles outside a traversal.
+                    cycles = {"lookup": 64, "two-reads": 16}.get(name, 48)
                     delays += (16 * cycles + length // 2) // length
                 group.insert(0, page)
                 del group[4:]
@@ -3236,11 +3257,13 @@ table:
             observed = sample.pop("load_delay_x4")
             if observed != delays:
                 raise ValueError(f"{name}/{step}: expected delay {delays}, got {observed}")
-            return steps
+            return steps, hidden
 
-        def qualifying(steps, *, near=False):
+        def qualifying(history, *, near=False):
+            steps, hidden = history
             moves = [(d < 32768) == near for d in steps]
-            return [i for i, (a, b) in enumerate(zip(moves, moves[1:]), 2) if a and b]
+            return [i for i, (a, b) in enumerate(zip(moves, moves[1:]), 2)
+                    if a and b and i not in hidden]
 
         small, large = movements(4, samples[0]), movements(128, samples[1])
         extra = (128 * 64 + length // 2) // length
