@@ -9277,11 +9277,13 @@ class ClientReplayStateTests(unittest.TestCase):
         cls.sdk_lib = sdk.resolve() / "lib64/release"
         cls.compile_flags = [
             compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DLINUX", "-DX86_64",
-            "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+            "-ffunction-sections", "-Wl,--gc-sections",
             "-DCLIENT_SOURCE=" + json.dumps(str(cls.sources[0])),
             "-I" + str(sdk.resolve() / "include"), "-I" + str(sdk.resolve() / "ext/include"),
         ]
-        command = [*cls.compile_flags, str(source), "-o", str(cls.binary)]
+        # This harness stubs only selected SDK calls. Let the linker
+        # discard unused client data that would require the other calls.
+        command = [*cls.compile_flags, "-fdata-sections", str(source), "-o", str(cls.binary)]
         row = run_process(command, compile_dir, COMPILE_TIMEOUT_MS, cls.limiter)
         if row["exit_code"] != 0 or not row["infrastructure_ok"] or row.get("stderr"):
             raise RuntimeError("actual-client harness compilation failed: " + str(row)[:12000])
@@ -9405,8 +9407,9 @@ class ClientReplayStateTests(unittest.TestCase):
         build.mkdir()
         source, binary = build / "emit.c", build / "emit"
         source.write_text(FLAT_ENTRY_HARNESS)
-        # Stream the large generated assembly to the assembler without
-        # raising the harness's file size limit for the output binary.
+        # This harness links the SDK. Keeping data together saves section
+        # headers and relocations in the intermediate object. Stream the
+        # assembly so all on-disk outputs fit the same 1 MiB file limit.
         command = [*self.compile_flags, "-pipe", *flags, str(source), "-L" + str(self.sdk_lib),
                    "-Wl,-rpath," + str(self.sdk_lib), "-ldynamorio", "-o", str(binary)]
         row = run_process(command, build, COMPILE_TIMEOUT_MS, self.limiter)
