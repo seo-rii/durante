@@ -1787,26 +1787,46 @@ SCALAR static inline bool computed_compare(uint32_t word) {
  * Keep it separate from the direct read history. Two successive long
  * moves at one site incur the extra cost for an update or comparison.
  * A lookup can hide one read only after two successive short moves. */
+SCALAR static inline bool two_compared_reads(uint32_t word) {
+  return (word & ~ACT_ADDRESS_MASK) == (ACT_TWO_READS | 2u);
+}
+
+SCALAR static inline unsigned branch_slot(app_pc pc);
+
 SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   activity_state_t *s = &d->activity;
   unsigned slot = ((ptr_uint_t)pc >> 2) % EXIT_SLOTS;
   unsigned bit = 1u << slot;
   uint32_t word = s->exit_word;
   bool paired = (word & (ACT_DENSE_MASK | ACT_TABLE)) == (ACT_LOOKUP | ACT_EXIT);
-  bool vector = (word & ACT_TABLE) == ACT_COMPUTE;
+  bool both = two_compared_reads(word);
+  bool vector = both || (word & ACT_TABLE) == ACT_COMPUTE;
   bool twin = (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_TWIN;
   bool copied = (vector && (word & ACT_SAVED_INDEX)) ||
                 ((paired || twin) && (word & ACT_SAVED_BASE));
   uint64_t index = copied
       ? ((reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX]
       : sampled_reg(d, (word >> ACT_INDEX) & 15);
-  uint64_t value = paired ? index : sampled_reg(d, (word >> ACT_BASE) & 15) +
+  uint64_t value = both ? s->first_compare : paired ? index : sampled_reg(d, (word >> ACT_BASE) & 15) +
                                     (twin ? 0 : (index << ((word >> ACT_SCALE) & 3)));
   bool scatter = scatter_sample(word);
   bool select = select_sample(word);
-  bool table = !select && (word & ACT_TABLE) == ACT_TABLE;
+  bool table = !both && !select && (word & ACT_TABLE) == ACT_TABLE;
   uint64_t distance = stream_distance(value, s->tables->exits[slot].address);
   bool same = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc;
+  s->tables->exits[slot].address = value;
+  if (both) {
+    /* One region sample and at most one wait. Prefer the operand
+     * with larger motion since its own preceding observation. At a
+     * new site or on a tie choose the lower of the two values, so
+     * reversing either the loads or the CMP cannot change a sample. */
+    uint64_t second = stream_distance(s->pending_base, s->tables->exits[slot].second);
+    s->tables->exits[slot].second = s->pending_base;
+    if ((!same || second == distance) ? s->pending_base < value : second > distance) {
+      value = s->pending_base;
+      distance = second;
+    }
+  }
   bool near = same && distance < 32768, far = same && !near;
   bool pair = table ? near && (s->exit_near & bit) : far && (s->exit_far & bit);
   /* A direct stream can hide a scattered table behind a predictable
@@ -1823,12 +1843,26 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   } else if (!paired && !scatter && !select && !vector && !s->exit_divides &&
       (table ? s->lookup_active : (word & 255) == 1)) {
     bool cold = insert_region(s->tables->comparisons, LINK_SETS, value);
+    /* A computed comparison can alternate between a few distant
+     * hot pages. Keep the outcome allowance even on a page hit. */
+    if (s->compare_pending && !cold) {
+      branch_slot_t *h = &s->tables->history[branch_slot(pc)];
+      if (s->periodic_pending || (h->from == pc && h->streak >= 16))
+        pair = false;
+    }
     if (cold && far && (s->exit_far & bit) && distance >= 524288) {
       unsigned cycles = distance >= 4194304 ? 128 : distance >= 1048576 ? 64 : 32;
       add_load_delay(s, table ? cycles : cycles - 16, s->deferred_count);
     }
   }
-  if (s->traversal) {
+  if ((word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_INDIRECT_CMP) {
+    /* Outside a confirmed traversal, only the last comparison is
+     * exposed. Keep the separate changing-branch allowance. */
+    bool cold = insert_region(s->tables->comparisons, LINK_SETS, value);
+    if (cold && far && (s->exit_far & bit) && distance >= 524288)
+      add_load_delay(s, 16, s->deferred_count);
+    s->exit_word = 0;
+  } else if (s->traversal) {
     /* A few hot keys can occupy distant pages. Only charge an
      * insertion after two consecutive long moves at the site. */
     bool cold = insert_region(s->tables->traversal, FRAGMENT_SETS, value);
@@ -1889,7 +1923,6 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   s->exit_near = (s->exit_near & ~bit) | (near ? bit : 0);
   s->exit_far = (s->exit_far & ~bit) | (far ? bit : 0);
   s->tables->exits[slot].pc = pc;
-  s->tables->exits[slot].address = value;
   return pair;
 }
 
@@ -2071,7 +2104,12 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
       if (!change || gap != p->repeats - p->first_repeats ||
           (gap != change && gap != -change)) {
         loop_history_t *other = branch_period(s, p->pc);
-        if (p->pc == other->pc)
+        /* Identical lengths in both traversals neither establish a
+         * changing pair nor contradict a prior one. Do not refresh it. */
+        bool tied = !change && !gap && p->repeats == p->first_repeats &&
+                    other != &s->restarted && other->partner == p->other &&
+                    other->desc == p->desc && other->word == p->word;
+        if (p->pc == other->pc && !tied)
           other->pc = NULL;
         goto done;
       }
@@ -2138,6 +2176,11 @@ SCALAR static inline uint32_t outcome_hash(uint32_t delta, app_pc pc) {
          ((uint32_t)(ptr_uint_t)pc & 4095) * UINT32_C(0x85ebca6b);
 }
 
+/* Short conditional jumps can begin just two bytes apart. */
+SCALAR static inline unsigned branch_slot(app_pc pc) {
+  return ((ptr_uint_t)pc >> 1) % BRANCH_SLOTS;
+}
+
 SCALAR static inline bool indexed_lookup(const branch_slot_t *h, app_pc pc, unsigned desc,
                                          unsigned word) {
   return (word & (ACT_TABLE | ACT_FIRST_STREAM)) == (ACT_TABLE | ACT_LOOKUP) &&
@@ -2158,7 +2201,7 @@ SCALAR static void trace_index(thread_data_t *d, app_pc pc, unsigned desc, unsig
   if (!(desc & ACT_BRANCH) || (desc & 255) >= ACT_BRANCH_WINDOW ||
       divides_in(desc) || ((desc >> ACT_EXCESS) & 127))
     return;
-  branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+  branch_slot_t *h = &s->tables->history[branch_slot(pc)];
   if ((word & (ACT_TABLE | ACT_FIRST_STREAM)) == (ACT_TABLE | ACT_LOOKUP)) {
     s->trace_reg = 0;
     if (indexed_lookup(h, pc, desc, word)) {
@@ -2329,9 +2372,16 @@ SCALAR static inline uint32_t recovered_index(uint32_t word, uint32_t desc) {
   return 0;
 }
 
+SCALAR static inline bool read_check(uint32_t word, uint32_t desc) {
+  return (word & ~ACT_ADDRESS_MASK) == (ACT_CHECK_READ | 1u) &&
+         (desc & ~ACT_ADDRESS_MASK) == (ACT_TAG | ACT_BRANCH | 2);
+}
+
 /* Restore the ordinary path tag. The recovered address belongs
  * only to the region sample, never to direct-address path tests. */
 SCALAR static inline uint32_t path_encoding(uint32_t word, uint32_t *desc) {
+  if (read_check(word, *desc))
+    return ACT_LOOKUP | 1u;
   if (!recovered_index(word, *desc))
     return word;
   *desc = (*desc & ~ACT_ADDRESS_MASK) | ACT_NO_ADDRESS;
@@ -2656,7 +2706,7 @@ SCALAR static bool repeated_circuit(activity_tables_t *t, unsigned period, activ
     activity_site_t *a = t->circuit + i;
     if (!a->desc)
       described = false;
-    unsigned index = ((ptr_uint_t)a->pc >> 2) % BRANCH_SLOTS;
+    unsigned index = branch_slot(a->pc);
     unsigned previous = t->member[index];
     if (previous && (a->desc & ACT_BRANCH) &&
         matching_site(&t->circuit[previous - 1], a->pc, a->desc, a->word)) {
@@ -2674,7 +2724,7 @@ SCALAR static bool repeated_circuit(activity_tables_t *t, unsigned period, activ
    * just one predictable branch. Preserve the ordinary entry cost
    * on every block. In particular, skip an indirect call. */
   if (s && !found && unstable && described && period <= CIRCUIT_LENGTH / 4) {
-    unsigned j = t->member[((ptr_uint_t)unstable->pc >> 2) % BRANCH_SLOTS];
+    unsigned j = t->member[branch_slot(unstable->pc)];
     unsigned desc = unstable->desc;
     if (j && matching_site(t->circuit + j - 1, unstable->pc, desc, unstable->word) &&
         (desc & 255) < ACT_BRANCH_WINDOW && !divides_in(desc) && !((desc >> ACT_EXCESS) & 127)) {
@@ -2790,7 +2840,7 @@ SCALAR static void check_branch_patterns(activity_state_t *s) {
     activity_site_t *a = t->circuit + i;
     if (!(a->desc & ACT_BRANCH))
       continue;
-    unsigned slot = ((ptr_uint_t)a->pc >> 2) % BRANCH_SLOTS;
+    unsigned slot = branch_slot(a->pc);
     uint8_t *links = t->prefix, *visits = links + CIRCUIT_LENGTH / 2;
     unsigned site = t->member[slot];
     while (site && t->circuit[site - 1].pc != a->pc)
@@ -2992,7 +3042,7 @@ SCALAR static bool recurring_fragments(activity_state_t *s) {
   }
   /* Require one in four windows to match. Hysteresis down to
    * one in eight requires a recent match at the same site. */
-  unsigned prev = t->member[((ptr_uint_t)previous.pc >> 2) % BRANCH_SLOTS];
+  unsigned prev = t->member[branch_slot(previous.pc)];
   bool recent = previous.pc && prev && s->sum.blocks - s->fragment_at <= 2 * CIRCUIT_GAP &&
                 matching_site(&t->circuit[prev - 1], previous.pc, previous.desc, previous.word);
   if ((recent ? 8 : 4) * hits < length - span + 1) {
@@ -3059,7 +3109,7 @@ SCALAR static void follow_circuit(thread_data_t *d, app_pc pc, unsigned desc) {
 SCALAR static bool circuit_member(activity_state_t *s, app_pc pc, uint32_t desc, uint32_t word) {
   if (!(s->repeating || s->variable_fragment) || s->sum.blocks - s->circuit_at > CIRCUIT_GAP)
     return false;
-  unsigned index = s->tables->member[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+  unsigned index = s->tables->member[branch_slot(pc)];
   return index && matching_site(&s->tables->circuit[index - 1], pc, desc, word);
 }
 
@@ -3235,10 +3285,31 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   app_pc last = s->pending;
   s->pending = NULL;
   if (!pc || invalid_thread_work(d) || d->restart_pc) {
+    s->base_desc = 0;
     s->periodic_pending = false;
     stop_probe(&s->probe);
     return;
   }
+  if (last && s->base_desc) {
+    uint64_t value = s->pending_base;
+    unsigned slot = branch_slot(last) % LINK_SETS;
+    sparse_base_t *site = s->tables->distributed + slot;
+    if (pc != last && read_base(d, s->base_desc) == value) {
+      uint64_t distance = stream_distance(value, site->address);
+      int direction = 0;
+      if (site->pc == last && s->sum.blocks - site->tick <= HOP_AGE && distance >= 524288) {
+        direction = (value - site->address) >> 63 ? -1 : 1;
+        if (site->direction == -direction && s->base_cold)
+          add_load_delay(s, distance >= 4194304 ? 128 : 64, s->base_desc & 255);
+      }
+      site->pc = last;
+      site->address = value;
+      site->tick = s->sum.blocks;
+      site->direction = direction;
+    } else
+      site->pc = NULL;
+  }
+  s->base_desc = 0;
   if (last) {
     if (last == pc && !due) {
       s->sum.pressure_x128 += s->carried_pressure;
@@ -3272,14 +3343,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       finish_division(d, last);
     else if (s->exit_word)
       pair = finish_exit_address(d, last);
-    unsigned i = ((ptr_uint_t)last >> 2) % BRANCH_SLOTS;
+    unsigned i = branch_slot(last);
     branch_slot_t *slot = &s->tables->history[i];
     /* A conditional latch back to this same head is a two-block
      * loop. Preserve its transfer and arithmetic allowances. */
     uint32_t next = s->check_pending && slot->from == last && slot->to == pc
                         ? boundary_reads(d) : 0;
-    if (!straight_check(next, desc) ||
-        (ptr_uint_t)pc - (ptr_uint_t)last + (next >> ACT_BASE) == ACT_TARGET_BIAS)
+    ptr_uint_t gap = (ptr_uint_t)pc - (ptr_uint_t)last;
+    bool again = (s->check_read == desc && read_check(next, desc) &&
+                  gap != (next >> ACT_CHECK_BACK)) ||
+                 (straight_check(next, desc) && gap + (next >> ACT_BASE) != ACT_TARGET_BIAS);
+    if (!again)
       slot->checks = 0;
     else if (slot->checks < 16)
       ++slot->checks;
@@ -3287,7 +3361,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     bool predictable = repeated_outcome(s, slot, last, pc);
     if (slot->index_reg)
       predictable |= indexed_outcome(s, slot, last, pc);
-    if (!s->lookup_active || slot->from != last || slot->to != pc)
+    if ((!s->lookup_active && !s->compare_pending) || slot->from != last || slot->to != pc)
       slot->streak = 0;
     else if (slot->streak < 16)
       ++slot->streak;
@@ -3361,6 +3435,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (count <= 7 && !divides_in(desc) && forward_read(word))
     word = 1;
   bool indexable = count <= 255 && !divides_in(desc) && (word & ACT_DENSE_MASK) == ACT_LOOKUP;
+  /* A pair uses the same pressure and one observation as a surviving
+   * vector operand. Its subcode is not an index or shift count. */
+  bool two_reads = indexable && two_compared_reads(word);
+  if (two_reads)
+    word = (word & ~(ACT_FIRST_STREAM | ACT_EXIT)) | ACT_LOOKUP;
   unsigned offset_code = indexable ? (word >> ACT_DENSE_SHIFT) & 127 : 0;
   bool next_pointer = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_NEXT;
   bool next_row = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_ROW;
@@ -3373,8 +3452,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool vector = indexable && (word & ACT_TABLE) == ACT_COMPUTE;
   bool lookup = indexable && !offset_code && !vector;
   /* An identical low field in a dividing block is a divider cost. */
-  bool twin = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_TWIN;
-  bool traversal = indexable && (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_TRAVERSAL;
+  uint32_t table_tag = indexable ? word & (ACT_TABLE | ACT_FIRST_STREAM) : 0;
+  bool twin = table_tag == ACT_TWIN;
+  bool indirect_cmp = table_tag == ACT_INDIRECT_CMP;
+  bool traversal = indirect_cmp || table_tag == ACT_TRAVERSAL;
   bool scatter = indexable && scatter_sample(word);
   unsigned rotations = vector ? offset_code & 63 : scatter ? offset_code & 15 : 0;
   if (vector || twin || traversal || scatter)
@@ -3524,13 +3605,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool cycle = circuit && s->repeating;
   unsigned entry = cycle && !defer && !divides_in(desc) && count < ACT_BRANCH_WINDOW ? 0 : 1;
   s->check_pending = false;
-  if (straight_check(encoded, desc)) {
-    /* Exclude taken edges and distances beyond the longest possible
-     * fall-through. Keep the reads and all successor observations. */
-    const branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+  s->check_read = encoded == (ACT_LOOKUP | 1u) && count == 2 &&
+                  read_check(boundary_reads(d), desc) ? desc : 0;
+  if (s->check_read || straight_check(encoded, desc)) {
+    /* A memory comparison records its exact fall-through distance.
+     * Other checks exclude taken edges and impossibly long gaps.
+     * Keep the reads and all successor observations. */
+    const branch_slot_t *h = &s->tables->history[branch_slot(pc)];
     ptr_uint_t gap = (ptr_uint_t)h->to - (ptr_uint_t)pc;
-    s->check_pending = h->from == pc && gap && gap <= 15 * count &&
-                       gap + ACT_TARGET_BIAS != (encoded >> ACT_BASE);
+    bool straight = s->check_read ? gap == ((boundary_reads(d) >> ACT_BASE) & ACT_CHECK_SPAN)
+                                  : gap <= 15 * count &&
+                                    gap + ACT_TARGET_BIAS != (encoded >> ACT_BASE);
+    s->check_pending = h->from == pc && gap && straight;
     if (s->check_pending && h->checks >= 16)
       entry = 0;
   }
@@ -3651,7 +3737,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
      * visits to a short table. Keep the indirect count and only remove
      * the two ordinary read costs after a long run of equal outcomes.
      * The immediate successor must still confirm a local lookup. */
-    branch_slot_t *slot = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+    branch_slot_t *slot = &s->tables->history[branch_slot(pc)];
     unsigned hidden = lookup && slot->from == pc && slot->streak >= 16 ? 4 : 2;
     unsigned reduced = (numerator - hidden * 128 + count / 2) / count + extra_pressure;
     if (reduced > PRESSURE_LIMIT)
@@ -3677,12 +3763,19 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   bool single = !(word >> 8) ||
                 ((word & ACT_FIRST_STREAM) && !(word >> 20) && !divides_in(desc));
   bool variable = circuit && s->variable_fragment && !s->exit_word && count < ACT_BRANCH_WINDOW;
-  if (parity || variable || ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
+  bool bare = (desc & ACT_BRANCH) && count == 1 && !loads && !excess && !late;
+  if (parity || variable || bare || ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
                              count < ACT_BRANCH_WINDOW && !late && !update && single)) {
     unsigned cycles = parity ? 12 : ACT_BRANCH_WINDOW - count;
     unsigned extra = (128 * 4 * cycles + count / 2) / count;
     unsigned room = PRESSURE_LIMIT - pressure;
     s->successor_pressure = extra < room ? extra : room;
+  }
+  /* Keep this observation even without a matching trace. Do not
+   * let it suppress the ordinary variable-branch allowance above. */
+  if (indirect_cmp && !late) {
+    s->exit_word = raw;
+    s->deferred_count = count;
   }
   /* A full pressure budget must not suppress address observations. */
   if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH)) {
@@ -3702,7 +3795,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     s->probe.gap = 1;
   }
   if (desc & ACT_BRANCH) {
-    unsigned i = ((ptr_uint_t)pc >> 2) % BRANCH_SLOTS;
+    unsigned i = branch_slot(pc);
     bool loop = !divides_in(desc) && count < ACT_BRANCH_WINDOW &&
                 s->tables->history[i].from == pc && s->tables->history[i].to == pc;
     if ((trip || loop) && !(d->locality.phase & 7)) {
@@ -3765,7 +3858,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * end of a long recursive block. Keep the first observation,
    * self-loops and every deferred address or stream callback. */
   if (s->pending && raw <= 255 && offset >= ACT_BRANCH_WINDOW && !divides_in(desc)) {
-    const branch_slot_t *h = &s->tables->history[((ptr_uint_t)pc >> 2) % BRANCH_SLOTS];
+    const branch_slot_t *h = &s->tables->history[branch_slot(pc)];
     if (h->from == pc && h->to != pc && h->nested)
       s->pending = NULL;
   }
@@ -3799,6 +3892,12 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   }
   uint64_t value = read_base(d, desc);
+  if (two_reads) {
+    /* Either load can overwrite its own address register. */
+    s->first_compare = read_base(d, raw);
+    s->pending_base = value;
+    return;
+  }
   if (store) {
     /* Require two successive page insertions at the same store in
      * eight sample intervals. A hit interrupts the run. Keep this
@@ -3818,7 +3917,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   if (lookup)
     s->lookup_key = (uint32_t)value;
+  uint64_t prior_regions = s->sum.regions;
   observe_region(s, value, false);
+  /* Only attribute a shared history insertion to a single read.
+   * A self-edge or an advancing pointer can be a dense scan. */
+  if (s->pending && (desc & ACT_BRANCH) && !excess && !divides_in(desc) &&
+      !((desc >> ACT_INDIRECT) & 3) && raw == 1 && index == STREAM_NULL &&
+      count && (desc & 255) == count) {
+    s->base_desc = desc;
+    s->pending_base = value;
+    s->base_cold = s->sum.regions != prior_regions;
+  }
   if (scaled) {
     /* The scaled lookup may overwrite its own address. Use the first
      * direct read as a proxy and require four successive long moves. */
@@ -3928,9 +4037,12 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
     uint32_t prev = 0u - (uint32_t)s->pending_tag;
     /* A narrowed successor can use the same register numbers
      * without consuming the full-width pointer from this chain. */
-    if (recovered_index(boundary_reads(d), desc) ||
+    uint32_t reads = boundary_reads(d);
+    bool other = !divides_in(desc) && (desc & ACT_BRANCH) && two_compared_reads(reads) &&
+                 !((prev ^ reads) & ACT_ADDRESS_MASK);
+    if (recovered_index(reads, desc) ||
         (prev & (LOCALITY_STACK | LOCALITY_PARALLEL)) ||
-        ((prev ^ desc) & ACT_ADDRESS_MASK))
+        (!other && ((prev ^ desc) & ACT_ADDRESS_MASK)))
       return false;
     tag = s->pending_tag;
   } else if (pending && (pc != pending || s->pending_tag != tag)) {
@@ -4150,8 +4262,17 @@ SCALAR static void charge_boundary_state(thread_data_t *d, int count, app_pc fir
                 gap = span - left * (LIVE_WORK_BATCH + 511);
               if (gap + left * (LIVE_WORK_BATCH - 512) > span)
                 gap = span - left * (LIVE_WORK_BATCH - 512);
-              if (!left)
+              if (!left) {
                 x = 1;
+                /* Count the first trace's gaps from the same place as
+                 * the aligned samples. A variable number of startup
+                 * branch changes must not shift every later probe.
+                 * Leave an established observation schedule alone. */
+                if (!d->activity.circuit_wait) {
+                  d->activity.circuit_at = d->activity.sum.blocks;
+                  d->activity.circuit_changes = d->activity.sum.changes;
+                }
+              }
             } else {
               d->locality.align_steps = 0; /* A skipped target exhausted the slack. */
             }
@@ -5043,14 +5164,18 @@ static bool restore_tls_live(void *drcontext, thread_data_t *d, bool restore_mem
 
 static void clear_pending_samples(thread_data_t *d) {
   d->locality.pending_pc = NULL;
-  if (d->activity.tables)
+  if (d->activity.tables) {
     for (unsigned i = 0; i < (1 << HOP_SET_BITS); ++i)
       d->activity.tables->hop[i][0].pc = d->activity.tables->hop[i][1].pc = NULL;
+    for (unsigned i = 0; i < LINK_SETS; ++i)
+      d->activity.tables->distributed[i].pc = NULL;
+  }
   d->activity.pending = NULL;
   d->activity.link.site.pc = NULL;
   d->activity.stream_word = 0;
   d->activity.completed_stream = 0;
   d->activity.exit_word = 0;
+  d->activity.base_desc = 0;
   d->activity.traversal = false;
   d->activity.successor_pressure = 0;
   d->activity.exit_seen = d->activity.exit_near = d->activity.exit_far = 0;

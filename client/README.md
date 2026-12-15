@@ -277,6 +277,14 @@ different computed record bases and the same displacement, the client
 can preserve the second before the load and check both pages at the
 successor.
 
+Two scalar MOV loads feeding a register CMP can both lose their
+addresses before the comparison. When the entry registers suffice to
+recover both expressions, save both values and sample one region at
+the successor. Choose the operand that moved farther, with ties going
+to the lower address. An isolated load through a stationary base also
+has a separate check for repeated switches between distant pages.
+Both checks use register values alone.
+
 In direct self-loops without division, SETcc followed immediately by
 MOVZX from the same byte into a full register can use an extra issue
 slot. A longer register or memory dependency still determines the cost.
@@ -466,15 +474,16 @@ observations without counting a second block sample.
 
 The slow callback can read each address register from the private saved
 frame or the RCX spill. RSP marks an absent component. Each thread keeps
-256 source and successor pairs, 4,096 ordinary region tags, two tables
-of 1,024 stride tags, 1,024 store tags and 32 pairs of PCs and
-successor addresses. Version 2 also keeps a 256-entry branch trace,
+512 source and successor pairs, 4,096 ordinary region tags, two tables
+of 1,024 stride tags, 1,024 store tags and 32 sites with up to two
+comparison addresses each. Version 2 also keeps a 256-entry branch trace,
 two 4,096-entry tables for repeating paths and lookups, 1,024 entries
 for stack depth, 1,024 pages for indexed pairs and 256 for linked
 updates. There are 256 more pages for calculated comparisons and
 keyed lookups, 4,096 bits for serial chain pages, 128 recent chain
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
-in those traversals. The tables take 128,640 bytes on Linux x86-64 in addition to the
+in those traversals. Another 64 sites track isolated reads through a
+base register. The tables take 148,608 bytes on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

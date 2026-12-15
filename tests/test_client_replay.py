@@ -2486,7 +2486,7 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
         int limit = base ? 64 : 16; /* RCX + R11*8 scales only the invariant index. */
         for (int delta = -limit - 1; delta <= limit + 1; ++delta) {
             activity_tables_t tables = {0};
-            unsigned h = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            unsigned h = branch_slot(ENTRY_PC);
             tables.history[h].from = ENTRY_PC;
             tables.history[h].to = ENTRY_PC + 16;
             thread_data_t d = {.activity.tables = &tables};
@@ -2568,6 +2568,27 @@ static void check_locality_entries(void *ctx, byte *routine, byte *code) {
         assert(!d.locality.pending_pc);
         assert(d.locality.counts.serial_pairs == 1u + (mode == 2));
         assert(d.locality.counts.serial_far == (unsigned)(mode == 2));
+    }
+    /* Each address of a two-load comparison can consume the pointer
+     * from the preceding chain. Two matching addresses still count once. */
+    for (unsigned j = 0; j < 5; ++j) {
+        uint32_t other = activity_address(OPND_CREATE_MEMPTR(DR_REG_RSI, 0));
+        uint32_t left = j & 1 ? scaled.activity : other;
+        uint32_t right = j & 2 ? scaled.activity : other;
+        uint32_t word = ACT_TWO_READS | 2u | (j == 4 ? scaled.activity : left);
+        slots[RAW_TLS_SPILL_RCX] = 0;
+        slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+        assert(locality_sample(&d, locality_tag(4, &scaled), ENTRY_PC, 0));
+        slots[RAW_TLS_SPILL_RCX] = UINT64_C(0x100000001);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        uint32_t desc = ACT_TAG | ACT_BRANCH | right | 4;
+        if (j == 4)
+            desc |= 1u << ACT_DIV;
+        assert(!locality_sample(&d, 4, ENTRY_PC + 12, desc));
+        assert(!d.locality.pending_pc);
+        unsigned pairs = j < 4 ? j : 3;
+        assert(d.locality.counts.serial_pairs == 2 + pairs);
+        assert(d.locality.counts.serial_far == 1 + pairs);
     }
     locality_counts_t total = {.serial_pairs = UINT64_MAX};
     assert(!add_locality(&total, &d.locality.counts) && total.serial_pairs == UINT64_MAX);
@@ -3469,7 +3490,7 @@ static void check_update_samples(void *ctx, byte *routine) {
         tls_slots_for(slots, &d, 0, routine);
         slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_SIMD_UPDATE | 1) << 32;
         d.locality.phase = 1;
-        tables.member[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS] = 1;
+        tables.member[branch_slot(ENTRY_PC)] = 1;
         tables.circuit[0] = (activity_site_t){ENTRY_PC, tag | 4, ACT_SIMD_UPDATE | 1};
         d.activity.variable_fragment = true;
         observe_activity(&d, tag | 4, ENTRY_PC, true, 4);
@@ -4305,6 +4326,508 @@ static void check_deferred_activity(byte *routine) {
     }
 }
 
+/* Two long address moves can still refer to a handful of pages.
+ * Reused pages retain any separate allowance for an outcome change. */
+static void check_comparison_reuse(byte *routine) {
+    enum { STEADY, CHANGED, UPDATE, LONG };
+    for (unsigned mode = STEADY; mode <= LONG; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        unsigned n = mode == LONG ? ACT_BRANCH_WINDOW : 8;
+        uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | n;
+        uint32_t word = mode == UPDATE ? ACT_EXIT_UPDATE : ACT_EXIT;
+        word |= ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) | (STREAM_NULL << ACT_INDEX) | 1u;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        for (unsigned j = 0; j < 21; ++j) {
+            unsigned start = d.activity.sum.pressure_x128;
+            observe_activity(&d, desc, ENTRY_PC, true, n);
+            slots[RAW_TLS_SPILL_RCX] = (reg_t)(j == 18 ? 16 : 8 * (j & 1)) << 12;
+            bool changed = mode == CHANGED && j >= 19;
+            observe_activity(&d, 0, ENTRY_PC + (changed ? 16 : 8), false, 1);
+            bool wait = j >= 2 && (j < 17 || j == 18 || (changed && j > 19) ||
+                                   mode == UPDATE || mode == LONG);
+            unsigned extra = wait ? (128 * 64 + n / 2) / n : changed && j == 19 ? 256 : 0;
+            assert(d.activity.sum.pressure_x128 == start + (128 * 3 + n / 2) / n + extra);
+            assert(!d.activity.sum.load_delay_x4);
+        }
+        assert(d.activity.sum.changes == (mode == CHANGED));
+    }
+}
+
+/* Swapping either the loads or the comparison operands must
+ * preserve the sampled page, including the first visit and ties. */
+static void check_comparison_order(void *ctx, byte *routine) {
+    for (unsigned order = 0; order < 24; ++order) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t x = opnd_create_reg(DR_REG_EAX), y = opnd_create_reg(DR_REG_ESI);
+        bool scaled = order & 4;
+        opnd_t lhs = opnd_create_base_disp(DR_REG_RCX, scaled ? DR_REG_RDI : DR_REG_NULL,
+                                           scaled ? 4 : 0, 0, OPSZ_4);
+        opnd_t rhs = opnd_create_base_disp(DR_REG_RDX, scaled ? DR_REG_RBX : DR_REG_NULL,
+                                           scaled ? 8 : 0, 8, OPSZ_4);
+        bool lea = order >= 8, narrow = order >= 16;
+        unsigned count = lea ? 6 : 4;
+        opnd_t first = lhs, second = rhs;
+        if (lea) {
+            opnd_set_size(&lhs, OPSZ_lea);
+            opnd_set_size(&rhs, OPSZ_lea);
+            instrlist_append(bb, INSTR_CREATE_lea(ctx, opnd_create_reg(narrow ? DR_REG_R8D : DR_REG_R8), lhs));
+            instrlist_append(bb, INSTR_CREATE_lea(ctx, opnd_create_reg(DR_REG_R9), rhs));
+            first = OPND_CREATE_MEM32(DR_REG_R8, 0);
+            second = OPND_CREATE_MEM32(DR_REG_R9, 0);
+        }
+        instr_t *a = INSTR_CREATE_mov_ld(ctx, x, first);
+        instr_t *b = INSTR_CREATE_mov_ld(ctx, y, second);
+        instrlist_append(bb, order & 1 ? b : a);
+        instrlist_append(bb, order & 1 ? a : b);
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, order & 2 ? y : x, order & 2 ? x : y));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jnbe, opnd_create_pc(ENTRY_PC + 32)));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, count, ENTRY_PC, true, &word);
+        uint32_t u = activity_address(lhs), v = activity_address(rhs);
+        if (narrow) {
+            assert(!two_compared_reads(word));
+            instrlist_clear_and_destroy(ctx, bb);
+            continue;
+        }
+        assert(desc == (ACT_TAG | ACT_BRANCH | (order & 2 ? u : v) | count));
+        assert(word == (ACT_TWO_READS | 2u | (order & 2 ? v : u)));
+        instrlist_clear_and_destroy(ctx, bb);
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        unsigned left[] = {42, 42, 42, 42, 44, 56, 70};
+        unsigned right[] = {1000, 1010, 1020, 1030, 1032, 1032, 1032};
+        for (unsigned j = 0; j < sizeof(left)/sizeof(left[0]); ++j) {
+            reg_t *stack = (reg_t *)d.boundary_stack_top;
+            stack[-6] = scaled ? (j + 1) * 2048 : 0;  /* RDI */
+            stack[-11] = scaled ? (j + 2) * 1024 : 0; /* RBX */
+            slots[RAW_TLS_SPILL_RCX] = ((uint64_t)left[j] << 12) - 4 * stack[-6];
+            stack[-4] = ((uint64_t)right[j] << 12) - 8 * stack[-11];
+            observe_activity(&d, desc, ENTRY_PC, true, count);
+            slots[RAW_TLS_SPILL_RCX] = stack[-4] = 0;
+            assert(d.activity.sum.addresses == j);
+            observe_activity(&d, 0, ENTRY_PC + 8, false, 1);
+            unsigned page = j >= 1 && j <= 3 ? right[j] : left[j];
+            assert(d.activity.sum.addresses == j + 1 && d.activity.sum.regions == j + 1);
+            assert(tables.tags[(page + 1) % REGION_SETS][0] == page + 1);
+            unsigned waits = (j >= 2) + (j >= 3) + (j >= 6);
+            unsigned base = (128 * 5 + count / 2) / count;
+            unsigned wait = (128 * 4 * 16 + count / 2) / count;
+            if (wait > PRESSURE_LIMIT - base)
+                wait = PRESSURE_LIMIT - base;
+            assert(d.activity.sum.pressure_x128 == (j + 1) * base + waits * wait);
+        }
+    }
+}
+
+/* Keep the lookup when a two-instruction compare falls through to
+ * another test. Only the first transfer is eligible for overlap. */
+static void check_read_guards(void *ctx, byte *routine) {
+    enum { SAME, TAIL, CLOSE, FAR, TAKEN, LATCH, MEMORY_LATCH, DIFF, UNKNOWN, DIRECT_TARGET, WRITES, CHANGE };
+    for (unsigned mode = SAME; mode <= CHANGE; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t src = OPND_CREATE_MEM32(DR_REG_RCX, 4);
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, src, opnd_create_reg(DR_REG_EAX)));
+        app_pc to = ENTRY_PC + (mode == DIRECT_TARGET ? 9 : 60);
+        instr_t *branch = mode == WRITES ? INSTR_CREATE_loopne(ctx, opnd_create_pc(to)) :
+                            INSTR_CREATE_jcc(ctx, OP_je, opnd_create_pc(to));
+        instrlist_append(bb, branch);
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        if (mode != UNKNOWN)
+            instr_set_translation(branch, ENTRY_PC + 3);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, 2, ENTRY_PC, true, &word);
+        assert(desc == (ACT_TAG | ACT_BRANCH | activity_address(src) | 2));
+        assert(path_encoding(word, &desc) == (ACT_LOOKUP | 1));
+        bool tagged = mode != UNKNOWN && mode != DIRECT_TARGET && mode != WRITES;
+        assert(word == (tagged ? (ACT_CHECK_READ | 1u | (9u << ACT_BASE)) : (ACT_LOOKUP | 1u)));
+        uint32_t tail = word;
+        if (mode == MEMORY_LATCH || mode == CLOSE || mode == FAR) {
+            /* The second check can branch back to the first, to
+             * another nearby block, or far beyond a 5-bit span. */
+            app_pc successor = ENTRY_PC + 9;
+            app_pc back = mode == MEMORY_LATCH ? ENTRY_PC :
+                          mode == CLOSE ? ENTRY_PC - 4 : ENTRY_PC - 32;
+            instr_set_translation(instrlist_first_app(bb), successor);
+            instr_set_translation(branch, successor + 3);
+            instr_set_target(branch, opnd_create_pc(back));
+            assert(activity_tag(ctx, bb, 2, successor, true, &tail) == desc);
+            assert(path_encoding(tail, &desc) == (ACT_LOOKUP | 1));
+        }
+        instrlist_clear_and_destroy(ctx, bb);
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        uint32_t next = desc;
+        if (mode == DIFF)
+            next ^= 2u << ACT_BASE;
+        app_pc pc = ENTRY_PC + (mode == TAKEN ? 60 : 9);
+        if (mode == TAIL || mode == LATCH) {
+            next = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3;
+            tail = ACT_TARGET | ((ACT_TARGET_BIAS + (mode == LATCH ? -9 : 20)) << ACT_BASE);
+        }
+        branch_slot_t *slot = &tables.history[branch_slot(ENTRY_PC)];
+        for (unsigned j = 0; j < 20; ++j) {
+            unsigned start = d.activity.sum.pressure_x128;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            observe_activity(&d, desc, ENTRY_PC, true, 2);
+            bool discount = (j >= 17 && mode <= FAR) || (j == 17 && mode == CHANGE);
+            assert(d.activity.sum.pressure_x128 == start + (discount ? 128 : 192));
+            if (mode == CHANGE && j == 17)
+                tail = 0;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)tail << 32;
+            observe_activity(&d, next, pc, false, next & 255);
+            if (mode == CHANGE && j >= 17)
+                assert(!slot->checks);
+        }
+        assert(d.activity.sum.addresses == 20 && d.activity.sum.branch_pairs == 19);
+    }
+}
+
+/* Align the first circuit probe and its branch-change threshold with
+ * a completed input adjustment. Leave later probes and skipped targets
+ * alone. Account for every pre-input sample and change in all cases. */
+static void check_startup_probe(byte *routine) {
+    enum { FIRST, ACTIVE, PENDING, SKIP };
+    for (unsigned mode = FIRST; mode <= SKIP; ++mode) {
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        activity_tables_t tables = {0};
+        thread_data_t d = {.instructions = 600000, .locality.next = 600000, .locality.phase = 17,
+                           .activity.tables = &tables};
+        d.locality.align_steps = mode == PENDING ? 2 : 1;
+        d.locality.align_target = d.instructions + (mode == SKIP ? 1 : d.locality.align_steps * 4096);
+        activity_state_t *s = &d.activity;
+        s->sum.blocks = 143;
+        s->sum.changes = 7;
+        if (mode == ACTIVE) {
+            s->sum.blocks += CIRCUIT_GAP;
+            s->sum.changes += CIRCUIT_CHANGES;
+            s->circuit_at = CIRCUIT_GAP;
+            s->circuit_changes = CIRCUIT_CHANGES;
+            s->circuit_wait = 300;
+        }
+        tls_slots_for(slots, &d, 0, routine);
+        tls_callback(&d, 3, 3, ENTRY_PC);
+        assert(d.instructions == 600003 && d.locality.align_steps == (mode == PENDING));
+        assert(s->sum.blocks == 144 + (mode == ACTIVE ? CIRCUIT_GAP : 0));
+        assert(s->sum.changes == 7 + (mode == ACTIVE ? CIRCUIT_CHANGES : 0));
+        assert(s->circuit_at == (mode == FIRST ? 144 : mode == ACTIVE ? CIRCUIT_GAP : 0));
+        assert(s->circuit_changes == (mode == FIRST ? 7 : mode == ACTIVE ? CIRCUIT_CHANGES : 0));
+        assert(s->circuit_wait == (mode == ACTIVE ? 300 : 0));
+        assert((d.locality.phase == 1) == (mode == FIRST || mode == ACTIVE));
+    }
+}
+
+/* Compare two values from one record. The two independent loads may
+ * use the original pointer, the computed one, or one of each. A short
+ * jump also fits ACT_TARGET, but the address has priority. */
+/* Equivalent base-plus-index forms are recoverable at entry.
+ * A partial, nonconstant, or unrepresentable definition is not. */
+static void check_comparison_arithmetic(void *ctx) {
+    enum { PLAIN, ADJUST, OFFSET, PLUS, SCALED, REVERSED, REPEATED, MASKED,
+           TOO_LARGE, VARIABLE, DIFFERENCE, NARROW, STACK, THREE, BOTH };
+    for (unsigned mode = PLAIN; mode <= BOTH; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t base = opnd_create_reg(DR_REG_RBX), tmp = opnd_create_reg(DR_REG_RDI);
+        opnd_t idx = opnd_create_reg(DR_REG_R10);
+        bool reverse = mode == REVERSED;
+        bool scaled = mode >= SCALED && mode != DIFFERENCE && mode != NARROW &&
+                      mode != STACK && mode != THREE;
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, tmp, reverse ? idx : base));
+        if (mode == ADJUST) {
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, tmp));
+            instrlist_append(bb, INSTR_CREATE_dec(ctx, tmp));
+        } else if (mode == OFFSET) {
+            instrlist_append(bb, INSTR_CREATE_add(ctx, tmp, OPND_CREATE_INT8(33)));
+            instrlist_append(bb, INSTR_CREATE_sub(ctx, tmp, OPND_CREATE_INT8(1)));
+        } else if (mode >= PLUS) {
+            opnd_t shift = reverse || mode == BOTH ? tmp : idx;
+            if (scaled) {
+                opnd_t amount = mode == VARIABLE ? opnd_create_reg(DR_REG_CL) :
+                    OPND_CREATE_INT8(mode == TOO_LARGE ? 4 : mode == REPEATED ? 1 :
+                                     mode == MASKED ? 66 : 2);
+                instrlist_append(bb, INSTR_CREATE_shl(ctx, shift, amount));
+                if (mode == REPEATED)
+                    instrlist_append(bb, INSTR_CREATE_shl(ctx, shift, OPND_CREATE_INT8(1)));
+            }
+            if (mode == NARROW)
+                instrlist_append(bb, INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_EDI),
+                                                      opnd_create_reg(DR_REG_R10D)));
+            else if (mode == DIFFERENCE)
+                instrlist_append(bb, INSTR_CREATE_sub(ctx, tmp, idx));
+            else {
+                opnd_t extra = reverse ? base : mode == STACK ? opnd_create_reg(DR_REG_RSP) :
+                               mode == BOTH ? tmp : idx;
+                instrlist_append(bb, INSTR_CREATE_add(ctx, tmp, extra));
+            }
+        }
+        opnd_t source = opnd_create_base_disp(DR_REG_RDI, mode == THREE ? DR_REG_R9 : DR_REG_NULL,
+                                               mode == THREE ? 1 : 0, 8, OPSZ_8);
+        instr_t *read = INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RAX), source);
+        instrlist_append(bb, read);
+        uint32_t key = ACT_NO_ADDRESS;
+        bool known = comparison_address(read, &key);
+        assert(known == (mode <= MASKED));
+        if (known) {
+            opnd_t want = opnd_create_base_disp(DR_REG_RBX, mode < PLUS ? DR_REG_NULL : DR_REG_R10,
+                                                mode < PLUS ? 0 : scaled ? 4 : 1, 0, OPSZ_8);
+            assert(key == activity_address(want));
+        } else
+            assert(key == ACT_NO_ADDRESS);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+static void check_compared_values(void *ctx) {
+    enum { DIRECT, COMPUTED, MIXED, REVERSED, SCALED, ONE_CLOBBER, TWO_CLOBBERS,
+           FALLBACK, BOTH_LOST, NARROW_CMP, CLOBBER, STORE, STACK, IMMEDIATE, WRITE_BRANCH, NO_FLAGS, SHARED };
+    for (unsigned mode = DIRECT; mode <= SHARED; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t rax = opnd_create_reg(DR_REG_RAX), rdx = opnd_create_reg(DR_REG_RDX);
+        opnd_t rdi = opnd_create_reg(DR_REG_RDI), rbx = opnd_create_reg(DR_REG_RBX);
+        bool first = mode != DIRECT && mode != MIXED;
+        bool second = mode != DIRECT && mode != REVERSED;
+        bool unknown = mode == FALLBACK || mode == BOTH_LOST;
+        bool late = unknown || mode == ONE_CLOBBER || mode == TWO_CLOBBERS;
+        reg_id_t index = mode == SCALED ? DR_REG_R9 : DR_REG_NULL;
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rdi, rbx));
+        /* A register subtraction cannot be undone at entry. Check
+         * the surviving address at the successor in that case. */
+        instrlist_append(bb, unknown ? INSTR_CREATE_sub(ctx, rdi, opnd_create_reg(DR_REG_R8)) :
+                                       INSTR_CREATE_add(ctx, rdi, OPND_CREATE_INT8(32)));
+        opnd_t a = opnd_create_base_disp(mode == STACK ? DR_REG_RSP : first ? DR_REG_RDI : DR_REG_RBX,
+                                         index, mode == SCALED ? 4 : 0, first ? -32 : 0, OPSZ_8);
+        if (late) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RSI), rdi));
+        }
+        opnd_t b = opnd_create_base_disp(late ? DR_REG_RSI : second ? DR_REG_RDI : DR_REG_RBX,
+                                         index, mode == SCALED ? 4 : 0, second ? -24 : 8, OPSZ_8);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rax, a));
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rdx, b));
+        unsigned n = 6;
+        if (late) {
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_ESI)));
+            n += 2;
+        }
+        if (mode == BOTH_LOST || mode == TWO_CLOBBERS || mode == CLOBBER) {
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(
+                mode == CLOBBER ? DR_REG_AL : DR_REG_DIL)));
+            ++n;
+        }
+        if (mode == STORE) {
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, b, rdx));
+            ++n;
+        }
+        opnd_t x = mode == NARROW_CMP ? opnd_create_reg(DR_REG_EAX) : rax;
+        opnd_t y = mode == NARROW_CMP ? opnd_create_reg(DR_REG_EDX) :
+                   mode == IMMEDIATE ? OPND_CREATE_INT32(8) : mode == SHARED ? rax : rdx;
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, x, y));
+        opnd_t to = opnd_create_pc(ENTRY_PC + 64);
+        instrlist_append(bb, mode == WRITE_BRANCH ? INSTR_CREATE_loopne(ctx, to) :
+                             mode == NO_FLAGS ? INSTR_CREATE_jecxz(ctx, to) :
+                                                INSTR_CREATE_jcc(ctx, OP_jne, to));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+        if (mode <= TWO_CLOBBERS) {
+            /* The two constant adjustments cancel. Both loads are based on
+             * RBX at entry even if both temporaries are killed later. */
+            uint32_t expected = activity_address(opnd_create_base_disp(
+                DR_REG_RBX, index, mode == SCALED ? 4 : 0, 0, OPSZ_8));
+            assert((desc & ACT_ADDRESS_MASK) == expected);
+            assert(word == (ACT_TWO_READS | expected | 2u));
+        } else if (mode == FALLBACK) {
+            assert((desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS);
+            assert(word == (ACT_COMPUTE | ACT_LOOKUP | activity_address(a) | 2u));
+        } else {
+            assert((word & (ACT_TABLE | ACT_DENSE_MASK)) != (ACT_COMPUTE | ACT_LOOKUP));
+        }
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+/* Only opposite large steps between the same plain, stationary
+ * read site can reveal an independent page wait. */
+static void check_distributed_samples(byte *routine) {
+    enum { SMALLEST, LARGE, REVISIT, SHORT, SAME, SELF, MOVED, TWO, OLD, LIMIT,
+           SKIP, CLEARED, RESET, ALIAS, WRAP, INDEXED };
+    enum { STEP = 524288 };
+    for (unsigned mode = SMALLEST; mode <= INDEXED; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1, .instructions = 8};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        unsigned base = DR_REG_RCX - DR_REG_RAX;
+        unsigned index = mode == INDEXED ? base : STREAM_NULL;
+        uint32_t addr = (base << ACT_BASE) | (index << ACT_INDEX);
+        uint32_t tag = ACT_TAG | ACT_BRANCH | addr | 8;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(mode == TWO ? 2 : 1) << 32;
+        reg_t values[] = {0, 10 * STEP, 9 * STEP};
+        if (mode == LARGE)
+            values[2] = 2 * STEP;
+        if (mode == REVISIT)
+            values[2] = 0;
+        if (mode == SAME)
+            values[2] = 11 * STEP;
+        if (mode == WRAP) {
+            values[0] = (reg_t)0 - STEP;
+            values[1] = 0;
+            values[2] = STEP;
+        }
+        if (mode == SHORT)
+            ++values[2];
+        for (unsigned i = 0; i < 3; ++i) {
+            if (i == 2 && mode == RESET)
+                clear_pending_samples(&d);
+            if (i == 2 && (mode == OLD || mode == LIMIT))
+                d.activity.sum.blocks += HOP_AGE - (mode == LIMIT);
+            app_pc from = ENTRY_PC + (mode == ALIAS && i == 2 ? 2 * LINK_SETS : 0);
+            slots[RAW_TLS_SPILL_RCX] = values[i];
+            observe_activity(&d, tag, from, true, 8);
+            assert(!d.activity.sum.load_delay_x4);
+            if (mode == MOVED && i == 1)
+                ++slots[RAW_TLS_SPILL_RCX];
+            if (mode == CLEARED && i == 2)
+                clear_pending_samples(&d);
+            app_pc to = mode == SELF && i == 2 ? from : ENTRY_PC + 40;
+            observe_activity(&d, 0, mode == SKIP && i == 2 ? NULL : to, false, 1);
+            assert(!d.activity.base_desc);
+        }
+        unsigned cost = mode == LARGE ? 256 : mode == SMALLEST || mode == LIMIT ? 128 : 0;
+        assert(d.activity.sum.load_delay_x4 == cost);
+    }
+}
+
+/* A pair of reads may use the same key stream even when an LEA
+ * separates it from the entry registers. Do not infer the key from
+ * a partial definition, a spill, or a sum needing three registers. */
+static void check_comparison_keys(void *ctx) {
+    enum { DIRECT, DISPLACED, SCALED, MOVED, ADJUST, SPILL, WRITTEN, ALIAS, NARROW, THIRD, NO_FLAGS };
+    for (unsigned mode = DIRECT; mode <= NO_FLAGS; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t rax = opnd_create_reg(DR_REG_RAX);
+        opnd_t rdi = opnd_create_reg(DR_REG_RDI);
+        opnd_t rsi = opnd_create_reg(DR_REG_RSI);
+        opnd_t spill = OPND_CREATE_MEM64(DR_REG_RSP, 16);
+        unsigned count = 3;
+        bool scaled = mode == SCALED || mode == MOVED || mode == THIRD;
+        opnd_t key = opnd_create_base_disp(DR_REG_RSI, scaled ? DR_REG_R8 : DR_REG_NULL,
+                                          scaled ? 4 : 0, 8, OPSZ_lea);
+        opnd_t cell = opnd_create_base_disp(DR_REG_RBX, DR_REG_RAX, 1, 0, OPSZ_1);
+        bool stack = mode == SPILL || mode == WRITTEN || mode == ALIAS;
+        if (mode == ADJUST) {
+            instrlist_append(bb, INSTR_CREATE_lea(ctx, opnd_create_reg(DR_REG_RSP),
+                opnd_create_base_disp(DR_REG_RSP, DR_REG_NULL, 0, -16, OPSZ_lea)));
+            ++count;
+        } else if (mode == ALIAS) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R11),
+                                                     opnd_create_reg(DR_REG_RSP)));
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, OPND_CREATE_MEM64(DR_REG_R11, 16), rsi));
+            count += 2;
+        } else if (mode == WRITTEN) {
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, spill, rsi));
+            ++count;
+        }
+        if (stack) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rax, spill));
+        } else {
+            if (mode != DIRECT) {
+                opnd_t to = mode == NARROW ? opnd_create_reg(DR_REG_EDI) : rdi;
+                instrlist_append(bb, INSTR_CREATE_lea(ctx, to, key));
+                ++count;
+            }
+            if (mode == MOVED) {
+                instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, rsi, rdi));
+                ++count;
+            }
+            opnd_t src = opnd_create_base_disp(mode == DIRECT || mode == MOVED ? DR_REG_RSI : DR_REG_RDI,
+                                              mode == THIRD ? DR_REG_R9 : DR_REG_NULL,
+                                              mode == THIRD ? 1 : 0, -8, OPSZ_4);
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_EAX), src));
+        }
+        instrlist_append(bb, INSTR_CREATE_test(ctx, cell, OPND_CREATE_INT8(1)));
+        opnd_t to = opnd_create_pc(ENTRY_PC + 32);
+        instrlist_append(bb, mode == NO_FLAGS ? INSTR_CREATE_jecxz(ctx, to) :
+                                                INSTR_CREATE_jcc(ctx, OP_jne, to));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, count, ENTRY_PC, true, &word);
+        bool known = mode <= ADJUST;
+        assert((desc & ACT_ADDRESS_MASK) == (known ? activity_address(key) : ACT_NO_ADDRESS));
+        uint32_t kind = known ? ACT_TABLE | ACT_LOOKUP :
+                        mode == SPILL || mode == NO_FLAGS ? ACT_TRAVERSAL : ACT_INDIRECT_CMP;
+        assert(word == (kind | activity_address(cell) | 2));
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
+/* An unkeyed comparison gets one allowance after two far moves,
+ * a half-megabyte step, and insertion in the comparison history. */
+static void check_unkeyed_samples(byte *routine) {
+    uint32_t address = ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) | (STREAM_NULL << ACT_INDEX);
+    uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (1u << ACT_INDIRECT) | 8;
+    for (unsigned ordinary = 0; ordinary <= 1; ++ordinary) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        uint32_t kind = ordinary ? ACT_TRAVERSAL : ACT_INDIRECT_CMP;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(kind | address | 2) << 32;
+        unsigned steps[] = {0, 32767, 524288, 524287, 524288, 1048576, 0, 524288, 524288};
+        unsigned misses[] = {0, 0, 0, 0, 1, 2, 2, 2, 3};
+        reg_t value = 0;
+        for (unsigned j = 0; j < sizeof(steps)/sizeof(steps[0]); ++j) {
+            observe_activity(&d, desc, ENTRY_PC, true, 8);
+            assert(!d.activity.traversal);
+            slots[RAW_TLS_SPILL_RCX] = value += steps[j];
+            observe_activity(&d, 0, ENTRY_PC + 8, false, 1);
+            assert(d.activity.sum.load_delay_x4 == (ordinary ? 0 : 32 * misses[j]));
+            assert(d.activity.sum.pressure_x128 == 80 * (j + 1));
+        }
+        /* Freshly revisiting the previous page or clearing the pending
+         * observation must not introduce another wait. */
+        observe_activity(&d, desc, ENTRY_PC, true, 8);
+        slots[RAW_TLS_SPILL_RCX] = value - 524288;
+        observe_activity(&d, 0, ENTRY_PC + 8, false, 1);
+        observe_activity(&d, desc, ENTRY_PC, true, 8);
+        clear_pending_samples(&d);
+        slots[RAW_TLS_SPILL_RCX] = value + 4194304;
+        observe_activity(&d, 0, ENTRY_PC + 8, false, 1);
+        assert(d.activity.sum.load_delay_x4 == (ordinary ? 0 : 96));
+    }
+}
+
+/* Each short conditional jump owns its outcome, including the
+ * one-instruction block that reuses the preceding flags. */
+static void check_adjacent_jumps(byte *routine) {
+    for (unsigned off = 0; off < 4; ++off) {
+        activity_tables_t t = {0};
+        thread_data_t d = {.activity.tables = &t, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 1;
+        for (unsigned j = 0; j < 3; ++j) {
+            for (unsigned k = 0; k < 2; ++k) {
+                app_pc pc = ENTRY_PC + off + 2 * k;
+                slots[RAW_TLS_BOUNDARY_COUNT] = 0;
+                observe_activity(&d, desc, pc, true, 1);
+                observe_activity(&d, 0, pc + (j == 2 && k ? 8 : 2), false, 1);
+            }
+            assert(d.activity.sum.branch_pairs == j * 2);
+            assert(d.activity.sum.changes == (j == 2));
+            assert(d.activity.sum.pressure_x128 == 2 * (j + 1) * 128 +
+                   (j == 2 ? PRESSURE_LIMIT - 128 : 0));
+        }
+    }
+}
+
 /* A memory update may precede an unrelated branch on a register.
  * Preserve the memory observation without treating it as CMP. */
 static void check_exit_update_tag(void *ctx) {
@@ -4342,7 +4865,7 @@ static void check_straight_guards(byte *routine) {
             thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
             reg_t slots[RAW_TLS_LIVE_SLOTS];
             tls_slots_for(slots, &d, 0, routine);
-            unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            unsigned i = branch_slot(ENTRY_PC);
             branch_slot_t *slot = &tables.history[i];
             uint32_t target = ACT_TARGET | ((ACT_TARGET_BIAS + 32u) << ACT_BASE);
             uint32_t addr = (1u << ACT_BASE) | (4u << ACT_INDEX);
@@ -4363,7 +4886,7 @@ static void check_straight_guards(byte *routine) {
                 if (mode == CHANGED_TARGET && n == 17)
                     first -= 20u << ACT_BASE;
                 if (mode == COLLISION && n == 17)
-                    slot->from = ENTRY_PC + 4 * BRANCH_SLOTS;
+                    slot->from = ENTRY_PC + 2 * BRANCH_SLOTS;
                 slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)first << 32;
                 unsigned start = d.activity.sum.pressure_x128;
                 observe_activity(&d, head, ENTRY_PC, true, 4);
@@ -4416,12 +4939,12 @@ static void check_comparison_window(byte *routine) {
                 desc |= 1u << ACT_DIV;
             slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
             slots[RAW_TLS_SPILL_RCX] = 0;
-            unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            unsigned i = branch_slot(ENTRY_PC);
             tables.history[i].from = ENTRY_PC;
             tables.history[i].to = ENTRY_PC + (mode == OLD_SELF ? 0 : 32);
             bool far = (RMW_FAR <= mode && mode <= FAR_SELF) || mode == GUARDED_FAR;
             if (far) {
-                unsigned k = i % EXIT_SLOTS;
+                unsigned k = ((ptr_uint_t)ENTRY_PC >> 2) % EXIT_SLOTS;
                 tables.exits[k].pc = ENTRY_PC;
                 tables.exits[k].address = 32768;
                 d.activity.exit_seen = d.activity.exit_far = 1u << k;
@@ -4467,8 +4990,8 @@ static void check_comparison_window(byte *routine) {
             uint32_t word = mode == ADDRESS ? ACT_EXIT | address | 1 :
                             mode == STREAM ? (4u << 8) | 1 : 3;
             slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
-            branch_slot_t *h = tables.history + (((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS);
-            h->from = mode == FIRST ? NULL : ENTRY_PC + (mode == COLLISION ? 4 * BRANCH_SLOTS : 0);
+            branch_slot_t *h = tables.history + (branch_slot(ENTRY_PC));
+            h->from = mode == FIRST ? NULL : ENTRY_PC + (mode == COLLISION ? 2 * BRANCH_SLOTS : 0);
             h->to = ENTRY_PC + (mode == SELF ? 0 : 32);
             h->nested = mode != FLAT;
             observe_activity(&d, desc, ENTRY_PC, true, 24);
@@ -4811,7 +5334,7 @@ static void check_stream_samples(byte *routine) {
      * A changed successor shares the same pressure cap as the stride.
      * Prime a large stride, then force a miss in the branch history
      * independently of the stream history. */
-    const unsigned slot = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+    const unsigned slot = branch_slot(ENTRY_PC);
     const uint32_t direct = ACT_TAG | ACT_BRANCH | 4 | (1u << ACT_BASE) |
                             (STREAM_NULL << ACT_INDEX);
     enum { STEP, EXIT, BOTH, TWO_STREAMS, DIVIDER };
@@ -5068,7 +5591,7 @@ static void check_branch_patterns_replay(byte *routine) {
     assert(s->regular_branch && s->candidate_periods == 0x8000);
     assert(!circuit_member(s, ENTRY_PC, branch, 0));
     s->sum.blocks = CIRCUIT_GAP - 1;
-    unsigned index = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+    unsigned index = branch_slot(ENTRY_PC);
     tables.history[index].from = ENTRY_PC;
     tables.history[index].to = ENTRY_PC + 4;
     observe_activity(&d, branch, ENTRY_PC, true, 2);
@@ -5117,7 +5640,7 @@ static void check_branch_patterns_replay(byte *routine) {
     a[1].pc = successor;
     a[124].word ^= 1;
     assert(branch_periods(a, &tables, NULL) == UINT64_MAX);
-    a[124].pc = ENTRY_PC + 4 * BRANCH_SLOTS;
+    a[124].pc = ENTRY_PC + 2 * BRANCH_SLOTS;
     check_branch_patterns(s);
     assert(!s->candidate_periods && !s->regular_branch);
 
@@ -5142,7 +5665,7 @@ static void check_branch_patterns_replay(byte *routine) {
                                 pass == 1 ? UINT64_C(0xe1cd7345cb8294d6) :
                                             UINT64_C(0x5555555555555555);
                 if (mode == 6 && pass == 1)
-                    pc += 4 * BRANCH_SLOTS;
+                    pc += 2 * BRANCH_SLOTS;
                 for (unsigned k = 0; k < visits; ++k) {
                     a[2*k] = (activity_site_t){pc, tag, word};
                     a[2*k+1].pc = pc + 4 + 4 * ((bits >> k) & 1);
@@ -5200,7 +5723,7 @@ static void check_branch_patterns_replay(byte *routine) {
      * outcomes must veto the second's lag even when they occupy
      * the same branch history slot. */
     for (unsigned collide = 0; collide <= 1; ++collide) {
-        app_pc second = ENTRY_PC + 4 * (BRANCH_SLOTS + 1 - collide);
+        app_pc second = ENTRY_PC + 2 * BRANCH_SLOTS + 4 * (1 - collide);
         unsigned j = 0, first_b = 0;
         memset(a, 0, sizeof(tables.circuit));
         for (unsigned k = 0; j < 128; ++k) {
@@ -5499,7 +6022,7 @@ static void check_indirect_fragments(byte *routine) {
         uint32_t address = (1u << ACT_BASE) | ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX);
         uint32_t word = ACT_TRAVERSAL | address | 2;
         t.circuit[0] = (activity_site_t){ENTRY_PC, indirect, word};
-        t.member[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS] = 1;
+        t.member[branch_slot(ENTRY_PC)] = 1;
         s->repeating = mode < NO_MATCH;
         s->variable_fragment = mode == VARIABLE || mode == EXPIRED;
         s->circuit_at = s->sum.blocks = CIRCUIT_GAP;
@@ -5522,7 +6045,7 @@ static void check_indirect_fragments(byte *routine) {
             assert(s->sum.pressure_x128 == total);
             slots[RAW_TLS_SPILL_RCX] = pos[j];
             if (s->variable_fragment && j <= 1) {
-                branch_slot_t *slot = &t.history[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS];
+                branch_slot_t *slot = &t.history[branch_slot(ENTRY_PC)];
                 slot->from = ENTRY_PC;
                 slot->to = ENTRY_PC + 8;
             }
@@ -5540,7 +6063,7 @@ static void check_indirect_fragments(byte *routine) {
 static void check_circuit_spacing(byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
     app_pc trigger = ENTRY_PC + 900;
-    unsigned slot = ((ptr_uint_t)trigger >> 2) % BRANCH_SLOTS;
+    unsigned slot = branch_slot(trigger);
     for (unsigned top = 0; top <= 255; top += 85) {
         for (unsigned test = 0; test != 3; ++test) {
             activity_tables_t tables = {0};
@@ -5594,7 +6117,7 @@ static void check_branch_circuits(byte *routine) {
         s->sum.blocks = CIRCUIT_GAP - 1 - (kind == TOO_SOON);
         s->sum.branch_pairs = s->sum.changes = CIRCUIT_CHANGES - 1 - (kind == TOO_FEW);
         app_pc trigger = ENTRY_PC + 900;
-        unsigned slot = ((ptr_uint_t)trigger >> 2) % BRANCH_SLOTS;
+        unsigned slot = branch_slot(trigger);
         tables.history[slot].from = trigger;
         tables.history[slot].to = trigger + 4;
         tls_callback(&d, (int)branch, 2, trigger);
@@ -5628,9 +6151,9 @@ static void check_branch_circuits(byte *routine) {
             if ((kind == SELF || kind == SINGLE_SELF) && pos == 3)
                 site = 0;
             if (kind == COLLISION && pos == 3)
-                site = 1 + BRANCH_SLOTS;
+                site = 1 + BRANCH_SLOTS / 2;
             if (kind == SINGLE_ALIAS && pos == 5)
-                site = BRANCH_SLOTS; /* evict A after its two successors */
+                site = BRANCH_SLOTS / 2; /* evict A after its two successors */
             uint32_t desc = site == 0 || (site == 1 && kind != ONE_BRANCH) ? head : plain;
             if (kind == SINGLE_REWRITTEN && pos == 5) {
                 site = 0;
@@ -5665,7 +6188,7 @@ static void check_branch_circuits(byte *routine) {
                 app_pc pc = ENTRY_PC + (test == OTHER_SITE ? 4 : 0);
                 uint32_t tag = test == OTHER_DESC ? branch : head;
                 slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(test == OTHER_WORD) << 32;
-                slot = ((ptr_uint_t)pc >> 2) % BRANCH_SLOTS;
+                slot = branch_slot(pc);
                 tables.history[slot].from = pc;
                 tables.history[slot].to = pc + 4;
                 uint64_t pressure = s->sum.pressure_x128;
@@ -5684,8 +6207,8 @@ static void check_branch_circuits(byte *routine) {
         assert(circuit_member(s, ENTRY_PC, branch, 0) == regular);
         assert(!circuit_member(s, ENTRY_PC, plain, 0));
         assert(!circuit_member(s, ENTRY_PC, branch, 1));
-        assert(!circuit_member(s, ENTRY_PC + 4 * BRANCH_SLOTS, branch, 0));
-        slot = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+        assert(!circuit_member(s, ENTRY_PC + 2 * BRANCH_SLOTS, branch, 0));
+        slot = branch_slot(ENTRY_PC);
         tables.history[slot].from = ENTRY_PC;
         tables.history[slot].to = ENTRY_PC + 4;
         d.locality.next = d.instructions;
@@ -6257,8 +6780,8 @@ static void check_indexed_outcomes(byte *routine) {
         thread_data_t d = {.activity.tables = &t, .locality.phase = 1};
         reg_t slots[RAW_TLS_LIVE_SLOTS];
         tls_slots_for(slots, &d, 0, routine);
-        branch_slot_t *h = &t.history[((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS];
-        branch_slot_t *g = &t.history[((ptr_uint_t)child >> 2) % BRANCH_SLOTS];
+        branch_slot_t *h = &t.history[branch_slot(ENTRY_PC)];
+        branch_slot_t *g = &t.history[branch_slot(child)];
         h->from = ENTRY_PC;
         h->to = child;
         h->lookup = true;
@@ -6319,7 +6842,7 @@ static void check_recursive_branches(byte *routine) {
     /* An alternating outcome is predictable only with the matching
      * depth. Shift the stack through a low-word wrap on the second run. */
     uint32_t desc = ACT_TAG | ACT_NO_ADDRESS | ACT_BRANCH | 6;
-    unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+    unsigned i = branch_slot(ENTRY_PC);
     enum { PAIR, WRAP, CONSTANT, CONTRADICTION, EVER_DEEPER };
     for (int mode = PAIR; mode <= EVER_DEEPER; ++mode) {
         activity_tables_t t = {0};
@@ -6356,7 +6879,7 @@ static void check_recursive_branches(byte *routine) {
             observe_activity(&d, 0, ENTRY_PC + 16, false, 3);
             assert(slot->stable == 62 && d.activity.sum.periodic_changes == 62);
         }
-        app_pc replacement = ENTRY_PC + 4 * BRANCH_SLOTS;
+        app_pc replacement = ENTRY_PC + 2 * BRANCH_SLOTS;
         observe_activity(&d, desc, replacement, true, 6);
         observe_activity(&d, 0, replacement + 32, false, 3);
         assert(slot->from == replacement && !slot->nested && !slot->stable);
@@ -6382,7 +6905,7 @@ static void check_lookup_history(byte *routine) {
             bool keyed = mode != NOT_KEYED && !(mode == MIXED && j == 16);
             uint32_t word = ACT_TABLE | exit_addr | 2 | (keyed ? ACT_LOOKUP : 0);
             slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | desc;
-            app_pc pc = ENTRY_PC + (mode == EVICT && j == 16 ? 4 * BRANCH_SLOTS : 0);
+            app_pc pc = ENTRY_PC + (mode == EVICT && j == 16 ? 2 * BRANCH_SLOTS : 0);
             observe_activity(&d, desc, pc, true, 4);
             slots[RAW_TLS_SPILL_RCX] = (mode == REMOTE ? 32768 : 8) * j;
             observe_activity(&d, 0, pc + (mode == CHANGE && j == 16 ? 32 : 16), false, 2);
@@ -6397,7 +6920,7 @@ static void check_lookup_history(byte *routine) {
      * the same successor. With a single key it changes on every visit. */
     uint32_t desc = ACT_TAG | ACT_BRANCH | 2 | ((DR_REG_RCX - DR_REG_RAX) << ACT_BASE) |
                     ((DR_REG_RSP - DR_REG_RAX) << ACT_INDEX);
-    unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+    unsigned i = branch_slot(ENTRY_PC);
     enum { TWO, WRAP, FIXED, UNRELATED };
     for (int mode = TWO; mode <= UNRELATED; ++mode) {
         activity_tables_t tables = {0};
@@ -6427,7 +6950,7 @@ static void check_lookup_history(byte *routine) {
             observe_activity(&d, 0, ENTRY_PC + 16, false, 2);
             assert(d.activity.sum.changes == 24 && d.activity.sum.periodic_changes == 7);
             assert(tables.history[i].stable == 56);
-            app_pc other = ENTRY_PC + 4 * BRANCH_SLOTS;
+            app_pc other = ENTRY_PC + 2 * BRANCH_SLOTS;
             observe_activity(&d, desc, other, true, 2);
             observe_activity(&d, 0, other + 16, false, 2);
             assert(tables.history[i].from == other && !tables.history[i].stable);
@@ -6734,7 +7257,7 @@ static void check_register_restarts(byte *routine) {
         for (unsigned run = 0; run < 2; ++run) {
             if (mode == EXPIRED && run)
                 d.activity.sum.blocks += 512;
-            unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+            unsigned i = branch_slot(ENTRY_PC);
             tables.history[i].from = tables.history[i].to = ENTRY_PC;
             d.locality.next = d.instructions;
             d.locality.phase = 0;
@@ -6817,6 +7340,23 @@ static void check_period_companion(byte *routine) {
     follow_loop(&d, second, desc);
     assert(!s->companion.pc && s->period.pc == first && !s->probe.pc);
 
+    /* A tie in both traversals is neutral. Do not start a pair, extend
+     * its lifetime, or keep it across a conflicting path or partner. */
+    for (unsigned j = 0; j < 6; ++j) {
+        s->sum.blocks = 350;
+        s->period = (loop_history_t){ .pc = j ? first : NULL, .desc = desc,
+            .partner = second, .word = 1, .at = 100 };
+        s->probe = (loop_probe_t){ .pc = first, .other = j == 2 ? second + 32 : second,
+            .desc = desc, .word = j == 3 ? 2 : 1, .first_visits = 4,
+            .visits = 4, .first_gap = 6, .gap = j == 4 ? 7 : 6,
+            .first_repeats = 4, .repeats = j == 5 ? 3 : 4 };
+        follow_loop(&d, first + 4, desc);
+        assert(!s->probe.pc && s->period.pc == (j == 1 ? first : NULL));
+        if (j == 1) {
+            assert(recent_loop(&s->period, first, desc, 1, 612));
+            assert(!recent_loop(&s->period, first, desc, 1, 613));
+        }
+    }
     /* The current pair cannot reuse evidence for a third loop. */
     s->period.partner = second + 16;
     s->probe = (loop_probe_t){.pc = second, .other = first, .desc = desc,
@@ -6834,7 +7374,7 @@ static void check_loop_periods(byte *routine) {
         thread_data_t d = {.activity.tables = &tables};
         reg_t slots[RAW_TLS_LIVE_SLOTS];
         tls_slots_for(slots, &d, -1, routine);
-        unsigned i = ((ptr_uint_t)ENTRY_PC >> 2) % BRANCH_SLOTS;
+        unsigned i = branch_slot(ENTRY_PC);
         tables.history[i].from = tables.history[i].to = ENTRY_PC;
         tls_callback(&d, (int)desc, 5, ENTRY_PC);
         assert(d.activity.probe.pc == ENTRY_PC);
@@ -7472,6 +8012,16 @@ static void check_tls_live_entries(void *ctx) {
     check_parity_branches(ctx, routine);
     check_changed_reads(routine);
     check_deferred_activity(routine);
+    check_comparison_reuse(routine);
+    check_comparison_order(ctx, routine);
+    check_read_guards(ctx, routine);
+    check_startup_probe(routine);
+    check_comparison_arithmetic(ctx);
+    check_compared_values(ctx);
+    check_distributed_samples(routine);
+    check_comparison_keys(ctx);
+    check_unkeyed_samples(routine);
+    check_adjacent_jumps(routine);
     check_exit_update_tag(ctx);
     check_straight_guards(routine);
     check_comparison_window(routine);

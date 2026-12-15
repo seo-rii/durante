@@ -10,11 +10,17 @@ typedef struct {
 } activity_counts_t;
 
 enum {
-  BRANCH_SLOTS = 256, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
+  BRANCH_SLOTS = 512, REGION_SETS = 1024, STRIDE_SETS = 256, REGION_WAYS = 4,
   EXIT_SLOTS = 32, LINK_SETS = 64, NEAR_SETS = 4, FRAGMENT_SETS = 16, PRESSURE_LIMIT = 2048,
   CHAIN_LINE_BITS = 7, ROW_BITS = 6, HOP_SET_BITS = 3, HOP_AGE = 256
 };
 _Static_assert(EXIT_SLOTS <= 32, "successor address history must fit its bit masks");
+
+typedef struct {
+  app_pc pc;
+  uint64_t address, tick;
+  int direction;
+} sparse_base_t;
 
 typedef struct {
   app_pc from, to;
@@ -97,7 +103,7 @@ typedef struct {
   branch_slot_t history[BRANCH_SLOTS];
   uint16_t pattern[4096], lookup[4096], indexed[4096], fragments[2048];
   uint32_t frames[1024];
-  struct { app_pc pc; uint64_t address; } exits[EXIT_SLOTS];
+  struct { app_pc pc; uint64_t address, second; } exits[EXIT_SLOTS];
   uint64_t tags[REGION_SETS][REGION_WAYS];
   uint64_t strided[2][STRIDE_SETS][REGION_WAYS];
   uint64_t stores[STRIDE_SETS][REGION_WAYS], layers[STRIDE_SETS][REGION_WAYS];
@@ -106,6 +112,7 @@ typedef struct {
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   row_history_t rows[1 << ROW_BITS];
   uint64_t chain_pages[64];
+  sparse_base_t distributed[LINK_SETS];
   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
 } activity_tables_t;
 
@@ -160,6 +167,7 @@ typedef struct {
   activity_site_t fragment_head;
   uint64_t fragment_at;
   bool periodic_pending, lookup_active, compare_pending, check_pending;
+  uint32_t check_read;
   uint64_t trace_value, trace_stack;
   uint32_t lookup_key, pending_index;
   uint16_t jump_pressure, jump_room;
@@ -167,6 +175,9 @@ typedef struct {
   link_probe_t link;
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
+  uint64_t pending_base, first_compare;
+  uint32_t base_desc;
+  bool base_cold;
   uint16_t successor_pressure;
   uint8_t deferred_count, deferred_excess, exit_divides;
   bool deferred_window, input_pair, input_pair_unit, long_division, traversal;

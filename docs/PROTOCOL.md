@@ -280,7 +280,9 @@ pending and the next target is 0–4,607 instructions away. Keep that
 target. Aim for `b + 6*4096` in six more gaps if the distance is at
 most 2,048, or five otherwise. At each step clamp the random gap to
 the interval that leaves a feasible sum for the remaining gaps.
-Reseed with one at the aligned target. Skip alignment on overflow
+Reseed with one at the aligned target. If no branch trace has
+started, measure the first trace's sample and change thresholds
+from this point as well. Skip alignment on overflow
 or if a skipped target has made the adjustment infeasible. A short
 read counts. An empty or failed read leaves the opportunity open.
 This can reduce the influence of loader work without fixing the
@@ -503,7 +505,9 @@ For a conditional block of fewer than 12 instructions with one direct
 read address, one counted read and no positive excess, SIMD update or
 successor address, a change of successor at the same PC adds
 `(512*(12-n) + n//2) // n`, subject to the same total cap. Allow a
-single stream in a block without division. A stream confirmed by the
+single stream in a block without division. The same taper applies to
+a lone conditional jump with no read, excess or successor address.
+A stream confirmed by the
 same successor can spend only the remaining allowance. A forced
 successor can settle the preceding sample without starting a new one.
 If the single read is a comparison whose address is only available on
@@ -540,7 +544,9 @@ several checks counts once.
   pair can identify the opposite direction. Keep each observation
   across a new exit, removing it on an incompatible complete pair,
   a run exceeding 32 visits, or a change in the sampled description.
-  A successful observation of a different pair replaces the old one.
+  Equal trip counts with an unchanged gap, partner and repeat count
+  preserve an existing pair without renewing it. A successful
+  observation of a different pair replaces the old one.
 * The same exit probe can find a single restarting register loop.
   Require a direct self-loop with positive recurrence, no loads,
   stores, dividers or other special cost, and at most two carried
@@ -623,6 +629,13 @@ several checks counts once.
   the first block's single entry unit, preserving the read and outcome
   charges. A changed edge, slot collision or failed check resets this
   run. A first change after a long run can still receive the discount.
+  A pair of two-instruction memory comparisons can use the same
+  rule when their descriptors match. Both branches must test the
+  flags of a direct CMP or TEST with one read. Require the first
+  branch to fall through by the exact encoded length of its block
+  and the second branch to target a different PC from the first
+  block. Exclude self-edges and targets at the fall-through PC.
+  Retain the ordinary lookup tag for the other path checks.
 * One in 16 phases can start a separate check from a short conditional
   with no positive excess, no divide and at most one read. A self-loop
   check has priority. Two direct reads or a store-only loop descriptor
@@ -721,7 +734,7 @@ conditional sites in that period must each have two non-self successors.
 For up to 1,024 samples from the start of the trace, a matching site can
 mark a change and omit the base unit of pressure in blocks of fewer
 than 12 instructions without a division or deferred recurrence. The
-trace and the 256-slot membership table are private to that thread.
+trace and the 512-slot membership table are private to that thread.
 
 With only one varying conditional, require at least four copies
 (period at most 64) and a descriptor at every entry. The conditional
@@ -831,6 +844,17 @@ a separate four-way table of 16 page sets. After two successive
 steps of at least 32 KiB at the site, charge the usual 16-cycle
 computed address allowance only on a new page. This retains the
 memory cost of a dispersed traversal when its branch outcomes recur.
+
+For a two-read comparison feeding the branch flags, first try to
+recover the address of the key at entry. If this fails, distinguish
+a fixed register expression from an address dependent on other data.
+For this classification only, a fixed eight-byte reload from RSP is
+an invariant component when the block has no stores or changes to RSP.
+Outside a confirmed fragment, a dependent comparison can still
+observe its last address in the shared comparison history below.
+Require two successive moves of at least 32 KiB, a last move of at
+least 512 KiB and a new page. Charge 16 nominal cycles through
+`load_delay_x4`. Keep the separate outcome test.
 
 A fresh regular target ends a pending check. Signal transfers, replay
 and accounting relocation cancel pending observations. The thread
@@ -1010,6 +1034,12 @@ For a single read subtract 16 cycles, since its ordinary pressure
 already includes a charge of up to 16 cycles. Exclude the dedicated
 divider, conditional move and vector address checks.
 
+A single computed comparison feeding a short branch can alternate
+between distant keys already present in this history. On a page hit,
+omit its movement charge for a recognized periodic outcome or after
+16 observed transitions to the same successor. A changed outcome
+still has its own test. This allowance does not apply to a new page.
+
 For two scalar MOVs using distinct record bases derived from scaled
 loaded values, the third check can observe two pages at once. Require
 a conditional block with an entry address, no index register on either
@@ -1069,6 +1099,27 @@ at 32 KiB, 512 KiB or 4 MiB respectively. Convert as
 A scalar move into a vector register cannot qualify. Preserve the
 shift or narrow store cost for a group of fewer than 64 operations.
 A larger group keeps its integer pressure in place of the address check.
+
+A **comparison of two scalar loads** can use the same distance
+schedule. Require exactly two reads, no stores, division, indirect
+read, positive excess or competing stream. A register CMP immediately
+before a branch must feed its flags. Match each operand to a MOV
+load at the same width. Exclude a shared register, clobbered operand,
+stack address or branch with a register output.
+
+When both addresses are available from entry registers and no group
+cost competes, keep them in CMP operand order. Trace full-width MOVs,
+LEA, constant ADD and SUB, INC and DEC. A register ADD can supply a
+second term. A constant left shift can supply a scale up to eight.
+Reject truncation and any expression outside a base plus scaled index.
+Omit constant offsets as for the other address samples. Resolve one
+observation at the next entry. Compare each value with its own
+previous value at this PC, taking the one with the larger circular
+distance. On a tie or the first observation take the lower unsigned
+value. This preserves one address, one region check and at most one
+distance charge even when the compiler swaps the operands. If the
+pair is unavailable, a surviving address can still supply a single
+observation unless a different entry address already takes priority.
 
 A direct conditional branch back to the start of a block with at most
 255 instructions can add a stride cost. Blocks measured as self-fed
@@ -1265,7 +1316,9 @@ Eligible blocks describe static instructions at
 entry, including those sampled for locality. A replay or signal can
 prevent a suffix from executing and cancels any pending successor check.
 Successors are compared only across samples in the same thread. An
-intervening entry can evict the pair from its 256-slot table. An indirect
+intervening entry can evict the pair from its 512-slot table. Bits
+1 through 9 of the PC select the slot, separating conditional jumps
+that start two bytes apart. An indirect
 read can use an earlier read's GPR result directly, through 32- or 64-bit
 register MOV copies or through a LEA with a supported base or index.
 Other register-only writes end this within-block check. A prefetch does
@@ -1291,6 +1344,20 @@ writes, arithmetic, stack sources and emulation. A later directly
 observable read takes priority. A narrowed index supplies a region
 only. Keep the ordinary path, signed branch target and guard checks
 and exclude the narrow index from one-trip chain continuations.
+For two recovered CMP addresses, either full-width expression can
+match the pointer of a pending chain.
+
+A **single read through a base register** can expose waits across
+distant pages. Require an ordinary conditional with one plain read,
+no index, division, indirect read or excess. The immediate successor
+must differ from the original PC and the base value must be unchanged
+there. Keep 64 sites indexed by PC bits 1 through 6. At the same site,
+compare observations at most 256 regular samples apart. Two successive
+moves of at least 512 KiB in opposite directions can add a delay on
+a new page in the ordinary region table. Use 64 nominal cycles, or
+128 when the latest move reaches 4 MiB. A shorter move or a stale
+sample breaks the direction test. A self-edge or changed base clears
+the site. Replay, relocation or a signal transfer clears this history.
 
 When a direct self-loop has at least one counted read and no entry
 address, the first

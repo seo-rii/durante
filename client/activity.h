@@ -55,6 +55,12 @@ static uint32_t activity_address(opnd_t a) {
  * the GPR and one bit for zero extension. */
 enum { STREAM_NULL = DR_REG_RSP - DR_REG_RAX, STREAM_NARROW = 16, STREAM_UNKNOWN = 32 };
 
+static bool fixed_stack_reload(opnd_t src) {
+  return opnd_is_near_base_disp(src) && !opnd_is_disp_short_addr(src) &&
+         opnd_get_segment(src) == DR_REG_NULL && opnd_get_size(src) == OPSZ_8 &&
+         opnd_get_base(src) == DR_REG_RSP && opnd_get_index(src) == DR_REG_NULL;
+}
+
 static unsigned stream_operand(reg_id_t reg, const byte origins[16]) {
   if (reg == DR_REG_NULL)
     return STREAM_NULL;
@@ -138,9 +144,7 @@ static unsigned stream_operands(instrlist_t *bb, unsigned modified, bool stack_s
        * address component. Omit the reloaded value from the proxy.
        * We never fetch the slot and cannot rule out aliased writes. */
       if (!stack_store && !(modified & (1u << STREAM_NULL)) && op == OP_mov_ld &&
-          opnd_is_near_base_disp(src) && !opnd_is_disp_short_addr(src) &&
-          opnd_get_segment(src) == DR_REG_NULL && opnd_get_size(src) == OPSZ_8 &&
-          opnd_get_base(src) == DR_REG_RSP && opnd_get_index(src) == DR_REG_NULL)
+          fixed_stack_reload(src))
         from = STREAM_NULL;
     } else if (op == OP_lea && instr_num_dsts(in) == 1 && instr_num_srcs(in) == 1) {
       opnd_t off = instr_get_src(in, 0), dst = instr_get_dst(in, 0);
@@ -362,8 +366,12 @@ enum {
   /* A non-dividing table can use code one for two record bases.
    * Direct keys use zero and scaled entry indices start at 32. */
   ACT_TWIN = ACT_TABLE | ACT_LOOKUP | (1u << ACT_DENSE_SHIFT),
-  /* Code two identifies a dependent comparison without an entry address. */
+  /* A dependent comparison without an entry address. Code three
+   * also tracks nonrecurring addresses computed from loaded data. */
   ACT_TRAVERSAL = ACT_TABLE | ACT_LOOKUP | (2u << ACT_DENSE_SHIFT),
+  ACT_INDIRECT_CMP = ACT_TABLE | ACT_LOOKUP | (3u << ACT_DENSE_SHIFT),
+  /* Two entry addresses in CMP operand order. */
+  ACT_TWO_READS = ACT_TABLE | ACT_LOOKUP | (4u << ACT_DENSE_SHIFT),
   /* For plain conditional loads, use codes below the first scaled
    * index. The high ten bits carry a pointer register, a pair of
    * registers with a scale, or a short forward target distance. */
@@ -373,6 +381,8 @@ enum {
   ACT_TARGET = ACT_LOOKUP | (6u << ACT_DENSE_SHIFT),
   ACT_TARGET_STORE = ACT_LOOKUP | (7u << ACT_DENSE_SHIFT),
   ACT_EXIT_UPDATE = ACT_LOOKUP | (8u << ACT_DENSE_SHIFT),
+  ACT_CHECK_READ = ACT_LOOKUP | (9u << ACT_DENSE_SHIFT),
+  ACT_CHECK_BACK = ACT_BASE + 5, ACT_CHECK_SPAN = 31,
   ACT_ENTRY_ZERO = ACT_LOOKUP | (10u << ACT_DENSE_SHIFT),
   ACT_ENTRY_SIGN = ACT_LOOKUP | (11u << ACT_DENSE_SHIFT),
   ACT_ENTRY_TARGET = 4u << ACT_DENSE_SHIFT,
@@ -1179,6 +1189,150 @@ static unsigned entry_origin(instr_t *read, reg_id_t track) {
   return (track - DR_REG_RAX) | (narrow ? STREAM_NARROW : 0) | (sign ? ENTRY_SIGN : 0);
 }
 
+/* Recover the address of the key feeding a memory comparison.
+ * Full-width copies, LEA or arithmetic can put a base plus scaled index in
+ * a register that is overwritten before the successor. As at entry,
+ * ignore constant displacements and never fetch application memory.
+ *
+ * With no output, check the comparison itself. Allow a fixed spill
+ * as an invariant component in that case only. The caller must have
+ * excluded all stores (including stack aliases) and RSP changes. */
+static bool comparison_address(instr_t *read, uint32_t *key) {
+  unsigned base = STREAM_NULL, index = STREAM_NULL, scale = 0;
+  for (int i = 0; i < instr_num_srcs(read); ++i) {
+    opnd_t src = instr_get_src(read, i);
+    unsigned bits = address_bits(src);
+    if (!bits)
+      continue;
+    if (bits & (1u << STREAM_NULL))
+      return false;
+    base = address_reg(opnd_get_base(src));
+    index = address_reg(opnd_get_index(src));
+    scale = activity_address(src) & (3u << ACT_SCALE);
+    break;
+  }
+  if (base == STREAM_NULL && index == STREAM_NULL)
+    return false;
+  for (instr_t *in = instr_get_prev(read); in; in = instr_get_prev(in)) {
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dst = instr_get_dst(in, i);
+      unsigned bit = gpr_bit(dst);
+      if (bit == (1u << STREAM_NULL) || !(bit & ((1u << base) | (1u << index))))
+        continue;
+      if (opnd_get_size(dst) != OPSZ_8 || instr_num_dsts(in) != 1 || !instr_num_srcs(in))
+        return false;
+      opnd_t src = instr_get_src(in, 0);
+      int op = instr_get_opcode(in);
+      /* As with a displacement, a constant adjustment cancels
+       * between samples of this site. Never cross a truncation. */
+      if (op == OP_inc || op == OP_dec ||
+          ((op == OP_add || op == OP_sub) && opnd_is_immed_int(src)))
+        continue;
+      if (op == OP_add && index == STREAM_NULL && gpr_bit(src) &&
+          opnd_get_size(src) == OPSZ_8 && opnd_get_reg(src) != DR_REG_RSP) {
+        index = address_reg(opnd_get_reg(src));
+        scale = 0;
+        continue;
+      }
+      if (op == OP_shl && opnd_is_immed_int(src)) {
+        unsigned shift = opnd_get_immed_int(src) & 63;
+        if (!shift)
+          continue;
+        /* An unscaled pair is commutative. Either operand can
+         * supply the shifted index, but never shift both. */
+        if (bit == (1u << base) && scale == 0) {
+          base = index;
+          index = address_reg(opnd_get_reg(dst));
+        }
+        shift += scale >> ACT_SCALE;
+        if (bit == (1u << base) || shift > 3)
+          return false;
+        scale = shift << ACT_SCALE;
+        continue;
+      }
+      if (instr_num_srcs(in) != 1)
+        return false;
+      unsigned from;
+      if ((op == OP_mov_ld || op == OP_mov_st) && gpr_bit(src) &&
+          opnd_get_size(src) == OPSZ_8 && opnd_get_reg(src) != DR_REG_RSP) {
+        from = address_reg(opnd_get_reg(src));
+      } else if (op == OP_lea) {
+        unsigned bits = address_bits(src);
+        if (!bits || (bits & (1u << STREAM_NULL)))
+          return false;
+        if (opnd_get_index(src) != DR_REG_NULL) {
+          if (index != STREAM_NULL || bit != (1u << base))
+            return false;
+          base = address_reg(opnd_get_base(src));
+          index = address_reg(opnd_get_index(src));
+          scale = activity_address(src) & (3u << ACT_SCALE);
+          continue;
+        }
+        from = address_reg(opnd_get_base(src));
+      } else if (!key && op == OP_mov_ld && fixed_stack_reload(src)) {
+        from = STREAM_NULL;
+      } else {
+        return false;
+      }
+      if (bit == (1u << base))
+        base = from;
+      if (bit == (1u << index))
+        index = from;
+    }
+  }
+  if (key)
+    *key = (base << ACT_BASE) | (index << ACT_INDEX) | scale;
+  return true;
+}
+
+/* Match two scalar loads to the exact operands of a comparison.
+ * Recover both addresses at entry, or retain a surviving address
+ * for a single observation at the successor. */
+static uint32_t compared_read(instr_t *branch, uint32_t *entry, bool paired) {
+  instr_t *cmp = instr_get_prev(branch);
+  if (instr_num_dsts(branch) || !cmp || instr_get_opcode(cmp) != OP_cmp ||
+      instr_num_srcs(cmp) != 2 ||
+      !(instr_get_arith_flags(branch, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return ACT_NO_ADDRESS;
+  opnd_t left = instr_get_src(cmp, 0), right = instr_get_src(cmp, 1);
+  unsigned a = gpr_bit(left), b = gpr_bit(right);
+  if (!a || !b || a == b)
+    return ACT_NO_ADDRESS;
+  uint32_t survivor[2] = {ACT_NO_ADDRESS, ACT_NO_ADDRESS};
+  uint32_t direct[2] = {ACT_NO_ADDRESS, ACT_NO_ADDRESS};
+  unsigned live = a | b, written = 1u << STREAM_NULL;
+  for (instr_t *in = instr_get_prev(cmp); in && live; in = instr_get_prev(in)) {
+    for (int i = 0; i < instr_num_dsts(in); ++i) {
+      opnd_t dst = instr_get_dst(in, i);
+      unsigned bit = gpr_bit(dst);
+      written |= bit;
+      if (!(bit & live))
+        continue;
+      if (instr_get_opcode(in) != OP_mov_ld || instr_num_srcs(in) != 1 ||
+          instr_num_dsts(in) != 1 || !opnd_same(dst, bit == a ? left : right))
+        return ACT_NO_ADDRESS;
+      opnd_t src = instr_get_src(in, 0);
+      unsigned bits = address_bits(src);
+      if (!bits || (bits & (1u << STREAM_NULL)))
+        return ACT_NO_ADDRESS;
+      if (!(bits & written))
+        survivor[bit == b] = activity_address(src);
+      if (paired)
+        comparison_address(in, &direct[bit == b]);
+      live &= ~bit;
+    }
+  }
+  if (live)
+    return ACT_NO_ADDRESS;
+  if (direct[0] != ACT_NO_ADDRESS && direct[1] != ACT_NO_ADDRESS) {
+    *entry = direct[1];
+    return ACT_TWO_READS | direct[0];
+  }
+  /* Break ties by CMP operand rather than instruction order. */
+  return survivor[0] == ACT_NO_ADDRESS || (survivor[1] != ACT_NO_ADDRESS && survivor[1] == *entry)
+             ? survivor[1] : survivor[0];
+}
+
 static unsigned entry_index(instr_t *read, opnd_t op) {
   unsigned reg = entry_origin(read, opnd_get_index(op));
   if (reg == STREAM_NULL || reg == STREAM_UNKNOWN)
@@ -1256,7 +1410,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
   bool scaled_read = false, partial = false, stack_store = false;
   uint32_t address = ACT_NO_ADDRESS, store = ACT_NO_ADDRESS;
   uint32_t hint = ACT_NO_ADDRESS, copied = ACT_NO_ADDRESS, recovered = 0;
-  instr_t *writer = NULL;
+  instr_t *writer = NULL, *key_read = NULL;
   unsigned stores = 0, narrow_writes = 0;
   instr_t *vector_read = NULL;
   instr_t *dependent = NULL, *first_scaled = NULL, *last_scaled = NULL;
@@ -1372,6 +1526,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
         }
         if (streams && conditional && target != first_pc && !prefetch && *loads == 1 &&
             (bits & modified) && !(bits & (loaded | stack_bit)) && modified != UINT32_MAX) {
+          key_read = in;
           unsigned b = entry_origin(in, opnd_get_base(a));
           unsigned x = entry_origin(in, opnd_get_index(a));
           if (b < 16 && x != STREAM_UNKNOWN) {
@@ -1624,16 +1779,23 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (lone_read && (copied == ACT_NO_ADDRESS || recovered) && !divs && !excess && !dependent &&
         stores == 1 && instr_reads_memory(writer))
       dependent = writer;
-    /* With multiple reads but no address at entry, reserve an
-     * otherwise unused table descriptor for the final comparison.
-     * Only a confirmed recurring traversal will consume it. */
+    /* Try to recover the first read before deferring a comparison
+     * to its successor. With only a fixed spill or register copies,
+     * require a recurring traversal before charging for movement. */
     bool probe = !excess && !divs && *loads >= 2 && address == ACT_NO_ADDRESS &&
                  dependent && dependent == instr_get_prev(last) &&
                  (instr_get_opcode(dependent) == OP_cmp || instr_get_opcode(dependent) == OP_test);
+    bool comparison = probe &&
+                      (instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6);
+    if (comparison && *loads == 2 && key_read && comparison_address(key_read, &address))
+      probe = false;
     if (probe) {
       uint32_t final = exit_address(last, dependent, false, true, false);
-      if (final)
-        *loads |= ACT_TRAVERSAL | final;
+      if (final) {
+        bool simple = !stores && !(modified & stack_bit) &&
+                      comparison_address(dependent, NULL);
+        *loads |= (comparison && !simple ? ACT_INDIRECT_CMP : ACT_TRAVERSAL) | final;
+      }
     } else if (lone_read || divided || dependent)
       *loads |= exit_address(last, dependent, lone_read,
                              !excess && *loads >= 2 && address != ACT_NO_ADDRESS, divided);
@@ -1730,15 +1892,30 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (extra)
       *loads |= ACT_COMPUTE | ((extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra) << ACT_BASE);
   }
-  /* A computed vector address can be sampled on the successor if
-   * its components survive. If only the index is overwritten, take
-   * one private copy before the load. Keep the group cost in bits
-   * 13..18, and leave existing observations alone if it won't fit. */
-  if (retained != ACT_NO_ADDRESS && address == ACT_NO_ADDRESS && !offset_code &&
-      !divs && !excess && modified != UINT32_MAX && group < 64 &&
+  /* A comparison of two loaded values can expose the same address
+   * directly or through arithmetic. Use one common observation at
+   * the successor. Preserve a different address already seen at entry. */
+  bool retain = !divs && !excess && !offset_code && modified != UINT32_MAX && group < 64 &&
+                (*loads <= 255 || (!(*loads & ACT_FIRST_STREAM) &&
+                                   (*loads & ACT_TABLE) == ACT_COMPUTE));
+  if (retain && streams && conditional && !stores && !indirect && (*loads & 255) == 2) {
+    uint32_t pair = compared_read(last, &address, !group);
+    unsigned bits = (1u << ((address >> ACT_BASE) & 15)) |
+                    (1u << ((address >> ACT_INDEX) & 15));
+    if (pair & ACT_EXIT) {
+      *loads = pair | 2;
+    } else if (pair != ACT_NO_ADDRESS && (address == ACT_NO_ADDRESS ||
+                                         (address == pair && !(bits & modified & ~stack_bit)))) {
+      address = ACT_NO_ADDRESS;
+      retained = pair;
+    }
+  }
+  /* The scalar pair above has two GPR loads, so only a vector
+   * address may need a private copy of an overwritten index.
+   * Preserve the group cost in bits 13..18. */
+  if (retain && retained != ACT_NO_ADDRESS && address == ACT_NO_ADDRESS &&
       (!lost || (save && lost == (1u << ((retained >> ACT_INDEX) & 15)) &&
-                 !(lost & (1u << ((retained >> ACT_BASE) & 15))))) &&
-      (*loads <= 255 || (!(*loads & ACT_FIRST_STREAM) && (*loads & ACT_TABLE) == ACT_COMPUTE))) {
+                 !(lost & (1u << ((retained >> ACT_BASE) & 15)))))) {
     *loads = (*loads & 255) | ACT_LOOKUP | ACT_COMPUTE | retained |
              (group << ACT_DENSE_SHIFT);
     if (lost) {
@@ -1792,6 +1969,22 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     unsigned update_word = indexed_update(dependent, writer, last, modified);
     if (update_word)
       *loads = (*loads & ACT_FIRST_STREAM) | update_word;
+  }
+  /* Two adjacent tests of one record can repeatedly fall through.
+   * Retain the exact end of this two-instruction comparison. */
+  if (count == 2 && *loads == (ACT_LOOKUP | 1) && streams && conditional && !divs && !excess &&
+      !indirect && first_pc && target && target != first_pc && modified != UINT32_MAX &&
+      address != ACT_NO_ADDRESS && !instr_num_dsts(last) && instr_get_app_pc(last)) {
+    ptr_uint_t span = (ptr_uint_t)instr_get_app_pc(last) - (ptr_uint_t)first_pc +
+                      instr_length(ctx, last);
+    if (span && span <= 30 && (ptr_uint_t)target - (ptr_uint_t)first_pc != span) {
+      /* A second memory check may close the loop. Two instructions
+       * occupy at most 30 bytes, so both distances fit in ten bits. */
+      ptr_uint_t back = (ptr_uint_t)first_pc - (ptr_uint_t)target;
+      *loads = ACT_CHECK_READ | 1u | ((uint32_t)span << ACT_BASE);
+      if (back <= 30)
+        *loads |= (uint32_t)back << ACT_CHECK_BACK;
+    }
   }
   /* A short route may have a conditional branch to a separate
    * jump back to the head. Retain the signed target displacement,
