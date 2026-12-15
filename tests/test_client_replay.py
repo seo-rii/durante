@@ -300,6 +300,53 @@ int main(int argc, char **argv) {
     const char *test = argv[1];
     if (!strcmp(test, "static-text-scope")) {
         check_static_text_scope();
+    } else if (!strcmp(test, "sweep-settlement")) {
+        /* Pressure is in x128 units. Load delay and the floor use x4.
+         * Include both sides of the conversion boundary and a prior
+         * delay larger than the remaining shortfall. */
+        for (unsigned pressure = 31; pressure <= 33; ++pressure) {
+            for (unsigned delay = 12; delay <= 19; ++delay) {
+                activity_state_t s = {.sweep_floor_x4 = 80};
+                s.sum = (activity_counts_t){.blocks = 4, .addresses = 2, .regions = 1,
+                    .write_evictions = 1, .pressure_x128 = pressure, .load_delay_x4 = delay};
+                settle_sweep(&s);
+                unsigned due = 16 - pressure / 32;
+                assert(s.sum.load_delay_x4 == (delay > due ? delay : due));
+                activity_counts_t saved = s.sum;
+                settle_sweep(&s);
+                assert(!memcmp(&s.sum, &saved, sizeof(saved)));
+            }
+        }
+
+        tls_live = true;
+        state.instructions = 40960;
+        state.activity.sum.blocks = 10;
+        note_sweep(&state.activity, 4096, 4096 + 65536);
+        state.pending_syscall = SYS_execve;
+        state.pending_exec = true;
+        snapshot(true);
+        assert(strstr(record, "\"activity_load_delay_x4\":512,"));
+        syscall_result = (reg_t)-2;
+        post_syscall(CTX, SYS_execve);
+        assert(!state.pending_exec && strstr(record, "\"event\":\"exec_failed\""));
+        threads_started = 2;
+        state.activity.sum.pressure_x128 = 32768;
+        state.instructions += 40960;
+        state.activity.sum.blocks += 10;
+        assert(add_thread(&state));
+        assert(total_activity.load_delay_x4 == 512);
+        ++threads_ended;
+
+        /* No exec checkpoint. Settle the second thread independently,
+         * before the existing pressure can cover its shortfall. */
+        thread_data_t other = {.instructions = 8192};
+        other.activity.sum.blocks = 2;
+        note_sweep(&other.activity, 4096, 4096 + 65536);
+        assert(add_thread(&other));
+        ++threads_ended;
+        assert(total_activity.load_delay_x4 == 1024);
+        snapshot_event("end", NULL, false);
+        assert(strstr(record, "\"valid\":true") && strstr(record, "\"activity_load_delay_x4\":1024,"));
     } else if (!strcmp(test, "returning-lifecycle")) {
         state.pending_syscall = SYS_fork;
         state.pending_spawn = true;
@@ -5152,6 +5199,59 @@ static void check_fill_extent(void) {
     s.stream_base[0] = 257 * 512;
     extend_fill(&s, 257, 257);
     assert(!recent_fill(&s, 0));
+    assert(s.sweep_floor_x4 == 256);
+    assert(s.swept_lo == 8192 && s.swept_hi == 8192 + 32768);
+    /* Disjoint intervals leave the hole unpaid. Revisiting a buffer
+     * or later filling that hole does not re-open the range. */
+    thread_data_t d = {0};
+    note_sweep(&d.activity, 16384, 32768);
+    note_sweep(&d.activity, 65536, 81920);
+    assert(d.activity.sweep_floor_x4 == 256);
+    clear_pending_samples(&d);
+    note_sweep(&d.activity, 32768, 65536);
+    note_sweep(&d.activity, 16384, 32768);
+    assert(d.activity.sweep_floor_x4 == 256);
+    note_sweep(&d.activity, 8192, 90112);
+    assert(d.activity.sweep_floor_x4 == 384);
+    note_sweep(&d.activity, 0, 16384);
+    note_sweep(&d.activity, 81920, 98304);
+    assert(d.activity.sweep_floor_x4 == 512);
+    note_sweep(&d.activity, 98304, 98304 + 127);
+    assert(d.activity.sweep_floor_x4 == 512);
+    note_sweep(&d.activity, UINT64_MAX - (1u << 20), UINT64_MAX);
+    assert(d.activity.sweep_floor_x4 == 512 + PRESSURE_LIMIT);
+    note_sweep(&d.activity, 0, UINT64_MAX);
+    assert(d.activity.sweep_floor_x4 == 512 + PRESSURE_LIMIT);
+    /* Large strides can hit the charge cap without shortening the
+     * actual prefix. Rolling over a boundary must price both pieces
+     * and ignore a sampled interval that has already been covered. */
+    const uint64_t page = 2u << 20;
+    activity_state_t capped = {0};
+    note_sweep(&capped, 0, page / 2);
+    assert(capped.sweep_floor_x4 == PRESSURE_LIMIT);
+    for (unsigned j = 4; j < 8; ++j)
+        note_sweep(&capped, j * page / 8, (j + 1) * page / 8);
+    note_sweep(&capped, page, page + 512);
+    assert(capped.sweep_floor_x4 == 5 * PRESSURE_LIMIT + 1);
+    activity_state_t mixed = {0};
+    note_sweep(&mixed, 0, page - 128);
+    note_sweep(&mixed, page - 512, page + 512);
+    assert(mixed.sweep_floor_x4 == PRESSURE_LIMIT + 2);
+    activity_state_t small = {0};
+    note_sweep(&small, 0, page - 128);
+    note_sweep(&small, page - 128, page - 1);
+    note_sweep(&small, page - 1, page + 511);
+    assert(small.sweep_floor_x4 == PRESSURE_LIMIT);
+    note_sweep(&small, page + 511, page + 1023);
+    assert(small.sweep_floor_x4 == PRESSURE_LIMIT + 1);
+    /* A dense stride can charge a write. It cannot mark the region
+     * as warm for a distant comparison. */
+    for (unsigned step = 1; step <= 32; step *= 2) {
+        activity_state_t dense = {.stream_count = 4, .fill_gap = 4096, .sum.blocks = 2};
+        dense.stream_base[0] = 1024 * step;
+        extend_fill(&dense, step, step);
+        assert(!dense.fill_tick && dense.sweep_floor_x4 == 8 * step);
+    }
     for (unsigned n = 7; n <= 10; ++n) {
         activity_state_t p = {.stream_count = n, .sum.blocks = 1};
         p.fill_gap = 4096 / n * n;
@@ -9319,6 +9419,9 @@ class ClientReplayStateTests(unittest.TestCase):
 
     def test_executed_prefix_survives_retry(self):
         self.run_case("prefix")
+
+    def test_sweep_settlement_survives_failed_exec_and_thread_aggregation(self):
+        self.run_case("sweep-settlement")
 
     def test_returning_lifecycle_syscall_clears_pending_number(self):
         self.run_case("returning-lifecycle")

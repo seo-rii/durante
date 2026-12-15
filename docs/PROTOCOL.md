@@ -1230,18 +1230,46 @@ entry registers. Accept general-purpose MOV stores and the following
 ordinary MOV forms with legacy or VEX encoding where available
 (`D`, `Q`, `SS`, `SD`, `UPS`, `UPD`, `APS`, `APD`, `DQA` or `DQU`).
 Exclude masked and non-temporal stores. A tag in the unused
-second stream indicates that this address is available. Require consecutive regular samples with
-the same descriptor and the same signed step of 33 to 256 bytes at
-both ends. The elapsed instruction count must be a positive multiple
-of the block length. Require the displacement without wrap to equal
-the signed step times this quotient, even for a span shorter than
-32 KiB. If either endpoint lies in the previous unexpired range, take
-the union and keep the original timestamp unless the new interval
-covers the whole range. Otherwise record a new range with the
-current timestamp. Include both endpoints and expire after 4,096
-regular samples or on a sample reset. Only the computed comparison
-described above can use this information.
-The stride charge keeps its ordinary 32 KiB check.
+second stream indicates that this address is available. Require
+consecutive regular samples with the same descriptor and the same
+signed step of 1 to 256 bytes at both ends. The elapsed instruction
+count must be a positive multiple of the block length. Require the
+displacement without wrap to equal the signed step times this quotient,
+even for a span shorter than 32 KiB.
+
+Use this evidence in two ways.
+
+* Only steps above 32 bytes can warm a later computed comparison.
+  If either endpoint lies in the previous unexpired range, take
+  the union and keep the original timestamp unless the new interval
+  covers the whole range. Otherwise record a new range with the
+  current timestamp. Include both endpoints and expire after 4,096
+  regular samples or on a sample reset. The ordinary stride charge
+  still requires 32 KiB.
+* For store allocation, keep a separate span for the lifetime of
+  this thread in this image. Treat each verified displacement as
+  a half-open interval, lower endpoint first. Count only its bytes
+  outside the span of all previous intervals. Extend that span to
+  include both endpoints, even across a gap. Neither the gap nor a
+  later pass inside it contributes. Resets cancel pending observations
+  and retain this span. A fork starts with fresh state.
+
+The store estimate gives more weight to the first 2 MiB, a proxy for
+the fragments at large-page boundaries. For each interval split the new
+distance into `a` bytes within the first 2 MiB of cumulative new distance
+and `b` bytes beyond. Advance the boundary by bytes before rounding or
+capping. Accumulate `min(2048, a // 128 + b // 512)` as a floor in
+quarter-instruction units. This models two nominal cycles per byte
+followed by half a cycle per byte at a 4,096-instruction cadence.
+Both rates are fixed. The sampler cannot tell whether an allocation
+faulted, used large pages or reused a previous mapping.
+
+At each exec checkpoint and thread completion, allow for work already
+counted on this thread. Compute `paid = pressure_x128 // 32 +
+16 * (addresses + regions + write_evictions)`. Raise `load_delay_x4`
+to `floor - paid` only if greater, then aggregate threads. A failed exec
+keeps the amount already recorded. Repeating the settlement without
+more work cannot increase it. Only the aggregate delay is exported.
 
 For each qualifying step, let `s` be the byte distance clamped to
 `[32, 4096]`. Sum `16 * (min(s, 128) - 32) + (s - 32) // 2` over

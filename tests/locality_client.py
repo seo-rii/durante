@@ -3701,6 +3701,86 @@ table:
         print(name, expected)
 
 
+def check_sweep_cost(args, root):
+    # Each program writes four equally long streams. Changing the
+    # number of buffers changes the span, not the instruction count.
+    size = 4 << 20
+    for stride in (4, 32, 128):
+        for reverse in (False, True):
+            check_sweep_buffers(args, root, size, stride, reverse)
+
+
+def check_sweep_buffers(args, root, size, stride, reverse):
+    rounds = size // stride
+    stores = "\n    ".join(f"movl $0, {j}(%rdi)" for j in range(0, stride, min(stride, 32)))
+    width = 3 + len(stores.splitlines())
+    charges = []
+    for buffers in (1, 2, 4):
+        name = f"sweep-{stride}-{'down' if reverse else 'up'}-{buffers}"
+        loops = []
+        for j in range(4):
+            offset = (j % buffers) * size
+            if reverse:
+                offset = buffers * size - offset - stride
+            loops.append(f"""
+    lea table+{offset}(%rip), %rdi
+    mov ${rounds}, %edx
+    jmp fill{j}
+fill{j}:
+    {stores}
+    add ${-stride if reverse else stride}, %rdi
+    dec %edx
+    jnz fill{j}
+""")
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+{''.join(loops)}
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {size * 4}
+""")
+        span = 3 + width * rounds
+        count = 4 * span + 3
+        measured = check_modes(args, name, binary, count)["activity"]
+        # Reconstruct the covered distance from sample positions
+        # alone. In either direction the frontier advances by the
+        # same amount. Omit gaps between distinct loops.
+        boundary = 2 << 20
+        floor = 0
+        previous = []
+        for j in range(4):
+            start = j * span + 3
+            steps = [((target - start) // width) * stride + (j % buffers) * size
+                     for target in sample_positions(count)
+                     if start <= target < start + (rounds - 1) * width]
+            for left, right in zip(steps, steps[1:]):
+                # A later pass can start earlier or end later
+                # than the first. Count both uncovered ends.
+                if previous:
+                    gap = max(0, min(right, min(previous)) - left)
+                    gap += max(0, right - max(left, max(previous)))
+                else:
+                    gap = right - left
+                overlap = min(gap, boundary)
+                boundary -= overlap
+                floor += min(2048, overlap // 128 + (gap - overlap) // 512)
+            previous.extend((steps[0], steps[-1]))
+        if any(measured[field] for field in ("addresses", "regions", "write_evictions")):
+            raise ValueError(f"{name}: unexpected read activity {measured}")
+        due = max(0, floor - measured["pressure_x128"] // 32)
+        if measured["load_delay_x4"] != due:
+            raise ValueError(f"{name}: expected delay {due}, got {measured}")
+        charges.append(due)
+    if not 0 < charges[0] < charges[1] < charges[2]:
+        raise ValueError(f"sweep reverse={reverse}: unexpected charges {charges}")
+
+
 def check_fill_comparisons(args, root):
     # Same comparison addresses in the two controls. One uses an
     # adjusted base, the other a displacement omitted by the motion
@@ -3769,6 +3849,10 @@ def check_filled_page_hits(args, root):
     # sides read zeros. Only the first table was filled by the guest.
     size, visits = 2 << 20, 1 << 18
     fills = size // 64
+    # All sampled writes fit in the first 2 MiB. Count only complete
+    # edges from the seven-instruction loop, excluding the last exit.
+    steps = [(p - 3) // 7 for p in sample_positions(3 + 7 * (fills - 1)) if p >= 3]
+    floor = sum((b - a) * 64 // 128 for a, b in zip(steps, steps[1:]))
     # Of 175 comparison samples, 91 change outcome and no streak
     # exceeds six. For each shift count the hits with two consecutive
     # far moves and a last move below 512 KiB, the subset that changed
@@ -3840,6 +3924,9 @@ table:
         # overflow and the cold delay hidden inside a recent fill.
         expected["pressure_x128"] -= (2048 - 128) * hits - 1536 * changes
         expected["load_delay_x4"] -= 48 * changes + cold
+        # The reduction can expose an uncovered cost of the initial
+        # stores. Both controls have the same writes and no read credits.
+        expected["load_delay_x4"] = max(expected["load_delay_x4"], floor - expected["pressure_x128"] // 32)
         if measured["covered"] != expected:
             raise ValueError(f"filled comparison shift {gap}: expected {expected}, got {measured['covered']}")
 
@@ -4011,6 +4098,7 @@ def main():
         check_streams(args, Path(tmp))
         check_dense_writes(args, Path(tmp))
         check_store_pages(args, Path(tmp))
+        check_sweep_cost(args, Path(tmp))
         check_fill_comparisons(args, Path(tmp))
         check_filled_page_hits(args, Path(tmp))
         check_tree(args, Path(tmp))

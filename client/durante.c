@@ -674,10 +674,30 @@ static void open_stream(const char *origin, process_id_t parent,
   start_record(NULL, origin, parent, parent_segment);
 }
 
+/* Settle on the thread, before either an exec checkpoint or final
+ * aggregation. Both pressure counters already pay for some of the
+ * sweep. Only record an uncovered remainder, never subtract work
+ * reported by an earlier, unsuccessful exec. */
+static void settle_sweep(activity_state_t *s) {
+  uint64_t floor = s->sweep_floor_x4;
+  if (floor <= s->sum.load_delay_x4)
+    return;
+  /* Give an interval with an observed address one page of coverage,
+   * and an insertion or write eviction one more. These costs overlap
+   * the sweep. At most two credits per regular sample. The targets
+   * are at least 3,584 instructions apart. */
+  uint64_t pages = s->sum.addresses + s->sum.regions + s->sum.write_evictions;
+  uint64_t paid = 16 * pages + s->sum.pressure_x128 / 32;
+  if (floor > paid && floor - paid > s->sum.load_delay_x4)
+    s->sum.load_delay_x4 = floor - paid;
+}
+
 static bool add_thread(thread_data_t *d) {
   if (d) {
     settle_restart(d);
     check_flat_counter(d);
+    if (tls_live)
+      settle_sweep(&d->activity);
   }
   if (!d || d->rep_error || d->replay_error || d->cpuid_error || d->restart_pc ||
       d->counter_overflows || d->latency_error ||
@@ -715,6 +735,8 @@ static void snapshot_event(const char *kind, void *ctx, bool is_exec) {
   if (d) {
     settle_restart(d);
     check_flat_counter(d);
+    if (tls_live)
+      settle_sweep(&d->activity);
   }
   bool child = d && d->child_pid;
   activity_counts_t sum = child ? (activity_counts_t){0} : total_activity;
@@ -1635,6 +1657,36 @@ SCALAR static inline bool recent_fill(const activity_state_t *s, uint64_t value)
          value >= s->fill_lo && value <= s->fill_hi;
 }
 
+/* Count only the part of [lo, hi) outside the span of all earlier
+ * confirmed sweeps on this thread. Leave holes unpaid, including
+ * later writes inside a hole. A pair of alternating buffers must
+ * not look like a fresh allocation on every pass. */
+SCALAR static void note_sweep(activity_state_t *s, uint64_t lo, uint64_t hi) {
+  uint64_t fresh = hi - lo;
+  if (s->swept_hi) {
+    uint64_t left = lo > s->swept_lo ? lo : s->swept_lo;
+    uint64_t right = hi < s->swept_hi ? hi : s->swept_hi;
+    if (left < right)
+      fresh -= right - left;
+    if (lo > s->swept_lo)
+      lo = s->swept_lo;
+    if (hi < s->swept_hi)
+      hi = s->swept_hi;
+  }
+  s->swept_lo = lo;
+  s->swept_hi = hi;
+  /* At most one nominal 2 MiB page of boundary fragments per
+   * thread. Model two cycles per byte there and half a cycle per
+   * byte thereafter. Do not select a rate by virtual alignment or
+   * by the host's huge page policy. Each edge is a separate sample. */
+  unsigned early = (2u << 20) - s->sweep_prefix;
+  if (early > fresh)
+    early = (unsigned)fresh;
+  s->sweep_prefix += early;
+  uint64_t cost = early / 128 + (fresh - early) / 512;
+  s->sweep_floor_x4 += cost < PRESSURE_LIMIT ? cost : PRESSURE_LIMIT;
+}
+
 /* A single write-only stream can allocate pages between samples.
  * Match the local stride at both ends and the exact displacement
  * over all intervening instructions. Skipped samples, wraps and
@@ -1646,6 +1698,11 @@ SCALAR static void extend_fill(activity_state_t *s, uint64_t step, uint64_t byte
   uint64_t from = s->fill_from, to = s->stream_base[0];
   uint64_t lo = from < to ? from : to, hi = from < to ? to : from;
   if ((to < from) != !!(step >> 63) || hi - lo != bytes * (s->fill_gap / n))
+    return;
+  note_sweep(s, lo, hi);
+  /* Dense streams already insert sampled writes in the ordinary
+   * region table. Keep their comparison behavior unchanged. */
+  if (bytes <= 32)
     return;
   /* Extending a sweep or touching just part of it cannot refresh
    * the oldest addresses. Only restart the clock on full coverage. */
@@ -1752,7 +1809,7 @@ SCALAR static void finish_stream(thread_data_t *d) {
       s->sum.pressure_x128 += due;
       s->stream_room -= due;
     }
-    if (!i && write && s->fill_gap && step == old_step && delta > 32)
+    if (!i && write && s->fill_gap && step == old_step && delta)
       extend_fill(s, step, delta);
     /* A sparse read can advance by varying amounts. Require two large
      * steps in the same direction. Write-only loops need a fixed step. */
