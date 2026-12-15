@@ -4354,6 +4354,37 @@ static void check_deferred_activity(byte *routine) {
     }
 }
 
+/* A common page shift changes the indices, never the hits. */
+static void check_comparison_pages(void) {
+    const uint64_t step = (uint64_t)LINK_SETS << 12;
+    const uint64_t strides[] = {step, (uint64_t)COMPARISON_SLOTS << 12, step + 4096};
+    for (unsigned j = 0; j < sizeof(strides) / sizeof(strides[0]); ++j) {
+        for (unsigned shift = 0; shift <= 1; ++shift) {
+            activity_tables_t t = {0};
+            uint64_t start = shift ? UINT64_MAX - 63 * strides[j] - 4095 : 0;
+            for (unsigned i = 0; i < 64; ++i)
+                assert(comparison_page(&t, start + i * strides[j]));
+            for (unsigned i = 0; i < 64; ++i)
+                assert(!comparison_page(&t, start + i * strides[j] + 4095));
+            assert(comparison_page(&t, shift ? 0 : UINT64_MAX));
+            assert(!comparison_page(&t, shift ? 4095 : UINT64_MAX - 4095));
+        }
+    }
+
+    /* Make both indices collide. Refreshing page zero displaces one
+     * first. Recover one before writing two into the same slot. */
+    activity_tables_t t = {0};
+    const uint64_t stride = step * COMPARISON_SLOTS;
+    for (unsigned i = 0; i < 4; ++i)
+        assert(comparison_page(&t, i * stride));
+    assert(!comparison_page(&t, 17));
+    assert(comparison_page(&t, 4 * stride));
+    assert(!comparison_page(&t, stride));
+    assert(comparison_page(&t, 5 * stride));
+    assert(!comparison_page(&t, 0));
+    assert(comparison_page(&t, 2 * stride));
+}
+
 /* Two long address moves can still refer to a handful of pages.
  * Reused pages retain any separate allowance for an outcome change. */
 static void check_comparison_reuse(byte *routine) {
@@ -8611,6 +8642,7 @@ static void check_tls_live_entries(void *ctx) {
     check_parity_branches(ctx, routine);
     check_changed_reads(routine);
     check_deferred_activity(routine);
+    check_comparison_pages();
     check_comparison_reuse(routine);
     check_neighbor_read(ctx, routine);
     check_store_pair(ctx, routine);

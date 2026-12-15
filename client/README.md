@@ -507,11 +507,14 @@ of 1,024 stride tags, 1,024 store tags and 32 sites with up to two
 comparison addresses each. Version 2 also keeps a 256-entry branch trace,
 two 4,096-entry tables for repeating paths and lookups, 1,024 entries
 for stack depth, 1,024 pages for indexed pairs and 256 for linked
-updates. There are 256 more pages for calculated comparisons and
-keyed lookups, 4,096 bits for serial chain pages, 128 recent chain
+updates. Calculated comparisons and keyed lookups share another
+256 page tags and 67 tags for displaced pages. Checking an eviction
+table before replacing its slot limits false misses for strides of
+64 pages, with no extra work on a primary hit. Each thread also keeps
+4,096 bits for serial chain pages, 128 recent chain
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
 in those traversals. Another 64 sites track isolated reads through a
-base register. The tables take 148,608 bytes on Linux x86-64 in addition to the
+base register. The tables take 149,144 bytes on Linux x86-64 in addition to the
 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts

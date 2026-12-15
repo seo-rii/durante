@@ -2028,6 +2028,28 @@ table:
         print(name, delayed, "distant pages in", len(visits), "samples, delay", sample["load_delay_x4"])
 
 
+def comparison_pages():
+    # Use relative page numbers, oldest first. Both indices rotate with
+    # the base. Read the displaced tag before replacing its slot.
+    sets = [[] for _ in range(64)]
+    displaced = [None] * 67
+
+    def cold(page):
+        group = sets[page % len(sets)]
+        missing = page not in group
+        if not missing:
+            group.remove(page)
+        group.append(page)
+        if len(group) <= 4:
+            return missing
+        oldest = group.pop(0)
+        hit = displaced[page % len(displaced)] == page
+        displaced[oldest % len(displaced)] = oldest
+        return not hit
+
+    return cold
+
+
 def check_record_bases(args, root):
     # Four instructions select a pair of positions. The next ten include
     # both scaled addresses and the branch. Vary the register holding
@@ -2106,22 +2128,14 @@ table:
         # Alignment makes the set mapping a common rotation. The history
         # uses the bases without displacements, in program order, including
         # visits before two successive moves of at least eight pages.
-        sets = [[] for _ in range(64)]
+        cold = comparison_pages()
         previous, moved, delay = None, False, 0
         for i in visits:
             a, b = pairs[i]
             far = previous is not None and abs(a - previous) >= 8
-            cold = 0
-            for page in (a, b):
-                recent = sets[page % 64]
-                if page in recent:
-                    recent.remove(page)
-                else:
-                    cold += 1
-                recent.append(page)
-                del recent[:-4]
+            misses = cold(a) + cold(b)
             if moved and far and kind not in ("lost-first", "same-base", "aliased"):
-                delay += (16 * 64 * cold + 5) // 10
+                delay += (16 * 64 * misses + 5) // 10
             previous, moved = a, far
         sample = check_modes(args, name, binary, end + 5)["activity"]
         expected = dict(addresses=len(visits), regions=1, indirect=2 * len(visits), load_delay_x4=delay)
@@ -3135,22 +3149,16 @@ table:
             if not changes or any(activity[k] != v for k, v in expected.items()):
                 raise ValueError(f"{name}: expected {expected}, got {activity}")
             # Outside a confirmed traversal the final CMP consults a
-            # separate four-way history. All shuffled heads use this
+            # separate comparison history. All shuffled heads use this
             # path. Reconstruct it from the input and sample schedule.
             if label == "shuffled":
-                sets = [[] for _ in range(64)]
+                cold = comparison_pages()
                 previous_address, moved, waits = None, False, 0
                 for visit in head_visits:
                     address = indexes[visit]
                     distance = 0 if previous_address is None else abs(address - previous_address)
-                    page = address // 4096
-                    group_pages = sets[page % len(sets)]
-                    if page in group_pages:
-                        group_pages.remove(page)
-                    elif moved and distance >= 512 * 1024:
+                    if cold(address // 4096) and moved and distance >= 512 * 1024:
                         waits += 1
-                    group_pages.insert(0, page)
-                    del group_pages[4:]
                     previous_address, moved = address, distance >= 32 * 1024
                 delay = waits * delay_unit
                 if bool(delay) != (grouping == "spread") or activity["load_delay_x4"] != delay:
@@ -3454,7 +3462,7 @@ table:
         def movements(step, sample):
             prior = None
             delays = 0
-            pages = [[] for _ in range(64)]
+            cold = comparison_pages()
             steps = []
             hidden = set()
             for pos in sample_positions(instructions):
@@ -3462,10 +3470,7 @@ table:
                 if not 0 <= iteration < rounds or offset >= length:
                     continue
                 now = ((iteration + 1) * step) & mask
-                page = now >> 12
-                group = pages[page % len(pages)]
-                if page in group:
-                    group.remove(page)
+                if not cold(now >> 12):
                     # The first probe fixes the successor. After sixteen
                     # more matches, a hit hides a lone comparison wait.
                     probe = len(steps) + 1  # zero based, including the first probe
@@ -3481,8 +3486,6 @@ table:
                     # only the last sixteen cycles outside a traversal.
                     cycles = {"lookup": 64, "two-reads": 16}.get(name, 48)
                     delays += (16 * cycles + length // 2) // length
-                group.insert(0, page)
-                del group[4:]
                 if prior is not None:
                     steps.append(abs(now - prior))
                 prior = now

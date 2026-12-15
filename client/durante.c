@@ -1569,6 +1569,23 @@ SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned s
   return touch_region(tags, sets, value, false, NULL);
 }
 
+/* A single power-of-two stride can churn one comparison set while
+ * most sets are empty. Remember the last displaced tag in each of a
+ * coprime number of slots. Common page shifts permute the indices in
+ * both histories without changing the hit sequence. */
+SCALAR static inline bool comparison_page(activity_tables_t *tables, uint64_t value) {
+  uint64_t tag = (value >> 12) + 1;
+  const uint64_t *set = tables->comparisons[tag % LINK_SETS];
+  uint64_t displaced = set[REGION_WAYS - 1];
+  if (!insert_region(tables->comparisons, LINK_SETS, value))
+    return false;
+  if (!displaced)
+    return true;
+  bool cold = tables->displaced[tag % COMPARISON_SLOTS] != tag;
+  tables->displaced[displaced % COMPARISON_SLOTS] = displaced;
+  return cold;
+}
+
 SCALAR static inline bool is_write_pair(uint32_t word, unsigned count) {
   unsigned bits = word & 255;
   return count < ACT_READ_PAIR && (word & ACT_FIRST_STREAM) && (word >> 20) &&
@@ -1894,13 +1911,13 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   if (twin) {
     /* Two distinct bases arrive at the same site. Record each
      * page once and use the surviving base to confirm motion. */
-    unsigned cold = insert_region(s->tables->comparisons, LINK_SETS, value);
-    cold += insert_region(s->tables->comparisons, LINK_SETS, index);
+    unsigned cold = comparison_page(s->tables, value);
+    cold += comparison_page(s->tables, index);
     if (cold && far && (s->exit_far & bit))
       add_load_delay(s, cold * 64, s->deferred_count);
   } else if (!paired && !scatter && !select && !vector && !s->exit_divides &&
       (table ? s->lookup_active : (word & 255) == 1)) {
-    bool cold = insert_region(s->tables->comparisons, LINK_SETS, value);
+    bool cold = comparison_page(s->tables, value);
     /* A computed comparison can alternate between a few distant
      * hot pages. Keep the outcome allowance even on a page hit. */
     if (s->compare_pending && !cold) {
@@ -1926,7 +1943,7 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   if ((word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_INDIRECT_CMP) {
     /* Outside a confirmed traversal, only the last comparison is
      * exposed. Keep the separate changing-branch allowance. */
-    bool cold = insert_region(s->tables->comparisons, LINK_SETS, value);
+    bool cold = comparison_page(s->tables, value);
     if (cold && far && (s->exit_far & bit) && distance >= 524288)
       add_load_delay(s, 16, s->deferred_count);
     s->exit_word = 0;
