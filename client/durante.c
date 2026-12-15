@@ -1980,6 +1980,7 @@ SCALAR static void stop_probe(loop_probe_t *p) {
   p->pc = NULL;
   p->gap = 0;
   p->checking = false;
+  p->room = 0;
   p->value = 0;
 }
 
@@ -1987,6 +1988,52 @@ SCALAR static loop_history_t *branch_period(activity_state_t *s, app_pc pc) {
   if (pc == s->restarted.pc)
     return &s->restarted;
   return pc == s->companion.pc ? &s->companion : &s->period;
+}
+
+/* A compute word with a saved address always has at least one
+ * read. With no reads this field can hold a guarded loop's residual
+ * or the divisor register and width of a split exchange. */
+SCALAR static inline bool guarded_compute(uint32_t word) {
+  return (word & (ACT_TABLE | ACT_DENSE_MASK | 255u)) == (ACT_COMPUTE | ACT_DENSE);
+}
+
+SCALAR static inline bool register_compute(uint32_t word) {
+  return (word & ~ACT_ADDRESS_MASK) == ACT_COMPUTE || guarded_compute(word);
+}
+
+/* In a five-instruction exchange, compare both inputs at the next
+ * entry with the actual previous divisor and remainder. Keep the
+ * ordinary split-division delay on a final or unrelated exit. */
+SCALAR static inline uint64_t exchange_value(const thread_data_t *d, uint32_t word, unsigned reg) {
+  uint64_t x = sampled_reg(d, reg);
+  return word & (16u << ACT_DENSE_SHIFT) ? (uint32_t)x : x;
+}
+
+SCALAR static bool exchange_guard(thread_data_t *d, loop_probe_t *p, uint32_t desc) {
+  unsigned n = p->desc & 255, gap = desc & 255;
+  if (gap < 2 || gap >= ACT_BRANCH_WINDOW ||
+      desc != (ACT_TAG | ACT_NO_ADDRESS | ACT_BRANCH | gap))
+    return false;
+  uint32_t guard = boundary_reads(d);
+  if (guard && (guard & ~ACT_ADDRESS_MASK) != ACT_TARGET)
+    return false;
+  uint64_t rem = sampled_reg(d, DR_REG_RDX - DR_REG_RAX);
+  if (!rem || rem >= p->divisor || exchange_value(d, p->word, 0) != p->divisor)
+    return false;
+  /* Credit the whole issue floor and the original DIV window,
+   * as in divider_pressure. The sampled body already paid its cost. */
+  unsigned bound = 4 * (ACT_DIVIDE_CYCLES + ACT_DIVIDE_INTERVAL);
+  unsigned paid = 3 * n + gap;
+  if (bound <= paid)
+    return false;
+  unsigned full = (128 * (bound - paid) + n / 2) / n;
+  unsigned base = (p->word & ACT_ADDRESS_MASK) >> ACT_BASE;
+  if (full <= base)
+    return false;
+  if (p->value > full - base)
+    p->value = full - base;
+  p->remainder = rem;
+  return true;
 }
 
 /* A divide probe admits eight intervening entries and 32 iterations.
@@ -2019,16 +2066,30 @@ SCALAR static void follow_loop(thread_data_t *d, app_pc pc, uint32_t desc) {
     }
     goto done;
   }
-  if (!(p->desc & ACT_BRANCH)) {
-    /* A jump to a conditional latch is a recurrence only if the
-     * very next block after the latch is the original divide body. */
-    if (p->gap == 1 && pc != p->pc && (desc & ACT_BRANCH) && (desc & 255) == 2 &&
-        boundary_reads(d) == ACT_LATCH) {
-      p->gap = 2;
-      return;
+  bool guarded = (p->desc & ACT_BRANCH) && guarded_compute(p->word) &&
+                 (!division || ((p->desc >> ACT_DIV) & 3) == 1);
+  if (!(p->desc & ACT_BRANCH) || guarded) {
+    /* Allow one latch, a low-bit test that preserves all registers
+     * or a checked exchange. Then require the exact original block. */
+    bool exchange = guarded && division;
+    if (p->gap == 1 && pc != p->pc) {
+      uint32_t guard = guarded ? ACT_PARITY : ACT_LATCH;
+      if (exchange ? exchange_guard(d, p, desc) :
+          (desc & ACT_BRANCH) && (desc & 255) == 2 && boundary_reads(d) == guard) {
+        p->gap = 2;
+        return;
+      }
+      goto done;
     }
-    if (p->gap == 2 && pc == p->pc && desc == p->desc && p->word == boundary_reads(d))
-      s->sum.pressure_x128 += p->value;
+    if (p->gap != 2 || pc != p->pc || desc != p->desc || p->word != boundary_reads(d))
+      goto done;
+    if (exchange) {
+      unsigned reg = (p->word >> ACT_DENSE_SHIFT) & 15;
+      if (exchange_value(d, p->word, 0) != p->divisor ||
+          exchange_value(d, p->word, reg) != p->remainder)
+        goto done;
+    }
+    s->sum.pressure_x128 += p->value;
     goto done;
   }
   if (pc == p->pc) {
@@ -2592,7 +2653,7 @@ SCALAR static void follow_path(thread_data_t *d, app_pc pc, uint32_t desc) {
    * loaded value. Stop extending it once both arms have run. */
   bool nested = (p->sites.head.word == 1 || forward_read(p->sites.head.word)) &&
                 !p->flips && (desc & ACT_BRANCH) &&
-                (!word || (word & ~ACT_ADDRESS_MASK) == ACT_COMPUTE);
+                (!word || register_compute(word));
   if (p->latch && (!nested || p->step == PATH_LENGTH)) {
     remember_paths(s);
     return;
@@ -2956,7 +3017,7 @@ SCALAR static void guard_trace(activity_state_t *s, unsigned count) {
     stored |= branch && a->word == ACT_LOOP_STORE;
     jumps += !branch;
     if (branch ? a->word > 1 && !observed && !forward_read(a->word) && a->word != ACT_LOOP_STORE &&
-                     (a->word & ~ACT_ADDRESS_MASK) != ACT_COMPUTE
+                     !register_compute(a->word)
                : a->word != ACT_DIRECT_JUMP)
       return;
     unsigned k = 0;
@@ -3462,6 +3523,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
           s->sum.pressure_x128 += s->successor_pressure;
           if (last == pc && s->stream_word)
             s->stream_room -= s->successor_pressure;
+          /* Charge the changed exit first. An unchanged or periodic
+           * outcome leaves the whole allowance for a guarded return. */
+          if (s->probe.room) {
+            unsigned left = s->probe.room - s->successor_pressure;
+            if (s->probe.value > left)
+              s->probe.value = left;
+          }
         }
       }
     }
@@ -3490,6 +3558,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     word = ACT_EXIT | (word & ACT_ADDRESS_MASK) | 1u;
   if (count <= 7 && !divides_in(desc) && forward_read(word))
     word = 1;
+  unsigned split = 0;
+  bool exchange = count == 5 && ((desc >> ACT_DIV) & 3) == 1;
+  if (count <= 255 && (desc & ACT_BRANCH) && guarded_compute(word) &&
+      (!divides_in(desc) || exchange)) {
+    split = exchange ? PRESSURE_LIMIT : ((word >> ACT_DENSE_SHIFT) & 127) * ACT_DENSE_UNIT;
+    word &= ~ACT_FIRST_STREAM;
+  }
   bool indexable = count <= 255 && !divides_in(desc) && (word & ACT_DENSE_MASK) == ACT_LOOKUP;
   /* A pair uses the same pressure and one observation as a surviving
    * vector operand. Its subcode is not an index or shift count. */
@@ -3523,7 +3598,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     word &= ~ACT_FIRST_STREAM;
   if (jump)
     word &= 1;
-  unsigned dense = 0, split = 0;
+  unsigned dense = 0;
   bool record = false, lookups = false;
   if (count <= 255 && divides_in(desc)) {
     unsigned shift = (word & ACT_DENSE_MASK) == ACT_DENSE ? 0 : 12;
@@ -3857,10 +3932,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   if (split && pressure < PRESSURE_LIMIT) {
     unsigned room = PRESSURE_LIMIT - pressure;
+    s->probe.room = room;
     s->probe.pc = pc;
     s->probe.desc = desc;
     s->probe.word = raw;
     s->probe.value = split < room ? split : room;
+    if (exchange && (desc & ACT_BRANCH))
+      s->probe.divisor = exchange_value(d, raw, (raw >> ACT_DENSE_SHIFT) & 15);
     s->probe.gap = 1;
   }
   if (desc & ACT_BRANCH) {

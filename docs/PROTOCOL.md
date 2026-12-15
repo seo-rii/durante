@@ -421,6 +421,22 @@ Add the recurrence above that floor to `20*d`. Deduct
 larger of this residual and the saturation adjustment. Keep the latter
 even without a return. Round both totals independently.
 
+A conditional backward edge can also carry an unsigned division
+through a range check. The five-instruction body clears EDX or RDX,
+uses DIV on a 32- or 64-bit register other than RAX, RDX or RSP,
+copies that divisor to the low dividend, tests the remainder against
+zero and branches with JNE. The copy and test cover at least the
+division width. Accept one conditional block of `g` instructions
+(`2 <= g < 12`) with no recorded memory access, division, indirect read
+or excess. Require the previous divisor in the low dividend and
+a positive smaller remainder in RDX. At the next entry require
+the original PC and descriptors, the same dividend and the remainder
+as the new divisor, all at division width. Use
+`(128 * (60 - 3*n - g) + n//2) // n` for the divide contribution,
+covering ten latency and five issue cycles with credit for the
+instruction and divide windows. Add only the positive difference
+from the original divide contribution. A final exit gets no extra cost.
+
 A short register-only self-loop with one divide and a carried dividend
 or divisor can overlap independent traversals. The client identifies
 a tested result or an independent counter driving JE or JNE. It excludes
@@ -488,6 +504,20 @@ shift therefore give no rotate cost on a forward branch. A self-loop
 uses its recurrence alone for these operations. When both a group of
 shifts or rotates and the earlier integer execution group qualify,
 use the larger group cost once.
+
+At a backward conditional branch with at least two operations in the
+earlier group, a register-only body can recur through a separate
+low-bit test. Require a carried GPR other than RSP and exclude
+partial register writes, division and dependencies on incoming flags.
+Let `b` be the supported recurrence bound in sixteenths of a cycle,
+including the issue floor `4*(n+2)`. The candidate pressure is
+`(32*(b - 4*(n+2)) + n//2) // n`. Subtract the group charge, round a
+positive remainder to the nearest 16 units and cap it at 127 such
+units. Charge this residual only after a two-instruction register TEST
+with mask 1 and JE or JNE, then an immediate return to the original PC
+and descriptors. Neither this check nor the split division can cross
+another regular sample. Each shares the 2,048-unit cap with the original
+body and any successor charge actually incurred.
 
 With two or more rotates and no division, take the larger of this
 group size and the longest supported GPR dependence path starting at

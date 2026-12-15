@@ -7845,6 +7845,131 @@ static void check_division_lookups(void *ctx, byte *routine) {
     }
 }
 
+/* A sampled unsigned division may exchange its two inputs through a
+ * range check. Both the data and the instruction sequence must agree. */
+static void check_exchange(void *ctx, byte *routine) {
+    const uint32_t body = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (1u << ACT_DIV) | 5;
+    const uint32_t head = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 5;
+    enum { NARROW, WIDE, SIGNED, REPLACED, QUOTIENT, INVERTED, SELF, PARTIAL, LOST_HIGH };
+    for (unsigned mode = NARROW; mode <= LOST_HIGH; ++mode) {
+        /* Clear EDX, divide by R15D or R15, copy R15 to RAX, test RDX. */
+        byte text[32] = {0};
+        byte *code = text + 16;
+        memcpy(code, "\x31\xd2\x41\xf7\xf7\x4c\x89\xf8\x48\x85\xd2\x75\xe4", 13);
+        if (mode == WIDE || mode == LOST_HIGH) code[2] = 0x49;
+        if (mode == SIGNED) code[4] = 0xff;
+        if (mode == REPLACED) code[7] = 0xf0;
+        if (mode == QUOTIENT) code[10] = 0xc0;
+        if (mode == INVERTED) code[11] = 0x74;
+        if (mode == SELF) code[12] = 0xf3;
+        if (mode == PARTIAL) code[0] = 0x30;
+        if (mode == LOST_HIGH) code[5] = 0x44;
+        instrlist_t *bb = instrlist_create(ctx);
+        byte *pc = code;
+        for (unsigned j = 0; j < 5; ++j) {
+            instr_t *in = instr_create(ctx);
+            pc = decode(ctx, pc, in);
+            assert(pc);
+            instrlist_append(bb, in);
+        }
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, 5, code, true, &word);
+        instrlist_clear_and_destroy(ctx, bb);
+        if (mode > WIDE) {
+            assert(!guarded_compute(word));
+            continue;
+        }
+        unsigned reg = mode == NARROW ? 31u : 15u;
+        assert(desc == body);
+        assert(word == (ACT_COMPUTE | (598u << ACT_BASE) | ACT_DENSE | (reg << ACT_DENSE_SHIFT)));
+        enum { RETURN, HIGH, ZERO, RESET, WRONG, ABOVE, READ, INTERRUPT, OTHER };
+        for (unsigned k = RETURN; k <= OTHER; ++k) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, -1, routine);
+            reg_t *top = (reg_t *)d.boundary_stack_top;
+            top[-16] = 13;
+            top[-2] = 21;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            tls_callback(&d, (int)body, 5, ENTRY_PC);
+            assert(d.activity.sum.pressure_x128 == 624 && d.activity.sum.divides == 1);
+            assert(d.activity.probe.gap == 1 && d.activity.probe.divisor == 13);
+            top[-2] = 13;
+            top[-4] = k == ZERO ? 0 : k == ABOVE ? 14 : 8;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(k == READ) << 32;
+            if (k == INTERRUPT)
+                d.locality.next = d.instructions;
+            tls_callback(&d, (int)head, 5, ENTRY_PC + 48);
+            if (k == ZERO || k == ABOVE || k == READ || k == INTERRUPT) {
+                assert(!d.activity.probe.gap && !d.activity.probe.value);
+                continue;
+            }
+            assert(d.activity.probe.gap == 2 && d.activity.probe.value == 426);
+            top[-16] = k == WRONG ? 7 : k == HIGH ? 8 + (UINT64_C(1) << 32) : 8;
+            if (k == RESET)
+                top[-2] = 21;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            tls_callback(&d, (int)body, 5, k == OTHER ? ENTRY_PC + 96 : ENTRY_PC);
+            unsigned value = k == RETURN || (k == HIGH && mode == NARROW) ? 1050 : 624;
+            assert(!d.activity.probe.gap && !d.activity.probe.value);
+            assert(d.activity.sum.pressure_x128 == value && d.activity.sum.blocks == 1);
+            assert(d.activity.sum.divides == 1 && !d.activity.sum.addresses && !d.replay_error);
+        }
+    }
+}
+
+/* The residual belongs to one sampled block. A second site, another
+ * observation or a changed descriptor cancels it, even with the same PC. */
+static void check_guarded_returns(byte *routine) {
+    const uint32_t body = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3;
+    const uint32_t guard = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
+    const uint32_t word = ACT_COMPUTE | (341u << ACT_BASE) | ACT_DENSE | (29u << ACT_DENSE_SHIFT);
+    assert(register_compute(word) && register_compute(ACT_COMPUTE | (341u << ACT_BASE)));
+    assert(!register_compute(word | 1) && !register_compute(word | ACT_EXIT));
+    assert(!guarded_compute(word & ~ACT_FIRST_STREAM));
+    enum { BACK, CHANGED, NEW_SITE, NEW_WORD, WRONG_GUARD, SELF, INTERRUPTED, UNCHANGED, PERIODIC, SATURATED };
+    for (int k = BACK; k <= SATURATED; ++k) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        if (k >= UNCHANGED) {
+            /* A changed exit uses 1536 more units, leaving just 128. */
+            unsigned i = branch_slot(ENTRY_PC);
+            d.activity.variable_fragment = true;
+            tables.circuit[0] = (activity_site_t){ENTRY_PC, body, word};
+            tables.member[i] = 1;
+            tables.history[i].from = ENTRY_PC;
+            tables.history[i].to = ENTRY_PC + (k == UNCHANGED ? 16 : 128);
+        }
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        tls_callback(&d, (int)body, 3, ENTRY_PC);
+        assert(d.activity.sum.pressure_x128 == 384 && d.activity.pending == ENTRY_PC);
+        assert(d.activity.probe.gap == 1 && live_room(&d) == -1);
+        if (k == PERIODIC)
+            d.activity.periodic_pending = true;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(k == WRONG_GUARD ? ACT_LATCH : ACT_PARITY) << 32;
+        if (k == INTERRUPTED)
+            d.locality.next = d.instructions;
+        tls_callback(&d, (int)guard, 2, k == SELF ? ENTRY_PC : ENTRY_PC + 16);
+        if (k == WRONG_GUARD || k == SELF || k == INTERRUPTED) {
+            assert(!d.activity.probe.gap && !d.activity.probe.value);
+            assert(d.activity.sum.blocks == 1u + (k == INTERRUPTED));
+            continue;
+        }
+        assert(d.activity.probe.gap == 2 && live_room(&d) == -1);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(k == NEW_WORD ? word ^ (1u << ACT_BASE) : word) << 32;
+        tls_callback(&d, (int)(k == CHANGED ? body ^ (1u << ACT_BASE) : body), 3,
+                     k == NEW_SITE ? ENTRY_PC + 32 : ENTRY_PC);
+        assert(!d.activity.probe.gap && !d.activity.probe.pc && !d.activity.probe.value);
+        unsigned expected = k == SATURATED ? PRESSURE_LIMIT :
+                            (k == BACK || k == UNCHANGED || k == PERIODIC) ? 384 + 464 : 384;
+        assert(d.activity.sum.pressure_x128 == expected && d.activity.sum.blocks == 1);
+        assert(d.instructions == 8 && !d.activity.sum.addresses && !d.replay_error);
+    }
+}
+
 /* Changing upper bits can leave an identical scaled offset. The
  * incoming and outgoing row numbers must agree before multiplication. */
 static void check_fixed_returns(byte *routine) {
@@ -8404,6 +8529,8 @@ static void check_tls_live_entries(void *ctx) {
     check_period_companion(routine);
     check_division_lookups(ctx, routine);
     check_divide_latch(ctx, routine);
+    check_guarded_returns(routine);
+    check_exchange(ctx, routine);
     check_fixed_returns(routine);
     check_division_tags(ctx);
     check_remainder_inputs(ctx);

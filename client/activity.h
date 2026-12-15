@@ -544,11 +544,11 @@ static bool tests_remainder(instr_t *branch) {
 }
 
 /* An unsigned loop can replace the quotient with the previous
- * divisor before testing the remainder. Prove both loop-carried
- * inputs: save RDX in a temporary GPR, clear the high dividend,
- * divide by that same register, then copy it into RAX. Require a
- * full-width zero test of the remainder and an immediate back edge. */
-static unsigned remainder_inputs(instrlist_t *bb, instr_t *last) {
+ * divisor before testing the remainder. In a self-loop the first
+ * MOV saves the remainder. In a split loop a separate check can
+ * select the divisor. Retain its register and width so follow_loop
+ * can verify both inputs across the check. */
+static unsigned remainder_inputs(instrlist_t *bb, instr_t *last, bool split) {
   int op = instr_get_opcode(last);
   if (op != OP_jne && op != OP_jne_short)
     return 0;
@@ -557,27 +557,41 @@ static unsigned remainder_inputs(instrlist_t *bb, instr_t *last) {
   instr_t *div = move ? instr_get_prev(move) : NULL;
   instr_t *clear = div ? instr_get_prev(div) : NULL;
   instr_t *save = clear ? instr_get_prev(clear) : NULL;
-  if (!save || save != instrlist_first(bb) || !durante_register_copy(save) ||
-      !durante_clears_gpr(clear) || instr_get_opcode(div) != OP_div || !durante_register_copy(move))
+  if (!clear || (split ? clear : save) != instrlist_first(bb) ||
+      (!split && !durante_register_copy(save)) || !durante_clears_gpr(clear) ||
+      instr_get_opcode(div) != OP_div || !durante_register_copy(move))
     return 0;
   reg_id_t high = opnd_get_reg(instr_get_dst(clear, 0));
   if (high != DR_REG_EDX && high != DR_REG_RDX)
     return 0;
-  reg_id_t temp = opnd_get_reg(instr_get_dst(save, 0));
-  bool wide = opnd_get_size(instr_get_dst(save, 0)) == OPSZ_8;
-  reg_id_t rem = wide ? DR_REG_RDX : DR_REG_EDX;
-  reg_id_t low = wide ? DR_REG_RAX : DR_REG_EAX;
-  if (temp == low || opnd_get_reg(instr_get_src(save, 0)) != rem ||
-      !opnd_is_reg(instr_get_src(div, 0)) || opnd_get_reg(instr_get_src(div, 0)) != temp ||
-      opnd_get_reg(instr_get_dst(move, 0)) != low || opnd_get_reg(instr_get_src(move, 0)) != temp)
+  opnd_t arg = instr_get_src(div, 0);
+  unsigned bit = gpr_bit(arg);
+  bool wide = opnd_get_size(arg) == OPSZ_8;
+  if (!bit || (!wide && opnd_get_size(arg) != OPSZ_4) ||
+      (bit & (activity_reg_bit(DR_REG_RAX) | activity_reg_bit(DR_REG_RDX))) ||
+      gpr_bit(instr_get_src(move, 0)) != bit ||
+      gpr_bit(instr_get_dst(move, 0)) != activity_reg_bit(DR_REG_RAX))
     return 0;
   int cmp = instr_get_opcode(test);
   if ((cmp != OP_test && cmp != OP_cmp) || instr_num_srcs(test) != 2)
     return 0;
   opnd_t a = instr_get_src(test, 0), b = instr_get_src(test, 1);
-  if (!opnd_is_reg(a) || opnd_get_reg(a) != rem ||
-      (cmp == OP_test ? !opnd_is_reg(b) || opnd_get_reg(b) != rem
-                      : !opnd_is_immed_int(b) || opnd_get_immed_int(b) != 0))
+  if (gpr_bit(a) != activity_reg_bit(DR_REG_RDX) ||
+      (cmp == OP_test ? !opnd_same(a, b) : !opnd_is_immed_int(b) || opnd_get_immed_int(b)))
+    return 0;
+  if (split) {
+    /* DIV r32 clears the top half of RDX. A range check can keep
+     * both the copy and the zero test at full register width. */
+    unsigned bytes = wide ? 8 : 4;
+    if (bit == activity_reg_bit(DR_REG_RSP) ||
+        opnd_size_in_bytes(opnd_get_size(instr_get_dst(move, 0))) < bytes ||
+        opnd_size_in_bytes(opnd_get_size(a)) < bytes)
+      return 0;
+    unsigned code = __builtin_ctz(bit) | (wide ? 0 : 16);
+    return ACT_DENSE | (code << ACT_DENSE_SHIFT);
+  }
+  if (!opnd_same(instr_get_dst(save, 0), arg) || !opnd_same(instr_get_src(save, 0), a) ||
+      !opnd_same(instr_get_src(move, 0), arg))
     return 0;
   return wide ? ACT_DIV_INPUTS : ACT_DIV_INPUTS32;
 }
@@ -1485,7 +1499,7 @@ static unsigned entry_index(instr_t *read, opnd_t op) {
 /* An integer recurrence may restart with new operands. Only retain
  * loops where we can compare all loop-carried registers at a gap.
  * There is no memory operand or stream in this word. */
-static unsigned loop_operands(instrlist_t *bb, unsigned modified) {
+static unsigned carried_registers(instrlist_t *bb, unsigned modified) {
   unsigned written = 0, live = 0, flags = 0;
   for (instr_t *in = instrlist_first_app(bb); in; in = instr_get_next_app(in)) {
     unsigned f = instr_get_arith_flags(in, DR_QUERY_INCLUDE_ALL);
@@ -1517,6 +1531,28 @@ static unsigned loop_operands(instrlist_t *bb, unsigned modified) {
   }
   live &= modified;
   if (!live || (live & activity_reg_bit(DR_REG_RSP)))
+    return 0;
+  return live;
+}
+
+/* Account for the two instructions in the guard when subtracting
+ * the issue floor. Pack the residual like a divider cost, in units of
+ * 16 pressure counts at each instruction sampling position. */
+static uint32_t guarded_cost(void *ctx, instrlist_t *bb, unsigned count, unsigned extra) {
+  unsigned issue = 4 * (count + 2);
+  uint32_t bound = durante_self_loop_bound_x16(ctx, bb, issue, true, NULL);
+  if (bound == UINT32_MAX || bound <= issue)
+    return 0;
+  unsigned pressure = (32 * (bound - issue) + count / 2) / count;
+  if (pressure <= extra)
+    return 0;
+  unsigned add = (pressure - extra + ACT_DENSE_UNIT / 2) / ACT_DENSE_UNIT;
+  return add ? ACT_DENSE | ((add < 127 ? add : 127) << ACT_DENSE_SHIFT) : 0;
+}
+
+static unsigned loop_operands(instrlist_t *bb, unsigned modified) {
+  unsigned live = carried_registers(bb, modified);
+  if (!live)
     return 0;
   unsigned first = __builtin_ctz(live);
   live &= live - 1;
@@ -1886,7 +1922,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     else if (divs == 1 && !*loads && !stores && !partial && count < ACT_BRANCH_WINDOW &&
              count + excess > 4 * ACT_DIVIDE_INTERVAL) {
       if (count == 6 && count + excess <= latency + 4)
-        *loads = remainder_inputs(bb, last);
+        *loads = remainder_inputs(bb, last, false);
       if (!*loads)
         *loads = division_loop(bb, last);
     }
@@ -2032,8 +2068,18 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       if (cost > extra)
         extra = cost;
     }
-    if (extra)
-      *loads |= ACT_COMPUTE | ((extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra) << ACT_BASE);
+    if (extra) {
+      extra = extra > ACT_COST_LIMIT ? ACT_COST_LIMIT : extra;
+      *loads |= ACT_COMPUTE | (extra << ACT_BASE);
+      /* A tested arm can return to this exact register-only body.
+       * Keep the ordinary group cost on both paths. Reserve only
+       * the rest of the carried cost for a confirmed return. */
+      if (compute && backedge && units > 1 && !divs && !partial && !stores &&
+          carried_registers(bb, modified))
+        *loads |= guarded_cost(ctx, bb, count, extra);
+      if (compute && backedge && divs == 1 && count == 5 && !partial && !stores)
+        *loads |= remainder_inputs(bb, last, true);
+    }
   }
   /* A comparison of two loaded values can expose the same address
    * directly or through arithmetic. Use one common observation at

@@ -139,7 +139,11 @@ typedef struct {
   uint32_t desc, word, value;
   uint8_t gap, visits, first_gap, first_visits;
   uint8_t repeats, first_repeats;
-  uint32_t operand[2], first_operand[2];
+  uint16_t room;
+  union {
+    struct { uint32_t operand[2], first_operand[2]; };
+    struct { uint64_t divisor, remainder; };
+  };
   bool checking, reset;
 } loop_probe_t;
 

@@ -633,6 +633,128 @@ fail:
         print(name, "mixed arithmetic pressure", expected)
 
 
+def check_guarded_remainders(args, root):
+    # DIV has a short ordinary test delay even on the last iteration.
+    # Only a returning pair carries the divisor and the remainder.
+    rounds = 1 << 13
+    for bits, left, right in ((32, 75025, 46368), (64, 12586269025, 7778742049)):
+        name = f"guarded-remainder-{bits}"
+        steps, a, b = 0, left, right
+        while b:
+            steps, a, b = steps + 1, b, a % b
+        block = 3 + 10 * steps + 2
+        total = 2 + rounds * block + 3
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %r10d
+    jmp init
+init:
+    mov ${left}, %rax
+    mov ${right}, %rdx
+    jmp check
+check:
+    mov %rdx, %r15
+    mov %rax, %rdx
+    or %r15, %rdx
+    shr ${bits - 1}, %rdx
+    jne fail
+    xor %edx, %edx
+    div {"%r15" if bits == 64 else "%r15d"}
+    mov %r15, %rax
+    test %rdx, %rdx
+    jne check
+    dec %r10d
+    jne init
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+""")
+        activity = check_modes(args, name, binary, total)["activity"]
+        pressure = divides = 0
+        for position in sample_positions(total):
+            offset = (position - 2) % block
+            if position < 2:
+                pressure += 64
+            elif position >= total - 3 or offset < 3:
+                pressure += 43
+            elif offset >= block - 2:
+                pressure += 64
+            elif (offset - 3) % 10 < 5:
+                pressure += 26
+            else:
+                divides += 1
+                # 30 quarter cycles beyond issue, plus 20 for DIV
+                # minus the 10 already paid in its sampling window.
+                pressure += 26 + (1024 if offset < block - 7 else 598)
+        if (activity["divides"], activity["pressure_x128"]) != (divides, pressure):
+            raise ValueError(f"{name} expected {divides} divides and {pressure} pressure, got {activity}")
+
+
+def check_guarded_arithmetic(args, root):
+    # Each eight-instruction body has three multiplies. A taken return
+    # through a register test leaves the chain intact. Resetting its
+    # input or visiting another block prevents a confirmed recurrence.
+    rounds = 1 << 18
+    for mode in ("chain", "reset", "independent", "extra", "store", "skip", "mask"):
+        name = "guarded-products-" + mode
+        gap = 2 + (mode == "extra") + 2 * (mode == "skip")
+        total = 5 + rounds * (gap + 8) + 3
+        code = ("imul $3, %ebx, %r8d\n    imul $5, %ebx, %r9d\n    imul $7, %ebx, %r10d"
+                if mode == "independent" else "imul $3, %eax, %eax\n    imul $5, %eax, %eax\n    imul $7, %eax, %eax")
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $7, %eax
+    xor %ebx, %ebx
+    lea target(%rip), %rdi
+    jmp head
+head:
+    {"mov %ebx, %eax" if mode == "extra" else ""}
+    test ${2 if mode == "mask" else 1}, %bl
+    jnz fail
+    {"test %ecx, %ecx; jz fail" if mode == "skip" else ""}
+    {"mov %ebx, %eax" if mode == "reset" else "nop"}
+    {code}
+    {"mov %eax, (%rdi)" if mode == "store" else "nop"}
+    nop
+    dec %ecx
+    jnz head
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+target:
+    .long 0
+""")
+        sample = check_modes(args, name, binary, total)["activity"]
+        expected = 0
+        for position in sample_positions(total):
+            if position < 5:
+                expected += 26
+            elif position >= total - 3:
+                expected += 43
+            elif (position - 5) % (gap + 8) < gap:
+                expected += 43 if mode == "extra" else 64
+            else:
+                # 9 cycles less the 10-instruction issue floor, 416
+                # instead of 192 units. Keep the entry charge of 16.
+                # A visible store has its own descriptor, taking
+                # priority over both arithmetic costs.
+                expected += 16 if mode == "store" else 16 + 192
+                if mode == "chain" and position < total - 3 - 8:
+                    expected += 224
+        if sample["pressure_x128"] != expected or sample["excess_x4"]:
+            raise ValueError(f"{name} expected {expected} units of pressure, got {sample}")
+
+
 def check_split_arithmetic(args, root):
     # A two-block loop keeps the division or multiply group out of the
     # self-loop recurrence. Both division forms produce 7 with remainder
@@ -3710,6 +3832,8 @@ def main():
         check_divider_lanes(args, Path(tmp))
         check_split_arithmetic(args, Path(tmp))
         check_mixed_arithmetic(args, Path(tmp))
+        check_guarded_arithmetic(args, Path(tmp))
+        check_guarded_remainders(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_carried_reads(args, Path(tmp), assemble, check_modes, sample_positions)
         check_vector_constants(args, Path(tmp), assemble, check_modes, sample_positions)
