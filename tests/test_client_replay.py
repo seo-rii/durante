@@ -4356,6 +4356,178 @@ static void check_comparison_reuse(byte *routine) {
     }
 }
 
+/* A neighboring value already came from the destination row.
+ * Keep one ordinary address sample. A later observation can read
+ * that same row without a second charge for a new page. */
+static void check_neighbor_read(void *ctx, byte *routine) {
+    enum { PREV, NEXT, REVERSED, INDEX, OVERFLOW, REMOTE, SAME, PARTIAL, STACK,
+           WIDTH, CLOBBER, SECOND_STORE, SELF, DIVIDE, MISSING };
+    for (unsigned mode = PREV; mode <= MISSING; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t eax = opnd_create_reg(DR_REG_EAX), ebx = opnd_create_reg(DR_REG_EBX);
+        reg_id_t base = mode == STACK ? DR_REG_RSP : DR_REG_RDX;
+        reg_id_t index = mode == INDEX ? DR_REG_RSI : DR_REG_NULL;
+        int scale = mode == INDEX ? 4 : 0;
+        int disp = mode == NEXT ? 4 : mode == REMOTE ? -8 : mode == SAME ? 0 : -4;
+        if (mode == OVERFLOW)
+            disp = INT32_MAX - 3;
+        opnd_t a = opnd_create_base_disp(DR_REG_RCX, index, scale, 0, OPSZ_4);
+        opnd_t b = opnd_create_base_disp(base, index, scale, disp, mode == WIDTH ? OPSZ_2 : OPSZ_4);
+        opnd_t out = opnd_create_base_disp(base, index, scale,
+                                            mode == OVERFLOW ? INT32_MIN : 0, OPSZ_4);
+        instr_t *x = INSTR_CREATE_mov_ld(ctx, eax, a);
+        instr_t *y = INSTR_CREATE_mov_ld(ctx, mode == WIDTH ? opnd_create_reg(DR_REG_BX) : ebx, b);
+        bool change = mode == PARTIAL || mode == CLOBBER;
+        if (change)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(
+                mode == PARTIAL ? DR_REG_DL : DR_REG_RCX)));
+        instrlist_append(bb, mode == REVERSED ? y : x);
+        instrlist_append(bb, mode == REVERSED ? x : y);
+        if (mode == DIVIDE)
+            instrlist_append(bb, INSTR_CREATE_div_4(ctx, ebx));
+        if (mode == SECOND_STORE)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, out, eax));
+        if (mode != MISSING)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, out, eax));
+        unsigned count = 4 + change + (mode == SECOND_STORE) + (mode == DIVIDE) - (mode == MISSING);
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne,
+            opnd_create_pc(mode == SELF ? ENTRY_PC : ENTRY_PC + 64)));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, count, ENTRY_PC, true, &word);
+        instrlist_clear_and_destroy(ctx, bb);
+        if (mode > INDEX) {
+            assert((word & ~ACT_ADDRESS_MASK) != (ACT_NEIGHBOR | 2));
+            continue;
+        }
+        assert(desc == (ACT_TAG | ACT_BRANCH | activity_address(a) | count));
+        assert(word == (ACT_NEIGHBOR | activity_address(out) | 2u));
+        /* The second address is never a branch target. The path and
+         * circuit matchers must see the same two ordinary reads. */
+        uint32_t path_desc = desc;
+        assert(path_encoding(word, &path_desc) == 2 && path_desc == desc);
+        path_desc |= 1u << ACT_DIV;
+        assert(path_encoding(word, &path_desc) == word);
+        for (unsigned overlap = 0; overlap <= 1; ++overlap) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, 0, routine);
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            reg_t *stack = (reg_t *)d.boundary_stack_top;
+            /* An index can carry both positions across a page boundary. */
+            stack[-5] = mode == INDEX ? 1024 : 0;
+            unsigned base_pressure = (128 * 5 + count / 2) / count;
+            for (unsigned j = 0; j < 3; ++j) {
+                unsigned src = overlap ? 7 : 7 + j;
+                unsigned dst = overlap ? 7 : 8 + j;
+                slots[RAW_TLS_SPILL_RCX] = ((reg_t)src << 12) - 4 * stack[-5];
+                stack[-4] = ((reg_t)dst << 12) - 4 * stack[-5];
+                d.locality.phase = 16;
+                observe_activity(&d, desc, ENTRY_PC, true, count);
+                assert(!d.activity.scan.active);
+                observe_activity(&d, 0, ENTRY_PC + 20, false, 1);
+                assert(d.activity.sum.addresses == j + 1 && d.activity.sum.regions == 1);
+                assert(tables.tags[(dst + 1) % REGION_SETS][0] == dst + 1);
+                assert(d.activity.sum.pressure_x128 == (j + 1) * (base_pressure + (!overlap ? 256 : 0)));
+            }
+        }
+    }
+}
+
+/* The second stream gets a write-allocate observation only when
+ * the successor confirms the same dense step for both streams. */
+static void check_store_pair(void *ctx, byte *routine) {
+    enum { ONE, TWO, STILL, REVERSE, WIDE, OVERLAP, DIFFERENT, EXIT, PENDING, CLIPPED,
+           SATURATED, EARLY_STEP, OTHER, TOO_LONG, OMITTED, CHANGED,
+           PARTIAL, COPIED_BASE, FAR, LATE_PAIR };
+    for (unsigned mode = ONE; mode <= LATE_PAIR; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t eax = opnd_create_reg(DR_REG_EAX);
+        opnd_t rcx = opnd_create_reg(DR_REG_RCX), rdx = opnd_create_reg(DR_REG_RDX);
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, eax, OPND_CREATE_MEM32(DR_REG_RCX, 0)));
+        opnd_t out = OPND_CREATE_MEM32(DR_REG_RDX, 0);
+        if (mode == TWO || mode == FAR)
+            instrlist_append(bb, INSTR_CREATE_xor(ctx, eax,
+                OPND_CREATE_MEM32(DR_REG_RCX, mode == TWO ? -4 : -64)));
+        if (mode == CHANGED || mode == PARTIAL)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx,
+                mode == PARTIAL ? opnd_create_reg(DR_REG_AH) : eax));
+        if (mode == COPIED_BASE) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R8), rdx));
+            out = OPND_CREATE_MEM32(DR_REG_R8, 0);
+        }
+        if (mode == EARLY_STEP) {
+            instrlist_append(bb, INSTR_CREATE_add(ctx, rdx, OPND_CREATE_INT8(4)));
+            out = OPND_CREATE_MEM32(DR_REG_RDX, -4);
+        }
+        if (mode == OMITTED) {
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R8),
+                OPND_CREATE_MEM64(DR_REG_RSP, 8)));
+            out = opnd_create_base_disp(DR_REG_R8, DR_REG_RDX, 1, 0, OPSZ_4);
+        }
+        instrlist_append(bb, INSTR_CREATE_mov_st(ctx, out, eax));
+        int delta = mode == WIDE ? 64 : mode == REVERSE ? -4 : 4;
+        int other = mode == STILL ? 0 : mode == DIFFERENT ? 2 : delta;
+        instrlist_append(bb, INSTR_CREATE_add(ctx, rcx, OPND_CREATE_INT8(delta)));
+        if (mode == LATE_PAIR)
+            instrlist_append(bb, INSTR_CREATE_xor(ctx, eax, OPND_CREATE_MEM32(DR_REG_RCX, -4)));
+        if (mode != EARLY_STEP)
+            instrlist_append(bb, INSTR_CREATE_add(ctx, rdx, OPND_CREATE_INT8(other)));
+        unsigned count = 5 + (mode == TWO || mode >= OMITTED);
+        if (mode == TOO_LONG) {
+            while (count < 64) {
+                instrlist_append(bb, INSTR_CREATE_nop(ctx));
+                ++count;
+            }
+        }
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne,
+            opnd_create_pc(mode == OTHER ? ENTRY_PC + 24 : ENTRY_PC)));
+        instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+        uint32_t word;
+        uint32_t desc = activity_tag(ctx, bb, count, ENTRY_PC, true, &word);
+        instrlist_clear_and_destroy(ctx, bb);
+        if (mode >= OTHER) {
+            assert(!is_write_pair(word, count));
+            continue;
+        }
+        assert(is_write_pair(word, count) && !is_indexed_update(word, count));
+        assert((word & 255) == (ACT_WRITE_PAIR | (1 + (mode == TWO))));
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, 0, routine);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+        reg_t *stack = (reg_t *)d.boundary_stack_top;
+        bool pending = mode == PENDING || mode == CLIPPED || mode == SATURATED;
+        if (pending) {
+            observe_region(&d.activity, 8192, true);
+            assert(tables.tags[3][0] == ((UINT64_C(1) << 63) | 3));
+        }
+        for (int visit = 0; visit < 2; ++visit) {
+            slots[RAW_TLS_SPILL_RCX] = 4096;
+            stack[-4] = mode == OVERLAP ? 4096 : 8192;
+            observe_activity(&d, desc, ENTRY_PC, true, count);
+            uint64_t pressure = d.activity.sum.pressure_x128;
+            unsigned due = mode == CLIPPED ? 13 : mode == SATURATED ? 0 : 256;
+            if (due < 256)
+                d.activity.stream_room = due;
+            slots[RAW_TLS_SPILL_RCX] += delta;
+            stack[-4] += other;
+            observe_activity(&d, desc, mode == EXIT ? ENTRY_PC + 24 : ENTRY_PC, false, count);
+            bool dense = mode == ONE || mode == TWO || mode == REVERSE || mode == EARLY_STEP || pending;
+            assert(tables.tags[3][0] == (dense ? 3 : 0));
+            assert(d.activity.sum.pressure_x128 == pressure + (dense && !visit ? due : 0));
+            assert(d.activity.sum.regions == 1 && d.activity.sum.addresses == (unsigned)visit + 1);
+        }
+        if (pending) {
+            observe_region(&d.activity, 8192, false);
+            assert(d.activity.sum.regions == 1 && d.activity.sum.addresses == 3);
+            assert(d.activity.sum.write_evictions == 0);
+        }
+    }
+}
+
 /* Swapping either the loads or the comparison operands must
  * preserve the sampled page, including the first visit and ties. */
 static void check_comparison_order(void *ctx, byte *routine) {
@@ -8013,6 +8185,8 @@ static void check_tls_live_entries(void *ctx) {
     check_changed_reads(routine);
     check_deferred_activity(routine);
     check_comparison_reuse(routine);
+    check_neighbor_read(ctx, routine);
+    check_store_pair(ctx, routine);
     check_comparison_order(ctx, routine);
     check_read_guards(ctx, routine);
     check_startup_probe(routine);

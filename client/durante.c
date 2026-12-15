@@ -1536,8 +1536,8 @@ SCALAR static reg_t sampled_reg(const thread_data_t *d, unsigned reg) {
 
 /* Four tags per set, most recent first. Zero is unused. The page
  * number plus one uses at most 53 bits. In the shared read history,
- * mark pages seen only in dense write streams in the top bit. Give
- * the first read its full weight, even after write initialization.
+ * mark uncharged pages seen only in write-only streams in the top
+ * bit. Give the first read its full weight after write initialization.
  * Count a write separately only if its page leaves before being read. */
 SCALAR static inline bool touch_region(uint64_t tags[][REGION_WAYS], unsigned sets,
                                        uint64_t value, bool write, uint64_t *evictions) {
@@ -1567,6 +1567,12 @@ SCALAR static inline bool touch_region(uint64_t tags[][REGION_WAYS], unsigned se
 SCALAR static inline bool insert_region(uint64_t tags[][REGION_WAYS], unsigned sets,
                                         uint64_t value) {
   return touch_region(tags, sets, value, false, NULL);
+}
+
+SCALAR static inline bool is_write_pair(uint32_t word, unsigned count) {
+  unsigned bits = word & 255;
+  return count < ACT_READ_PAIR && (word & ACT_FIRST_STREAM) && (word >> 20) &&
+         (bits == (ACT_WRITE_PAIR | 1) || bits == (ACT_WRITE_PAIR | 2));
 }
 
 /* For a short indexed update, the second stream slot holds three
@@ -1674,10 +1680,18 @@ SCALAR static void finish_stream(thread_data_t *d) {
     /* Count a dense second stream only on a new page, without
      * charging the same stride twice. Reserve two pressure units
      * per sampled instruction at the transition. */
-    if (i && !write && delta && delta <= 32 && s->second_unseen &&
-        (!s->sampled_first || delta > stream_distance(s->stream_step[0], 0)) &&
-        (s->stream_base[0] >> 12) != (s->stream_base[1] >> 12) &&
-        insert_region(s->tables->strided[i], STRIDE_SETS, s->stream_base[i])) {
+    if (i && !write && delta && delta <= 32 &&
+        (s->stream_base[0] >> 12) != (s->stream_base[1] >> 12)) {
+      if (is_write_pair(word, s->stream_count) && step == s->stream_step[0]) {
+        /* A lockstep transfer allocates the output page. Pay here
+         * instead of charging a later read of the same page. */
+        if (!touch_region(s->tables->tags, REGION_SETS, s->stream_base[1], false,
+                          &s->sum.write_evictions))
+          continue;
+      } else if (!s->second_unseen ||
+                 (s->sampled_first && delta <= stream_distance(s->stream_step[0], 0)) ||
+                 !insert_region(s->tables->strided[i], STRIDE_SETS, s->stream_base[i]))
+        continue;
       unsigned due = s->stream_room < 256 ? s->stream_room : 256;
       s->sum.pressure_x128 += due;
       s->stream_room -= due;
@@ -2377,9 +2391,17 @@ SCALAR static inline bool read_check(uint32_t word, uint32_t desc) {
          (desc & ~ACT_ADDRESS_MASK) == (ACT_TAG | ACT_BRANCH | 2);
 }
 
+SCALAR static inline bool neighbor_pair(uint32_t word, uint32_t desc) {
+  return (word & ~ACT_ADDRESS_MASK) == (ACT_NEIGHBOR | 2u) &&
+         (desc & ACT_BRANCH) && !divides_in(desc);
+}
+
 /* Restore the ordinary path tag. The recovered address belongs
  * only to the region sample, never to direct-address path tests. */
 SCALAR static inline uint32_t path_encoding(uint32_t word, uint32_t *desc) {
+  /* An adjacent load supplies a second address, never a target. */
+  if (neighbor_pair(word, *desc))
+    return 2;
   if (read_check(word, *desc))
     return ACT_LOOKUP | 1u;
   if (!recovered_index(word, *desc))
@@ -3422,7 +3444,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   if (!due && !same)
     return;
   uint32_t entry_desc = desc;
-  uint32_t encoded = path_encoding(boundary_reads(d), &desc);
+  uint32_t input = boundary_reads(d);
+  bool neighbor = neighbor_pair(input, desc);
+  uint32_t encoded = path_encoding(input, &desc);
   uint32_t word = path_reads(encoded, desc);
   uint32_t raw = word;
   if (count < ACT_BRANCH_WINDOW && register_loop(word) && !divides_in(desc))
@@ -3545,7 +3569,9 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
    * keeps this sum below the instructions limit at the shortest gap. */
   unsigned excess = (desc >> ACT_EXCESS) & 127;
   uint64_t loads = count <= 255 ? (word & 255) : word;
-  if (is_indexed_update(word, count))
+  if (is_write_pair(word, count))
+    loads &= 3;
+  else if (is_indexed_update(word, count))
     loads = 2;
   else if (count < ACT_COMPARE_BASES && (loads & ACT_COMPARE_BASES) &&
       (word & ACT_FIRST_STREAM) && (word >> 20)) {
@@ -3708,6 +3734,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     uint64_t without = pressure - (full - base);
     if (without < PRESSURE_LIMIT)
       s->carried_pressure = (pressure < PRESSURE_LIMIT ? pressure : PRESSURE_LIMIT) - without;
+  }
+  if (neighbor) {
+    /* The other input is the ordinary read. The adjacent input
+     * warms the row now being written. Account for its first visit
+     * at the same rate as a second dense stream. */
+    uint64_t value = read_base(d, desc);
+    uint64_t output = read_base(d, input);
+    observe_region(s, value, false);
+    if ((output >> 12) != (value >> 12) &&
+        touch_region(s->tables->tags, REGION_SETS, output, false, &s->sum.write_evictions))
+      pressure += 256;
   }
   if (pressure > PRESSURE_LIMIT)
     pressure = PRESSURE_LIMIT;
@@ -3881,6 +3918,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       s->sum.excess_x4 += excess;
   }
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
+  if (neighbor)
+    return;
   if (no_address) {
     if (entry_desc != desc) {
       uint64_t base_value = sampled_reg(d, (entry_desc >> ACT_BASE) & 15);

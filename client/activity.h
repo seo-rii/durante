@@ -208,6 +208,40 @@ static bool record_reads(instrlist_t *bb, unsigned reads) {
   return false;
 }
 
+/* A direct scalar copy or a compact record load feeding one store.
+ * Require both reads (if present) before the write. A fixed pointer
+ * adjustment is fine, but a reload or register copy may conceal an
+ * unrelated base. Do not use it for the shared page history. */
+static bool transfer_reads(instrlist_t *bb, instr_t *writer, unsigned reads) {
+  if (instr_get_opcode(writer) != OP_mov_st || instr_num_srcs(writer) != 1 ||
+      instr_num_dsts(writer) != 1 || (reads != 1 && reads != 2))
+    return false;
+  opnd_t value = instr_get_src(writer, 0);
+  unsigned dst = address_bits(instr_get_dst(writer, 0));
+  if (!gpr_bit(value) || !dst || (dst & (1u << STREAM_NULL)) || !record_reads(bb, reads))
+    return false;
+  bool copy = reads == 1;
+  for (instr_t *in = instrlist_first(bb); in != writer; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    bool load = instr_reads_memory(in) && !instr_is_prefetch(in);
+    if (load) {
+      if (copy && (op != OP_mov_ld || instr_num_dsts(in) != 1 ||
+                   !opnd_same(value, instr_get_dst(in, 0))))
+        return false;
+      --reads;
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      unsigned bit = gpr_bit(instr_get_dst(in, j));
+      if (copy && !reads && !load && bit == gpr_bit(value))
+        return false;
+      if ((dst & bit) && op != OP_inc && op != OP_dec &&
+          !((op == OP_add || op == OP_sub) && opnd_is_immed_int(instr_get_src(in, 0))))
+        return false;
+    }
+  }
+  return reads == 0;
+}
+
 static unsigned vector_bit(opnd_t op) {
   if (!opnd_is_reg(op))
     return 0;
@@ -323,15 +357,17 @@ static unsigned vector_update(instr_t *read, instr_t *write) {
  * With two streams and exactly one read, bit 7 can ask the sampler to
  * compare the two bases. In that case the low seven bits are the excess
  * for disjoint streams, independently capped like the usual excess.
- * Below 64 instructions, bit 6 with bit 7 clear marks two direct reads
- * in distinct moving streams without a positive loop excess. In
- * short loops the odd codes 65..71 mark an indexed update instead
- * of a second moving stream. Bits 1..2 hold the index shift. Both
- * encodings retain two reads.
+ * Below 64 instructions, code 66 marks two direct reads in distinct
+ * moving streams without a positive loop excess. Odd codes 65..71
+ * mark an indexed update instead of a second moving stream. Bits
+ * 1..2 hold the index shift. Both encodings retain two reads.
+ * Codes 73 and 74 mark a moving read followed by a distinct store.
+ * The low two bits retain the actual read count.
  * Keep the instruction-count thresholds separate from the full-width
  * tags. A bit-31 tag can give the whole enum unsigned type on GCC 14. */
 enum {
   ACT_COMPARE_BASES = 1 << 7, ACT_READ_PAIR = 1 << 6,
+  ACT_WRITE_PAIR = ACT_READ_PAIR | 8,
   ACT_INDEXED_UPDATE = ACT_READ_PAIR | 1, ACT_UPDATE_CYCLES = 6, ACT_UPDATE_MATCHES = 6,
   ACT_BRANCH_WINDOW = 12  /* Three issue cycles at four instructions per cycle. */
 };
@@ -372,6 +408,7 @@ enum {
   ACT_INDIRECT_CMP = ACT_TABLE | ACT_LOOKUP | (3u << ACT_DENSE_SHIFT),
   /* Two entry addresses in CMP operand order. */
   ACT_TWO_READS = ACT_TABLE | ACT_LOOKUP | (4u << ACT_DENSE_SHIFT),
+  ACT_NEIGHBOR = ACT_TABLE | ACT_LOOKUP | (5u << ACT_DENSE_SHIFT),
   /* For plain conditional loads, use codes below the first scaled
    * index. The high ten bits carry a pointer register, a pair of
    * registers with a scale, or a short forward target distance. */
@@ -1333,6 +1370,47 @@ static uint32_t compared_read(instr_t *branch, uint32_t *entry, bool paired) {
              ? survivor[1] : survivor[0];
 }
 
+/* Two inputs, one of which is the immediate neighbor of this
+ * iteration's store. Observe the destination row as a second
+ * stream. Both addresses must be available at entry. */
+static uint32_t neighbor_read(instrlist_t *bb, instr_t *writer, uint32_t *entry) {
+  if (instr_get_opcode(writer) != OP_mov_st || instr_num_dsts(writer) != 1)
+    return 0;
+  opnd_t dst = instr_get_dst(writer, 0);
+  unsigned bits = address_bits(dst);
+  if (!bits || (bits & (1u << STREAM_NULL)))
+    return 0;
+  int bytes = opnd_size_in_bytes(opnd_get_size(dst));
+  if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8)
+    return 0;
+  uint32_t other = ACT_NO_ADDRESS;
+  bool neighbor = false;
+  unsigned modified = 1u << STREAM_NULL;
+  for (instr_t *in = instrlist_first(bb); in != writer; in = instr_get_next(in)) {
+    if (instr_reads_memory(in)) {
+      if (instr_get_opcode(in) != OP_mov_ld || instr_num_srcs(in) != 1)
+        return 0;
+      opnd_t src = instr_get_src(in, 0);
+      unsigned used = address_bits(src);
+      if (!used || (modified & used) || opnd_get_size(src) != opnd_get_size(dst))
+        return 0;
+      if (activity_address(src) == activity_address(dst)) {
+        int64_t delta = (int64_t)opnd_get_disp(src) - opnd_get_disp(dst);
+        if (delta != bytes && delta != -bytes)
+          return 0;
+        neighbor = true;
+      } else
+        other = activity_address(src);
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      modified |= gpr_bit(instr_get_dst(in, j));
+  }
+  if (!neighbor || other == ACT_NO_ADDRESS || (bits & modified))
+    return 0;
+  *entry = other;
+  return ACT_NEIGHBOR | activity_address(dst);
+}
+
 static unsigned entry_index(instr_t *read, opnd_t op) {
   unsigned reg = entry_origin(read, opnd_get_index(op));
   if (reg == STREAM_NULL || reg == STREAM_UNKNOWN)
@@ -1727,6 +1805,9 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
     if (two_reads && count < ACT_READ_PAIR && !divs && !indirect && !excess &&
         (*loads & 255) == 2)
       *loads |= ACT_READ_PAIR;
+    if (!two_reads && count < ACT_READ_PAIR && !divs && !indirect && stores == 1 &&
+        (*loads & ACT_FIRST_STREAM) && (*loads >> 20) && transfer_reads(bb, writer, *loads & 255))
+      *loads |= ACT_WRITE_PAIR;
   }
   if (streams && excess && modified != UINT32_MAX) {
     if (!divs && *loads == 1 && address == ACT_NO_ADDRESS)
@@ -1986,6 +2067,9 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
         *loads |= (uint32_t)back << ACT_CHECK_BACK;
     }
   }
+  if (streams && conditional && !divs && !indirect && !excess && stores == 1 &&
+      *loads == 2 && target != first_pc && modified != UINT32_MAX)
+    *loads |= neighbor_read(bb, writer, &address);
   /* A short route may have a conditional branch to a separate
    * jump back to the head. Retain the signed target displacement,
    * biased by 512. The path check will decide which edges were taken. */

@@ -211,6 +211,14 @@ In a block with reads but no eligible entry address, a step of 1 to 64
 bytes in the first expression can supply the earlier address once.
 This covers register copies and a moving index next to a fixed stack
 reload. A dense write-only loop leaves the read footprint unchanged.
+For a short self-loop that copies one scalar or reads two fields
+and writes a result, codes 73 and 74 retain one and two reads,
+respectively. When both streams advance by the same small step,
+the sampler remembers the output page in the ordinary region history.
+A non-self branch can supply the same observation for two MOV reads
+and one MOV store when one read is adjacent to the store. In either
+case, a new output page uses the dense second stream allowance.
+A later read of that resident page incurs no second insertion.
 Outside self-loops, a conditional can recover the first read's index
 through register copies. Two spare first-stream codes record zero or
 sign extension of a 32-bit index. Each has a separate form carrying

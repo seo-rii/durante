@@ -1182,6 +1182,32 @@ A new page in the second position's stride table adds 256 units to
 `pressure_x128`, within the same per-sample cap. It does not add an
 address or region sample. This check needs only one pair of visits.
 
+Two forms of dense output use the ordinary region table in place
+of the secondary stride check.
+
+* In a direct conditional self-loop shorter than 64 instructions,
+  require two moving expressions, one store, no division and no
+  indirect read. Either copy a scalar from a MOV load through the
+  unchanged register to a MOV store, or read two fields before the
+  MOV store. The latter reads must share one entry expression and
+  span at most 32 bytes. Allow immediate increments and decrements
+  of the output pointer. Require equal signed steps of magnitude
+  1 to 32 bytes in both expressions at the immediate self-edge.
+* For a conditional that targets a different block, require exactly
+  two MOV loads before one MOV store, all of equal width (1, 2, 4 or
+  8 bytes). Exactly one load must use the store expression displaced
+  by one element in either direction. Use the other load for the
+  ordinary observation. Require all three address expressions to be
+  available at entry and no division, indirect read or excess. Treat
+  the block as two ordinary reads for branch history.
+
+In either case skip the extra check if the pages coincide. Otherwise
+touch the output page as a read, including promotion of a pending
+write-only tag. On insertion or promotion add 256 to `pressure_x128`
+within the cap. Update the tag even at the cap. This does not increment
+`addresses` or `regions`. Later reads of that page still count as
+addresses and use the updated table.
+
 Some conditional blocks first make an address available at the
 immediate successor. In a block with at most 255 instructions, no
 stream, no emulation region and no SIMD update or load-chain tag, the
@@ -1371,8 +1397,9 @@ RSP and segment overrides are excluded. The client adds the
 base and scaled index modulo 2⁶⁴, ignores the fixed displacement, and
 divides by 4,096. The tag is that region number plus one. Each of the
 1,024 sets, indexed by the low ten tag bits, keeps its four most recently
-used tags. Hits promote a tag. A new read tag increments `regions` once,
-including when the set is empty.
+used tags. Hits promote a tag. An ordinary read inserting a new tag increments `regions`
+once, including when the set is empty. The separate dense output
+checks above pay for insertion through pressure instead.
 
 A loop with no reads or existing address observation can also enter
 one tag for the first write stream if the next iteration confirms
