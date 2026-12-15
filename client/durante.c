@@ -2396,6 +2396,17 @@ SCALAR static inline bool neighbor_pair(uint32_t word, uint32_t desc) {
          (desc & ACT_BRANCH) && !divides_in(desc);
 }
 
+/* Both CMP inputs are reads. For a dense output the adjacent
+ * input uses the store's address registers. Match either once. */
+SCALAR static inline bool matches_read_address(uint32_t prior, uint32_t desc, uint32_t word) {
+  if (!((prior ^ desc) & ACT_ADDRESS_MASK))
+    return true;
+  if ((prior ^ word) & ACT_ADDRESS_MASK)
+    return false;
+  return neighbor_pair(word, desc) ||
+         ((desc & ACT_BRANCH) && !divides_in(desc) && two_compared_reads(word));
+}
+
 /* Restore the ordinary path tag. The recovered address belongs
  * only to the region sample, never to direct-address path tests. */
 SCALAR static inline uint32_t path_encoding(uint32_t word, uint32_t *desc) {
@@ -3220,8 +3231,8 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
     if (!p->target && !row)
       return;
   }
-  bool direct = !row && !p->gap && (word & 255) &&
-                (desc & ACT_ADDRESS_MASK) == ((reg << ACT_BASE) | (STREAM_NULL << ACT_INDEX));
+  uint32_t address = (reg << ACT_BASE) | (STREAM_NULL << ACT_INDEX);
+  bool direct = !row && !p->gap && (word & 255) && matches_read_address(address, desc, word);
   if (!direct) {
     if (pc != site.pc) {
       if (!due && !p->gap) {
@@ -4077,11 +4088,9 @@ SCALAR static bool locality_sample(thread_data_t *d, int tag, app_pc pc, uint32_
     /* A narrowed successor can use the same register numbers
      * without consuming the full-width pointer from this chain. */
     uint32_t reads = boundary_reads(d);
-    bool other = !divides_in(desc) && (desc & ACT_BRANCH) && two_compared_reads(reads) &&
-                 !((prev ^ reads) & ACT_ADDRESS_MASK);
     if (recovered_index(reads, desc) ||
         (prev & (LOCALITY_STACK | LOCALITY_PARALLEL)) ||
-        (!other && ((prev ^ desc) & ACT_ADDRESS_MASK)))
+        !matches_read_address(prev, desc, reads))
       return false;
     tag = s->pending_tag;
   } else if (pending && (pc != pending || s->pending_tag != tag)) {

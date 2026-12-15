@@ -4408,6 +4408,34 @@ static void check_neighbor_read(void *ctx, byte *routine) {
         assert(path_encoding(word, &path_desc) == 2 && path_desc == desc);
         path_desc |= 1u << ACT_DIV;
         assert(path_encoding(word, &path_desc) == word);
+        /* Either MOV may consume a pointer from the preceding loop.
+         * A different expression or divider tag cannot confirm the hop. */
+        const struct {
+            opnd_t operand;
+            uint32_t next;
+            unsigned pairs;
+        } cases[] = {
+            {a, desc, 1}, {b, desc, 1},
+            {OPND_CREATE_MEMPTR(DR_REG_RDI, 0), desc, 0}, {b, path_desc, 0},
+        };
+        for (unsigned j = 0; j < sizeof(cases) / sizeof(*cases); ++j) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, -1, routine);
+            reg_t *stack = (reg_t *)d.boundary_stack_top;
+            locality_site_t chain = {.reg = opnd_get_base(cases[j].operand),
+                                     .activity = activity_address(cases[j].operand)};
+            /* Equal values do not make two register expressions match. */
+            slots[RAW_TLS_SPILL_RCX] = stack[-4] = stack[-6] = 4096;
+            assert(locality_sample(&d, locality_tag(3, &chain), ENTRY_PC, 0));
+            slots[RAW_TLS_SPILL_RCX] = stack[-4] = stack[-6] = 8192;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+            assert(!locality_sample(&d, count, ENTRY_PC + 16, cases[j].next));
+            assert(!d.locality.pending_pc);
+            assert(d.locality.counts.serial_pairs == cases[j].pairs);
+            assert(d.locality.counts.serial_far == cases[j].pairs);
+        }
         for (unsigned overlap = 0; overlap <= 1; ++overlap) {
             activity_tables_t tables = {0};
             thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
@@ -6440,6 +6468,37 @@ static void check_link_deadlines(byte *routine) {
                (mode == DIRECT || mode == CARRIED ? (16 * 64 + 1) / 3 : 0));
         if (mode != EARLY)
             assert(d.locality.next == target && d.locality.phase == phase && d.activity.sum.blocks == 1);
+    }
+    /* A tested pointer in RCX can feed either read of the next
+     * conditional. An unrelated or dividing tag cannot add a second
+     * address, and the extra expression must match the full base. */
+    enum { FIRST_READ, SECOND_READ, UNRELATED, DIVIDING, INDEXED, AFTER_GAP };
+    for (unsigned kind = 0; kind < 2; ++kind) {
+        for (unsigned mode = FIRST_READ; mode <= AFTER_GAP; ++mode) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, -1, routine);
+            slots[RAW_TLS_SPILL_RCX] = 0x81000;
+            d.activity.link.site = (activity_site_t){ENTRY_PC, head, word};
+            d.activity.link.origin = 0x1000;
+            d.activity.link.gap = mode == AFTER_GAP ? 4 : 0;
+            uint32_t rcx = read & ACT_ADDRESS_MASK;
+            uint32_t rdx = (2u << ACT_BASE) | (STREAM_NULL << ACT_INDEX);
+            uint32_t primary = mode == FIRST_READ ? rcx : rdx;
+            uint32_t second = mode == FIRST_READ ? rdx : mode == UNRELATED ? (head & ACT_ADDRESS_MASK) : rcx;
+            if (mode == INDEXED)
+                second = (1u << ACT_BASE) | (2u << ACT_INDEX);
+            uint32_t desc = ACT_TAG | ACT_BRANCH | primary | (4u + kind);
+            if (mode == DIVIDING)
+                desc |= 1u << ACT_DIV;
+            uint32_t pair = (kind ? ACT_NEIGHBOR : ACT_TWO_READS) | second | 2u;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)pair << 32;
+            follow_link(&d, ENTRY_PC + 8, desc, false);
+            bool direct = mode == FIRST_READ || mode == SECOND_READ;
+            assert(d.activity.sum.load_delay_x4 == (direct ? (16 * 64 + 1) / 3 : 0));
+            assert((d.activity.link.site.pc == NULL) == (direct || mode == AFTER_GAP));
+        }
     }
     /* Separate arrays can occupy distant regions even when the
      * targets all lie on a few neighboring pages. Exercise both

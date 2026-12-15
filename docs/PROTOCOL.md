@@ -968,7 +968,9 @@ extra load from the application or advance the sample schedule.
   branch on zero or nonzero. Require fewer than 12 instructions,
   one load, no stores, division or excess. At the next conditional
   block, a nonzero result must supply the base of a read with no
-  index. Otherwise allow one intervening conditional block before
+  index. Either input of a recovered two-read comparison or a dense
+  output with an adjacent read can confirm the link once. Otherwise
+  allow one intervening conditional block before
   returning to the same site with matching descriptors and the
   original base register now holding that result.
 * For a row, start with a 64-bit register multiply and allow a column
@@ -1370,8 +1372,9 @@ writes, arithmetic, stack sources and emulation. A later directly
 observable read takes priority. A narrowed index supplies a region
 only. Keep the ordinary path, signed branch target and guard checks
 and exclude the narrow index from one-trip chain continuations.
-For two recovered CMP addresses, either full-width expression can
-match the pointer of a pending chain.
+For two recovered CMP addresses or two MOV reads with an adjacent
+output, either full-width expression can match the pointer of a
+pending chain.
 
 A **single read through a base register** can expose waits across
 distant pages. Require an ordinary conditional with one plain read,

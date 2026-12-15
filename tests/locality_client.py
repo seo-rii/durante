@@ -1274,6 +1274,16 @@ def check_exit_chain(args, root):
         ("write-only", "nop", "prefix", "movl $0, (%rbx,%rcx,4)", False),
         ("changed-base", "nop", "prefix", "mov (%r10,%rcx,4), %eax", False),
         ("changed-scale", "nop", "prefix", "mov (%rbx,%rcx,8), %eax", False),
+        # Two reads with an output adjacent to one of them. Retain
+        # either continuation even when the adjacent load comes first.
+        ("adjacent-first", "nop", "prefix",
+         "mov (%rbx,%rcx,4), %eax; mov (%r10,%rcx,4), %r8d; mov %r8d, 4(%rbx,%rcx,4)", True),
+        ("adjacent-last", "nop", "prefix",
+         "mov (%r10,%rcx,4), %r8d; mov (%rbx,%rcx,4), %eax; mov %r8d, 4(%rbx,%rcx,4)", True),
+        ("adjacent-other", "nop", "prefix",
+         "mov (%rbx,%rcx,4), %eax; mov (%r10,%rcx,4), %r8d; mov %eax, 4(%r10,%rcx,4)", True),
+        ("adjacent-mismatch", "nop", "prefix",
+         "mov (%rbx,%rcx,2), %eax; mov (%r10,%rcx,4), %r8d; mov %r8d, 4(%rbx,%rcx,2)", False),
         ("side-effect", "inc %r9d", "inner", "mov (%rbx,%rcx,4), %eax", False),
     ):
         binary = assemble(root, "exit-" + name, f"""
@@ -1506,6 +1516,50 @@ nodes:
         expected = 2 * (16 * 128 // 4) if kind in ("immediate", "carried") else 0
         if activity["load_delay_x4"] != expected:
             raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+    # RCX and R12 hold the same pointer. Only an actual use of RCX
+    # can confirm the tested link. The conditional after the reads
+    # stops the next loop visit from confirming a carried pointer.
+    for kind, other, compare in (
+        ("first", "%rcx", "cmp %edi, %eax"),
+        ("second", "%rcx", "cmp %eax, %edi"),
+        ("unused", "%r12", "cmp %edi, %eax"),
+    ):
+        name = "tested-comparison-" + kind
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea nodes(%rip), %rbx
+    lea nodes+4194304(%rip), %r12
+    mov %r12, (%rbx)
+    mov ${rounds}, %edx
+    jmp again
+again:
+    mov (%rbx), %rcx
+    test %rcx, %rcx
+    jz failed
+    mov 8(%r12), %edi
+    mov 8({other}), %eax
+    {compare}
+    jne failed
+    dec %edx
+    jnz again
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+failed:
+    ud2
+    .bss
+    .balign 4096
+nodes:
+    .skip 4194320
+""")
+        activity = check_modes(args, name, binary, 5 + 9 * rounds + 3)["activity"]
+        expected = (16 * 128 + 1) // 3 if other == "%rcx" else 0
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+        print(name, expected)
 
 
 def check_row_recurrence(args, root):
@@ -2737,6 +2791,7 @@ def check_fragment_stream(args, root, group, pattern):
     passes = 64
     rounds = passes * len(mixed)
     instructions = 8 + 14 * rounds + 7
+    delay_unit = (16 * 16 + 3) // 6
     results = []
     for label, stream in (("periodic", pattern * 1024), ("shuffled", mixed)):
         # Sum the decreasing loop counter at position i across all
@@ -2744,7 +2799,8 @@ def check_fragment_stream(args, root, group, pattern):
         start = len(stream) * passes * (passes + 1) // 2
         first, second = [sum((start - passes * i) * (-1 if v & mask else 1)
                              for i, v in enumerate(stream)) for mask in (1, 2)]
-        heads = pairs = changes = 0
+        head_visits = []
+        pairs = changes = 0
         previous = {}
         for target in sample_positions(instructions):
             visit, pos = divmod(target - 8, 14)
@@ -2752,7 +2808,7 @@ def check_fragment_stream(args, root, group, pattern):
                 continue
             value = stream[visit % len(stream)]
             if pos < 6:
-                heads += 1
+                head_visits.append(visit % len(stream))
                 key, outcome = "head", value & 1
             elif pos < 9:
                 key, outcome = ("join", value & 1), True
@@ -2764,7 +2820,7 @@ def check_fragment_stream(args, root, group, pattern):
                 pairs += 1
                 changes += previous[key] != outcome
             previous[key] = outcome
-        expected = dict(indirect=heads, addresses=0, branch_pairs=pairs, changes=changes)
+        expected = dict(indirect=len(head_visits), addresses=0, branch_pairs=pairs, changes=changes)
         for grouping in ("near", "hot", "spread"):
             # Keep the flags and branch paths identical. Four distant
             # addresses can all stay hot. Spread just the zero-valued
@@ -2834,6 +2890,27 @@ table:
             activity = check_modes(args, name, binary, instructions)["activity"]
             if not changes or any(activity[k] != v for k, v in expected.items()):
                 raise ValueError(f"{name}: expected {expected}, got {activity}")
+            # Outside a confirmed traversal the final CMP consults a
+            # separate four-way history. All shuffled heads use this
+            # path. Reconstruct it from the input and sample schedule.
+            if label == "shuffled":
+                sets = [[] for _ in range(64)]
+                previous_address, moved, waits = None, False, 0
+                for visit in head_visits:
+                    address = indexes[visit]
+                    distance = 0 if previous_address is None else abs(address - previous_address)
+                    page = address // 4096
+                    group_pages = sets[page % len(sets)]
+                    if page in group_pages:
+                        group_pages.remove(page)
+                    elif moved and distance >= 512 * 1024:
+                        waits += 1
+                    group_pages.insert(0, page)
+                    del group_pages[4:]
+                    previous_address, moved = address, distance >= 32 * 1024
+                delay = waits * delay_unit
+                if bool(delay) != (grouping == "spread") or activity["load_delay_x4"] != delay:
+                    raise ValueError(f"{name}: expected delay {delay}, got {activity}")
             results.append(activity)
     near, hot, spread, random_near, random_hot, random_spread = results
     # At most four new pages for the hot control. A confirmed distant
@@ -2843,10 +2920,17 @@ table:
     extra = spread["pressure_x128"] - near["pressure_x128"]
     if (not near["periodic_changes"] or near["periodic_changes"] != hot["periodic_changes"]
             or near["periodic_changes"] != spread["periodic_changes"]
-            or random_near["periodic_changes"] or random_hot != random_near or random_spread != random_near
+            or near["load_delay_x4"] or hot["load_delay_x4"]
+            or random_near["periodic_changes"] or random_hot != random_near
+            or dict(random_spread, load_delay_x4=0) != random_near
             or near["pressure_x128"] >= random_near["pressure_x128"]
             or warm % unit or not 0 <= warm <= 4 * unit or extra <= 4 * unit or extra % unit):
         raise ValueError(f"indirect fragments {group}: {results}")
+    # Before the traversal is established, the periodic case may
+    # expose the same delay. The two charges are mutually exclusive.
+    waits, remainder = divmod(spread["load_delay_x4"], delay_unit)
+    if remainder or not waits or waits + extra // unit > spread["indirect"]:
+        raise ValueError(f"indirect fragments {group}: invalid overlap {spread}")
     print("indirect fragments", group, near["periodic_changes"], "periodic changes, pressure delta", extra)
 
 
