@@ -327,7 +327,8 @@ Multiple narrow stores from registers in a block with multiple reads
 can charge sustained integer pressure. Blocks with no reads can encode
 a fixed cost for multiple integer multiplies or
 bit scans, multiple packed integer shifts, or a branch that tests
-the quotient or remainder of a division. Static analysis distinguishes
+the quotient or remainder of a division. Mixed groups pay the largest
+eligible cost once. Static analysis distinguishes
 a dividend supplied by the current block from a possible dependency on
 the preceding iteration. In blocks without a conditional branch,
 multiple shifts and rotates can add pressure even when a load or a RET

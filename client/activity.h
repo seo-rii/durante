@@ -1959,10 +1959,10 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
   unsigned group = shifting ? shifts : 0;
   if (narrow && narrow_writes > group)
     group = narrow_writes;
+  bool compute = streams && conditional && !excess && !*loads && modified != UINT32_MAX;
   if ((group && *loads <= 255) ||
-      (streams && conditional && !excess && !*loads && modified != UINT32_MAX &&
-       (units > 1 || (divs && count < ACT_BRANCH_WINDOW)))) {
-    unsigned ops = group ? group : units;
+      (compute && (units > 1 || (divs && count < ACT_BRANCH_WINDOW)))) {
+    unsigned ops = compute && units > group ? units : group;
     unsigned extra = ops > 1 ? (128 * 4 * ops + count / 2) / count : 0;
     if (!shifting && divs && count < ACT_BRANCH_WINDOW) {
       unsigned delay = 128 * 4 * division_delay(last);

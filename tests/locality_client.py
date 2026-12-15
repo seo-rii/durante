@@ -576,6 +576,63 @@ again:
     print("divider subregisters", len(variants), "cases")
 
 
+def check_mixed_arithmetic(args, root):
+    # A two-instruction guard precedes an eight-instruction back edge.
+    # The independent scalar shifts and multiplies can overlap. A read
+    # excludes the multiply group but keeps the shifts and read charge.
+    rounds = 1 << 18
+    total = 9 + 10 * rounds
+    fixed = guards = tails = 0
+    for position in sample_positions(total):
+        if position < 6:
+            fixed += 21  # round(128 / 6)
+        elif position >= 6 + 10 * rounds:
+            fixed += 43  # round(128 / 3)
+        elif (position - 6) % 10 < 2:
+            guards += 1
+        else:
+            tails += 1
+    for shifts, multiplies, read, units in (
+        (1, 3, False, 3), (2, 3, False, 3), (3, 2, False, 3),
+        (2, 2, False, 2), (2, 3, True, 2), (1, 3, True, 0),
+    ):
+        name = f"mixed-{shifts}-{multiplies}-{int(read)}"
+        ops = ["shl $1, %eax", "shr $1, %esi", "shl $3, %edi"][:shifts]
+        ops += [f"imul $3, %ebx, %r{i}d" for i in range(8, 8 + multiplies)]
+        ops += ["nop"] * (5 - len(ops))
+        body = "\n    ".join(ops)
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    mov ${rounds}, %ecx
+    mov $7, %ebx
+    xor %eax, %eax
+    xor %esi, %esi
+    xor %edi, %edi
+    jmp head
+head:
+    test %ecx, %ecx
+    jz fail
+    {"mov (%rsp), %r11d" if read else "nop"}
+    {body}
+    dec %ecx
+    jnz head
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+""")
+        sample = check_modes(args, name, binary, total)["activity"]
+        # One entry per block. The tail adds 2 per read and 4 per
+        # occupied unit, all scaled by 128 / 8.
+        expected = fixed + guards * 64 + tails * (16 + 32 * read + 64 * units)
+        if tails < 100 or sample["pressure_x128"] != expected or sample["excess_x4"]:
+            raise ValueError(f"{name}: {tails} tails, expected {expected}, got {sample}")
+        print(name, "mixed arithmetic pressure", expected)
+
+
 def check_split_arithmetic(args, root):
     # A two-block loop keeps the division or multiply group out of the
     # self-loop recurrence. Both division forms produce 7 with remainder
@@ -3599,6 +3656,7 @@ def main():
         check_divide_stream(args, Path(tmp))
         check_divider_lanes(args, Path(tmp))
         check_split_arithmetic(args, Path(tmp))
+        check_mixed_arithmetic(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_carried_reads(args, Path(tmp), assemble, check_modes, sample_positions)
         check_vector_constants(args, Path(tmp), assemble, check_modes, sample_positions)

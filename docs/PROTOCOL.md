@@ -485,7 +485,9 @@ at an earlier address if the source block has no integer division
 and its descriptor is otherwise free. At a higher target address use
 only ROL, ROR and RORX under those conditions. One rotate and one
 shift therefore give no rotate cost on a forward branch. A self-loop
-uses its recurrence alone for these operations.
+uses its recurrence alone for these operations. When both a group of
+shifts or rotates and the earlier integer execution group qualify,
+use the larger group cost once.
 
 With two or more rotates and no division, take the larger of this
 group size and the longest supported GPR dependence path starting at
