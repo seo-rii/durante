@@ -3698,6 +3698,69 @@ table:
         print(name, expected)
 
 
+def check_fill_comparisons(args, root):
+    # Same comparison addresses in the two controls. One uses an
+    # adjusted base, the other a displacement omitted by the motion
+    # proxy. Both are outside the range of the preceding stores.
+    size, visits = 8 << 20, 1 << 18
+    fills = size // 64
+    for n in (7, 8, 9, 10):
+        delays = []
+        for kind in ("covered", "outside", "displaced", "displaced-store", "reverse", "nt"):
+            reverse = kind == "reverse"
+            base = size if kind == "outside" else 0
+            disp = size if kind == "displaced" else 0
+            store = size if kind == "displaced-store" else 0
+            write = "movnti %eax, (%rdi)" if kind == "nt" else f"movb $0, {store}(%rdi)"
+            name = f"fill-compare-{kind}-{n}"
+            binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table+{size - 64 if reverse else 0}(%rip), %rdi
+    mov ${fills}, %edx
+    xor %eax, %eax
+    jmp fill
+fill:
+    {write}
+    {''.join('nop; ' for _ in range(n - 4))}
+    add ${-64 if reverse else 64}, %rdi
+    dec %edx
+    jnz fill
+    sfence
+    lea table+{base}(%rip), %r14
+    mov $16777259, %r9d
+    mov ${visits}, %esi
+    jmp draw
+draw:
+    imul $1664525, %r9d, %r9d
+    add $1013904223, %r9d
+    mov %r9d, %r10d
+    and ${size - 1}, %r10d
+    dec %esi
+    js fail
+    lea (%r14,%r10), %r11
+    cmpb $0, {disp}(%r11)
+    jne fail
+    test %esi, %esi
+    jne draw
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {2 * size}
+""")
+            measured = check_modes(args, name, binary, 12 + n * fills + 11 * visits)
+            delays.append(measured["activity"]["load_delay_x4"])
+        shared, other, offset, shifted, reverse, nt = delays
+        if not other == offset == shifted == nt or max(shared, reverse) * 2 >= other:
+            raise ValueError(f"fill-compare length {n} unexpected delays {delays}")
+
+
 def check_store_pages(args, root):
     rounds = 1 << 21
     instructions = 7 + 7 * rounds
@@ -3865,6 +3928,7 @@ def main():
         check_streams(args, Path(tmp))
         check_dense_writes(args, Path(tmp))
         check_store_pages(args, Path(tmp))
+        check_fill_comparisons(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))
         sample = check_modes(args, "emulated", binary, 8 + 6 * 65536, profile=True)["locality"]

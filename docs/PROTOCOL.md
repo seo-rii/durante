@@ -1079,6 +1079,16 @@ For a single read subtract 16 cycles, since its ordinary pressure
 already includes a charge of up to 16 cycles. Exclude the dedicated
 divider, conditional move and vector address checks.
 
+For a computed comparison eligible for its own branch allowance, a
+single base with no index or displacement identifies the exact address.
+Use the otherwise unused scale field to distinguish this case. If both
+this and the previous address lie in the most recent range of stores
+described below, limit the nominal cycles before the subtraction to
+`max(16, (high - low) // 524288)`. This estimates reuse over the range
+with a gradual transition from 8 to 64 MiB. Preserve both the page
+history and the separate branch allowance. A memory update cannot
+use this reduction.
+
 A single computed comparison feeding a short branch can alternate
 between distant keys already present in this history. On a page hit,
 omit its movement charge for a recognized periodic outcome or after
@@ -1200,6 +1210,26 @@ For each expression require that the first addresses of the pairs are
 at least 32 KiB apart and both steps exceed 32 bytes in the same
 direction. In a block with no counted reads the steps must be equal.
 All distances use the shorter arc on the 64-bit address ring.
+
+Separately, a single write stream can record the most recent range
+traversed. Require no reads, divisions or indirect reads, and an initial
+store with one source, one destination and zero displacement through
+entry registers. Accept general-purpose MOV stores and the following
+ordinary MOV forms with legacy or VEX encoding where available
+(`D`, `Q`, `SS`, `SD`, `UPS`, `UPD`, `APS`, `APD`, `DQA` or `DQU`).
+Exclude masked and non-temporal stores. A tag in the unused
+second stream indicates that this address is available. Require consecutive regular samples with
+the same descriptor and the same signed step of 33 to 256 bytes at
+both ends. The elapsed instruction count must be a positive multiple
+of the block length. Require the displacement without wrap to equal
+the signed step times this quotient, even for a span shorter than
+32 KiB. If either endpoint lies in the previous unexpired range, take
+the union and keep the original timestamp unless the new interval
+covers the whole range. Otherwise record a new range with the
+current timestamp. Include both endpoints and expire after 4,096
+regular samples or on a sample reset. Only the computed comparison
+described above can use this information.
+The stride charge keeps its ordinary 32 KiB check.
 
 For each qualifying step, let `s` be the byte distance clamped to
 `[32, 4096]`. Sum `16 * (min(s, 128) - 32) + (s - 32) // 2` over

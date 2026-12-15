@@ -397,6 +397,12 @@ enum {
    * address. A nonzero scale in the high two bits indicates a loaded
    * base plus an entry index. Preserve any second-field table tag. */
   ACT_LOOKUP = ACT_DENSE,
+  /* A second stream cannot use the code for a zero-extended
+   * missing base. For a single non-dividing store stream, flag an
+   * exact first address. At a computed comparison with no index,
+   * use the otherwise ignored scale for an exact base. */
+  ACT_FILL = ACT_DENSE << 12,
+  ACT_EXACT_BASE = (STREAM_NULL << ACT_INDEX) | (1u << ACT_SCALE),
   ACT_COMPUTE = 1u << 30, ACT_COST_LIMIT = ACT_ADDRESS_MASK >> ACT_BASE,
   ACT_TABLE = ACT_EXIT | ACT_COMPUTE, ACT_FIRST_STREAM = 0xfffu << 8,
   /* A non-dividing table can use code one for two record bases.
@@ -445,8 +451,11 @@ static uint32_t exit_address(instr_t *branch, instr_t *dependent, bool lone_read
     for (int i = 0; i < instr_num_srcs(prev); ++i) {
       opnd_t src = instr_get_src(prev, i);
       unsigned bits = address_bits(src);
-      if (bits && !(bits & activity_reg_bit(DR_REG_RSP)))
+      if (bits && !(bits & activity_reg_bit(DR_REG_RSP))) {
+        if (lone_read && !divided && opnd_get_index(src) == DR_REG_NULL && !opnd_get_disp(src))
+          return ACT_EXIT | (address_reg(opnd_get_base(src)) << ACT_BASE) | ACT_EXACT_BASE;
         return ACT_EXIT | activity_address(src);
+      }
     }
     /* Also recognize a split load and comparison after division.
      * The comparison must read the exact destination and the load
@@ -1562,6 +1571,21 @@ static unsigned loop_operands(instrlist_t *bb, unsigned modified) {
   return ACT_REGISTER_LOOP | (first << ACT_BASE) | (second << ACT_INDEX);
 }
 
+/* Non-temporal and masked stores do not imply the same reuse. */
+static bool cacheable_store(int op) {
+  switch (op) {
+  case OP_mov_st: case OP_movd: case OP_movq:
+  case OP_movss: case OP_movsd: case OP_movups: case OP_movupd:
+  case OP_movaps: case OP_movapd: case OP_movdqa: case OP_movdqu:
+  case OP_vmovd: case OP_vmovq: case OP_vmovss: case OP_vmovsd:
+  case OP_vmovups: case OP_vmovupd: case OP_vmovaps: case OP_vmovapd:
+  case OP_vmovdqa: case OP_vmovdqu:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /* The low byte of a short block's read word holds the number of reads
  * or a comparison, read pair or indexed update tag. Two
  * 12-bit stream descriptors fit above it.
@@ -2231,6 +2255,20 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
       count < ACT_BRANCH_WINDOW && modified != UINT32_MAX && !partial &&
       !*loads && !indirect && address == ACT_NO_ADDRESS)
     *loads = loop_operands(bb, modified);
+  /* A motion proxy can omit a fixed displacement or lose a
+   * component to a reload. Anchor a range only at a real store
+   * through entry registers, before any instruction can change them. */
+  if (streams && target == first_pc && !divs && !indirect && stores &&
+      (*loads & ACT_FIRST_STREAM) && !(*loads & ~ACT_FIRST_STREAM)) {
+    instr_t *first = instrlist_first_app(bb);
+    if (cacheable_store(instr_get_opcode(first)) && instr_writes_memory(first) &&
+        instr_num_srcs(first) == 1 && instr_num_dsts(first) == 1) {
+      opnd_t dst = instr_get_dst(first, 0);
+      unsigned bits = address_bits(dst);
+      if ((bits & modified) && !(bits & activity_reg_bit(DR_REG_RSP)) && !opnd_get_disp(dst))
+        *loads |= ACT_FILL;
+    }
+  }
   return ACT_TAG | (unsigned)count | (conditional ? ACT_BRANCH : 0) |
          ((divs > 3 ? 3 : divs) << ACT_DIV) | ((indirect > 3 ? 3 : indirect) << ACT_INDIRECT) |
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;

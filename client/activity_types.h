@@ -195,6 +195,8 @@ typedef struct {
    * serialize register values, PCs or derived addresses. */
   app_pc stream_pc;
   uint64_t stream_base[2], stream_step[2];
+  uint64_t fill_from, fill_lo, fill_hi, fill_tick, fill_entry;
+  unsigned fill_gap;
   uint32_t stream_word, completed_stream;
   uint64_t stream_tick;
   uint16_t stream_room;

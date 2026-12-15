@@ -1933,6 +1933,8 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             d.activity.pending = ENTRY_PC;
             d.activity.guard_sites = 4;
             d.activity.link.site.pc = ENTRY_PC;
+            d.activity.fill_tick = 1;
+            d.activity.completed_stream = 1;
             d.activity.fragment_head.pc = ENTRY_PC;
             d.activity.variable_fragment = true;
             d.activity.traversal = true;
@@ -1970,6 +1972,7 @@ static void sweep_tls_relocation(void *ctx, byte *code, byte *end, byte *copy, b
             assert(!d.activity.regular_branch && !d.activity.candidate_periods);
             assert(!d.activity.periodic_pending && !d.activity.period.pc && !d.activity.division.pc);
             assert(!d.activity.companion.pc && !d.activity.link.site.pc);
+            assert(!d.activity.fill_tick && !d.activity.completed_stream);
             assert(!d.activity.probe.gap && !d.activity.probe.value && !d.activity.probe.pc);
             assert(d.instructions == (stop < end ? 4100u : 4100u + count));
             if (stop < end)
@@ -5053,6 +5056,117 @@ static void check_adjacent_jumps(byte *routine) {
     }
 }
 
+/* The displacement must agree with the dynamic instruction count,
+ * including direction. Never let an address wrap bridge two areas. */
+static void check_fill_extent(void) {
+    activity_state_t s = {.stream_count = 8, .fill_gap = 4096, .sum.blocks = 1};
+    s.fill_from = 8192;
+    s.stream_base[0] = 8192 + 32768;
+    extend_fill(&s, (uint64_t)-64, 64);
+    assert(!s.fill_tick);
+    --s.fill_gap;
+    extend_fill(&s, 64, 64);
+    assert(!s.fill_tick);
+    ++s.fill_gap;
+    extend_fill(&s, 128, 128);
+    assert(!s.fill_tick);
+    extend_fill(&s, 64, 64);
+    assert(recent_fill(&s, 8192));
+    assert(!recent_fill(&s, 8191) && !recent_fill(&s, 8192 + 32769));
+    s.fill_from = s.stream_base[0];
+    s.stream_base[0] = 8192;
+    ++s.sum.blocks;
+    extend_fill(&s, -64, 64);
+    assert(s.fill_tick == 2);
+    /* A second pass over a short prefix must not keep the whole
+     * range alive. It can start a new, smaller range after expiry. */
+    ++s.sum.blocks;
+    s.fill_gap = 2048;
+    s.fill_from = 8192;
+    s.stream_base[0] = 8192 + 16384;
+    extend_fill(&s, 64, 64);
+    assert(s.fill_tick == 2);
+    s.sum.blocks = 2 + REGION_SETS * REGION_WAYS;
+    assert(recent_fill(&s, 8192 + 32768));
+    ++s.sum.blocks;
+    assert(!recent_fill(&s, 8192 + 32768));
+    extend_fill(&s, 64, 64);
+    assert(recent_fill(&s, 8192) && !recent_fill(&s, 8192 + 32768));
+    ++s.sum.blocks;
+    s.fill_from = s.stream_base[0];
+    s.stream_base[0] = 8192 + 32768;
+    extend_fill(&s, 64, 64);
+    assert(recent_fill(&s, 8192) && recent_fill(&s, 8192 + 32768));
+    assert(s.fill_tick + 1 == s.sum.blocks);
+    s.fill_gap = 4096;
+    s.fill_from = UINT64_MAX - 32767;
+    s.stream_base[0] = 0;
+    extend_fill(&s, 64, 64);
+    assert(!recent_fill(&s, 0));
+    s.fill_from = 0;
+    s.stream_base[0] = 257 * 512;
+    extend_fill(&s, 257, 257);
+    assert(!recent_fill(&s, 0));
+    for (unsigned n = 7; n <= 10; ++n) {
+        activity_state_t p = {.stream_count = n, .sum.blocks = 1};
+        p.fill_gap = 4096 / n * n;
+        p.stream_base[0] = 64 * (4096 / n);
+        extend_fill(&p, 64, 64);
+        assert(recent_fill(&p, 0) && recent_fill(&p, p.stream_base[0]));
+    }
+}
+
+/* The write range can only shorten a distant comparison. It cannot
+ * turn an update or a comparison on an unrelated page into a hit. */
+static void check_fill_comparisons(byte *routine) {
+    enum { WARM, BOUNDARY, LARGER, DISPLACED, UPDATE, UNSEEN, OUTSIDE, EXPIRED, NO_FILL };
+    const unsigned mib = 1u << 20;
+    const uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3;
+    for (unsigned mode = WARM; mode <= NO_FILL; ++mode) {
+        for (unsigned changed = 0; changed < 2; ++changed) {
+            for (unsigned step = 32768; step <= 4 * mib; step *= 2) {
+                activity_tables_t tables = {0};
+                thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
+                reg_t slots[RAW_TLS_LIVE_SLOTS];
+                tls_slots_for(slots, &d, 0, routine);
+                uint32_t addr = (1u << ACT_BASE) | (STREAM_NULL << ACT_INDEX);
+                uint32_t tag = mode == UPDATE ? ACT_EXIT_UPDATE : ACT_EXIT;
+                if (mode != DISPLACED && mode != UPDATE)
+                    addr |= ACT_EXACT_BASE;
+                uint32_t word = tag | addr | 1;
+                slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32;
+                unsigned i = branch_slot(ENTRY_PC), k = ((ptr_uint_t)ENTRY_PC >> 2) % EXIT_SLOTS;
+                tables.history[i].from = ENTRY_PC;
+                tables.history[i].to = ENTRY_PC + 32;
+                activity_state_t *s = &d.activity;
+                unsigned age = REGION_SETS * REGION_WAYS;
+                s->fill_tick = mode == NO_FILL ? 0 : 41;
+                s->sum.blocks = 40 + (mode == EXPIRED ? age + 1 : mode == BOUNDARY ? age : 1);
+                s->fill_lo = mib;
+                s->fill_hi = s->fill_lo + (mode == LARGER ? 16 : 8) * mib;
+                uint64_t x = mode == UNSEEN ? s->fill_lo - 1 : mode == OUTSIDE ? s->fill_hi : s->fill_lo;
+                tables.exits[k].pc = ENTRY_PC;
+                tables.exits[k].address = x;
+                slots[RAW_TLS_SPILL_RCX] = x + step;
+                s->exit_seen = s->exit_far = 1u << k;
+                observe_activity(&d, desc, ENTRY_PC, true, 3);
+                assert(s->compare_pending == (mode != UPDATE));
+                observe_activity(&d, 0, ENTRY_PC + (changed ? 64 : 32), false, 1);
+                unsigned cycles = step >= 4 * mib ? 128 : step >= mib ? 64 : step >= mib / 2 ? 32 : 16;
+                if (mode == WARM || mode == BOUNDARY)
+                    cycles = 16;
+                if (mode == LARGER && cycles > 32)
+                    cycles = 32;
+                unsigned delay = (16 * (cycles - 16) + 1) / 3;
+                if (changed && mode != UPDATE)
+                    delay += 48;  /* The separate 12 - n branch cost survives. */
+                assert(s->sum.pressure_x128 == PRESSURE_LIMIT && s->sum.changes == changed);
+                assert(s->sum.load_delay_x4 == delay);
+            }
+        }
+    }
+}
+
 /* A memory update may precede an unrelated branch on a register.
  * Preserve the memory observation without treating it as CMP. */
 static void check_exit_update_tag(void *ctx) {
@@ -5073,7 +5187,8 @@ static void check_exit_update_tag(void *ctx) {
         uint32_t word;
         uint32_t desc = activity_tag(ctx, bb, 3 + update, ENTRY_PC, true, &word);
         assert((desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS);
-        assert(word == ((update ? ACT_EXIT_UPDATE : ACT_EXIT) | activity_address(cell) | 1u));
+        uint32_t cmp = ACT_EXIT | ACT_EXACT_BASE;
+        assert(word == ((update ? ACT_EXIT_UPDATE : cmp) | activity_address(cell) | 1u));
         assert(computed_compare(word) == !update);
         instrlist_clear_and_destroy(ctx, bb);
     }
@@ -8509,6 +8624,8 @@ static void check_tls_live_entries(void *ctx) {
     check_unkeyed_samples(routine);
     check_adjacent_jumps(routine);
     check_exit_update_tag(ctx);
+    check_fill_extent();
+    check_fill_comparisons(routine);
     check_straight_guards(routine);
     check_comparison_window(routine);
     check_exit_samples(routine);

@@ -1615,14 +1615,55 @@ SCALAR static uint64_t stream_distance(uint64_t a, uint64_t b) {
   return a - b < b - a ? a - b : b - a;
 }
 
+SCALAR static inline bool recent_fill(const activity_state_t *s, uint64_t value) {
+  return s->fill_tick && s->sum.blocks - s->fill_tick <= REGION_SETS * REGION_WAYS &&
+         value >= s->fill_lo && value <= s->fill_hi;
+}
+
+/* A single write-only stream can allocate pages between samples.
+ * Match the local stride at both ends and the exact displacement
+ * over all intervening instructions. Skipped samples, wraps and
+ * changes of direction cannot extend the run. */
+SCALAR static void extend_fill(activity_state_t *s, uint64_t step, uint64_t bytes) {
+  unsigned n = s->stream_count;
+  if (!s->fill_gap || bytes > 256 || s->fill_gap % n)
+    return;
+  uint64_t from = s->fill_from, to = s->stream_base[0];
+  uint64_t lo = from < to ? from : to, hi = from < to ? to : from;
+  if ((to < from) != !!(step >> 63) || hi - lo != bytes * (s->fill_gap / n))
+    return;
+  /* Extending a sweep or touching just part of it cannot refresh
+   * the oldest addresses. Only restart the clock on full coverage. */
+  if ((recent_fill(s, from) || recent_fill(s, to)) && (lo > s->fill_lo || hi < s->fill_hi)) {
+    if (lo < s->fill_lo)
+      s->fill_lo = lo;
+    if (hi > s->fill_hi)
+      s->fill_hi = hi;
+    return;
+  }
+  s->fill_lo = lo;
+  s->fill_hi = hi;
+  s->fill_tick = s->sum.blocks;
+}
+
 /* Allow non-stream blocks between two observations of the same loop,
  * for up to eight sample intervals. A large stride in a small ring
  * need not leave the hot working set. */
 SCALAR static void start_stream(thread_data_t *d, app_pc pc, uint32_t word, unsigned count,
-                                unsigned room) {
+                                unsigned room, bool fill) {
   activity_state_t *s = &d->activity;
   bool previous = pc == s->stream_pc && word == s->completed_stream &&
                   count == s->stream_count && s->sum.blocks - s->stream_tick <= 8;
+  s->fill_gap = 0;
+  if (fill) {
+    uint64_t elapsed = d->instructions - s->fill_entry;
+    if (previous && s->fill_entry && s->sum.blocks - s->stream_tick == 1 && elapsed <= UINT32_MAX) {
+      s->fill_from = s->stream_base[0];
+      s->fill_gap = (unsigned)elapsed;
+    }
+    s->fill_entry = d->instructions;
+  } else
+    s->fill_entry = 0;
   s->completed_stream = 0;
   s->stream_tick = s->sum.blocks;
   s->stream_active = 0;
@@ -1696,6 +1737,8 @@ SCALAR static void finish_stream(thread_data_t *d) {
       s->sum.pressure_x128 += due;
       s->stream_room -= due;
     }
+    if (!i && write && s->fill_gap && step == old_step && delta > 32)
+      extend_fill(s, step, delta);
     /* A sparse read can advance by varying amounts. Require two large
      * steps in the same direction. Write-only loops need a fixed step. */
     if (!(s->stream_active & (1u << i)) || stream_distance(old_step, 0) <= 32 ||
@@ -1826,7 +1869,8 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   bool scatter = scatter_sample(word);
   bool select = select_sample(word);
   bool table = !both && !select && (word & ACT_TABLE) == ACT_TABLE;
-  uint64_t distance = stream_distance(value, s->tables->exits[slot].address);
+  uint64_t previous = s->tables->exits[slot].address;
+  uint64_t distance = stream_distance(value, previous);
   bool same = (s->exit_seen & bit) && s->tables->exits[slot].pc == pc;
   s->tables->exits[slot].address = value;
   if (both) {
@@ -1866,6 +1910,16 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
     }
     if (cold && far && (s->exit_far & bit) && distance >= 524288) {
       unsigned cycles = distance >= 4194304 ? 128 : distance >= 1048576 ? 64 : 32;
+      /* A cold sample within a recently swept range can still
+       * miss. Limit its delay by the area, retaining the existing
+       * page, branch and short-distance allowances. Only an exact
+       * base-only comparison may share a write range. */
+      if (s->compare_pending && (word & (63u << ACT_INDEX)) == ACT_EXACT_BASE &&
+          recent_fill(s, value) && recent_fill(s, previous)) {
+        uint64_t bound = (s->fill_hi - s->fill_lo) / 524288;
+        if (cycles > bound)
+          cycles = bound < 16 ? 16 : (unsigned)bound;
+      }
       add_load_delay(s, table ? cycles : cycles - 16, s->deferred_count);
     }
   }
@@ -3558,6 +3612,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     word = ACT_EXIT | (word & ACT_ADDRESS_MASK) | 1u;
   if (count <= 7 && !divides_in(desc) && forward_read(word))
     word = 1;
+  bool fill = count <= 255 && (word & ~ACT_FIRST_STREAM) == ACT_FILL &&
+              (word & ACT_FIRST_STREAM) && !divides_in(desc);
+  if (fill)
+    word &= ACT_FIRST_STREAM;
   unsigned split = 0;
   bool exchange = count == 5 && ((desc >> ACT_DIV) & 3) == 1;
   if (count <= 255 && (desc & ACT_BRANCH) && guarded_compute(word) &&
@@ -3923,7 +3981,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   /* A full pressure budget must not suppress address observations. */
   if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH)) {
-    start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure);
+    start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure, fill);
     s->stream_needs_address = no_address;
   } else {
     s->stream_word = 0;
@@ -5321,6 +5379,7 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.link.site.pc = NULL;
   d->activity.stream_word = 0;
   d->activity.completed_stream = 0;
+  d->activity.fill_tick = 0;
   d->activity.exit_word = 0;
   d->activity.base_desc = 0;
   d->activity.traversal = false;

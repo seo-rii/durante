@@ -248,6 +248,15 @@ stride within a few pages from a longer sweep. Keep both expressions
 current even when the first misses. The extra history never increments
 the ordinary address or region counters.
 
+A single write stream can also explain why a later memory comparison
+sees a new page in its own history. Start from an ordinary MOV store
+with a known entry address and no displacement. Confirm the same step at two
+consecutive samples and require the instruction count to account for
+the whole movement. Remember just the most recent range. A short
+computed comparison using a single base and no displacement can cap
+the extra delay inside it. This does not change the store's own cost,
+the history insertion or the charge for a changing branch.
+
 If no moving expression is encoded, a SIMD read that feeds a store
 back to the same operand can describe a dependency across updates.
 The sampler follows the low 128 bits and the upper part separately.
