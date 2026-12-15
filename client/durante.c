@@ -1918,11 +1918,15 @@ SCALAR static bool finish_exit_address(thread_data_t *d, app_pc pc) {
   } else if (!paired && !scatter && !select && !vector && !s->exit_divides &&
       (table ? s->lookup_active : (word & 255) == 1)) {
     bool cold = comparison_page(s->tables, value);
-    /* A computed comparison can alternate between a few distant
-     * hot pages. Keep the outcome allowance even on a page hit. */
+    /* Repeated addresses alone do not imply hot data. For two
+     * exact addresses in a recent fill, a page hit and a move below
+     * the first cold-delay threshold may drop the motion charge.
+     * A changing branch still gets its own allowance. */
     if (s->compare_pending && !cold) {
       branch_slot_t *h = &s->tables->history[branch_slot(pc)];
-      if (s->periodic_pending || (h->from == pc && h->streak >= 16))
+      if (s->periodic_pending || (h->from == pc && h->streak >= 16) ||
+          (pair && distance < 524288 && (word & (63u << ACT_INDEX)) == ACT_EXACT_BASE &&
+           recent_fill(s, previous) && recent_fill(s, value)))
         pair = false;
     }
     if (cold && far && (s->exit_far & bit) && distance >= 524288) {

@@ -5153,9 +5153,12 @@ static void check_fill_comparisons(byte *routine) {
     enum { WARM, BOUNDARY, LARGER, DISPLACED, UPDATE, UNSEEN, OUTSIDE, EXPIRED, NO_FILL };
     const unsigned mib = 1u << 20;
     const uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3;
+    const unsigned steps[] = {32768, 65536, mib / 4, mib / 2 - 1, mib / 2, mib, 2 * mib, 4 * mib};
     for (unsigned mode = WARM; mode <= NO_FILL; ++mode) {
-        for (unsigned changed = 0; changed < 2; ++changed) {
-            for (unsigned step = 32768; step <= 4 * mib; step *= 2) {
+        for (unsigned setup = 0; setup < 4; ++setup) {
+            unsigned changed = setup & 1, cached = setup & 2;
+            for (unsigned j = 0; j < sizeof(steps) / sizeof(steps[0]); ++j) {
+                unsigned step = steps[j];
                 activity_tables_t tables = {0};
                 thread_data_t d = {.activity.tables = &tables, .locality.phase = 1};
                 reg_t slots[RAW_TLS_LIVE_SLOTS];
@@ -5179,6 +5182,8 @@ static void check_fill_comparisons(byte *routine) {
                 tables.exits[k].pc = ENTRY_PC;
                 tables.exits[k].address = x;
                 slots[RAW_TLS_SPILL_RCX] = x + step;
+                if (cached)
+                    assert(comparison_page(&tables, x + step));
                 s->exit_seen = s->exit_far = 1u << k;
                 observe_activity(&d, desc, ENTRY_PC, true, 3);
                 assert(s->compare_pending == (mode != UPDATE));
@@ -5188,10 +5193,15 @@ static void check_fill_comparisons(byte *routine) {
                     cycles = 16;
                 if (mode == LARGER && cycles > 32)
                     cycles = 32;
-                unsigned delay = (16 * (cycles - 16) + 1) / 3;
-                if (changed && mode != UPDATE)
-                    delay += 48;  /* The separate 12 - n branch cost survives. */
-                assert(s->sum.pressure_x128 == PRESSURE_LIMIT && s->sum.changes == changed);
+                bool local = cached && step < mib / 2 &&
+                             (mode == WARM || mode == BOUNDARY || mode == LARGER);
+                unsigned delay = cached ? 0 : (16 * (cycles - 16) + 1) / 3;
+                if (changed && mode != UPDATE && !local)
+                    delay += 48;
+                /* When no wait consumes the pressure budget, charge
+                 * the changing branch there instead of in load delay. */
+                unsigned pressure = local ? 128 + (changed ? 1536 : 0) : PRESSURE_LIMIT;
+                assert(s->sum.pressure_x128 == pressure && s->sum.changes == changed);
                 assert(s->sum.load_delay_x4 == delay);
             }
         }
@@ -5200,6 +5210,30 @@ static void check_fill_comparisons(byte *routine) {
 
 /* A memory update may precede an unrelated branch on a register.
  * Preserve the memory observation without treating it as CMP. */
+/* A SIB without an index can carry ignored scale bits. Only a true
+ * zero-displacement base may acquire the fill-comparison tag. */
+static void check_comparison_base(void *ctx) {
+    byte code[][4] = {
+        {0x39, 0x00},               /* (%rax) */
+        {0x39, 0x04, 0x60},         /* (%rax) with ignored scale */
+        {0x39, 0x40, 0x04},         /* 4(%rax) */
+        {0x39, 0x44, 0x60, 0x04},   /* 4(%rax) with ignored scale */
+        {0x39, 0x04, 0x50},         /* (%rax,%rdx,2) */
+    };
+    for (unsigned i = 0; i < sizeof(code) / sizeof(code[0]); ++i) {
+        instrlist_t *bb = instrlist_create(ctx);
+        instr_t *cmp = instr_create(ctx);
+        assert(decode(ctx, code[i], cmp) && instr_get_opcode(cmp) == OP_cmp);
+        instrlist_append(bb, cmp);
+        instr_t *branch = INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 32));
+        instrlist_append(bb, branch);
+        uint32_t word = exit_address(branch, NULL, true, false, false);
+        assert(word & ACT_EXIT);
+        assert(((word & (63u << ACT_INDEX)) == ACT_EXACT_BASE) == (i < 2));
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 static void check_exit_update_tag(void *ctx) {
     for (unsigned update = 0; update <= 1; ++update) {
         instrlist_t *bb = instrlist_create(ctx);
@@ -8655,6 +8689,7 @@ static void check_tls_live_entries(void *ctx) {
     check_comparison_keys(ctx);
     check_unkeyed_samples(routine);
     check_adjacent_jumps(routine);
+    check_comparison_base(ctx);
     check_exit_update_tag(ctx);
     check_fill_extent();
     check_fill_comparisons(routine);

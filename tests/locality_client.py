@@ -3764,6 +3764,86 @@ table:
             raise ValueError(f"fill-compare length {n} unexpected delays {delays}")
 
 
+def check_filled_page_hits(args, root):
+    # Four addresses, many revisits and varying branch decisions. Both
+    # sides read zeros. Only the first table was filled by the guest.
+    size, visits = 2 << 20, 1 << 18
+    fills = size // 64
+    # Of 175 comparison samples, 91 change outcome and no streak
+    # exceeds six. For each shift count the hits with two consecutive
+    # far moves and a last move below 512 KiB, the subset that changed
+    # branch, and any cold delay on the unfilled control.
+    for gap, hits, changes, cold in (
+        (13, 0, 0, 0), (14, 23, 7, 0), (15, 94, 51, 0),
+        (17, 94, 51, 0), (18, 43, 27, 85), (19, 0, 0, 341),
+    ):
+        measured = {}
+        for kind in ("covered", "outside", "displaced"):
+            operand = "4(%r11)" if kind == "displaced" else "(%r11)"
+            start = size // 8 + (size if kind == "outside" else 0)
+            name = f"filled-hits-{kind}-{gap}"
+            binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %rdi
+    mov ${fills}, %edx
+    jmp fill
+fill:
+    movb $0, (%rdi)
+    nop
+    nop
+    nop
+    add $64, %rdi
+    dec %edx
+    jnz fill
+    lea table+{start}(%rip), %r14
+    mov $16777259, %r9d
+    mov ${visits}, %esi
+    jmp draw
+draw:
+    imul $1664525, %r9d, %r9d
+    add $1013904223, %r9d
+    mov %r9d, %edx
+    shr $31, %edx
+    mov %r9d, %r10d
+    shr $12, %r10d
+    and $3, %r10d
+    shl ${gap}, %r10d
+    jmp probe
+probe:
+    lea (%r14,%r10), %r11
+    cmpb %dl, {operand}
+    jne other
+    nop
+    jmp next
+other:
+    nop
+    jmp next
+next:
+    dec %esi
+    jnz draw
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {2 * size}
+""")
+            measured[kind] = check_modes(args, name, binary, 10 + 7 * fills + 16 * visits)["activity"]
+        expected = measured["outside"].copy()
+        if expected != measured["displaced"] or expected["changes"] != 91:
+            raise ValueError(f"filled comparison controls at shift {gap}: {measured}")
+        # A changing branch gets 12 cycles back when its comparison
+        # wait disappears. Remove the corresponding three-instruction
+        # overflow and the cold delay hidden inside a recent fill.
+        expected["pressure_x128"] -= (2048 - 128) * hits - 1536 * changes
+        expected["load_delay_x4"] -= 48 * changes + cold
+        if measured["covered"] != expected:
+            raise ValueError(f"filled comparison shift {gap}: expected {expected}, got {measured['covered']}")
+
+
 def check_store_pages(args, root):
     rounds = 1 << 21
     instructions = 7 + 7 * rounds
@@ -3932,6 +4012,7 @@ def main():
         check_dense_writes(args, Path(tmp))
         check_store_pages(args, Path(tmp))
         check_fill_comparisons(args, Path(tmp))
+        check_filled_page_hits(args, Path(tmp))
         check_tree(args, Path(tmp))
         binary = emulated_fixture(Path(tmp))
         sample = check_modes(args, "emulated", binary, 8 + 6 * 65536, profile=True)["locality"]

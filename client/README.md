@@ -254,8 +254,10 @@ with a known entry address and no displacement. Confirm the same step at two
 consecutive samples and require the instruction count to account for
 the whole movement. Remember just the most recent range. A short
 computed comparison using a single base and no displacement can cap
-the extra delay inside it. This does not change the store's own cost,
-the history insertion or the charge for a changing branch.
+the extra delay inside it. On a comparison page hit with both addresses
+inside the range, a last move below 512 KiB can also avoid a movement
+charge. The store's cost, history insertion and allowance for a change
+of branch remain the same.
 
 If no moving expression is encoded, a SIMD read that feeds a store
 back to the same operand can describe a dependency across updates.

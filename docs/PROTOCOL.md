@@ -1102,8 +1102,11 @@ use this reduction.
 A single computed comparison feeding a short branch can alternate
 between distant keys already present in this history. On a page hit,
 omit its movement charge for a recognized periodic outcome or after
-16 observed transitions to the same successor. A changed outcome
-still has its own test. This allowance does not apply to a new page.
+16 observed transitions to the same successor. Also omit that charge
+on a hit if both exact base addresses are in the recent range of
+stores described above and the last move is below 512 KiB. Preserve
+the separate allowance for a changing branch. A new page still pays
+the full movement charge.
 
 For two scalar MOVs using distinct record bases derived from scaled
 loaded values, the third check can observe two pages at once. Require
