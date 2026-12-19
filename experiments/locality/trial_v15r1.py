@@ -187,9 +187,11 @@ def outside_bands(timings):
     return result
 
 
-def changes(before, after, clocks, *, clients=("v15", "v15r1")):
+def changes(before, after, clocks, *, clients=("v15", "v15r1"), previous_clocks=None):
     """Count corrections and regressions on identical held-out votes using each CPU's first report."""
-    require(before.keys() == after.keys() == clocks.keys(), "different comparison folds")
+    if previous_clocks is None:
+        previous_clocks = clocks
+    require(before.keys() == after.keys() == clocks.keys() == previous_clocks.keys(), "different comparison folds")
     totals = {cpu: Counter(corrected=0, regressed=0, still_wrong=0, still_correct=0) for cpu in worker.CPUS}
     problems = defaultdict(Counter)
     old_client, new_client = clients
@@ -199,7 +201,7 @@ def changes(before, after, clocks, *, clients=("v15", "v15r1")):
         previous = before[key]
         require(previous["specs"] == group["specs"] and previous["cells"] == group["cells"],
                 "different comparison targets")
-        clock = clocks[key][1]
+        old_clock, clock = previous_clocks[key][1], clocks[key][1]
         for (i, ms), cell in group["cells"].items():
             target = trial_submissions.reference([cell])
             if target is None:
@@ -209,7 +211,8 @@ def changes(before, after, clocks, *, clients=("v15", "v15r1")):
             limit = ms * projection.MS
             for cpu in worker.CPUS:
                 index = problem, spec["label"], cpu
-                old_ns, new_ns = (clock.project(*g["samples"][index][0], ticks=model.TICKS) for g in (previous, group))
+                old_ns = old_clock.project(*previous["samples"][index][0], ticks=model.TICKS)
+                new_ns = clock.project(*group["samples"][index][0], ticks=model.TICKS)
                 timings[old_client][cpu].append((old_ns, limit, target))
                 timings[new_client][cpu].append((new_ns, limit, target))
                 old, new = old_ns > limit, new_ns > limit
@@ -244,12 +247,16 @@ def follow_errors(errors, after, clocks, clients):
     return rows
 
 
-def compare(before, after, clocks, *, clients=("v15", "v15r1"), arms=("installed", "installed")):
+def compare(before, after, clocks, *, clients=("v15", "v15r1"), arms=("installed", "installed"),
+            previous_clocks=None):
     """Installed runs have separate archives. Paired direct runs share one panel with two arms."""
     old_client, new_client = clients
-    transitions = changes(before, after, clocks, clients=clients)
-    old, new = (projection.evaluate(((g, clocks[k]) for k, g in groups.items()), arm)
-                for groups, arm in zip((before, after), arms, strict=True))
+    if previous_clocks is None:
+        previous_clocks = clocks
+    transitions = changes(before, after, clocks, clients=clients, previous_clocks=previous_clocks)
+    old_arm, new_arm = arms
+    old = projection.evaluate(((g, previous_clocks[k]) for k, g in before.items()), old_arm)
+    new = projection.evaluate(((g, clocks[k]) for k, g in after.items()), new_arm)
     for cpu, counts in transitions["by_cpu"].items():
         for result, field in ((old, "regressed"), (new, "corrected")):
             stats = result["decisions"][f"projected_cpu{cpu}"]

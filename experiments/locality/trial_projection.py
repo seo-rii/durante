@@ -244,7 +244,7 @@ def unseen_results(group, full, frozen):
     return evaluate([(control, full)], "base"), evaluate([(group, full)])
 
 
-def installed_groups(groups, measured, frozen, *, client=model.NEW_CLIENT):
+def installed_groups(groups, measured, frozen, *, client=model.NEW_CLIENT, contributions=worker_clock.contributions):
     """Align validated ordinary receipts by request hash, preserving each CPU's acquisition order."""
     specs = [s for group in groups.values() for s in group["specs"]]
     requests = {s["packet"]: s for s in specs}
@@ -257,7 +257,7 @@ def installed_groups(groups, measured, frozen, *, client=model.NEW_CLIENT):
             spec = requests.get(row["packet"])
             require(spec and model.exact_object({k: row[k] for k in spec}, spec), "different installed packet")
             features = model.features(row)
-            sample = model.estimate_ns(features, frozen), *worker_clock.contributions(features, frozen["prices"])
+            sample = model.estimate_ns(features, frozen), *contributions(features, frozen["prices"])
             work = row["instructions"] + row["movs_bytes"] + row["stos_bytes"]
             runs[row["packet"], cpu].append((work, sample, row["cpu_ns"]))
             cost += row["cpu_ns"]
