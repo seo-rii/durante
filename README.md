@@ -82,6 +82,12 @@ a thread-synchronization correction originally reported by the AArch64
 `api.detach_state` test. Durante's Java comparison is documented separately in
 [isolated runtime qualification](docs/ISOLATED_RUNTIMES.md#upstream-runtime-correction).
 
+When a fixed-address ELF executable spans more than the address-space limit,
+early injection can reserve its individual load segments without reserving the
+gaps. Run `python3 tests/sparse_exe.py --sdk toolkit/sdk/DynamoRIO-Linux-11.3.0-1
+--output-dir .results/sparse-exe` to check distant file-backed and BSS segments
+under a 1 GiB limit. Add `--engine-debug` for the debug core.
+
 The counter requires Durante's private replay ABI 1 in the prepared runtime.
 Rebuild the SDK, client and CLI together when updating: an old/stock core cannot
 load this client, and isolate rejects a missing or different replay-patch digest.
@@ -352,12 +358,14 @@ python3 tests/close_range.py \
   --runner-bin target/release/durante --output-dir .results/close-range
 ```
 
-Additional blocking-read diagnostics reproduce two existing signal limitations
-with both stock and patched runtimes: an ignored signal can expose `EINTR`, and
-`sigpending()` can omit a signal held in DynamoRIO's pending queue. A separate
-plain-fork diagnostic also trips the debug runtime's child memory-leak check.
-These paths remain unqualified; complete work records alone do not establish
-application signal-semantics compatibility.
+The signal cases compare separate and duplicated `signalfd` readers, mask
+updates and thread-local range closes. They also check that `sigpending` sees
+blocked signals held by the runtime on the calling thread, that `sigtimedwait`
+consumes already queued signals in order for a given signal number, and that an
+ignored signal leaves a blocking read intact with live accounting enabled.
+This coverage excludes cross-thread waits and partially overlapping signal
+masks. A separate plain-fork diagnostic still needs qualification for the
+debug runtime's child memory-leak check.
 
 Observed signals are reported as `quality: signals_observed`. A whole basic block
 is charged at entry, so signal delivery can charge an unexecuted tail. This is
