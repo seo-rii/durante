@@ -19,6 +19,7 @@ ACTION is one of
   --device[-long|-clang|-window|-memory] --device-limits[-long|-clang|-window|-memory]
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
+  --v15r1-GROUP                GROUP = native|unseen|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
 EOF
@@ -30,6 +31,7 @@ if [[ ! ${4:-} =~ ^[0-9]+$ ]] ||
     usage
 fi
 cpu=$4
+worker_tag=durante_v15
 page_policy=
 if [[ $# == 7 ]]; then
     flags=()
@@ -56,6 +58,11 @@ if [[ $# == 7 ]]; then
         --package-native|--package-metered)
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
+        --v15r1-*)
+            if [[ ! $6 =~ ^--v15r1-(native|unseen|$installed)$ ]]; then usage; fi
+            worker_tag=durante_v15r1
+            study=${6#--}; checker=trial_v15r1; flags=(--cpu "$cpu" --group "${6#--v15r1-}")
+            if [[ $6 == --v15r1-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;
         --device-limits|--device-limits-long|--device-limits-clang|--device-limits-window|--device-limits-memory)
             study=device-limits; checker=device_limits; flags=(--cpu "$cpu"); capture=--capture-fixed
             if [[ $6 != --device-limits ]]; then flags+=("--${6#--device-limits-}"); fi ;;
@@ -88,16 +95,18 @@ image=$(docker image inspect --format '{{.Id}}' "$3")
 out=$(realpath -m "$5")
 cd "$(dirname "$0")/../.."
 export OPENBLAS_NUM_THREADS=1
-python3 -B - "$install_dir" <<'PY'
+python3 -B - "$install_dir" "$worker_tag" <<'PY'
 from pathlib import Path
 import sys
 
-from experiments.locality import benchmark, revision
+from experiments.locality import benchmark, default_model as model, revision
 
 root = Path(sys.argv[1])
 paths = {"client": "lib/libdurante.so", "drrun": "dynamorio/bin64/drrun",
          "core": "dynamorio/lib64/release/libdynamorio.so"}
 expected = revision.engine()
+if sys.argv[2] == "durante_v15r1":
+    expected.update(client=model.R1_CLIENT, core=model.R1_CORE)
 for key, path in paths.items():
     if benchmark.sha((root / path).read_bytes()) != expected[key]:
         raise SystemExit("unexpected " + key + " binary")
@@ -140,10 +149,22 @@ fi
     export CGO_ENABLED=0 GOPROXY=off
     go version
     go build -mod=readonly -buildvcs=false -trimpath \
-        -tags durante_v15 -o "$out/server" ./cmd/server
+        -tags "$worker_tag" -o "$out/server" ./cmd/server
 )
 # The unprivileged sandbox helper re-execs the server. The enclosing
 # host directory remains private, with only individual files mounted.
+if [[ $worker_tag == durante_v15r1 ]]; then
+    python3 -B - "$out/server" <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+from experiments.locality.trial_v15r1 import SERVER
+
+if sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != SERVER:
+    raise SystemExit("unexpected v15r1 server")
+PY
+fi
 for name in "${solvers[@]}" server; do
     chmod 755 "$out/$name"
 done
@@ -182,22 +203,17 @@ if [[ $# == 7 ]]; then
     else
         docker run "${opts[@]}" "$image" -I -B -S /check/long_worker.py "$capture" > "$out/registered.jsonl"
     fi
-    registration=()
-    if [[ $study == languages || $study == close || $study == crossover || $study == solver-pairs || $study == solver-matrix || $study == device || $study == device-limits || $study == trial-limits || $study == trial-installed || $study == package-* ]]; then
-        registration=(--requests "$requests")
-    elif [[ $study != worker && $study != nonzero && $study != oracle ]]; then
-        registration=(--reference "$requests.reference")
-    fi
     packer=${study}_replay
-    if [[ $study == languages ]]; then
-        registration+=(--order "${6##*-}")
-    elif [[ $study == device-limits || $study == trial-limits || $study == trial-installed || $study == package-* ]]; then
-        packer=$checker
-    elif [[ $study == recombined ]]; then
-        packer=cutoff_replay
-    elif [[ $study == solver-pairs || $study == solver-matrix ]]; then
-        packer=$checker
-    fi
+    registration=(--reference "$requests.reference")
+    case $study in
+        worker|nonzero|oracle) registration=() ;;
+        languages) registration=(--requests "$requests" --order "${6##*-}") ;;
+        close|crossover|device) registration=(--requests "$requests") ;;
+        device-limits|trial-limits|trial-installed|package-*|v15r1-*|solver-pairs|solver-matrix)
+            registration=(--requests "$requests")
+            packer=$checker ;;
+        recombined) packer=cutoff_replay ;;
+    esac
     python3 -B -m "experiments.locality.$packer" "${flags[@]}" --pack "$out/registered.jsonl" "${registration[@]}" \
         --archive "$out/$study-replay.json.gz" > "$out/$study-replay-scores.json"
     exit

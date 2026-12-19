@@ -22,6 +22,7 @@ class TrialLimits(TestCase):
         parse = r"""
 docker() {
     if [[ -n $page_policy ]]; then printf '%s\n' "$page_policy" >&2; fi
+    if [[ $worker_tag != durante_v15 ]]; then printf '%s\n' "$worker_tag" >&2; fi
     printf '%s\n' "$study" "$checker" "$capture" "${flags[@]}" >&2
     return 73
 }
@@ -49,10 +50,21 @@ source "$@"
             with self.subTest(installed=name):
                 self.assertEqual(dispatch(option), (73, ["trial-installed", "trial_installed",
                                                         "--capture-registered", "--cpu", "2", *flags]))
+        for name in ("native", "unseen", *trial_installed.GROUPS):
+            capture = "--capture-fixed" if name == "native" else "--capture-alternating"
+            with self.subTest(v15r1=name):
+                self.assertEqual(dispatch(f"--v15r1-{name}"),
+                                 (73, ["durante_v15r1", f"v15r1-{name}", "trial_v15r1", capture,
+                                       "--cpu", "2", "--group", name]))
+        for name in ("native", "metered"):
+            capture = "--capture-fixed" if name == "native" else "--capture-registered"
+            self.assertEqual(dispatch(f"--package-{name}"),
+                             (73, [f"package-{name}", "trial_package", capture, "--cpu", "2", "--kind", name]))
         for mode in ("default", "small"):
             self.assertEqual(dispatch(f"--density-{mode}"),
                              (73, [mode, "trial-limits", "trial_limits", "--capture-fixed", "--cpu", "2", "--density"]))
-        for option in ("--density-huge", "--trial-installed-unknown", "--trial-installed-", "--unknown-limits",
+        for option in ("--v15r1", "--v15r1-", "--v15r1-unknown", "--v15r1-metered", "--v15r1-access-limits",
+                       "--density-huge", "--trial-installed-unknown", "--trial-installed-", "--unknown-limits",
                        "--trial-limits-extra", "--device-limits-bad"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),

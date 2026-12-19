@@ -18,9 +18,11 @@ class CaptureSelection(TestCase):
         fake.__truediv__.return_value = fake
         fake.read_bytes.return_value = b"server"
         fake.read_text.side_effect = lambda: next(readings)
-        drivers = ("replay_registered", "replay_crossover", "replay_native_clocks", "replay_languages")
+        drivers = ("replay_registered", "replay_crossover", "replay_native_clocks", "replay_languages",
+                   "replay_alternating")
         modes = [
             (dict(registered=True), ("replay_registered", bodies), dict(nonzero=False)),
+            (dict(alternating=True), ("replay_alternating", bodies, 0), {}),
             (dict(nonzero=True), ("replay_registered", bodies), dict(nonzero=True)),
             (dict(crossover=True), ("replay_crossover", bodies), dict(offset=worker.CROSSOVER_START)),
             (dict(solver_pairs=True), ("replay_crossover", bodies), dict(offset=0)),
@@ -56,6 +58,19 @@ class CaptureSelection(TestCase):
             self.assertEqual(handlers["replay_registered"].call_count, 16)
             self.assertEqual(sum(driver.call_count for driver in handlers.values()), 16)
             self.assertEqual(sum(call.kwargs["automatic"] for call in handlers["replay_registered"].call_args_list), 8)
+
+    def test_one_stream_supplies_both_method_orders_without_reusing_receipts(self):
+        lines = b"a\nb\nc\nd\n"
+        for cpu, order in ((0, b"abcdbadc"), (2, b"badcabcd")):
+            observed = []
+            with mock.patch.object(worker, "replay_registered", side_effect=observed.extend):
+                worker.replay_alternating(io.BytesIO(lines), cpu)
+            self.assertEqual(observed, [bytes([letter, 10]) for letter in order])
+        with mock.patch.object(worker, "replay_registered", side_effect=list):
+            with self.assertRaises(ValueError):
+                worker.replay_alternating(io.BytesIO(lines + b"odd\n"), 0)
+        with self.assertRaises(ValueError):
+            worker.replay_alternating(io.BytesIO(lines), 1)
 
 
 class LongWorker(TestCase):

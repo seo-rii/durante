@@ -55,7 +55,7 @@ def measured_work(spec, report, cpu, wall_ms):
     return work
 
 
-def checked_work(spec, row, frozen):
+def checked_work(spec, row, frozen, *, client=model.NEW_CLIENT):
     expected = spec["expected_sha256"]
     status = contest.AC if expected == spec.get("oracle_sha256", expected) else contest.WA
     result = row["result"]
@@ -73,7 +73,8 @@ def checked_work(spec, row, frozen):
     estimate = model.predict(result, frozen)["estimated_cpu_ns"]
     report = result["work_measurement"]
     model.worker_language(spec, report)
-    require(report["installation"]["client_sha256"] == model.NEW_CLIENT, "wrong worker build")
+    require(client in (model.NEW_CLIENT, model.R1_CLIENT)
+            and report["installation"]["client_sha256"] == client, "wrong worker build")
     work = measured_work(spec, report, cpu, wall_ms)
     features = model.features(work)
     require(features == model.report_features(report, frozen["engine"])
@@ -81,12 +82,12 @@ def checked_work(spec, row, frozen):
     return work
 
 
-def checked_receipts(specs, rows, frozen, streams):
+def checked_receipts(specs, rows, frozen, streams, *, client=model.NEW_CLIENT):
     # Outputs and work can repeat. An identical response stream including
     # execution timings cannot establish a separate measurement.
     results = []
     for spec, row in zip(specs, rows, strict=True):
-        results.append(checked_work(spec, row, frozen))
+        results.append(checked_work(spec, row, frozen, client=client))
         stream = row["sse_sha256"]
         require(stream not in streams, "reused worker receipt")
         streams.add(stream)

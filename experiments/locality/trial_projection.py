@@ -244,7 +244,7 @@ def unseen_results(group, full, frozen):
     return evaluate([(control, full)], "base"), evaluate([(group, full)])
 
 
-def installed_groups(groups, measured, frozen):
+def installed_groups(groups, measured, frozen, *, client=model.NEW_CLIENT):
     """Align validated ordinary receipts by request hash, preserving each CPU's acquisition order."""
     specs = [s for group in groups.values() for s in group["specs"]]
     requests = {s["packet"]: s for s in specs}
@@ -291,7 +291,7 @@ def installed_groups(groups, measured, frozen):
     acquisition = dict(completed=completed, native_total_x2_ns=native_x2, first_ns=first, both_ns=both,
                        first_over_native=2 * first / native_x2 if native_x2 else None,
                        mean_over_native=both / native_x2 if native_x2 else None)
-    return results, dict(client=model.NEW_CLIENT, receipts=2 * len(runs), metered_cpu_ns=cost,
+    return results, dict(client=client, receipts=2 * len(runs), metered_cpu_ns=cost,
                          acquisition=acquisition)
 
 

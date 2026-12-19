@@ -186,6 +186,20 @@ def close_requests(body):
     return body, canonical(request)
 
 
+def replay_alternating(bodies, cpu):
+    """Execute two passes over one verified packet stream, reversing adjacent methods."""
+    check(cpu in (0, 2), "unexpected alternating CPU")
+
+    def ordered():
+        for first in (0, 2):
+            bodies.seek(0)
+            it = iter(bodies)
+            for left, right in zip(it, it, strict=True):
+                yield from ((left, right) if first == cpu else (right, left))
+
+    replay_registered(ordered())
+
+
 def replay_registered(bodies, *, nonzero=False, automatic=False):
     """One ordinary HTTP execution per pre-verified packet, without local CPU labels."""
     for i, body in enumerate(bodies):
@@ -372,11 +386,11 @@ def replay_native_clocks(bodies):
 
 
 def capture(*, toolchains=False, registered=False, crossover=False, native_clocks=False, solver_pairs=False,
-            nonzero=False, close=False, languages=None, fixed=None):
+            nonzero=False, close=False, languages=None, fixed=None, alternating=False):
     # No service address, credentials or worker settings are taken from user input.
     root = Path("/check")
     check(HERE == root and len(os.sched_getaffinity(0)) == 1, "run in the dedicated pinned container")
-    registered = (registered or crossover or native_clocks or solver_pairs or nonzero or close
+    registered = (registered or alternating or crossover or native_clocks or solver_pairs or nonzero or close
                   or languages is not None or fixed is not None)
     panel = [] if registered else cases(toolchains=toolchains)
     sources = {} if registered else (TOOLCHAINS if toolchains else LANGUAGES)
@@ -425,6 +439,8 @@ def capture(*, toolchains=False, registered=False, crossover=False, native_clock
                         pairs = [close_requests(line[:-1]) for line in bodies]
                         for index, automatic in close_plan(len(pairs)):
                             replay_registered([pairs[index][automatic] + b"\n"], automatic=automatic)
+                    elif alternating:
+                        replay_alternating(bodies, meta["cpu"])
                     elif languages is not None:
                         replay_languages(bodies, languages == "reverse")
                     elif fixed:
@@ -616,6 +632,7 @@ def main():
     operations.add_argument("--capture", action="store_true")
     operations.add_argument("--capture-toolchains", action="store_true")
     operations.add_argument("--capture-registered", action="store_true")
+    operations.add_argument("--capture-alternating", action="store_true")
     operations.add_argument("--capture-nonzero", action="store_true")
     operations.add_argument("--capture-close", action="store_true")
     operations.add_argument("--capture-crossover", action="store_true")
@@ -630,11 +647,11 @@ def main():
     args = parser.parse_args()
     if (args.capture or args.capture_languages or args.capture_toolchains or args.capture_registered or
             args.capture_nonzero or args.capture_crossover or args.capture_native_clocks or
-            args.capture_solver_pairs or args.capture_close or args.capture_fixed):
+            args.capture_solver_pairs or args.capture_close or args.capture_fixed or args.capture_alternating):
         capture(toolchains=args.capture_toolchains, registered=args.capture_registered,
                 crossover=args.capture_crossover, native_clocks=args.capture_native_clocks,
                 solver_pairs=args.capture_solver_pairs, nonzero=args.capture_nonzero, close=args.capture_close,
-                languages=args.capture_languages, fixed=args.capture_fixed)
+                languages=args.capture_languages, fixed=args.capture_fixed, alternating=args.capture_alternating)
         return
     from . import revision
 

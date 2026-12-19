@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_installed as trial
+from . import long_worker, trial_installed as trial, trial_v15r1
 from collect import Invalid
 
 
@@ -57,9 +57,18 @@ class Installed(TestCase):
                 patch.object(trial.limits, "generate", generate):
             directory = Path(tmp) / "schedules"
             trial.prepare(directory, "access")
+            shared = Path(tmp) / "single.jsonl.gz"
+            trial_v15r1.prepare(shared, "access")
+            with self.assertRaises(FileExistsError):
+                trial_v15r1.prepare(shared, "access")
             for cpu in trial.CPUS:
                 path = directory / f"cpu{cpu}.jsonl.gz"
                 trial.limits.check(path, trial.schedule(cpu, "access"))
+                rows = []
+                with gzip.open(shared, "rb") as packets_in, \
+                        patch.object(long_worker, "replay_registered", side_effect=rows.extend):
+                    long_worker.replay_alternating(packets_in, cpu)
+                self.assertEqual(b"".join(rows), gzip.decompress(path.read_bytes()))
                 with self.assertRaisesRegex(Invalid, "order"):
                     trial.limits.check(path, trial.schedule(2 - cpu, "access"))
 

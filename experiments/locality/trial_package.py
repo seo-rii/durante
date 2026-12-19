@@ -11,6 +11,7 @@ from collect import require
 # This binary is a separate registration. Earlier campaigns still require their original server.
 SERVER = "777ea1791016f0b04d6587e9e3cf114f2353fa9ad677b3cd2f4d8b64969d48be"
 BATCH = limits.UNSEEN
+FROZEN_CLOCKS = startup.Clock(trial_run.WORKER_RATE, trial_run.WORKER_STARTUP_NS), worker_clock.WORKER
 PINS = {
     "native": {
         0: "b267f96904286ebd92629a91d58d0fac7d3987bab112ab2d8a059cc4355f78ac",
@@ -31,18 +32,23 @@ def schedule(kind, cpu):
 
 def checked(data, kind, cpu, seen):
     specs = schedule(kind, cpu)
+    return validate_capture(data, specs, cpu, seen, server=SERVER, client=model.NEW_CLIENT, native=kind == "native")
+
+
+def validate_capture(data, specs, cpu, seen, *, server, client, native):
+    """Verify the server, native deadline grid or ordinary packets, and all independent responses."""
     # Only the server binary changes. The pinned native archive determines the
     # kernel, machine, ASLR setting, CPU and runtime image before reading results.
-    expected = dict(limits.read(cpu, BATCH)["meta"], sha256=dict(server=SERVER))
+    expected = dict(limits.read(cpu, BATCH)["meta"], sha256=dict(server=server))
     require(set(data) == {"meta", "rows"} and model.exact_object(data["meta"], expected),
             "different package server, CPU or runtime")
-    if kind == "native":
+    if native:
         counts, hashes = device_limits.checked_schedule(data, specs, seen, deadlines=BATCH.deadlines)
         require(hashes == [digest for spec in specs for digest in spec["fixed"]], "different fixed requests")
         return counts
     require([r["request_sha256"] for r in data["rows"]] == [s["packet"] for s in specs],
             "different metered requests or order")
-    return worker_replay.checked_receipts(specs, data["rows"], model.read_model(), seen)
+    return worker_replay.checked_receipts(specs, data["rows"], model.read_model(), seen, client=client)
 
 
 def read(kind, cpu):
@@ -91,6 +97,12 @@ def viewer_groups():
     startup.disjoint(sources.values())
     fresh, _ = projection.installed_groups(dict(unseen=sources["unseen"]), measured, frozen)
     groups.update(fresh)
+    return with_contrasts(groups, sources)
+
+
+def with_contrasts(groups, sources):
+    """Attach only the registered input pairs. Keep all timings from the selected worker."""
+    require(groups.keys() == sources.keys(), "different installed groups")
     for key, group in groups.items():
         for name, panel in group["panels"].items():
             source = sources[key]["panels"][name]["arms"]["plus"]
@@ -104,17 +116,23 @@ def deadline_overlap(group, clock):
     specs = group["specs"]
     original = limits.vote_cells([limits.read(cpu, BATCH) for cpu in worker.CPUS], specs,
                                  deadlines=BATCH.deadlines)
-    require(original.keys() == group["cells"].keys(), "different package deadline grid")
+    return compare_targets(specs, projection.project(group, "plus", clock),
+                           dict(original=original, package=group["cells"]))
+
+
+def compare_targets(specs, panels, references):
+    """Measure the same first predictions on shared and exclusive settled decisions."""
+    first_cells, second_cells = references.values()
+    require(first_cells.keys() == second_cells.keys(), "different package deadline grid")
     targets = {}
-    for name, cells in (("original", original), ("package", group["cells"])):
+    for name, cells in references.items():
         targets[name] = {key: status for key, cell in cells.items()
                          if (status := trial_submissions.reference([cell])) is not None}
-    first, second = targets["original"], targets["package"]
+    first, second = targets.values()
     shared = first.keys() & second.keys()
     result = dict(shared=len(shared), changed=sum(first[k] != second[k] for k in shared),
-                  both_mixed=len(original.keys() - first.keys() - second.keys()))
+                  both_mixed=len(first_cells.keys() - first.keys() - second.keys()))
 
-    panels = projection.project(group, "plus", clock)
     for name, labels in targets.items():
         by_cpu = {}
         for i, cpu in enumerate(worker.CPUS):
@@ -135,7 +153,7 @@ def score(native, measured):
     """Use first reports for prediction and the remaining reports for stability and cost."""
     frozen = model.read_model()
     group = direct_group(native, frozen)
-    clocks = startup.Clock(trial_run.WORKER_RATE, trial_run.WORKER_STARTUP_NS), worker_clock.WORKER
+    clocks = FROZEN_CLOCKS
     control, dispatch = projection.unseen_results(group, clocks, frozen)
 
     groups, cost = projection.installed_groups(dict(unseen=group), measured, frozen)

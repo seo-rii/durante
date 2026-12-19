@@ -1,0 +1,351 @@
+"""Replay the installed Dispatch worker on the unchanged native and metered schedules."""
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+
+from . import (default_model as model, revision, trial_installed as installed, trial_limits as limits,
+               trial_package as package, trial_projection as projection, trial_startup as startup,
+               trial_submissions, trial_worker as worker, worker_clock)
+from collect import require
+
+SERVER = "e93b228c2c2bbec42c89474f95bb3cb0d4ad080cea0c10dc6c255322a86c529f"
+LATER = ("native", "unseen")
+GROUPS = (*LATER, *installed.GROUPS)
+PINS = {
+    "native": {
+        0: "05b3bd74ed937bd6f1184a75fd9d3d367f60692dccec1f73a21267914e7fa5e6",
+        2: "f1b355ceb2efd172432cd5c8c94d2b04e92af0e57bc2d8816c4611b7145b8c03",
+    },
+    "unseen": {
+        0: "02303330d2766fe15b205024fffc247f8fb0602d101b677d33581e31eaf93371",
+        2: "1fdb58c269b81c518c360d36d83fc48767d78bb4cefdefa08d50ceed6c98486a",
+    },
+    "original": {
+        0: "b1c87772247f8837983edb91981f46a472dc80dcd064265d621f3fdee5d84a32",
+        2: "8d8b2b44021e224d9e8d857aee5d05a2e11c5d8589564dd6ced0d8b01e3239c3",
+    },
+    "trial": {
+        0: "ac3f463e3dbab11ebf5639d67e4cf6994fdff217c0a8d441961b276e8bd2445d",
+        2: "3a95d9593dc2c7acbd95a7c2450b1976faea4d63ecd4f5eac05c8eb3d3e0dbd0",
+    },
+    "extension": {
+        0: "b68fb5d91de4df247ab6733f35db8a0d06124e7d45f7cae282b70c92a32339f4",
+        2: "5b2409f6149db152ca34d5d884924c3e8de06199974f740e9f7f96281c549783",
+    },
+    "holdout": {
+        0: "6067534a7725bba8577f299a3d40437821cfe1dc013882187e97647427c338b1",
+        2: "a173d5e0d9f9a18fca648d7cbccac50025e3bd4258b30cd76192ad262f3c1ec7",
+    },
+    "arithmetic": {
+        0: "e9eed67125b60f873f8f2f92030cc939bc2f2fb60a9a559f368973264d19a820",
+        2: "1aa0e4bea6c96889c749334bcfd5d7199f3b8b27ce648060daaa7d8b54010f4c",
+    },
+    "access": {
+        0: "7ee407b475e8799cbb4683311fd5b659f10791242f41f3a8a9546080637fb0cc",
+        2: "203b9ede106408b9abe3175b070cca109c7fe2a3bf2055f6613f5cec5303f99b",
+    },
+    "transfers": {
+        0: "f04bea87c46c1f0eb55f460cf6b1283aaf0b0fcbfaea253e00e5ec6a2ea2e833",
+        2: "05a9bd8586d564c062763d63892c4d7861b67e4bc654d0430d357e17832bc39a",
+    },
+    "arrays": {
+        0: "b8ba9be6a0aade7d3b81a554afdfb09966250e677415542285177e438fa783e7",
+        2: "e3eccca21238c7be02fd647029af2a8683219e330084fc86fc7cb3007d3112ac",
+    },
+    "records": {
+        0: "0394457af11fe6cdec5d72dd6098ac788d8521816fd8a3f765b4fd321ce9385a",
+        2: "535c2f41f0b26a8a6e0466417dda4574a84c68b4cd0cf6b1369027b5e8933473",
+    },
+    "routes": {
+        0: "fa6029272a23e9e9317ff81329eec75d5757207c3a517198a1b9508b1c44cf05",
+        2: "e0515ad3c2f19c04df3551a2912b00a3710a0470316a133e01d2aa26fe1d8859",
+    },
+    "queries": {
+        0: "a871c9b02ce52e479507192df1bd2846105e3724093a05885201d84d32611b2b",
+        2: "e7c2f71895386eb0c3773b5a0fa9420488e6526ac499c4c1d430c090d2c53de7",
+    },
+    "lineage": {
+        0: "8c225655f321212342da21c5485c14414926c63e01c8a3d8182e40d864a11974",
+        2: "f0df2cf187f2bf1a7b189420cd4f1d638cf35a33107bdaeadb62ca486794dfb8",
+    },
+    "strings": {
+        0: "80d36a5fbb19250897db21acb77a48493f409feee89a0206ecd2f74e6cf85cc0",
+        2: "4b1849d8402645d4f9a73388e53f02ae60aa6eef6fcda53fe741af9bd5a3a5da",
+    },
+    "searches": {
+        0: "7d8f4e125b5f37a97b1725a099f6e24e1eb3aa9a47d7fce878464c6e6b1507e9",
+        2: "725fe87fa8378bd49741dc2aaeef782311ddf94ecb598b01aba332f341166cf5",
+    },
+    "workloads": {
+        0: "7888bd8ea2f94a9df04ec7f371a8e64e968fc257acfa35593cbdc5e1e34d167c",
+        2: "03900052b1760b1370a0296ff8be79cef572b3e4feb73672066bb2908f419550",
+    },
+    "scans": {
+        0: "e253a03944dae35446a90c679b5585d68e07696e1915c849e53727cc1319c384",
+        2: "b0c4d8456170604ef0f3a3b07d4e7f92329b4956faf55fa81fd5996c8956f2ec",
+    },
+    "structures": {
+        0: "e461c00191f4ce2cc1f5d89a67a7451b909c77952154fd7c73f88e01363b7494",
+        2: "03c7f1952f1430e3c90db95e062180815377abf297f3eec4077a970b6a8f99f3",
+    },
+    "grids": {
+        0: "00b65051311e16612c43f716cc31676bced98ad4b10c9921301074feebe6c5ba",
+        2: "11e67db482874c039e19fff46741d406f43e92b574371c030fe0ef5c88e17f30",
+    },
+    "challenges": {
+        0: "df84c4d0189a9f75f0f7448f7022a81b993697ad880ea825b35c83d8d9acd7b7",
+        2: "32c5047957368d26fd80f0118049ee312b403bc9b2a589b4cb20fe35e69180bd",
+    },
+    "arrangements": {
+        0: "cb953337c22f682d6fba485c0d5784bea3f2a9c7aefcc1ca6e300a5f069ac81f",
+        2: "c7c782cbacf38e4be085cab855ac531b3b32eb9a0f3328ebb3dac87eaae5300b",
+    },
+}
+
+
+def packets(group):
+    if group in LATER:
+        return limits.registered(package.BATCH)
+    return installed.enrolled(installed.selected(group, False))
+
+
+def prepare(path, group):
+    """Store each request once, including for groups with multiple registered batches."""
+    specs = packets(group)
+    batches = (package.BATCH,) if group in LATER else installed.GROUPS[group]
+    with path.open("xb") as output:
+        for batch in batches:
+            rows = limits.generate(output, batch)
+            require(model.fingerprint(rows) == batch.registration, "different ordinary registration")
+    limits.check(path, specs)
+
+
+def schedule(group, cpu):
+    require(type(cpu) is int and cpu in worker.CPUS, "unexpected receipt CPU")
+    specs = packets(group)
+    return specs if group == "native" else installed.alternating(cpu, specs)
+
+
+def checked(data, group, cpu, seen):
+    return package.validate_capture(data, schedule(group, cpu), cpu, seen, server=SERVER,
+                                    client=model.R1_CLIENT, native=group == "native")
+
+
+def read(group, cpu):
+    require(group in GROUPS and group in PINS and type(cpu) is int and cpu in worker.CPUS
+            and cpu in PINS[group], "unregistered v15r1 archive")
+    data = revision.read(model.HERE / f"v15r1-{group}-cpu{cpu}.json.gz")
+    require(model.fingerprint(data) == PINS[group][cpu], "different v15r1 archive")
+    return data
+
+
+def measurements(*, unseen_only=False):
+    """Validate all selected streams, including second passes on both CPUs."""
+    groups = LATER if unseen_only else GROUPS
+    require((unseen_only or PINS.keys() == set(GROUPS))
+            and all(set(PINS.get(group, {})) == set(worker.CPUS) for group in groups),
+            "incomplete v15r1 registration")
+    native, reports, seen = [], [], set()
+    history = {cpu: [] for cpu in worker.CPUS}
+    unseen = {cpu: [] for cpu in worker.CPUS}
+    for group in groups:
+        for cpu in worker.CPUS:
+            data = read(group, cpu)
+            work = checked(data, group, cpu, seen)
+            if group == "native":
+                native.append(data)
+            else:
+                rows = unseen if group == "unseen" else history
+                rows[cpu].extend(work)
+                reports.extend(row["result"]["work_measurement"] for row in data["rows"])
+    return native, history, unseen, reports
+
+
+def viewer_groups():
+    """Pair raw and projected times from the same first installed report on each CPU."""
+    frozen = model.read_model()
+    native, historical, unseen, _ = measurements()
+    sources = dict(projection.history(frozen), unseen=package.direct_group(native, frozen))
+    startup.disjoint(sources.values())
+    measured = {cpu: historical[cpu] + unseen[cpu] for cpu in worker.CPUS}
+    groups, _ = projection.installed_groups(sources, measured, frozen, client=model.R1_CLIENT)
+    return package.with_contrasts(groups, sources)
+
+
+def outside_bands(timings):
+    """Count errors where moving the estimate by a fixed factor cannot change the decision."""
+    result = {}
+    for factor in (130, 200):
+        pairs = []
+        for ns, limit, target in timings:
+            if ns * factor <= limit * 100:
+                pairs.append((target, limits.votes.AC))
+            elif ns * 100 > limit * factor:
+                pairs.append((target, limits.votes.TLE))
+        result[str(factor)] = limits.votes.tally(pairs)
+    return result
+
+
+def changes(before, after, clocks):
+    """Count corrections and regressions on identical held-out votes using each CPU's first report."""
+    require(before.keys() == after.keys() == clocks.keys(), "different comparison folds")
+    totals = {cpu: Counter(corrected=0, regressed=0, still_wrong=0, still_correct=0) for cpu in worker.CPUS}
+    problems = defaultdict(Counter)
+    timings = {client: {cpu: [] for cpu in worker.CPUS} for client in ("v15", "v15r1")}
+    for key, group in after.items():
+        previous = before[key]
+        require(previous["specs"] == group["specs"] and previous["cells"] == group["cells"],
+                "different comparison targets")
+        clock = clocks[key][1]
+        for (i, ms), cell in group["cells"].items():
+            target = trial_submissions.reference([cell])
+            if target is None:
+                continue
+            spec = group["specs"][i]
+            problem = spec["problem"]
+            limit = ms * projection.MS
+            for cpu in worker.CPUS:
+                index = problem, spec["label"], cpu
+                old_ns, new_ns = (clock.project(*g["samples"][index][0], ticks=model.TICKS) for g in (previous, group))
+                timings["v15"][cpu].append((old_ns, limit, target))
+                timings["v15r1"][cpu].append((new_ns, limit, target))
+                old, new = old_ns > limit, new_ns > limit
+                timeout = target == limits.votes.TLE
+                if old == new:
+                    outcome = "still_correct" if new == timeout else "still_wrong"
+                else:
+                    outcome = "corrected" if new == timeout else "regressed"
+                    problems[problem][f"{outcome}_cpu{cpu}"] += 1
+                totals[cpu][outcome] += 1
+    bands = {client: {cpu: outside_bands(rows) for cpu, rows in readings.items()}
+             for client, readings in timings.items()}
+    return dict(by_cpu=totals, changed_problems=dict(sorted(problems.items())), outside_bands=bands)
+
+
+def follow_errors(errors, after, clocks):
+    """Keep the original worst case and CPU fixed even if it drops out of the new top five."""
+    groups = {problem: key for key, group in after.items() for problem in group["panels"]}
+    rows = []
+    for row in errors:
+        problem, label, cpu = row["problem"], row["label"], row["cpu"]
+        key = groups[problem]
+        group = after[key]
+        readings = group["observed"][problem, label]
+        target = next(r["target_x2"] for r in readings if r["cpu"] == cpu)
+        require(target == row["target_x2"], "different outlier reference")
+        sample = group["samples"][problem, label, cpu][0]
+        revised = clocks[key][1].project(*sample, ticks=model.TICKS)
+        rows.append(dict(problem=problem, label=label, cpu=cpu, target_x2=target,
+                         v15_ns=row["projected"], v15r1_ns=revised))
+    return rows
+
+
+def compare(before, after, clocks):
+    def score_meter(groups):
+        return projection.evaluate(((g, clocks[k]) for k, g in groups.items()), "installed")
+
+    old, new = score_meter(before), score_meter(after)
+    transitions = changes(before, after, clocks)
+    for cpu, counts in transitions["by_cpu"].items():
+        for result, field in ((old, "regressed"), (new, "corrected")):
+            stats = result["decisions"][f"projected_cpu{cpu}"]
+            require(stats["n"] == counts.total() and stats["correct"] == counts[field] + counts["still_correct"],
+                    "different held-out decisions")
+    return dict(v15=old, v15r1=new, changes=transitions,
+                prior_outliers=follow_errors(old["largest_errors"], after, clocks))
+
+
+def score(*, unseen_only=False):
+    frozen = model.read_model()
+    native, historical, unseen, _ = measurements(unseen_only=unseen_only)
+    prior_native, prior_meter, _ = package.measurements()
+    result = dict(authority="diagnostic_only", trusted_verdict_eligible=False,
+                  server=SERVER, client=model.R1_CLIENT, model_sha256=model.fingerprint(frozen),
+                  clock=worker_clock.WORKER._asdict())
+    # Change only the native reference. On each server both installations
+    # are scored against exactly the same targets and deadline grid.
+    current = package.direct_group(native, frozen)
+    prior = package.direct_group(prior_native, frozen)
+    require(prior["specs"] == current["specs"], "different native reference requests")
+    for name, group in (("unseen", current), ("prior_native", prior)):
+        source = dict(unseen=group)
+        control, old_cost = projection.installed_groups(source, prior_meter, frozen)
+        revised, cost = projection.installed_groups(source, unseen, frozen, client=model.R1_CLIENT)
+        if name == "unseen":
+            references = dict(prior_native=prior["cells"], unseen=current["cells"])
+            result["deadline_overlap"] = {
+                client: package.compare_targets(group["specs"],
+                                                projection.project(runs["unseen"], "installed", worker_clock.WORKER),
+                                                references)
+                for client, runs in (("v15", control), ("v15r1", revised))
+            }
+        result[name] = dict(acquisition=dict(v15=old_cost, v15r1=cost),
+                            native_server=SERVER if name == "unseen" else package.SERVER,
+                            native_launches=len(group["cells"]) * 6,
+                            frozen=compare(control, revised, dict(unseen=package.FROZEN_CLOCKS)))
+    if unseen_only:
+        return result
+
+    # Recreate the original Writeback folds. No installed report or later
+    # native vote enters calibration, and the public clock must match exactly.
+    history = projection.history(frozen)
+    startup.disjoint([*history.values(), current])
+    full, omitted = projection.calibrate(history, frozen)
+    require(full == package.FROZEN_CLOCKS, "different frozen clocks")
+    old, old_cost = projection.historical_receipts(history, frozen)
+    new, cost = projection.installed_groups(history, historical, frozen, client=model.R1_CLIENT)
+    result["history"] = dict(acquisition=dict(v15=old_cost, v15r1=cost),
+                             cross_validation=compare(old, new, omitted),
+                             frozen=compare(old, new, dict.fromkeys(new, full)))
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--prepare", type=Path)
+    action.add_argument("--check", type=Path)
+    action.add_argument("--pack", type=Path)
+    action.add_argument("--reports", action="store_true", help="emit all validated v15r1 reports as JSONL")
+    action.add_argument("--unseen", action="store_true", help="score just the 72 later cases on both native references")
+    parser.add_argument("--cpu", type=int, choices=worker.CPUS)
+    parser.add_argument("--group", choices=GROUPS)
+    parser.add_argument("--requests", type=Path)
+    parser.add_argument("--archive", type=Path)
+    args = parser.parse_args()
+    if not (args.prepare or args.check or args.pack):
+        if args.group or args.cpu is not None or args.requests or args.archive:
+            parser.error("unexpected capture arguments")
+        if args.reports:
+            for report in measurements()[3]:
+                print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+        else:
+            print(json.dumps(score(unseen_only=args.unseen), indent=2, allow_nan=False))
+        return
+    if not args.group:
+        parser.error("supply --group for capture")
+    if args.prepare:
+        if args.cpu is not None or args.requests or args.archive:
+            parser.error("--prepare needs only a group and a new packet file")
+        prepare(args.prepare, args.group)
+        return
+    if args.cpu is None:
+        parser.error("supply --cpu with --check or --pack")
+    if args.pack:
+        if not args.requests or not args.archive or args.archive.exists():
+            parser.error("--pack requires --requests and a new --archive")
+    elif args.requests or args.archive:
+        parser.error("use --requests and --archive with --pack only")
+    limits.check(args.check or args.requests, packets(args.group))
+    if args.pack:
+        with args.pack.open("rb") as stream:
+            meta, *rows = map(model.decode_report, stream)
+        data = dict(meta=meta, rows=rows)
+        checked(data, args.group, args.cpu, set())
+        revision.write(args.archive, data)
+        print(json.dumps(dict(sha256=model.fingerprint(data), rows=len(rows))))
+
+
+if __name__ == "__main__":
+    main()
