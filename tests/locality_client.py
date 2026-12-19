@@ -12,6 +12,16 @@ import tempfile
 
 from live_work_client import PAGE, compare_page
 from locality_carried import check_carried_reads
+from locality_fp import check_fp_controls
+from locality_guarded import check_guarded_chains
+from locality_memory import check_memory_controls
+from locality_rotate import check_rotate_controls
+from locality_buffer import check_buffer_controls
+from locality_sparse import check_sparse_controls
+from locality_select import check_select_controls
+from locality_stream import check_stream_controls
+from locality_depth import check_depth_controls
+from locality_fields import check_field_controls
 from locality_vector import check_vector_constants
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -1593,9 +1603,9 @@ nodes: .skip {gap + 8}
         field = "parallel" if parallel else "serial"
         # This two-node rotation has a hot working set even when
         # the two records are megabytes apart. Keep every raw hop.
-        bounded = not parallel and gap < 8 << 20
+        # Four samples now confirm reuse even above the wide threshold.
         if (hops < 4 or report["locality"][field + "_far"] != hops
-                or sample["bounded_hops"] != (hops - 3 if bounded else 0)
+                or sample["bounded_hops"] != (0 if parallel else hops - 3)
                 or sample["load_delay_x4"] != cost):
             raise ValueError(f"{name}: expected {hops} far pairs and delay {cost}, got {report}")
 
@@ -2572,9 +2582,11 @@ inner:
             resets += not unit and run >= 3
             run = run + 1 if unit else 0
             hidden += run >= 3
-            # One dependent register copy adds four quarter cycles.
+            # Both full-width MOVs fit within the five-cycle divider
+            # interval. The ten-cycle recurrence must still trigger
+            # the 32-visit probe at equality, whichever MOV comes first.
             floors += active and run >= 3
-            residual = 44 - 6 if run < 3 else (20 - 6 if active else 0)
+            residual = 40 - 6 if run < 3 else (20 - 6 if active else 0)
             pressure += (128 * (1 + residual) + 3) // 6
             if pos < 4:
                 excess += residual
@@ -3337,13 +3349,17 @@ table:
                 raise ValueError(f"{name}: expected {pressure} pressure, {divides} divides, got {sample}")
 
     # The direct self-loop computes its address after entry. Make the
-    # compare always equal. A CMOV to an address component must suppress
-    # deferral even if the write never happens in these runs.
+    # compare always equal. The conditional write to EDX needs a saved
+    # index. A write to the base still cancels deferral even though
+    # the condition is false on every iteration.
     mask = (8 << 20) - 1
     setup = f"lea table(%rip), %r8; xor %edx, %edx; xor %eax, %eax; xor %esi, %esi; mov ${rounds}, %ecx"
     for step in (4, 64, 1024, 2048):
-        for dest in ("%eax", "%edx"):
+        # ADD/AND take two cycles. Feeding the address back through
+        # CMP/CMOV adds six cycles for the index or takes six on the base.
+        for dest, cycles in (("%eax", 2), ("%edx", 8), ("%r8d", 6)):
             name = f"select-{step}-{dest[1:]}"
+            defer = dest != "%r8d"
             sample, targets = exercise(name, setup, f"add ${step}, %edx; and ${mask}, %edx; "
                                        f"cmp %eax, (%r8,%rdx); cmovne %esi, {dest}; dec %ecx", 6, 6)
             pressure, excess, run, previous = 21, 0, 0, None
@@ -3352,19 +3368,15 @@ table:
                 distance = abs(address - previous) if previous is not None else 0
                 run = run + 1 if distance >= 32768 else 0
                 previous = address
-                defer = dest == "%eax"
-                # CMOV to EDX feeds the load address back through ADD
-                # and AND. Its static path takes eight cycles (32 - 6).
-                # CMOV to EAX leaves just the two-cycle recurrence.
-                residual = (2 if run >= 2 else 0) if defer else 26
+                residual = 4 * cycles - 6 if not defer or run >= 2 else 0
                 extra = 0
                 if defer and run >= 2:
                     extra = 20 if distance >= 1048576 else 4 if distance >= 524288 else 0
-                pressure += (128 * (3 + residual + 4 * extra) + 3) // 6
+                pressure += min(2048, (128 * (3 + residual + 4 * extra) + 3) // 6)
                 if off < 4:
                     excess += residual
             if (sample["pressure_x128"] != pressure or sample["excess_x4"] != excess
-                    or sample["addresses"]):
+                    or sample["addresses"] or (not defer and sample["load_delay_x4"])):
                 raise ValueError(f"{name}: expected pressure {pressure}, excess {excess}, got {sample}")
 
     # Address multiplication in SHL and in the addressing mode should
@@ -3773,12 +3785,127 @@ table:
             previous.extend((steps[0], steps[-1]))
         if any(measured[field] for field in ("addresses", "regions", "write_evictions")):
             raise ValueError(f"{name}: unexpected read activity {measured}")
-        due = max(0, floor - measured["pressure_x128"] // 32)
+        # Only the initial three-instruction setup is sampled outside
+        # the four write loops. Its pressure cannot pay for the fill.
+        if [t for t in sample_positions(count) if t % span < 3] != [0]:
+            raise ValueError(f"{name}: unexpected sample outside the fill")
+        fill_pressure = measured["pressure_x128"] - (128 + 1) // 3
+        due = max(0, floor - fill_pressure // 32)
         if measured["load_delay_x4"] != due:
             raise ValueError(f"{name}: expected delay {due}, got {measured}")
+        if stride == 4 and not reverse and buffers == 2:
+            # The same prefix followed by independent register work.
+            # No further memory address or sweep is possible.
+            later = assemble(root, name + "-tail", f"""
+    .text
+    .global _start
+_start:
+{''.join(loops)}
+    mov $1, %r8d
+    mov $4194304, %ecx
+    jmp multiply
+multiply:
+    imul $1664525, %r8d, %r8d
+    dec %ecx
+    jne multiply
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {size * 4}
+""")
+            after = check_modes(args, name + "-tail", later, count + 3 + 3 * 4194304)["activity"]
+            if after["load_delay_x4"] != due or after["pressure_x128"] // 32 <= floor:
+                raise ValueError(f"{name}: unrelated computation changed the sweep cost {after}")
         charges.append(due)
     if not 0 < charges[0] < charges[1] < charges[2]:
         raise ValueError(f"sweep reverse={reverse}: unexpected charges {charges}")
+
+
+def fill_remainder(start, width, fills):
+    # Only complete intervals between samples of the write loop count.
+    # Each sample is on a new page. At a separation of 32 KiB or more
+    # the fixed 64-byte stride exhausts the pressure allowance.
+    steps = [(p - start) // width for p in sample_positions(start + width * (fills - 1)) if p >= start]
+    entry = (128 + width // 2) // width
+    floor, pressure, boundary = 0, entry, 2 << 20
+    for a, b in zip(steps, steps[1:]):
+        gap = (b - a) * 64
+        early = min(gap, boundary)
+        boundary -= early
+        floor += min(2048, early // 128 + (gap - early) // 512)
+        pressure += 2048 if gap >= 32768 else entry
+    return max(0, floor - pressure // 32)
+
+
+def compare_after_fill(args, root, name, program, count, size, due):
+    # A write floor can hide a later comparison delay. Read the written
+    # span after the last comparison to expose that delay independently.
+    # Also check that one hot page cannot cancel the cost of a large span.
+    modes = ["original", "scan"]
+    if name in ("fill-compare-covered-10", "filled-hits-covered-14"):
+        modes.append("hot")
+    samples = {}
+    for mode in modes:
+        label = name if mode == "original" else f"{name}-{mode}"
+        tail, body = "", 0
+        if mode == "scan":
+            rounds = 2 << 20
+            body = rounds * 7
+            tail = f"""
+    lea table(%rip), %rdi
+    mov ${rounds}, %ecx
+    jmp scan
+scan:
+    movzbl (%rdi), %eax
+    add ${size // rounds}, %rdi
+    nop
+    nop
+    nop
+    dec %ecx
+    jnz scan
+"""
+        elif mode == "hot":
+            rounds = 3 << 20
+            body = rounds * 3
+            tail = f"""
+    lea table+1048576(%rip), %rdi
+    mov ${rounds}, %ecx
+    jmp reread
+reread:
+    movl (%rdi), %eax
+    dec %ecx
+    jnz reread
+"""
+        binary = assemble(root, label, f"""{program}{tail}
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {2 * size}
+""")
+        instructions = count + (3 + body if body else 0)
+        activity = check_modes(args, label, binary, instructions)["activity"]
+        reads = sum(count <= p < count + body for p in sample_positions(instructions))
+        if (activity["addresses"] != reads or (mode == "hot" and activity["regions"] != 1)
+                or (mode == "scan" and reads * 2 + activity["regions"] * 13 <= due)):
+            raise ValueError(f"{label}: unexpected read credits {activity}")
+        samples[mode] = activity
+    exposed = samples["scan"]
+    if samples["original"]["load_delay_x4"] != max(due, exposed["load_delay_x4"]):
+        raise ValueError(f"{name}: expected floor {due}, got {samples}")
+    if "hot" in samples:
+        hot = samples["hot"]
+        remaining = due - 2 * hot["addresses"] - 13
+        if remaining <= exposed["load_delay_x4"] or hot["load_delay_x4"] != remaining:
+            raise ValueError(f"{name}: one page hid the write cost {samples}")
+    return exposed
 
 
 def check_fill_comparisons(args, root):
@@ -3788,6 +3915,7 @@ def check_fill_comparisons(args, root):
     size, visits = 8 << 20, 1 << 18
     fills = size // 64
     for n in (7, 8, 9, 10):
+        due = fill_remainder(4, n, fills)
         delays = []
         for kind in ("covered", "outside", "displaced", "displaced-store", "reverse", "nt"):
             reverse = kind == "reverse"
@@ -3796,7 +3924,7 @@ def check_fill_comparisons(args, root):
             store = size if kind == "displaced-store" else 0
             write = "movnti %eax, (%rdi)" if kind == "nt" else f"movb $0, {store}(%rdi)"
             name = f"fill-compare-{kind}-{n}"
-            binary = assemble(root, name, f"""
+            program = f"""
     .text
     .global _start
 _start:
@@ -3827,18 +3955,11 @@ draw:
     jne fail
     test %esi, %esi
     jne draw
-    xor %edi, %edi
-    mov $60, %eax
-    syscall
-fail:
-    ud2
-    .bss
-    .balign 4096
-table:
-    .skip {2 * size}
-""")
-            measured = check_modes(args, name, binary, 12 + n * fills + 11 * visits)
-            delays.append(measured["activity"]["load_delay_x4"])
+"""
+            count = 12 + n * fills + 11 * visits
+            sample = compare_after_fill(args, root, name, program, count, size,
+                                        0 if kind in ("nt", "displaced-store") else due)
+            delays.append(sample["load_delay_x4"])
         shared, other, offset, shifted, reverse, nt = delays
         if not other == offset == shifted == nt or max(shared, reverse) * 2 >= other:
             raise ValueError(f"fill-compare length {n} unexpected delays {delays}")
@@ -3849,10 +3970,7 @@ def check_filled_page_hits(args, root):
     # sides read zeros. Only the first table was filled by the guest.
     size, visits = 2 << 20, 1 << 18
     fills = size // 64
-    # All sampled writes fit in the first 2 MiB. Count only complete
-    # edges from the seven-instruction loop, excluding the last exit.
-    steps = [(p - 3) // 7 for p in sample_positions(3 + 7 * (fills - 1)) if p >= 3]
-    floor = sum((b - a) * 64 // 128 for a, b in zip(steps, steps[1:]))
+    due = fill_remainder(3, 7, fills)
     # Of 175 comparison samples, 91 change outcome and no streak
     # exceeds six. For each shift count the hits with two consecutive
     # far moves and a last move below 512 KiB, the subset that changed
@@ -3866,7 +3984,7 @@ def check_filled_page_hits(args, root):
             operand = "4(%r11)" if kind == "displaced" else "(%r11)"
             start = size // 8 + (size if kind == "outside" else 0)
             name = f"filled-hits-{kind}-{gap}"
-            binary = assemble(root, name, f"""
+            program = f"""
     .text
     .global _start
 _start:
@@ -3907,15 +4025,9 @@ other:
 next:
     dec %esi
     jnz draw
-    xor %edi, %edi
-    mov $60, %eax
-    syscall
-    .bss
-    .balign 4096
-table:
-    .skip {2 * size}
-""")
-            measured[kind] = check_modes(args, name, binary, 10 + 7 * fills + 16 * visits)["activity"]
+"""
+            count = 10 + 7 * fills + 16 * visits
+            measured[kind] = compare_after_fill(args, root, name, program, count, size, due)
         expected = measured["outside"].copy()
         if expected != measured["displaced"] or expected["changes"] != 91:
             raise ValueError(f"filled comparison controls at shift {gap}: {measured}")
@@ -3924,9 +4036,6 @@ table:
         # overflow and the cold delay hidden inside a recent fill.
         expected["pressure_x128"] -= (2048 - 128) * hits - 1536 * changes
         expected["load_delay_x4"] -= 48 * changes + cold
-        # The reduction can expose an uncovered cost of the initial
-        # stores. Both controls have the same writes and no read credits.
-        expected["load_delay_x4"] = max(expected["load_delay_x4"], floor - expected["pressure_x128"] // 32)
         if measured["covered"] != expected:
             raise ValueError(f"filled comparison shift {gap}: expected {expected}, got {measured['covered']}")
 
@@ -4069,6 +4178,7 @@ def main():
         check_guarded_remainders(args, Path(tmp))
         check_activity(args, Path(tmp))
         check_carried_reads(args, Path(tmp), assemble, check_modes, sample_positions)
+        check_guarded_chains(args, Path(tmp), assemble, check_modes, sample_targets)
         check_vector_constants(args, Path(tmp), assemble, check_modes, sample_positions)
         check_sample_phase(args, Path(tmp))
         check_input_phase(args, Path(tmp))
@@ -4099,6 +4209,15 @@ def main():
         check_dense_writes(args, Path(tmp))
         check_store_pages(args, Path(tmp))
         check_sweep_cost(args, Path(tmp))
+        check_memory_controls(args, Path(tmp), assemble, check_modes, sample_targets)
+        check_fp_controls(args, Path(tmp), assemble, check_modes, sample_targets)
+        check_rotate_controls(args, Path(tmp), assemble, check_modes, sample_targets)
+        check_buffer_controls(args, Path(tmp), assemble, report_for)
+        check_sparse_controls(args, Path(tmp), assemble, report_for)
+        check_select_controls(args, Path(tmp), assemble, report_for)
+        check_stream_controls(args, Path(tmp), assemble, report_for)
+        check_depth_controls(args, Path(tmp), assemble, report_for)
+        check_field_controls(args, Path(tmp), assemble, report_for)
         check_fill_comparisons(args, Path(tmp))
         check_filled_page_hits(args, Path(tmp))
         check_tree(args, Path(tmp))

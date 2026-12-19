@@ -23,6 +23,45 @@ typedef struct {
   int direction;
 } sparse_base_t;
 
+/* The auxiliary word has no floating-point, field or indexed-write
+ * interpretation for a sampled indirect transfer. */
+enum { DISPATCH_TARGET = (7u << 28) | (1u << 27), DISPATCH_LIMIT = 8, DISPATCH_SLOTS = 256 };
+
+typedef struct {
+  app_pc pc, to;
+  unsigned hits;
+} dispatch_target_t;
+
+typedef struct {
+  app_pc pc, first, second;
+  uint64_t delay_x4; /* Confirmed delay survives pending-trace resets. */
+  unsigned count, steps;
+  bool at_target;
+} dispatch_state_t;
+
+/* Distribution of the page offsets of in-place indexed writes at a
+ * single site. No application address is exported. */
+enum { INDEXED_SITES = 4 };
+typedef struct {
+  app_pc pc;
+  uint64_t base, probes;
+  uint32_t pages[64]; /* Page numbers plus one, zero for empty. */
+  uint32_t first, last, previous, visits, rising, falling, hits;
+  uint16_t code;
+  uint8_t count, occupied;
+} indexed_site_t;
+
+/* A short loop can put the bounds check and update in separate
+ * blocks. Keep its follow-up observations off the regular clock. */
+typedef struct {
+  indexed_site_t sites[INDEXED_SITES];
+  uint16_t iterations[INDEXED_SITES];
+  uint64_t next;
+  app_pc guard;
+  uint8_t active, period, step;
+  bool after_guard;
+} indexed_trace_t;
+
 typedef struct {
   app_pc from, to;
   /* For a lookup use the relative address, otherwise stack depth. */
@@ -40,6 +79,16 @@ typedef struct {
   uint32_t desc, word;
 } activity_site_t;
 
+/* A short history of frequent branches. A slot owns the full site
+ * identity. Replacing it can only discard evidence. */
+enum { PATTERN_SLOTS = 8 };
+typedef struct {
+  activity_site_t site;
+  uint64_t at, periods;
+  uint8_t penalty;
+  bool changing, regular;
+} branch_pattern_t;
+
 typedef struct {
   activity_site_t site;
   uint64_t origin, target, row_bytes, recent[2];
@@ -52,6 +101,28 @@ typedef struct {
   uint64_t width, hop, origin, tick;
   uint8_t direction;
 } row_history_t;
+
+/* A single bounded trace runs independently of the last complete
+ * observations at other sites. Limit both callbacks and storage. */
+typedef enum { NODE_POINTER, NODE_EXACT, NODE_COMPARE, NODE_LOOKUP } node_kind_t;
+typedef enum { LOOKUP_SERIAL, LOOKUP_STREAM, LOOKUP_WIDE, LOOKUP_WIDE_BRANCH } lookup_service_t;
+enum { NODE_STEPS = 128, NODE_LOOKUP_STEPS = 4 * NODE_STEPS };
+_Static_assert((NODE_STEPS & (NODE_STEPS - 1)) == 0, "power of two sampling interval");
+typedef struct {
+  activity_site_t site;
+  uint64_t origin, first, second, step;
+  node_kind_t kind;
+  unsigned left, n, trials, misses, flips;
+  unsigned moves, correct, cycles;
+  bool pending, wide;
+} node_probe_t;
+typedef struct {
+  activity_site_t site;
+  uint64_t at, key_min, key_max;
+  lookup_service_t service;
+  unsigned total, cold, penalty, delay;
+  bool regular, scattered, disordered, overlap;
+} node_history_t;
 
 /* Starting at a short conditional block, record up to two distinct
  * paths back to it. A scan ends at the next regular target or after
@@ -66,7 +137,8 @@ typedef struct {
   branch_paths_t sites;
   uint32_t head_word;
   unsigned history, flips, instructions, entries, span;
-  uint64_t head_read, latch_read, stride;
+  uint64_t head_read, latch_read, stride, other_stride;
+  uint32_t split;
   uint8_t visits, step, side;
   bool active, latch, jumped;
 } path_probe_t;
@@ -75,7 +147,7 @@ typedef struct {
   branch_paths_t sites;
   uint64_t at;
   unsigned pressure;
-  uint8_t confidence;
+  uint8_t confidence, predict;
   bool regular, paired_reads;
 } path_history_t;
 
@@ -85,11 +157,15 @@ enum { GUARD_SITES = 8, CIRCUIT_LENGTH = 256, CIRCUIT_GAP = 1024, CIRCUIT_CHANGE
 _Static_assert(CIRCUIT_LENGTH - 1 <= UINT8_MAX, "prefix lengths must fit");
 
 typedef struct {
-  /* Recent hop ranges and the last completed pair for one serial site. */
+  /* Recent hop ranges and the last completed pair for one chain site. */
   app_pc pc;
-  uint64_t start, origin, tick, prior_from, prior_to;
+  uint64_t start, origin, tick, prior_from, prior_to, prior_fixed;
+  uint64_t low, high;
   int tag;
-  uint8_t span_16k, span_64k, span_256k, span_512k, span_1m, span_8m;
+  uint8_t span_16k, span_64k, span_256k, span_512k, span_1m, span_8m, spread_32k;
+  uint8_t compact, samples;
+  uint32_t reuse_q16;
+  uint16_t unseen;
   bool prior_pair;
 } hop_window_t;
 
@@ -103,6 +179,7 @@ typedef struct {
   activity_site_t circuit[CIRCUIT_LENGTH];
   uint8_t prefix[CIRCUIT_LENGTH], member[BRANCH_SLOTS];
   branch_slot_t history[BRANCH_SLOTS];
+  dispatch_target_t dispatch[DISPATCH_SLOTS];
   uint16_t pattern[4096], lookup[4096], indexed[4096], fragments[2048];
   uint32_t frames[1024];
   struct { app_pc pc; uint64_t address, second; } exits[EXIT_SLOTS];
@@ -113,6 +190,9 @@ typedef struct {
   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   row_history_t rows[1 << ROW_BITS];
+  node_history_t records[EXIT_SLOTS];
+  app_pc edges[NODE_STEPS];
+  uint64_t nodes[NODE_STEPS], node_lines[LINK_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
   sparse_base_t distributed[LINK_SETS];
   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
@@ -157,8 +237,37 @@ typedef struct {
   bool stable, regular, reset, overlap;
 } loop_history_t;
 
+/* A single indexed site can visit a small sequence of row pointers
+ * within a regular trace. Discard changing orders or extra sites. */
+enum { LAYER_ROWS = 8 };
+typedef struct {
+  activity_site_t site;
+  struct { uint64_t address, index; } rows[LAYER_ROWS];
+  uint64_t result;
+  unsigned visits, count, cycles, links, moving, pressure;
+  uint16_t live;
+  uint8_t next, linked;
+  bool repeat, invalid;
+} layer_probe_t;
+
+/* Follow an integer result until it returns to the FP input. Keep
+ * one active probe and one recently confirmed circuit per thread. */
+typedef struct {
+  app_pc out_pc, in_pc, body_pc;
+  uint32_t out, in, body, desc;
+  unsigned span, steps, visits, head;
+} fp_round_t;
+
+typedef struct {
+  fp_round_t pending, last;
+  uint64_t at;
+  unsigned add, span, issue, first;
+} fp_history_t;
+
 typedef struct {
   activity_counts_t sum;
+  fp_history_t fp;
+  layer_probe_t layer;
   loop_probe_t probe;
   loop_history_t division, period, companion, restarted;
   path_probe_t scan;
@@ -169,17 +278,19 @@ typedef struct {
   uint16_t circuit_wait;
   activity_site_t candidate;
   uint64_t candidate_periods;
-  bool repeating, regular_branch, variable_fragment, irregular_candidate;
-  uint8_t irregular_cycles;
+  branch_pattern_t patterns[PATTERN_SLOTS];
+  bool repeating, regular_branch, variable_fragment;
   activity_site_t fragment_head;
   uint64_t fragment_at;
-  bool periodic_pending, lookup_active, compare_pending, check_pending;
+  bool periodic_pending, lookup_active, compare_pending, compare_paid, check_pending;
+  lookup_service_t lookup_service;
   uint32_t check_read;
   uint64_t trace_value, trace_stack;
   uint32_t lookup_key, pending_index;
   uint16_t jump_pressure, jump_room;
   uint8_t trace_reg, pending_reg;
   link_probe_t link;
+  node_probe_t node;
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
   uint64_t pending_base, first_compare;
@@ -200,11 +311,15 @@ typedef struct {
   uint64_t fill_from, fill_lo, fill_hi, fill_tick, fill_entry;
   unsigned fill_gap, sweep_prefix;
   uint64_t swept_lo, swept_hi, sweep_floor_x4;
+  uint64_t sweep_pressure_x128, sweep_regions;
   uint32_t stream_word, completed_stream;
   uint64_t stream_tick;
   uint16_t stream_room;
   uint8_t stream_count, stream_active, repeated_updates;
   bool stream_needs_address, second_unseen, sampled_first;
+  activity_site_t write_site;
+  uint16_t write_room;
+  uint8_t write_wait;
   activity_site_t index_site;
   uint64_t index_at, index_value, second_index;
   uint8_t index_far; /* One bit per observed index. */
@@ -217,6 +332,11 @@ typedef struct {
   uint64_t store_tick;
   activity_tables_t *tables;
   rep_history_t movs, stos;
+  uint64_t buffer_delay_x4, chain_extra_x4;
+  uint8_t buffer_seen;
+  indexed_site_t indexed[INDEXED_SITES];
+  indexed_trace_t short_writes;
+  dispatch_state_t dispatch;
 } activity_state_t;
 
 /* Do not overflow even for an input close to UINT64_MAX. */

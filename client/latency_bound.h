@@ -35,8 +35,44 @@
 #define DURANTE_LATENCY_FLAGS_SLOT (DURANTE_LATENCY_SLOTS - 1)
 enum { ACT_DIVIDE_CYCLES = 10, ACT_DIVIDE_INTERVAL = 5 };
 
+/* Nominal cycles for the ordinary activity sampler. The interval
+ * limits independent operations on a shared divide/square-root unit.
+ * Packed and scalar instructions with the same element precision
+ * share the same model. No lane count enters the dependency chain. */
+typedef struct {
+  unsigned latency, interval;
+} durante_fp_cost_t;
+
+static inline durante_fp_cost_t durante_fp_unit(int op) {
+  switch (op) {
+  case OP_divss: case OP_divps: case OP_vdivss: case OP_vdivps:
+    return (durante_fp_cost_t){10, 4};
+  case OP_divsd: case OP_divpd: case OP_vdivsd: case OP_vdivpd:
+    return (durante_fp_cost_t){13, 5};
+  case OP_sqrtss: case OP_sqrtps: case OP_vsqrtss: case OP_vsqrtps:
+    return (durante_fp_cost_t){14, 5};
+  case OP_sqrtsd: case OP_sqrtpd: case OP_vsqrtsd: case OP_vsqrtpd:
+    return (durante_fp_cost_t){20, 9};
+  case OP_addss: case OP_addsd: case OP_addps: case OP_addpd:
+  case OP_subss: case OP_subsd: case OP_subps: case OP_subpd:
+  case OP_mulss: case OP_mulsd: case OP_mulps: case OP_mulpd:
+  case OP_vaddss: case OP_vaddsd: case OP_vaddps: case OP_vaddpd:
+  case OP_vsubss: case OP_vsubsd: case OP_vsubps: case OP_vsubpd:
+  case OP_vmulss: case OP_vmulsd: case OP_vmulps: case OP_vmulpd:
+    return (durante_fp_cost_t){3, 0};
+  default:
+    return (durante_fp_cost_t){0, 0};
+  }
+}
+
 static inline int durante_latency_cycles(instr_t *ins, bool activity) {
-  switch (instr_get_opcode(ins)) {
+  int op = instr_get_opcode(ins);
+  if (activity) {
+    unsigned latency = durante_fp_unit(op).latency;
+    if (latency)
+      return (int)latency;
+  }
+  switch (op) {
   case OP_imul:
   case OP_mul:
   case OP_mulx:
@@ -173,34 +209,61 @@ static inline bool durante_clears_vector(instr_t *ins) {
   }
 }
 
-/* A full-width copy can be eliminated during register renaming. Partial
+/* A full-width copy can be eliminated during register renaming. A
+ * base-only LEA with no displacement also copies the value. Partial
  * writes and moves to the same architectural register do not qualify. */
 static inline bool durante_register_copy(instr_t *ins) {
   int op = instr_get_opcode(ins);
-  if ((op != OP_mov_ld && op != OP_mov_st) || instr_num_srcs(ins) != 1 || instr_num_dsts(ins) != 1)
+  if ((op != OP_mov_ld && op != OP_mov_st && op != OP_lea) ||
+      instr_num_srcs(ins) != 1 || instr_num_dsts(ins) != 1)
     return false;
   opnd_t dst = instr_get_dst(ins, 0), src = instr_get_src(ins, 0);
+  if (op == OP_lea)
+    return opnd_is_reg(dst) && reg_is_gpr(opnd_get_reg(dst)) &&
+           (opnd_get_size(dst) == OPSZ_4 || opnd_get_size(dst) == OPSZ_8) &&
+           opnd_is_near_base_disp(src) && !opnd_is_disp_short_addr(src) && !opnd_get_disp(src) &&
+           opnd_get_index(src) == DR_REG_NULL && opnd_get_base(src) >= DR_REG_RAX &&
+           opnd_get_base(src) <= DR_REG_R15 &&
+           !reg_overlap(opnd_get_reg(dst), opnd_get_base(src));
   return opnd_is_reg(dst) && opnd_is_reg(src) && reg_is_gpr(opnd_get_reg(dst)) &&
          reg_is_gpr(opnd_get_reg(src)) && opnd_get_reg(dst) != opnd_get_reg(src) &&
          (opnd_get_size(dst) == OPSZ_4 || opnd_get_size(dst) == OPSZ_8) &&
          opnd_get_size(dst) == opnd_get_size(src);
 }
 
-/* One pass with persistent ready times. Ordinary activity can remove
- * the latency of one copy per pass below three issue cycles. Keep the
- * separate version-1 counter unchanged. */
+/* SBB r,r is zero or all ones according to CF. The old GPR
+ * value cancels, but the status flags must still be ready. */
+static inline bool durante_carry_mask(instr_t *ins) {
+  if (instr_get_opcode(ins) != OP_sbb || instr_num_srcs(ins) != 2 || instr_num_dsts(ins) != 1)
+    return false;
+  opnd_t a = instr_get_src(ins, 0);
+  return opnd_is_reg(a) && reg_is_gpr(opnd_get_reg(a)) && opnd_same(a, instr_get_src(ins, 1));
+}
+
+/* Persistent ready times carry across passes. A renamed copy still
+ * waits for its source and consumes space in the issue bound. */
 static inline uint32_t durante_latency_pass(instrlist_t *bb, uint32_t *ready, bool activity,
-                                            bool rename, durante_gpr_bytes_t *bytes) {
+                                            unsigned rename, durante_gpr_bytes_t *bytes) {
   uint32_t finish = 0;
   for (instr_t *ins = instrlist_first_app(bb); ins; ins = instr_get_next_app(ins)) {
     uint flags = instr_get_eflags(ins, DR_QUERY_DEFAULT);
-    bool clear = activity && (durante_clears_gpr(ins) || durante_clears_vector(ins));
+    bool clear = activity && (durante_clears_gpr(ins) || durante_clears_vector(ins) ||
+                              durante_carry_mask(ins));
     uint32_t start = clear ? 0 : durante_latency_start(ins, ready, bytes);
+    /* DR exposes the selected source of CMOV. The other input is
+     * the old destination, possibly carried from an earlier iteration. */
+    int op = instr_get_opcode(ins);
+    if (activity && op >= OP_cmovo && op <= OP_cmovnle) {
+      opnd_t dst = instr_get_dst(ins, 0);
+      uint32_t old = durante_latency_read(opnd_get_reg(dst), ready, bytes);
+      if (old > start)
+        start = old;
+    }
     if ((flags & EFLAGS_READ_ALL) && ready[DURANTE_LATENCY_FLAGS_SLOT] > start)
       start = ready[DURANTE_LATENCY_FLAGS_SLOT];
     uint32_t done = start;
     if (rename && durante_register_copy(ins))
-      rename = false;
+      --rename;
     else
       done += (uint32_t)durante_latency_cycles(ins, activity);
     for (int i = 0; i < instr_num_dsts(ins); ++i) {
@@ -244,9 +307,13 @@ static inline uint32_t durante_self_loop_bound_x16(void *drcontext, instrlist_t 
   if (!ready)
     return UINT32_MAX;
   memset(ready, 0, sizeof(uint32_t) * DURANTE_LATENCY_SLOTS);
+  /* Keep a single rename for short loops. At three or more issue
+   * cycles allow one per complete cycle instead of disabling them.
+   * Only activity uses this allowance. Preserve the version-1 bound. */
+  unsigned copies = activity ? (issue < 3 * 16 ? 1 : issue / 16) : 0;
   uint32_t t4 = 0, t8 = 0;
   for (int i = 0; i < 8; ++i) {
-    uint32_t t = durante_latency_pass(bb, ready, activity, activity && issue < 3 * 16, bytes);
+    uint32_t t = durante_latency_pass(bb, ready, activity, copies, bytes);
     if (i == 3)
       t4 = t;
     else if (i == 7)
