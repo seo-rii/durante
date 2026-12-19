@@ -187,12 +187,14 @@ def outside_bands(timings):
     return result
 
 
-def changes(before, after, clocks):
+def changes(before, after, clocks, *, clients=("v15", "v15r1")):
     """Count corrections and regressions on identical held-out votes using each CPU's first report."""
     require(before.keys() == after.keys() == clocks.keys(), "different comparison folds")
     totals = {cpu: Counter(corrected=0, regressed=0, still_wrong=0, still_correct=0) for cpu in worker.CPUS}
     problems = defaultdict(Counter)
-    timings = {client: {cpu: [] for cpu in worker.CPUS} for client in ("v15", "v15r1")}
+    old_client, new_client = clients
+    require(old_client != new_client, "duplicate comparison client")
+    timings = {client: {cpu: [] for cpu in worker.CPUS} for client in (old_client, new_client)}
     for key, group in after.items():
         previous = before[key]
         require(previous["specs"] == group["specs"] and previous["cells"] == group["cells"],
@@ -208,8 +210,8 @@ def changes(before, after, clocks):
             for cpu in worker.CPUS:
                 index = problem, spec["label"], cpu
                 old_ns, new_ns = (clock.project(*g["samples"][index][0], ticks=model.TICKS) for g in (previous, group))
-                timings["v15"][cpu].append((old_ns, limit, target))
-                timings["v15r1"][cpu].append((new_ns, limit, target))
+                timings[old_client][cpu].append((old_ns, limit, target))
+                timings[new_client][cpu].append((new_ns, limit, target))
                 old, new = old_ns > limit, new_ns > limit
                 timeout = target == limits.votes.TLE
                 if old == new:
@@ -223,8 +225,9 @@ def changes(before, after, clocks):
     return dict(by_cpu=totals, changed_problems=dict(sorted(problems.items())), outside_bands=bands)
 
 
-def follow_errors(errors, after, clocks):
+def follow_errors(errors, after, clocks, clients):
     """Keep the original worst case and CPU fixed even if it drops out of the new top five."""
+    old_client, new_client = clients
     groups = {problem: key for key, group in after.items() for problem in group["panels"]}
     rows = []
     for row in errors:
@@ -237,23 +240,23 @@ def follow_errors(errors, after, clocks):
         sample = group["samples"][problem, label, cpu][0]
         revised = clocks[key][1].project(*sample, ticks=model.TICKS)
         rows.append(dict(problem=problem, label=label, cpu=cpu, target_x2=target,
-                         v15_ns=row["projected"], v15r1_ns=revised))
+                         **{f"{old_client}_ns": row["projected"], f"{new_client}_ns": revised}))
     return rows
 
 
-def compare(before, after, clocks):
-    def score_meter(groups):
-        return projection.evaluate(((g, clocks[k]) for k, g in groups.items()), "installed")
-
-    old, new = score_meter(before), score_meter(after)
-    transitions = changes(before, after, clocks)
+def compare(before, after, clocks, *, clients=("v15", "v15r1"), arms=("installed", "installed")):
+    """Installed runs have separate archives. Paired direct runs share one panel with two arms."""
+    old_client, new_client = clients
+    transitions = changes(before, after, clocks, clients=clients)
+    old, new = (projection.evaluate(((g, clocks[k]) for k, g in groups.items()), arm)
+                for groups, arm in zip((before, after), arms, strict=True))
     for cpu, counts in transitions["by_cpu"].items():
         for result, field in ((old, "regressed"), (new, "corrected")):
             stats = result["decisions"][f"projected_cpu{cpu}"]
             require(stats["n"] == counts.total() and stats["correct"] == counts[field] + counts["still_correct"],
                     "different held-out decisions")
-    return dict(v15=old, v15r1=new, changes=transitions,
-                prior_outliers=follow_errors(old["largest_errors"], after, clocks))
+    return {old_client: old, new_client: new, "changes": transitions,
+            "prior_outliers": follow_errors(old["largest_errors"], after, clocks, clients)}
 
 
 def score(*, unseen_only=False):

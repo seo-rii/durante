@@ -17,14 +17,14 @@ PINS = {
 }
 
 
-def studies():
+def studies(*, batches=BATCHES, clients=CLIENTS):
     """Retain all eight native rounds, including the earliest pre-timer studies."""
     seen = set()
-    for batch in BATCHES.values():
+    for batch in batches.values():
         for name, study in batch.studies.items():
             require(name not in seen, "duplicate dispatch panel")
             seen.add(name)
-            yield name, replace(study, clients=CLIENTS, isolated_timer=True, timer_seconds=60)
+            yield name, replace(study, clients=clients, isolated_timer=True, timer_seconds=60)
 
 
 def read(cpu):
@@ -57,24 +57,28 @@ def score():
                 control=control)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def command_line(description, clients, panels, summary):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--capture", type=Path)
     parser.add_argument("--directory", type=Path, help="keep or resume checked panels for this CPU")
     parser.add_argument("--cpu", type=int, choices=trial.CPUS)
-    for name in ("drrun", *CLIENTS):
+    for name in ("drrun", *clients):
         parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
     if args.capture:
         if args.cpu is None or not all((args.base, args.plus, args.drrun)):
             parser.error("capture needs a CPU, both clients and drrun")
-        libraries = {k: getattr(args, k).resolve() for k in CLIENTS}
+        libraries = {k: getattr(args, k).resolve() for k in clients}
         trial_indexed.capture(args.cpu, args.drrun.resolve(), libraries, args.capture,
-                              clients=CLIENTS, panels=studies(), directory=args.directory)
+                              clients=clients, panels=panels(), directory=args.directory)
     elif any(v is not None for v in vars(args).values()):
         parser.error("measurement options require --capture")
     else:
-        print(json.dumps(score(), indent=2, allow_nan=False))
+        print(json.dumps(summary(), indent=2, allow_nan=False))
+
+
+def main():
+    command_line(__doc__, CLIENTS, studies, score)
 
 
 if __name__ == "__main__":

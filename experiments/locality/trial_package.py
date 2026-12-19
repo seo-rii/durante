@@ -71,18 +71,23 @@ def measurements():
     return native, measured, reports
 
 
-def direct_group(native, frozen):
-    """Compare the two bare clients against the new server's native responses."""
+def native_group(native, panels):
+    """Use already verified server votes and times for these direct clients."""
+    require(panels.keys() == BATCH.studies.keys(), "different package panel")
     specs = limits.registered(BATCH)
     cells = limits.collect_votes(native)
     finishes = worker.finish_times(native, specs, max(BATCH.deadlines))
+    return dict(specs=specs, cells=cells, finishes=finishes, panels=panels,
+                observed=worker.observations(panels, finishes), deadlines=BATCH.deadlines)
+
+
+def direct_group(native, frozen):
+    """Compare the two bare clients against the new server's native responses."""
     # Score both direct clients with the new worker targets, without using the
     # earlier worker's votes or times and without fitting to the new targets.
     runs = projection.originals(BATCH)
     panels = {name: study.score([r[name] for r in runs]) for name, study in BATCH.studies.items()}
-    observed = worker.observations(panels, finishes)
-    group = dict(specs=specs, cells=cells, finishes=finishes, panels=panels, observed=observed,
-                 deadlines=BATCH.deadlines)
+    group = native_group(native, panels)
     group["samples"] = projection.samples(group, runs, "plus", frozen)
     return group
 
