@@ -175,7 +175,7 @@ check each segment and use checked sums for the process and tree.
 | `activity_changes` | Pairs with different successor PCs |
 | `activity_periodic_changes` | Changes attributed to a repeating pattern or lookup, version 2 only |
 | `activity_write_evictions` | Pages inserted by a dense write stream and evicted before a sampled read, version 2 only |
-| `activity_load_delay_x4` | Additional delay for dependent reads and store allocation in quarter instruction units, capped at 2,048 per sample, version 2 only |
+| `activity_load_delay_x4` | Additional delay for dependent reads, store allocation and indirect dispatch in quarter instruction units, capped at 2,048 per sample, version 2 only |
 | `activity_divides` | Integer DIV or IDIV instructions, capped at three per sample within the divide window |
 | `activity_overlapped_divides` | Subset of counted divisions whose residual cost overlaps other work, version 2 only |
 | `activity_bounded_hops` | Distant serial pairs assigned a local range cost, version 2 only |
@@ -1151,6 +1151,30 @@ saturated. The extra page checks add no addresses to the primary
 table. Except for the bitmap they use the same page replacement rule.
 The distances and delays are software proxies. A sample can miss
 a working set transition or overstate a wait that overlapped other work.
+
+A **sampled indirect transfer** can spend part of the remaining delay
+budget. The flat template can mark a block of at most 32 instructions
+ending in a near indirect jump or call through a register or an indexed
+memory operand. An existing auxiliary flow descriptor takes precedence.
+Return instructions and calls through a fixed displacement do not qualify.
+Record the successor block PC and require two more visits to the same
+block entry with the same width and transfer mark. Each visit must occur
+within eight block entries. Discard the trace on a new sample, missing
+PC, invalid accounting or pending-sample reset. Extra observations
+do not advance the regular sample sequence.
+
+For three consecutive destinations A, B and C, use
+`((A & 15) << 4) | (B & 15)` to index a per-thread table. A different
+site or third destination replaces the entry, resetting its match count
+to one. Otherwise increment the count up to three. Use three nominal
+cycles for A = B = C, 19 for A ≠ B = C, and eight for B ≠ C with
+three matches including this one. Other changes cost 35 cycles. These
+constants approximate target latency and prediction cost. A single slot
+can conflate multiple target pairs. Only complete triples contribute.
+Accumulate `min(2048, (16 * cycles + n//2) // n)` per triple, where n
+is the sampled block width. At aggregation add this delay last, limited
+to the unused portion of `2048 * blocks`. A pending-sample reset clears
+target history and retains previously completed charges.
 
 A **computed vector address** in a conditional block without an
 entry address, divide, excess or competing stream may first become

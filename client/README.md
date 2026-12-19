@@ -473,6 +473,14 @@ histories so interleaved traversals can retain different ranges.
 A small rotation can revisit distant addresses. The client checks
 for a repeated pair or a recent match on the full source address at
 that site before charging the delay. Raw distance counts are unchanged.
+For a sampled register or indexed indirect transfer, the client can
+follow two short returns to the same site. Three observed destinations
+let it distinguish a fixed target, a changing target and a repeating
+sequence. A 256-entry table indexes the first two offsets within
+16-byte boundaries and checks the third PC. Aligned handlers can share
+a slot. Neither full addresses nor individual samples leave the thread.
+This heuristic adds to the remaining delay budget at aggregation.
+
 The `load_delay_x4` field has its own limit of 2,048 per regular sample. It counts
 quarter units of the four-wide instruction equivalent. Table hits,
 misses and the sampled delays are approximations.
