@@ -64,6 +64,25 @@ source "$@"
         for data in (b"\xff", b"abc\x80", b"\xc0\x80\n", b"\xe3"):
             self.assertIsNone(study.inline(data))
 
+    def test_fixed_digests_match_independently_encoded_native_packets(self):
+        worker = study.worker
+        limits = (*worker.FIXED_LIMITS, *worker.SUSTAINED_LIMITS, worker.LIMIT)
+        text = '{"time_ms":20000,"work_measurement":true}\n\0한글'
+        case = dict(language="CPP20", stdin=text, expected_stdout=text)
+        binary = "AQID" * 65536
+        body = worker.request(case, binary, True, worker.LIMIT, output_bytes=8192)
+        expected = [worker.digest(worker.request(case, binary, False, ms, output_bytes=8192)) for ms in limits]
+        with patch.object(worker, "native_packets", side_effect=AssertionError("unexpected slow path")):
+            self.assertEqual(study.fixed_digests(body, limits), expected)
+
+        # Ambiguous fields and unfamiliar layouts use the general encoder.
+        extra = dict(time_ms=worker.LIMIT, wall_time_ms=60000)
+        for field in ("z", "additional"):
+            raw = dict(limits=extra, work_measurement=True, **{field: extra})
+            body = worker.canonical(raw)
+            at = worker.native_packets(body)
+            self.assertEqual(study.fixed_digests(body, limits), [worker.digest(at(ms)) for ms in limits])
+
     def test_requests(self):
         specs = study.registered()
         plan = list(study.enrollment())

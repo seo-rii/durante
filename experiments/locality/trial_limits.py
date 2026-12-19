@@ -4,6 +4,7 @@ import base64
 from collections import defaultdict
 from dataclasses import dataclass
 import gzip
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -296,6 +297,29 @@ def enrollment(batch=TRANSFER):
                                input_bytes=sample["size"])
 
 
+def fixed_digests(body, deadlines):
+    """Hash the native variants of a freshly encoded worker.request packet."""
+    # Canonical requests put the executable before the limit and the meter
+    # flag last. Escaped text in stdin or the answer cannot contain this key.
+    # Share the prefix hash across deadlines without building eight bodies.
+    flag = b',"work_measurement":true}'
+    field = b'"time_ms":' + str(worker.LIMIT).encode() + b','
+    head, match, tail = body.partition(field)
+    if not match or field in tail or not tail.endswith(flag):
+        native = worker.native_packets(body)
+        return [worker.digest(native(ms)) for ms in deadlines]
+    prefix = sha256(head)
+    prefix.update(b'"time_ms":')
+    suffix = b',' + tail[:-len(flag)] + b'}'
+    result = []
+    for ms in deadlines:
+        variant = prefix.copy()
+        variant.update(str(ms).encode())
+        variant.update(suffix)
+        result.append(variant.hexdigest())
+    return result
+
+
 def generate(path, batch=TRANSFER):
     """Pin the unmodified packet and all eight native CPU-limit variants."""
     rows = []
@@ -323,9 +347,8 @@ def generate(path, batch=TRANSFER):
                     info = dict(language=spec["language"], stdin=text, expected_stdout=p.stdout.decode("ascii"))
                     body = worker.request(info, encoded[case.binary.name], True, worker.LIMIT,
                                           output_bytes=max(4096, len(p.stdout)))
-                    native = worker.native_packets(body)
                     rows.append(dict(spec, packet=worker.digest(body),
-                                     fixed=[worker.digest(native(ms)) for ms in batch.deadlines]))
+                                     fixed=fixed_digests(body, batch.deadlines)))
                     packets.write(body + b"\n")
     return rows
 
