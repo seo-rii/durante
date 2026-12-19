@@ -1,7 +1,10 @@
 """Exact arithmetic at the boundary between counter prices and worker time."""
 from fractions import Fraction
+import json
 from math import ceil
-from unittest import TestCase
+import os
+import subprocess
+from unittest import TestCase, skipUnless
 
 from . import worker_clock as clock
 
@@ -34,3 +37,33 @@ class WorkerClock(TestCase):
         expected = ceil(Fraction(1_154_404 * n, 10**6) + 508_804
                         + Fraction(n * (812_508 * 1900 + 130_631 * 42 - 454_819 * 28), 10**15))
         self.assertEqual(clock.WORKER(n, work, self.frozen), expected)
+
+
+@skipUnless(os.environ.get("DURANTE_TEST_REFERENCE"), "set DURANTE_TEST_REFERENCE to Aonohako's reference binary")
+class Reference(TestCase):
+    def test_verified_reports_match_the_go_command(self):
+        from . import default_model as model, revision
+
+        # Use the original installation and contract objects. None of the
+        # experimental counter exports can supply those fields.
+        reports = []
+        for name in ("worker-replay", "worker-repeat", "worker-third", "observed-http", "observed-repeat",
+                     "observed-calibrated", "parallel-http"):
+            archive = revision.read(model.HERE / f"{name}.json.gz")
+            rows = archive["rows"] if isinstance(archive, dict) else archive
+            reports.extend(model.unwrap(r.get("result", r)) for r in rows)
+        self.assertEqual(len(reports), 1773)
+        payload = b"".join(json.dumps(r, separators=(",", ":")).encode() + b"\n" for r in reports)
+        frozen = model.read_model()
+        for ms in (None, 1, 8, 32, 1_000, 2**64 - 1):
+            args = [os.environ["DURANTE_TEST_REFERENCE"], "simulate", "-jsonl"]
+            if ms is not None:
+                args += ["-limit-ms", str(ms)]
+            stream = subprocess.check_output(args, input=payload, timeout=180)
+            for report, raw in zip(reports, stream.splitlines(), strict=True):
+                expected = model._predict(report, frozen, model.FROZEN_SHA256, ms)
+                self.assertTrue(expected["installation_matched"])
+                self.assertFalse(expected["trusted_verdict_eligible"])
+                self.assertEqual(model.decode_report(raw), expected)
+                # The documented JSONL comparison uses cmp, including field order.
+                self.assertEqual(raw, json.dumps(expected, separators=(",", ":"), allow_nan=False).encode())
