@@ -1,0 +1,76 @@
+"""The cross-language test vector contains only the quantities being checked."""
+from io import StringIO
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from . import trial_counters as counters
+from collect import Invalid
+
+
+class Counters(TestCase):
+    def test_pricing_is_independent_of_host_timings(self):
+        f = counters.model.read_model()
+        row = counters.revision.read(counters.model.HERE / "adaptive-cases.json.gz")["rows"][0]
+        first = counters.vector("case", row, f)
+        for fields in (dict(cpu_ns=1000, wall_ns=1000), dict(cpu_ns=10**15, wall_ns=10**16)):
+            self.assertEqual(first, counters.vector("case", dict(row, **fields), f))
+        self.assertEqual(first["expected_ns"], 28_823_959)
+        self.assertEqual(set(first), {"case", "expected_ns", *counters.FIELDS})
+        with self.assertRaisesRegex(Invalid, "estimate"):
+            counters.vector("case", dict(row, estimate_ns=row["estimate_ns"] + 1), f)
+
+    def test_archive_and_distinct_repeats(self):
+        with self.assertRaisesRegex(Invalid, "archive"):
+            counters.pinned("adaptive-cases.json.gz", "0" * 64)
+        row = counters.revision.read(counters.model.HERE / "adaptive-cases.json.gz")["rows"][0]
+        buf = StringIO()
+        with patch.object(counters, "batches", return_value=[("first", [row, row]), ("second", [row])]):
+            self.assertEqual(counters.export("adaptive", buf), 3)
+        rows = list(map(json.loads, buf.getvalue().splitlines()))
+        self.assertEqual(len({v.pop("case") for v in rows}), 3)
+        self.assertEqual(rows, [rows[0]] * 3)
+
+    def test_dispatch_exports_both_clocks_without_using_host_times(self):
+        row = counters.revision.read(counters.model.HERE / "dispatches.json.gz")[0]["rows"]
+        row = next(r for r in row if r["arm"] == "plus")
+        frozen = counters.model.read_model()
+        result = counters.vector("dispatch/test", row, frozen)
+        self.assertEqual(set(result), {"case", "expected_ns", "expected_worker_ns", *counters.FIELDS})
+        self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
+        self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
+        self.assertNotIn("expected_worker_ns", counters.vector("short/test", row, frozen))
+
+    def test_candidate_sources_and_counts(self):
+        for name, expected, transfer in (("adaptive", 14488, 0), ("unified", 14488, 0),
+                                         ("balanced", 18968, 22), ("phase", 21224, 12),
+                                         ("arithmetic", 21912, 4), ("feedback", 23864, 18),
+                                         ("rotation", 24728, 12), ("traffic", 25464, 8),
+                                         ("footprint", 25976, 6), ("overlap", 26424, 4),
+                                         ("depth", 27000, 6),
+                                         ("cursors", 27384, 4),
+                                         ("resident", 27960, 6),
+                                         ("recurrence", 28536, 6),
+                                         ("traversal", 29688, 12),
+                                         ("layout", 30072, 4),
+                                         ("address", 30456, 4),
+                                         ("branches", 32280, 22),
+                                         ("writeback", 33048, 8)):
+            with self.subTest(candidate=name):
+                batches = list(counters.batches(name))
+                self.assertEqual(sum(len(rows) for _, rows in batches), expected)
+                long_rows = dict(batches).get("long", [])
+                if name in counters.sapphire_pair.CAPTURES:
+                    self.assertEqual(len(long_rows), 160)
+                    self.assertEqual({row["arm"] for row in long_rows}, {"base", "plus"})
+                else:
+                    self.assertEqual(long_rows, [])
+                fresh = [(label, rows) for label, rows in batches if label.startswith("transfer/")]
+                self.assertEqual(len(fresh), transfer)
+                for _, rows in fresh:
+                    self.assertEqual({r["arm"] for r in rows}, {"base", "plus"})
+                    counts = {}
+                    for row in rows:
+                        key = row["case"], row["arm"]
+                        counts[key] = counts.get(key, 0) + 1
+                    self.assertEqual(set(counts.values()), {2})
