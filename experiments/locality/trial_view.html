@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>$title</title>
+<style>
+:root{--ink:#172d3c;--muted:#526778;--line:#d7e0e5;--accent:#006960;--off:#ab4218;--light:#e2f4ef}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f2f5f7;color:var(--ink);font:15px/1.6 system-ui,sans-serif;word-break:keep-all}
+main{max-width:1260px;padding:34px 24px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:22px}
+header b{letter-spacing:.12em;color:var(--accent);font-size:.79rem}
+h1,h2,p{margin:0}h1{font-size:clamp(1.65rem,4vw,2.35rem);letter-spacing:-.05em;line-height:1.3}
+h2{font-size:1.08rem;margin-bottom:4px}p,footer{color:var(--muted)}
+.selects,section,.card{background:white;border:1px solid var(--line);border-radius:15px;padding:20px;min-width:0}
+.selects,.cards{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+label{display:block;font-weight:650;font-size:.84rem;color:var(--muted)}
+select,input,button{border:1px solid #a8bdc8;border-radius:8px;padding:10px 12px;background:white;color:var(--ink);font:inherit;max-width:100%}
+select,input{width:100%;font-weight:500;font-size:.93rem;margin-top:4px}
+button,select{cursor:pointer}button:disabled{opacity:.5;cursor:auto}
+:focus-visible{outline:3px solid #2766cd;outline-offset:2px}
+#basis{margin:12px 2px;font-size:.89rem}
+.cards{margin:10px 0 16px}
+.card{color:var(--muted);padding:14px 18px;font-size:.85rem}
+.card b{display:block;color:var(--ink);font-size:1.5rem;letter-spacing:-.03em;font-weight:700}
+.card:first-child{background:#113b40;color:#cdece5;border-color:#113b40}
+.card:first-child b{color:white}
+main,.numbers,table{font-variant-numeric:tabular-nums}
+.twocol{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.heading label{min-width:118px}
+#plot{width:100%;max-height:500px;display:block;margin:0 auto;overflow:visible}
+#plot text{fill:#4b6170;font:12px system-ui,sans-serif}
+#plot circle{cursor:crosshair}
+#plot circle:hover{stroke:#102a40;stroke-width:2;opacity:1}
+.legend{display:flex;gap:15px;justify-content:center;flex-wrap:wrap;font-size:.83rem}
+.good{color:var(--accent)}.bad{color:var(--off)}
+#detail{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
+#detail p{word-break:break-word;overflow-wrap:anywhere;font-size:.86rem;margin:6px 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem;text-align:right}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted)}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto;margin:8px 0 15px}
+.choice{background:var(--light)}
+section>p{font-size:.86rem}#rows,#decisions,#builds{margin-top:16px}
+#buildTables{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+#buildTables table{table-layout:fixed;overflow-wrap:anywhere}
+#buildTables caption{text-align:left;padding-top:12px;font-weight:650}
+#buildTables th,#buildTables td{white-space:normal;line-height:1.4;padding:8px 5px}
+#buildTables th:first-child{width:25%}
+#buildTables small{display:block;color:var(--muted)}
+#buildTables .fastest,#buildTables .fastest small{color:var(--accent);font-weight:700}
+@media(max-width:540px){#buildTables th,#buildTables td{padding:8px 2px}}
+@media(max-width:450px){
+  #buildTables .secondary{display:none}
+  #buildTables table{font-size:.8rem}
+}
+#votes .bad{background:#fff0e8;font-weight:700}
+#votes .split{color:var(--muted);background:#f2f5f7}
+#votes th:first-child{position:sticky;left:0;background:white}
+#votes .start th,#votes .start td{border-top:2px solid #a8bdc8}
+#voteTitle{overflow-wrap:anywhere}
+#onlyErrors{width:auto;margin:0 6px 0 0;accent-color:var(--accent)}
+#limitFilter{flex:0 1 auto!important;cursor:pointer}
+#cases td:first-child{white-space:normal;min-width:235px;word-break:break-word;overflow-wrap:anywhere}
+#cases button{text-align:left;padding:0;border:0;background:none;font-weight:600;color:#165480}
+#cases small{display:block;color:var(--muted);font-size:.8rem}
+#cases .picked{background:#edf4f9}
+#rows .heading label{flex:0 1 260px}
+footer{margin:20px 3px;font-size:.85rem}
+footer code{font-size:.85rem;overflow-wrap:anywhere}
+@media(max-width:920px){.twocol{grid-template-columns:1fr}.selects,.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.selects{grid-template-columns:1fr}.selects label{display:grid;grid-template-columns:minmax(0,32%) minmax(0,68%);align-items:center;gap:4px}.selects select{min-width:0;margin:0}main{padding:22px 10px}.selects,section,.card{padding:12px}.selects,.cards{gap:8px}.card b{font-size:1.2rem}select{padding:9px 5px}th,td{padding:8px 5px}.heading label{flex:1}#plot{max-height:none}#plot text{font-size:15px}}
+@media(max-width:360px){.selects label{display:block}.selects select{margin-top:4px}.card{font-size:.78rem}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><b>DURANTE &nbsp; / &nbsp; CPU</b><h1>$title</h1></div>
+  <p>$intro<br>$warning</p>
+</header>
+<div class="selects">
+  <label>검증 자료<select id="suite"></select></label>
+  <label>문제<select id="panel"></select></label>
+  <label>비교 기준<select id="axis"></select></label>
+  <label>그래프에 표시할 측정<select id="metric"><option value="3">$metric</option><option value="2">$base</option><option value="1">실제 CPU 1회</option></select></label>
+</div>
+<p id="basis"></p>
+<div class="cards" aria-live="polite" id="stats"></div>
+<div class="twocol">
+  <section>
+    <div class="heading"><h2 id="chartTitle">기준과 측정</h2><label>표시할 코어<select id="core"></select></label></div>
+    <svg id="plot" viewBox="0 0 540 480" role="img" aria-labelledby="chartTitle"></svg>
+    <div class="legend"><span class="good">● 1.3배 이내</span><span class="bad">● 범위 밖</span><span>점선은 같은 값</span></div>
+  </section>
+  <section>
+    <h2>같은 기준으로 본 세 가지 측정</h2>
+    <p id="guide"></p>
+    <div class="scroll"><table id="compare" aria-label="측정별 정확도"></table></div>
+    <p id="how"></p>
+    <div id="detail"></div>
+  </section>
+</div>
+<section id="builds" aria-labelledby="buildTitle" hidden>
+  <h2 id="buildTitle"></h2>
+  <p>같은 입력을 처리한 실행 파일 네 개를 실제 CPU 기준 시간이 짧은 순서로 정렬했습니다. 시간은 밀리초(ms)이며 배수는 각 열의 최단 시간과 비교한 값입니다.</p>
+  <div id="buildTables"></div>
+</section>
+<section id="decisions" hidden>
+  <h2 id="voteTitle"></h2>
+  <p id="decisionGuide"></p>
+  <div class="scroll"><table id="votes" aria-label="시간 제한별 판정"></table></div>
+  <p id="decisionSummary"></p>
+</section>
+<section id="rows">
+  <div class="heading"><div><h2>오차가 큰 순서</h2><p>두 코어 중 큰 오차로 정렬합니다. 표의 항목을 선택하면 그래프와 상세 값이 바뀝니다.</p></div>
+  <label id="limitFilter" hidden><input id="onlyErrors" type="checkbox">판정이 다른 항목만</label>
+  <label>표 안에서 찾기<input id="find" type="search" placeholder="gcc, rust, 2048 등"></label></div>
+  <div class="scroll"><table id="cases" aria-label="실행별 차이"></table></div>
+  <div class="heading"><button id="prev">이전</button><span id="shown"></span><button id="next">다음</button></div>
+</section>
+<footer>
+  <p>양쪽 코어의 결과를 각각 확인했습니다. 한쪽이 기준을 벗어나면 해당 비교는 통과로 세지 않습니다.
+  배수 오차는 측정값을 기준값으로 나눈 값과 그 역수 중 큰 값입니다. 같은 입력이나 실행 파일이 여러 비교에 등장해 결과들 사이에 상관관계가 있습니다.</p>
+  <p>$note</p>
+  <p>$client SHA-256 &nbsp; <code id="digest"></code></p>
+</footer>
+</main>
+<script type="application/json" id="data">__TRIAL_JSON__</script>
+<script>
+"use strict"
+const data = JSON.parse(document.querySelector("#data").textContent)
+const projection = data.dispatch || data.installed
+const el = id => document.getElementById(id)
+const labels = ["기준", "CPU 1회", "$base", "$plus"]
+const names = {methods:"구현 비교", changes:"입력 변화", builds:"같은 방법의 빌드 차이", absolute:"실행 시간",
+  breaks:"패턴 단절", spacing:"단절 위치", shuffles:"순서 섞기", sizes:"크기", lengths:"길이", queries:"질의 수", ranges:"키의 범위",
+  widths:"숫자 길이", orders:"정렬 상태", domains:"값의 범위", layouts:"배치", steps:"이동 횟수", mixes:"조회 비율",
+  walk:"순차 이동", lift:"이진 점프", phases:"시작 위치", periods:"반복 주기", mixed:"혼합 순서",
+  rates:"비율", full:"전체 범위", hot:"좁은 범위", reuse:"재사용", sorted:"정렬", direction:"방향",
+  forms:"계산식", multiply:"곱셈", selection:"조건 선택", densities:"밀도", strides:"간격", weights:"가중치", radii:"반지름",
+  gaps:"승률 차이", policies:"남은 타일 재사용", supplies:"타일 공급 순서",
+  overlaps:"화물 적재 시간", channels:"센서 수", windows:"평활 구간"}
+const colors = ["#355b75","#006960","#ab4218"]
+let rows = [], visible = [], chosen, page = 0, index = 3, core = 0, absolute = false
+const pageSize = 16
+const text = (node, str) => { node.textContent = str }
+const str = n => Number(n).toLocaleString("ko-KR", {maximumFractionDigits:2, minimumFractionDigits:2})
+const multiple = value => str(value) + "배"
+const number = n => absolute ? str(n) + " ms" : multiple(n)
+const tally = (n, total) => total ? n + " / " + total : "해당 없음"
+function options(id, values) {
+  const select = el(id), current = select.value
+  select.replaceChildren(...Object.entries(values).map(([key, value]) => new Option(value, key)))
+  if (Object.hasOwn(values,current)) select.value = current
+}
+function choosePanel() {
+  const group = data[el("suite").value]
+  const labels = Object.fromEntries(Object.entries(group).map(([k, p]) => [k, p.label]))
+  options("panel", {all:"모든 문제",...labels})
+  chooseAxis()
+}
+function category(panel,key) {
+  return key === panel.methods ? "methods" : key === "builds" ? "builds" : "changes"
+}
+const distributions = {midrank:"값의 중복",routecost:"간선의 도달 범위",windowmax:"수열의 순서",colors:"색상 분포",spans:"구간 밀도"}
+function axisLabel(problem,axis) {
+  if (projection && axis === "orders" && distributions[problem]) return distributions[problem]
+  return names[axis] || axis
+}
+function chooseAxis() {
+  const set = data[el("suite").value], panel = set[el("panel").value]
+  const panels = panel ? [panel] : Object.values(set)
+  const columns = {}
+  for (const column of ["methods","changes","absolute","builds"]) {
+    if (column === "absolute" || panels.some(p => Object.entries(p.pairs).some(([key,pairs]) =>
+      pairs.length && category(p,key) === column))) columns[column] = names[column]
+  }
+  if (panel) for (const [key,pairs] of Object.entries(panel.pairs)) {
+    if (pairs.length && category(panel,key) === "changes") columns[key] = "입력 · " + axisLabel(el("panel").value,key)
+  }
+  options("axis",columns)
+  refresh()
+}
+// Twice the time in nanoseconds is exact. Cross products can exceed
+// the safe integer range even for two subsecond measurements.
+function point(a, b) {
+  const den = b ? a : [2000000,2000000,2000000,2000000], num = b || a
+  const values = num.map((v,i) => v / den[i])
+  const gaps = num.map((v,i) => {
+    const x = BigInt(v), y = BigInt(den[i])
+    const up = x * BigInt(den[0]), down = y * BigInt(num[0])
+    const large = up >= down ? up : down, small = up < down ? up : down
+    const sign = x > y ? 1 : x < y ? -1 : 0
+    const band = (p,q) => BigInt(q) * large <= BigInt(p) * small
+    return {sign, big:x >= 2n*y ? 1 : y >= 2n*x ? -1 : 0,
+      clear:4n*x >= 5n*y || 4n*y >= 5n*x, ok:band(13,10), near:band(3,2), double:band(2,1),
+      error:Number(large) / Number(small)}
+  })
+  return {values,gaps}
+}
+function makeRow(panel, name, axis, first, second) {
+  const a = panel.timings[first], b = second && panel.timings[second]
+  const points = a.map((values,i) => point(values,b && b[i]))
+  const [f,r] = points.map(p => p.gaps[0])
+  return {name, label:panel.label, axis, first, second, a, b, points, id:rows.length,
+    clear:f.clear && r.clear && f.sign === r.sign, far:f.big && f.big === r.big,
+    close:!f.big && !r.big, worst:Math.max(...points.map(p => p.gaps[index].error))}
+}
+function stats(metric) {
+  const summary = {ok:0, near:0, double:0, ordered:0, detected:0, falseAlarms:0}
+  const errors = []
+  for (const row of rows) {
+    const samples = row.points.map(p => p.gaps[metric])
+    const truth = row.points[0].gaps[0]
+    errors.push(Math.max(...samples.map(p => p.error)))
+    for (const k of ["ok","near","double"]) if (samples.every(v => v[k])) summary[k]++
+    if (row.clear && samples.every(v => v.sign === truth.sign)) summary.ordered++
+    if (row.far && samples.every(v => v.big === truth.big)) summary.detected++
+    if (row.close && samples.some(v => v.big)) summary.falseAlarms++
+  }
+  errors.sort((a,b) => a - b)
+  const i = Math.floor(errors.length / 2)
+  summary.median = (errors[i]+errors[errors.length-1-i])/2
+  summary.p95 = errors[Math.ceil(.95*errors.length)-1]
+  return summary
+}
+function cell(row, value, heading = false) {
+  const node = document.createElement(heading ? "th" : "td")
+  text(node,value)
+  row.append(node)
+  return node
+}
+function heading(table, columns) {
+  table.replaceChildren()
+  const head = table.createTHead().insertRow()
+  for (const value of columns) cell(head,value,true).scope = "col"
+  return table.createTBody()
+}
+function refresh() {
+  const set = data[el("suite").value], axis = el("axis").value, only = el("panel").value
+  core = +el("core").value
+  index = +el("metric").value
+  absolute = axis === "absolute"
+  rows = []
+  for (const [name,p] of Object.entries(set)) {
+    if (only !== "all" && name !== only) continue
+    if (absolute) {
+      for (const key of Object.keys(p.timings)) rows.push(makeRow(p,name,axis,key))
+      continue
+    }
+    for (const [group,pairs] of Object.entries(p.pairs)) {
+      const kind = category(p,group)
+      if (kind !== axis && !(kind === "changes" && axis === group)) continue
+      for (const [a,b] of pairs) rows.push(makeRow(p,name,kind === "changes" ? group : kind,a,b))
+    }
+  }
+  const n = rows.length, count = key => rows.filter(r => r[key]).length
+  const clear = count("clear"), far = count("far"), close = count("close")
+  const scores = [null,stats(1),stats(2),stats(3)]
+  const current = scores[index]
+  const fields = [["오차 1.3배 이내",tally(current.ok,n)],["중앙 오차",multiple(current.median)],
+    ["95백분위 오차",multiple(current.p95)],
+    absolute ? ["오차 2배 이내",tally(current.double,n)] : ["1.25배 이상일 때 순서 일치",tally(current.ordered,clear)]]
+  el("stats").replaceChildren()
+  for (const [caption,value] of fields) {
+    const div = document.createElement("div"), strong = document.createElement("b")
+    div.className = "card"
+    text(div,caption)
+    text(strong,value)
+    div.append(strong)
+    el("stats").append(div)
+  }
+  const table = heading(el("compare"),["측정","1.3배 이내",...(absolute ? ["1.5배 이내","2배 이내"] : ["순서","2배 감지","과대 판정"])])
+  for (const m of [3,2,1]) {
+    const v = scores[m], line = table.insertRow()
+    if (index === m) line.className = "choice"
+    cell(line,labels[m])
+    cell(line,tally(v.ok,n))
+    if (absolute) {
+      cell(line,tally(v.near,n))
+      cell(line,tally(v.double,n))
+    } else {
+      cell(line,tally(v.ordered,clear))
+      cell(line,tally(v.detected,far))
+      cell(line,tally(v.falseAlarms,close))
+    }
+  }
+  const worker = hasVotes()
+  el("decisions").hidden = el("limitFilter").hidden = !worker
+  el("onlyErrors").checked = false
+  const source = !data.installed ? "" : el("suite").value === "worker_unseen" ?
+    "Aonohako #342 워커의 v15 설치본으로 계측했습니다. " : "기존 워커의 v15 설치본으로 계측했습니다. "
+  const scope = !projection ? "" : el("suite").value.startsWith("worker_calibration") ?
+    "환산식 보정에 쓴 55문제 중 시간 제한이 같은 "+Object.keys(set).length+"문제입니다. " :
+    "환산식 보정에 쓰지 않은 "+Object.keys(set).length+"문제입니다. "
+  text(el("basis"),source+scope+(worker ? "각 코어에서 "+deadlines().at(-1)+" ms 제한으로 워커를 세 번 실행했습니다. 두 번째와 세 번째 CPU 시간의 평균이 기준입니다. " :
+    "각 코어에서 일반 실행의 첫 측정을 제외한 CPU 시간의 중앙값이 기준입니다. ") +
+    (absolute ? "그래프는 밀리초 단위입니다." : "그래프의 배수는 B 시간 ÷ A 시간입니다. 1보다 크면 B가 더 느립니다.") +
+    " 요약은 두 코어 모두, 그래프는 선택한 코어만 보여 줍니다.")
+  text(el("guide"),absolute ? "실행마다 첫 측정 오차가 두 코어 모두 표시 범위 안에 든 횟수입니다." :
+    "순서는 실제 차이가 양쪽에서 같은 방향으로 1.25배 이상일 때 비교합니다.")
+  text(el("how"),absolute ? "실제 CPU 1회의 오차를 함께 보면 입력이 짧을 때 생기는 실행 편차를 가늠할 수 있습니다." :
+    "2배 감지는 두 코어에서 모두 같은 쪽이 2배 이상 느린 경우입니다. 과대 판정은 두 코어 모두 2배 미만인데 한쪽이라도 2배 이상으로 본 횟수입니다.")
+  rows.sort((a,b) => b.worst - a.worst)
+  text(el("chartTitle"), "기준과 " + labels[index] + " · 로그 눈금")
+  el("find").value = ""
+  chosen = rows[0]
+  summarizeVotes()
+  plot()
+  show(chosen)
+  filter()
+}
+function svg(tag, attrs, title) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg",tag)
+  for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v)
+  if (title !== undefined) text(node,title)
+  el("plot").append(node)
+  return node
+}
+function plot() {
+  const root = el("plot")
+  root.replaceChildren()
+  const xs = rows.flatMap(r => [r.points[core].values[0],r.points[core].values[index]]).map(Math.log2)
+  const lo = Math.floor(Math.min(...xs) - .03), hi = Math.ceil(Math.max(...xs) + .03)
+  const size = 400, pt = size / (hi-lo), value = k => (k-lo)*pt
+  const x = k => 76+value(k), y = k => 426-value(k), e = Math.log2(1.3)
+  const outline = [[lo,lo],[lo,lo+e],[hi-e,hi],[hi,hi],[hi,hi-e],[lo+e,lo]]
+  svg("polygon",{points:outline.map(([u,v]) => x(u)+","+y(v)).join(" "),fill:"#ddf3ef"})
+  const label = (u,v,s,anchor="middle") => svg("text",{x:u,y:v,"text-anchor":anchor},s)
+  const line = (x1,y1,x2,y2,main) => svg("line",{x1,y1,x2,y2,stroke:main ? "#7891a5" : "#d9e1e6"})
+  label(76,15,labels[index] + " ↑","start")
+  label(476,471,"기준값 →","end")
+  const skip = Math.ceil((hi-lo)/7)
+  for (let k=lo; k<=hi; k++) {
+    if ((k-lo)%skip && (absolute || k !== 0)) continue
+    const caption = (k < 0 ? "1/"+2**-k : 2**k) + (absolute ? "" : "×")
+    line(x(k),y(lo),x(k),y(hi),!absolute && !k)
+    line(x(lo),y(k),x(hi),y(k),!absolute && !k)
+    label(x(k),447,caption)
+    label(68,y(k)+4,caption,"end")
+  }
+  line(x(lo),y(lo),x(hi),y(hi),true).setAttribute("stroke-dasharray","5 4")
+  for (const r of rows.slice().reverse()) {
+    const z = r.points[core]
+    const dot = svg("circle",{cx:x(Math.log2(z.values[0])),cy:y(Math.log2(z.values[index])),
+      r:rows.length > 350 ? 3 : 4.4,fill:z.gaps[index].ok ? colors[1] : colors[2],opacity:.68})
+    const title = document.createElementNS(root.namespaceURI,"title")
+    text(title,r.label+" · "+r.first+(r.second ? " → "+r.second : "")+" ("+multiple(z.gaps[index].error)+")")
+    dot.append(title)
+    dot.addEventListener("click",() => select(r,true))
+    dot.addEventListener("pointerenter",() => show(r))
+    r.dot = dot
+  }
+  svg("circle",{id:"marker",r:8,stroke:colors[0],"stroke-width":2,fill:"none","pointer-events":"none"})
+  root.onpointerleave = () => show(chosen)
+}
+function hasVotes() {
+  return Object.hasOwn(Object.values(data[el("suite").value])[0],"votes")
+}
+function deadlines() {
+  return data.worker_limits[el("suite").value] || data.limits
+}
+function decisions(panel,key) {
+  const times = panel.timings[key][core]
+  return deadlines().map((ms,i) => {
+    const runs = panel.votes[key][i]
+    const refs = runs.flatMap(run => run.slice(1))
+    const target = refs.every(k => k === refs[0]) ? refs[0] : null
+    return [target,runs[core][0],+(times[2]<=ms*2e6),+(times[3]<=ms*2e6)]
+  })
+}
+function differs(row) {
+  const panel = data[el("suite").value][row.name]
+  return [row.first,row.second].some(key => key && decisions(panel,key).some(col =>
+    col[0] !== null && col[0] !== col[index]))
+}
+function showVotes(r) {
+  const panel = data[el("suite").value][r.name]
+  if (!panel.votes) return
+  const cpu = "CPU "+data.cpus[core]
+  text(el("voteTitle"),r.label+" · 시간 제한별 판정")
+  text(el("decisionGuide"),"두 코어의 두 번째와 세 번째 워커 판정 네 개가 일치하면 기준으로 삼습니다. " +
+    "갈림은 비교에서 제외합니다. "+cpu+"의 첫 워커 판정과 "+
+    (projection ? "${client}의 첫 계측에서 얻은 두 추정치" : "두 계측기의 첫 추정치")+"를 비교했습니다. 주황색은 기준과 다른 판정입니다.")
+  const table = heading(el("votes"),["측정",...deadlines().map(t => t+" ms")])
+  const readings = ["기준",cpu+" 1회",...labels.slice(2)]
+  for (const [prefix,key] of [["A",r.first],["B",r.second]]) if (key) {
+    const values = decisions(panel,key)
+    for (const [i,label] of readings.entries()) {
+      const row = table.insertRow()
+      if (!i) row.className = "start"
+      cell(row,(absolute ? "" : prefix+" · ")+label,true).scope = "row"
+      for (const col of values) {
+        const td = cell(row,col[i] === null ? "갈림" : col[i] ? "통과" : "초과")
+        if (col[0] === null) td.className = "split"
+        else if (col[0] !== col[i]) td.className = "bad"
+      }
+    }
+  }
+}
+function summarizeVotes() {
+  if (!hasVotes()) return
+  const set = data[el("suite").value], seen = new Set(), hits = [0,0,0,0]
+  let held = 0, split = 0
+  for (const row of rows) for (const key of [row.first,row.second]) {
+    const id = row.name+"/"+key
+    if (!key || seen.has(id)) continue
+    seen.add(id)
+    for (const col of decisions(set[row.name],key)) {
+      if (col[0] === null) {split++; continue}
+      held++
+      col.forEach((value,i) => { if (value === col[0]) hits[i]++ })
+    }
+  }
+  text(el("decisionSummary"),"선택한 비교에 등장하는 "+seen.size+"건을 중복 없이 집계했습니다. 판정이 갈린 "+split+
+    "개를 제외한 "+held+"개 중 CPU "+data.cpus[core]+"의 첫 판정은 "+hits[1]+"개, "+
+    labels[2]+(projection ? "은 " : "는 ")+hits[2]+"개, "+labels[3]+(projection ? "은 " : "는 ")+hits[3]+"개가 기준과 일치합니다.")
+}
+function showBuilds(r) {
+  const panel = data[el("suite").value][r.name], root = el("buildTables")
+  root.replaceChildren()
+  el("builds").hidden = true
+  if (!panel.pairs.builds?.length) return
+  const sample = key => key.slice(key.indexOf("/") + 1)
+  const inputs = [...new Set([r.first,r.second].filter(Boolean).map(sample))]
+  // On narrow screens keep the reference, the selected reading and the default.
+  const secondary = index === 1 ? 2 : 1
+  for (const [i,input] of inputs.entries()) {
+    // The registered build pairs compare compilers on a single method and input.
+    const pairs = panel.pairs.builds.filter(([a,b]) => sample(a) === input && sample(b) === input)
+    const keys = pairs.flat()
+    if (keys.length !== 4 || new Set(keys).size !== 4 ||
+        new Set(keys.map(key => key.split("-")[0])).size !== 2 ||
+        keys.some(key => !panel.timings[key]?.[core])) continue
+    const values = key => panel.timings[key][core]
+    keys.sort((a,b) => values(a)[0] - values(b)[0])
+    const table = document.createElement("table")
+    const body = heading(table,["실행 파일","CPU 기준",...labels.slice(1)])
+    const prefix = inputs.length > 1 ? (i ? "B" : "A") + " · " : ""
+    text(table.createCaption(),prefix + "입력 " + input)
+    const rows = keys.map(key => {
+      const row = body.insertRow()
+      cell(row,key.split("/")[0],true).scope = "row"
+      return row
+    })
+    for (let j = 0; j < labels.length; j++) {
+      const times = keys.map(key => values(key)[j]), best = Math.min(...times)
+      const style = j === index ? "choice" : j === secondary ? "secondary" : ""
+      table.tHead.rows[0].cells[j+1].className = style
+      times.forEach((time,k) => {
+        const td = cell(rows[k],str(time/2e6)), relative = document.createElement("small")
+        td.className = style
+        if (time === best) td.classList.add("fastest")
+        text(relative,time === best ? "최단" : multiple(time/best))
+        td.append(relative)
+      })
+    }
+    root.append(table)
+  }
+  text(el("buildTitle"),r.label + " · CPU " + data.cpus[core] + "에서 실행 파일 비교")
+  el("builds").hidden = !root.childElementCount
+}
+function show(r) {
+  showVotes(r)
+  showBuilds(r)
+  const detail = el("detail")
+  detail.replaceChildren()
+  const title = document.createElement("h2")
+  text(title,r.label+" · "+axisLabel(r.name,r.axis))
+  detail.append(title)
+  for (const [key,name] of [["A",r.first],["B",r.second]]) if (name) {
+    const label = document.createElement("p")
+    text(label,(absolute ? "" : key+"   ")+name)
+    detail.append(label)
+  }
+  const container = document.createElement("div"), results = document.createElement("table")
+  container.className = "scroll"
+  container.append(results)
+  detail.append(container)
+  const table = heading(results,["코어",...labels])
+  for (const [i,p] of r.points.entries()) {
+    const row = table.insertRow()
+    if (core === i) row.className = "choice"
+    cell(row,"CPU "+data.cpus[i])
+    for (const v of p.values) cell(row,number(v))
+  }
+  if (!absolute) {
+    const p = document.createElement("p")
+    const times = v => v[core].map(t => str(t/2e6)).join(" / ")+" ms"
+    text(p,"선택한 코어에서 위 표와 같은 순서로 A는 "+times(r.a)+", B는 "+times(r.b)+"입니다.")
+    detail.append(p)
+  }
+  for (const k of ["cx","cy"]) el("marker").setAttribute(k,r.dot.getAttribute(k))
+}
+function select(r,focusPage) {
+  chosen = r
+  show(r)
+  if (focusPage) {
+    if (!visible.includes(r)) {
+      el("find").value = ""
+      el("onlyErrors").checked = false
+      visible = rows
+    }
+    page = Math.floor(visible.indexOf(r)/pageSize)
+    tabulate()
+  } else {
+    for (const tr of el("cases").tBodies[0].rows) tr.classList.toggle("picked",tr.dataset.id === String(r.id))
+  }
+}
+function filter() {
+  const q = el("find").value.trim().toLowerCase()
+  const only = el("onlyErrors").checked
+  visible = rows.filter(r => (!only || differs(r)) &&
+    [r.name,r.label,axisLabel(r.name,r.axis),r.first,r.second].join(" ").toLowerCase().includes(q))
+  page = 0
+  tabulate()
+}
+function tabulate() {
+  const table = heading(el("cases"),["문제와 입력","코어",...labels,"큰 오차"])
+  const start = page*pageSize
+  for (const r of visible.slice(start,start+pageSize)) {
+    const tr = table.insertRow()
+    tr.dataset.id = r.id
+    if (chosen === r) tr.className = "picked"
+    const label = cell(tr,"")
+    const link = document.createElement("button")
+    text(link,r.label+" · "+axisLabel(r.name,r.axis))
+    link.onclick = () => select(r,false)
+    label.append(link)
+    for (const [key,name] of [["A",r.first],["B",r.second]]) if (name) {
+      const node = document.createElement("small")
+      text(node,(absolute ? "" : key+"   ")+name)
+      label.append(node)
+    }
+    cell(tr,"CPU "+data.cpus[core])
+    r.points[core].values.forEach((v,j) => {
+      const td = cell(tr,number(v))
+      if (j === index) td.className = "choice"
+    })
+    cell(tr,multiple(r.worst)).className = r.points.every(p => p.gaps[index].ok) ? "good" : "bad"
+  }
+  el("prev").disabled = page === 0
+  el("next").disabled = start+pageSize >= visible.length
+  text(el("shown"),visible.length ? (start+1)+"–"+Math.min(start+pageSize,visible.length)+" / "+visible.length : "일치하는 항목이 없습니다")
+}
+const suites = {
+    worker_density:"워커 · 색상 쌍과 구간 길이",density:"일반 실행 · 색상 쌍과 구간 길이",
+    worker_arrangements:"워커 · 괄호와 관문 통과 시간",arrangements:"일반 실행 · 괄호와 관문 통과 시간",
+    worker_challenges:"워커 · 역원·회문·명령 분기·접두사",challenges:"일반 실행 · 역원·회문·명령 분기·접두사",
+    worker_grids:"워커 · 사각형 갱신과 배낭 문제",grids:"일반 실행 · 사각형 갱신과 배낭 문제",
+    worker_structures:"워커 · 병합과 직사각형",structures:"일반 실행 · 병합과 직사각형",
+    worker_scans:"워커 · 이미지와 티켓 조회",scans:"일반 실행 · 이미지와 티켓 조회",
+    worker_workloads:"워커 · 부분집합과 행렬 곱",workloads:"일반 실행 · 부분집합과 행렬 곱",
+    worker_searches:"워커 · 최소 신장 트리와 문자열 검색",searches:"일반 실행 · 최소 신장 트리와 문자열 검색",
+    worker_strings:"워커 · 편집 거리와 증가 부분 수열",strings:"일반 실행 · 편집 거리와 증가 부분 수열",worker_lineage:"워커 · 조상 질의",lineage:"일반 실행 · 조상 질의",
+  worker_queries:"워커 · 계좌 잔액과 누적 인원",queries:"일반 실행 · 계좌 잔액과 누적 인원",
+  worker_routes:"워커 · 순환 코스와 출발편",routes:"일반 실행 · 순환 코스와 출발편",
+  worker_records:"워커 · 연승 구간",records:"일반 실행 · 연승 구간",
+  worker_arrays:"워커 · 초기화와 정렬",arrays:"일반 실행 · 초기화와 정렬",
+  worker_transfers:"워커 · 출력과 표 갱신",transfers:"일반 실행 · 출력과 표 갱신",
+  worker_access:"워커 · 메모리와 입력",access:"일반 실행 · 메모리와 입력",
+  worker_affine:"워커 · 64비트 점화식",affine:"일반 실행 · 64비트 점화식",
+  worker_thresholds:"워커 · 순회와 정렬",thresholds:"일반 실행 · 순회와 정렬",
+  worker_complexity:"워커 · 수열과 연결성",complexity:"일반 실행 · 수열과 연결성",
+  worker_sustained:"워커 · 긴 입력 3문제",sustained:"일반 실행 · 긴 입력 3문제",
+  worker_sequences:"워커 · 화물과 센서",sequences:"일반 실행 · 화물과 센서",
+  worker_arithmetic:"워커 · 산술 2문제",arithmetic:"일반 실행 · 산술 2문제",
+  worker_holdout:"워커 · 3차",holdout:"일반 실행 · 3차",
+  worker:"워커 · 1차",worker_extra:"워커 · 2차",transfer:"일반 실행 · 1차",
+  extension:"일반 실행 · 2차",development:"일반 실행 · 개발용"}
+const projectionSuites = {worker_unseen:"새 문제 검증 · 3문제",worker_density:"밀도 검증 · 2문제",
+  worker_calibration:"보정 자료 · 최대 256 ms",worker_calibration_long:"보정 자료 · 최대 2048 ms"}
+options("suite",Object.fromEntries(Object.entries(projection ? projectionSuites : suites).filter(([k]) => data[k]).map(([k,title]) =>
+  [k,title+" ("+Object.values(data[k]).reduce((n,p) => n+Object.keys(p.timings).length,0)+"건)"])))
+text(el("digest"),data.candidate)
+options("core",Object.fromEntries(data.cpus.map((cpu,i) => [i,"CPU "+cpu])))
+el("suite").onchange = choosePanel
+el("panel").onchange = chooseAxis
+el("axis").onchange = refresh
+el("metric").onchange = refresh
+el("core").onchange = () => {
+  core = +el("core").value
+  plot()
+  show(chosen)
+  summarizeVotes()
+  if (el("onlyErrors").checked) filter()
+  else tabulate()
+}
+el("prev").onclick = () => { page--; tabulate() }
+el("next").onclick = () => { page++; tabulate() }
+el("find").oninput = filter
+el("onlyErrors").onchange = filter
+choosePanel()
+</script>
+</body>
+</html>
