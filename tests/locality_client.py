@@ -3701,7 +3701,43 @@ table:
         print(name, expected)
 
 
+def check_sweep_store_forms(args, root):
+    # Write the same addresses without a later read that could hide
+    # the sweep floor. Only an ordinary store at the entry base qualifies.
+    size = 1 << 20
+    for stride in (4, 32):
+        rounds = size // stride
+        for kind, opcode, disp in (("direct", "movl", 0), ("displaced", "movl", 4), ("nt", "movnti", 0)):
+            name = f"sweep-{stride}-{kind}"
+            binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table-{disp}(%rip), %rdi
+    mov ${rounds}, %edx
+    xor %eax, %eax
+    jmp fill
+fill:
+    {opcode} %eax, {disp}(%rdi)
+    add ${stride}, %rdi
+    dec %edx
+    jnz fill
+    sfence
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+    .bss
+    .balign 4096
+table:
+    .skip {size}
+""")
+            activity = check_modes(args, name, binary, 8 + 4 * rounds)["activity"]
+            if (activity["load_delay_x4"] > 0) != (kind == "direct"):
+                raise ValueError(f"{name}: unexpected store delay {activity}")
+
+
 def check_sweep_cost(args, root):
+    check_sweep_store_forms(args, root)
     # Each program writes four equally long streams. Changing the
     # number of buffers changes the span, not the instruction count.
     size = 4 << 20
