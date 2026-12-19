@@ -2,36 +2,34 @@
 
 For a local run, see the [single-input command](TRIAL_RUN.md), the
 [Dispatch client](DISPATCH.md) and the [worker projection](PROJECTION.md).
-The [runtime backport](PR_RUNTIME.md) keeps the v14r1 worker,
-the registered v15 worker and the experimental Dispatch build separate.
+The [runtime backport](PR_RUNTIME.md) documents the distinct installation
+identities of the v14r1, v15 and v15r1 workers.
 Both the live command and the saved-report command give a second time
 under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
 For **local Aonohako grading**, start with the
-[installed worker comparison](PROJECTION.md#what-the-installed-worker-can-predict).
-With batches held out, the projection reproduced the exact set of
-passing submissions in 29 of 71 problem/limit combinations where some
-builds passed and others timed out. The first native runs matched
-68 and 64. The [new problems](UNSEEN.md) and
-[PR worker runs](PR_RUNTIME.md) use separate vote archives.
-
-On the new problems using the [same #342 worker](PR_RUNTIME.md#results-on-the-72-cases)
-for native and metered runs, the installed v15 projection placed
-57 of 72 times within a factor of 1.30 on both CPUs. It missed
-10 timeouts and added four out of 561 settled decisions. Under
-the same votes the experimental Dispatch client also made 14 errors.
-The [historical comparison](DISPATCH.md#predictions-against-native-worker-runs)
-shows where Dispatch helped with program choice and where it still
-missed deadlines.
+[installed v15r1 comparison](V15R1.md). It uses the Dispatch sampler
+and the same prices and conversion as [installed v15](PROJECTION.md#what-the-installed-worker-can-predict).
+The two installations are scored against the same native runs. With
+whole batches held out, v15r1 reproduced the exact set of passing
+builds in 51 of 71 split decisions across 55 problems. The earlier v15
+matched 29. First native runs matched 68 and 64 on the two CPUs. On
+[three problems excluded from calibration](UNSEEN.md), v15r1 placed
+65 of 72 timings within a factor of 1.30 on both CPUs. It missed eight
+timeouts and predicted four extra ones on each CPU out of 562 settled
+decisions. The first native runs made four and five errors. Changing
+the [native reference](PR_RUNTIME.md#results-on-the-72-cases) changes
+the comparison. Keep the native verdict for grading.
 
 These commands create standalone Korean viewers from the local
-archives. Each compares both clocks on the same first run. The
-installed view uses actual worker reports. The Dispatch view uses
-the experimental direct client. Both apply the final conversion.
+archives. Each compares both clocks on the same first run and applies
+the final conversion. The first two use worker reports. The last uses
+the experimental direct client.
 
 ```sh
+python3 -B -m experiments.locality.trial_view --v15r1 v15r1.html
 python3 -B -m experiments.locality.trial_view --installed installed.html
 python3 -B -m experiments.locality.trial_view --dispatch dispatch.html
 ```
@@ -106,7 +104,9 @@ among such repeats. JSONL reads one result per line, loads prices once and stops
 on the first error. Earlier output lines remain valid.
 
 Use the ordinary instruction and REP counter, default dispatch and host
-CPUID. The packaged v15 client in this study has the following identity.
+CPUID. The table identifies the original v15 installation. See
+[v15r1 identities](V15R1.md#reproduce-the-installation-and-schedules)
+for the newer worker. Each report must match one complete installation.
 
 | Item | Value |
 | --- | --- |
@@ -115,7 +115,7 @@ CPUID. The packaged v15 client in this study has the following identity.
 | GCC 12 comparison client SHA-256 | `fe77bd9687eab6dbf24e17661c38fbc44ee9fb5c034c5d885a3d4efc0077b91e` |
 | Model SHA-256, canonical JSON | `a30d8beb9a8f1341ca3ba2a0b3a1e78fe8206c399dad13b79e717fdb246206bd` |
 
-Aonohako needs the opt-in v15 build and families `cpp,native`.
+Aonohako needs the opt-in v15 or v15r1 build and families `cpp,native`.
 Set `"work_measurement": true` for a direct measurement. The main
 worker studies cover CPP20 and RUST2024. A separate local check also
 covers C17, FORTRAN2018 and PASCAL. A Go run that fails during shutdown

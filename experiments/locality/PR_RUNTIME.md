@@ -10,6 +10,7 @@ uses in the experiments.
 | Use | Client | Runtime | Evidence |
 | --- | --- | --- | --- |
 | Original worker reports | Aonohako `durante_v15`, stamped Durante `5d64073` | Original v14 replay patch | Existing v15 installation checks |
+| [Installed Dispatch](V15R1.md) | Aonohako `durante_v15r1`, stamped Durante `cd71462` | New replay patch | Separate server, client and core checks |
 | New worker package | Aonohako `durante_v14r1`, stamped Durante `9cdb2c3` | New replay patch | v14r1 identity and work-clock checks |
 | Historical and held-out direct measurements | Original bare clients | Original registered release core | Pinned panel and binary hashes |
 | Local run with the backport | Rebuilt bare Dispatch | Registered backported release core | Diagnostic output only |

@@ -8,6 +8,10 @@ local worker measurements. It has its own nanoseconds, rounded-up
 milliseconds and optional limit comparison. No case name, input size,
 language, CPU number, runtime measurement or deadline selects a price.
 
+The [installed v15r1 study](V15R1.md) applies these same coefficients
+to a newer sampler. It compares both installed clients on identical
+native targets and follows the largest errors from the earlier worker.
+
 **Keep native judging enabled.** In validation with whole groups of
 problems held out, each CPU had 94 missed timeouts and 125 false
 timeouts on 12,894 settled comparisons. A first native worker run
