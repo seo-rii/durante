@@ -244,11 +244,18 @@ def dispatch_html():
     return projection_html(groups, trial_dispatch.BATCHES, candidate, "plus")
 
 
-def installed_html():
-    """Pair the installed v15 readings with the native votes from their own server."""
-    from . import phase_summary, trial_package
+def installed_html(*, v15r1=False):
+    """Use the selected installation's reports and its registered native comparisons."""
+    from . import phase_summary
 
-    return projection_html(trial_package.viewer_groups(), phase_summary.HISTORY, replay.model.NEW_CLIENT, "installed")
+    if v15r1:
+        from . import trial_v15r1
+        groups, client = trial_v15r1.viewer_groups(), replay.model.R1_CLIENT
+    else:
+        from . import trial_package
+        groups, client = trial_package.viewer_groups(), replay.model.NEW_CLIENT
+
+    return projection_html(groups, phase_summary.HISTORY, client, "installed")
 
 
 def projection_html(groups, history, candidate, arm):
@@ -363,14 +370,25 @@ def render(data):
     require(template.count(marker) == 1, "invalid trial template")
     payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     warning = "실험용 계측기 결과이며 실제 채점에는 쓰지 않습니다."
+    unseen_source = history_source = ""
     if data.get("dispatch") or data.get("installed"):
         labels = dict(base="Milan 원본", plus="워커 환산", metric="워커 환산",
                       intro="첫 계측값 하나로 Milan 원본과 워커 환산 시간을 구했습니다.")
         if data.get("installed"):
             warning = "설치본의 시간 추정치는 검증용이며 실제 채점에는 쓰지 않습니다."
-            labels.update(title="Aonohako 워커의 v15 설치본과 CPU 시간", client="v15 설치본",
-                          note="워커 환산식은 기존 55문제의 Writeback 자료로 보정했습니다. 새 3문제는 보정에서 제외했습니다. "
-                               "새 3문제는 Aonohako #342 워커에서, 기존 55문제는 이전 워커에서 같은 v15 설치본으로 계측했습니다.")
+            note = "워커 환산식은 기존 55문제의 Writeback 자료로 보정했습니다. 새 3문제는 보정에서 제외했습니다. "
+            if data["candidate"] == replay.model.R1_CLIENT:
+                client = "v15r1 설치본"
+                unseen_source = "같은 v15r1 워커에서 계측값과 네이티브 실행 결과를 수집했습니다."
+                history_source = "v15r1 추정치를 이전 워커의 네이티브 CPU 시간과 판정에 대조했습니다."
+                note += "모든 문제를 v15r1 설치본으로 계측하고 같은 v15 가격표를 적용했습니다."
+            else:
+                require(data["candidate"] == replay.model.NEW_CLIENT, "different installed client")
+                client = "v15 설치본"
+                unseen_source = "Aonohako #342 워커의 v15 설치본으로 계측했습니다."
+                history_source = "기존 워커의 v15 설치본으로 계측했습니다."
+                note += "새 3문제는 Aonohako #342 워커에서, 기존 55문제는 이전 워커에서 같은 v15 설치본으로 계측했습니다."
+            labels.update(title=f"Aonohako 워커의 {client}과 CPU 시간", client=client, note=note)
         else:
             labels.update(title="Dispatch 한 번과 워커 CPU 시간", client="Dispatch",
                           note="워커 환산식은 기존 55문제의 Writeback 자료로 보정했습니다. 새 3문제와 밀도 2문제는 보정에서 제외했습니다. "
@@ -381,7 +399,8 @@ def render(data):
                       note="각 차수의 새 문제는 그 차수의 계측기 후보를 고정한 뒤에 측정했습니다. 워커는 입력을 변환 없이 전달할 수 있는 경우만 포함합니다. "
                            "일반 실행은 C 실행기로 자식 프로세스의 CPU 시간을 쟀습니다. 워커와 일반 실행에 짝지은 계측값은 같습니다. "
                            "기존 v15와 후보 모두 같은 v15 가격표를 씁니다.")
-    return Template(template).substitute(labels, warning=warning).replace(marker, payload.replace("<", r"\u003c"))
+    page = Template(template).substitute(labels, warning=warning, unseen_source=unseen_source, history_source=history_source)
+    return page.replace(marker, payload.replace("<", r"\u003c"))
 
 
 def main():
@@ -390,6 +409,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dispatch", action="store_true", help="compare Milan and worker clocks from one Dispatch run")
     group.add_argument("--installed", action="store_true", help="compare both clocks from one installed v15 worker report")
+    group.add_argument("--v15r1", action="store_true", help="compare both clocks from one installed v15r1 worker report")
     group.add_argument("--phase", action="store_true", help="use the memory client and its five new problems")
     group.add_argument("--arithmetic", action="store_true", help="include the two new arithmetic problems")
     group.add_argument("--feedback", action="store_true", help="include the longer worker runs")
@@ -410,8 +430,8 @@ def main():
     choice = {key: value for key, value in vars(args).items() if key != "output" and value}
     if args.dispatch:
         text = dispatch_html()
-    elif args.installed:
-        text = installed_html()
+    elif args.installed or args.v15r1:
+        text = installed_html(v15r1=args.v15r1)
     else:
         text = html(**(phase_studies(**choice) if choice else studies()))
     with args.output.open("x", encoding="utf-8") as stream:

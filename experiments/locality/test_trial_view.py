@@ -1,7 +1,7 @@
 """Validate the values and identity checks behind the offline trial viewer."""
 from copy import deepcopy
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 import json
 import re
 
@@ -198,6 +198,31 @@ class Trials(TestCase):
                 patch.object(trial_package, "viewer_groups", return_value=dict(sources, density={}, unseen={})), \
                 self.assertRaisesRegex(Invalid, "projection batches"):
             view.installed_html()
+
+    def test_v15r1_selects_the_revised_worker_and_labels_both_vote_sources(self):
+        from . import phase_summary, trial_v15r1
+
+        # The projection itself uses the same installed-report path as v15.
+        # Only the archive reader, pinned client and native sources change.
+        with patch.object(trial_v15r1, "viewer_groups") as groups, \
+                patch.object(view, "projection_html", return_value="page") as project, \
+                patch("sys.argv", ["trial_view", "--v15r1", "view.html"]), \
+                patch("pathlib.Path.open", mock_open()) as output:
+            view.main()
+            groups.assert_called_once_with()
+            project.assert_called_once_with(groups.return_value, phase_summary.HISTORY,
+                                            view.replay.model.R1_CLIENT, "installed")
+            output().write.assert_called_once_with("page")
+        page = view.render(dict(installed=True, candidate=view.replay.model.R1_CLIENT))
+        self.assertIn("v15r1 설치본", page)
+        self.assertIn("첫 계측값 하나", page)
+        self.assertIn("실제 채점에는 쓰지 않습니다", page)
+        self.assertIn("이전 워커의 네이티브 CPU 시간과 판정", page)
+        self.assertIn("같은 v15r1 워커", page)
+        self.assertNotIn("v15 설치본", page)
+        self.assertNotIn("Aonohako #342", page)
+        with self.assertRaisesRegex(Invalid, "installed client"):
+            view.render(dict(installed=True, candidate=view.replay.model.R1_HOST_CLIENT))
 
     def test_arithmetic_study_and_worker_coverage(self):
         def study(name, **fields):

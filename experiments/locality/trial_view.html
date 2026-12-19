@@ -294,7 +294,7 @@ function refresh() {
   el("decisions").hidden = el("limitFilter").hidden = !worker
   el("onlyErrors").checked = false
   const source = !data.installed ? "" : el("suite").value === "worker_unseen" ?
-    "Aonohako #342 워커의 v15 설치본으로 계측했습니다. " : "기존 워커의 v15 설치본으로 계측했습니다. "
+    "$unseen_source " : "$history_source "
   const scope = !projection ? "" : el("suite").value.startsWith("worker_calibration") ?
     "환산식 보정에 쓴 55문제 중 시간 제한이 같은 "+Object.keys(set).length+"문제입니다. " :
     "환산식 보정에 쓰지 않은 "+Object.keys(set).length+"문제입니다. "
