@@ -1804,6 +1804,85 @@ table:
             raise ValueError(f"{name} expected {delay} units of load delay, got {sample}")
 
 
+def check_copied_rows(args, root):
+    # The load can write the row directly or pass it through a copy
+    # on the taken edge. Both far rows are cold only on their first visit.
+    rounds = 1 << 16
+    for kind in ("direct", "copied", "unchecked", "outer", "near", "missing", "reverse", "partial",
+                 "base", "insert"):
+        name = "copied-row-" + kind
+        gap = 2 if kind == "near" else 1 << 20
+        rows = gap + rounds + 2
+        out = "%r8d" if kind == "direct" else "%r13d"
+        copy = {"missing": "nop", "reverse": "mov %r8d, %r13d",
+                "partial": "mov %r13w, %r8w"}.get(kind, f"mov {out}, %r8d")
+        guard = "cmp %r12, %r8; jae fail"
+        if kind == "unchecked":
+            guard = ""
+        elif kind == "base":
+            # Identical columns hide a changed base from a value-only check.
+            guard = "xor $4, %r15; jz fail"
+        # On an empty slot insert a fresh child in the opposite half.
+        # Every visit then takes the fall-through edge before the copy.
+        child = 0 if kind == "insert" else gap + 1
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %r15
+    movl ${child}, 8(%r15)
+    movl ${child}, 12(%r15)
+    movl $1, {8 * (gap + 1)}(%r15)
+    movl $1, {8 * (gap + 1) + 4}(%r15)
+    mov ${rows}, %r12d
+    mov $1, %r8d
+    mov ${0 if kind == "base" else 0x56c12879}, %ebx
+    mov ${rounds + 1}, %ebp
+    jmp check
+    {"outer: jmp finish" if kind == "outer" else ""}
+next:
+    {copy}
+    dec %ebp
+    cmp $1, %ebp
+    jbe {"outer" if kind == "outer" else "finish"}
+check:
+    {guard}
+    lea -2(%rbp), %ecx
+    xor %eax, %eax
+    bt %ecx, %ebx
+    setb %al
+    lea (%r15,%r8,8), %rcx
+    mov (%rcx,%rax,4), {out}
+    test {out}, {out}
+    jne next
+    mov %r8d, %r13d
+    xor ${gap}, %r13d
+    inc %r13d
+    mov %r13d, (%rcx,%rax,4)
+    jmp next
+finish:
+    cmp ${rounds + 1 if kind == "insert" else 1}, %r8d
+    jne fail
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {8 * rows}
+""")
+        body = 8
+        step = body + 4 + (2 if guard else 0) + (5 if kind == "insert" else 0)
+        total = 10 + step * rounds + 5 + int(kind == "outer")
+        activity = check_modes(args, name, binary, total)["activity"]
+        far = kind in ("direct", "copied", "unchecked", "outer")
+        expected = 2 * ((16 * 128 + body // 2) // body) if far else 0
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+
 def check_row_recurrence(args, root):
     # A multiply and a column offset lead to a single read. Split
     # the loop with a carry check, or close it with a direct edge.
@@ -4188,6 +4267,7 @@ def main():
         check_tested_links(args, Path(tmp))
         check_row_recurrence(args, Path(tmp))
         check_constant_rows(args, Path(tmp))
+        check_copied_rows(args, Path(tmp))
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))

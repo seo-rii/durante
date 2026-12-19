@@ -4339,6 +4339,56 @@ SCALAR static void follow_node(thread_data_t *d, const activity_site_t *site, ap
     start_nodes(d, site, NODE_POINTER);
 }
 
+SCALAR static inline uint32_t fp_boundary(const thread_data_t *d) {
+  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+  return (uint32_t)(slots[RAW_TLS_FLOW] >> 32);
+}
+
+/* Confirm the exact back edge, a whole-register copy and at most one
+ * intervening bounds check. A visit through the insertion path cannot
+ * supply the link. Compare full indices before scaling to byte offsets. */
+SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *site,
+                                     app_pc pc, uint32_t desc) {
+  activity_state_t *s = &d->activity;
+  link_probe_t *p = &s->link;
+  unsigned base = (p->copy >> ROW_BASE) & 15;
+  if (sampled_reg(d, base) != p->row_base)
+    return;
+  uint32_t flow = fp_boundary(d);
+  unsigned gap = ACT_TARGET_BIAS - (site->word >> ACT_BASE);
+  if (!p->gap) {
+    /* The loop exit may jump forward or back to an outer loop. */
+    if ((flow & FIELD_MASK) == REDUCE_GUARD)
+      flow ^= REDUCE_GUARD;
+    if ((ptr_uint_t)site->pc - (ptr_uint_t)pc != gap ||
+        desc != (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 4) ||
+        (flow & ~ROW_BASE_MASK) != (ROW_COPY | (p->copy & 255)) ||
+        ((flow >> ROW_BASE) & 15) == base)
+      return;
+    p->target = sampled_reg(d, (p->copy & 15) ^ STREAM_NULL);
+    p->gap = 4;
+    p->site.pc = site->pc;
+    return;
+  }
+  if (sampled_reg(d, ((p->copy >> 4) & 15) ^ STREAM_NULL) != p->target || p->target > UINT32_MAX)
+    return;
+  if (pc != site->pc) {
+    unsigned role = checked_role(desc, boundary_entry(d) >> 32);
+    if (p->gap == 4 && (ptr_uint_t)site->pc - (ptr_uint_t)pc < gap &&
+        desc == (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2) &&
+        (role == LOCALITY_CHECK || role == LOCALITY_CHECK_LONG)) {
+      p->gap += 2;
+      p->site.pc = site->pc;
+    }
+    return;
+  }
+  if (p->copy != flow || !matching_site(site, pc, desc, boundary_reads(d)))
+    return;
+  p->target *= p->row_bytes;
+  unsigned delay = link_cycles(s, false);
+  add_load_delay(s, row_progress(s, site) && delay > 4 ? 4 : delay, desc & 255);
+}
+
 /* A pointer test can reach the loaded node either directly or on the
  * next loop entry. For a computed row, require the row index to feed
  * the next address at this same site. No application memory is read. */
@@ -4354,6 +4404,11 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
     return;
   }
   bool row = p->row_bytes != 0;
+  if (row && p->copy) {
+    if (!due)
+      follow_copied_row(d, &site, pc, desc);
+    return;
+  }
   unsigned reg = (site.word >> (row ? ACT_BASE : ACT_INDEX)) & 15;
   uint64_t next = sampled_reg(d, reg);
   uint32_t word = boundary_reads(d);
@@ -4495,11 +4550,6 @@ SCALAR static inline unsigned exposed_latency(unsigned cost, unsigned span) {
   if (concurrent > 7 * span)
     concurrent = 7 * span;
   return (cost * span + (span + concurrent) / 2) / (span + concurrent);
-}
-
-SCALAR static inline uint32_t fp_boundary(const thread_data_t *d) {
-  const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
-  return (uint32_t)(slots[RAW_TLS_FLOW] >> 32);
 }
 
 /* Use only the offsets within 16-byte boundaries as the pair index.
@@ -5128,6 +5178,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     uint32_t flow = fp_boundary(d);
     if ((flow & ~INDEXED_MASK) == INDEXED_UPDATE)
       track_indexed_write(d, pc, flow, count);
+    else if ((flow & ~0xffffu) == ROW_READ && (input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u)) {
+      uint64_t row = sampled_reg(d, ((flow >> 4) & 15) ^ STREAM_NULL);
+      if (row <= UINT32_MAX) {
+        link_probe_t *p = &s->link;
+        p->site = (activity_site_t){pc, desc, input};
+        p->copy = flow;
+        p->row_base = sampled_reg(d, (flow >> ROW_BASE) & 15);
+        p->row_bytes = (flow >> ROW_WIDTH) & 15;
+        p->origin = row * p->row_bytes;
+        p->gap = 0;
+      }
+    }
   }
   s->carried_pressure = 0;
   s->carried_excess = 0;
@@ -5136,6 +5198,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     if (width) {
       s->link.site = (activity_site_t){pc, desc, raw};
       s->link.row_bytes = width;
+      s->link.copy = 0;
       s->link.origin = sampled_reg(d, (raw >> ACT_BASE) & 15) * width;
       s->link.gap = 0;
     }
@@ -5892,7 +5955,7 @@ SCALAR static void follow_fields(thread_data_t *d, app_pc pc, unsigned count, bo
   if ((p->word & PAIR_MASK) == PAIR_FLOW) {
     /* Register-only forward checks and plain comparison guards
      * cannot overwrite the selected element. */
-    if ((word == REDUCE_GUARD || word == FP_GUARD) && ++p->steps < CHAIN_GAP)
+    if (((word & FIELD_MASK) == REDUCE_GUARD || word == FP_GUARD) && ++p->steps < CHAIN_GAP)
       return;
     if (pc == p->pc && word == p->word && count == p->count &&
         p->base == sampled_reg(d, word & 15)) {
@@ -7502,6 +7565,7 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   }
   if (!auxiliary)
     auxiliary = reduction_flow(bb, count, first_pc);
+  auxiliary = copied_row_flow(bb, desc, loads, auxiliary);
   /* Exclude fixed displacements, direct calls, returns and all blocks
    * already using the auxiliary word. Follow the successor PC only. */
   if (!auxiliary && count <= 32) {

@@ -1008,6 +1008,83 @@ static uint32_t reduction_flow(instrlist_t *bb, int count, app_pc pc) {
   return count >= 5 && field ? REDUCE_HEAD | field : 0;
 }
 
+/* A checked row walk may load the next index into a different GPR.
+ * Keep the normal ACT_TARGET displacement for path accounting. The
+ * auxiliary word identifies the expected copy and table base. Extend
+ * a register-only reduction guard only in its unused low bits. */
+enum {
+  ROW_READ = (7u << 28) | (1u << 26), ROW_COPY = 1u << 12,
+  ROW_BASE = 8, ROW_WIDTH = 12, ROW_BASE_MASK = 15u << ROW_BASE
+};
+
+static uint32_t copied_row_flow(instrlist_t *bb, uint32_t desc, uint32_t word,
+                                uint32_t auxiliary) {
+  if (auxiliary && auxiliary != REDUCE_GUARD)
+    return auxiliary;
+  if ((desc & ~255u) != (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS))
+    return auxiliary;
+  unsigned n = desc & 255, kind = word & ~ACT_ADDRESS_MASK;
+  bool latch = n == 4 && (!word || kind == ACT_TARGET);
+  if (!latch && (auxiliary || n < 4 || n >= ACT_BRANCH_WINDOW || kind != (ACT_TARGET | 1u) ||
+                 (word >> ACT_BASE) >= ACT_TARGET_BIAS))
+    return auxiliary;
+  instr_t *last = instrlist_last(bb), *test = last ? instr_get_prev(last) : NULL;
+  if (!test || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !(instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6) ||
+      !instr_is_app(test) || (instr_get_opcode(test) != OP_cmp && instr_get_opcode(test) != OP_test) ||
+      instr_num_dsts(test) || instr_reads_memory(test) || instr_num_srcs(test) != 2)
+    return auxiliary;
+  instr_t *step = instr_get_prev(test);
+  instr_t *first = step ? instr_get_prev(step) : NULL;
+  if (!first || !instr_is_app(first) || !instr_is_app(step))
+    return auxiliary;
+  if (latch) {
+    /* A loop counter can change independently of the copy. Preserve
+     * its register so the return check can exclude the table base. */
+    unsigned copy = locality_copy(first);
+    if (!copy || first != instrlist_first(bb) ||
+        (instr_get_opcode(step) != OP_dec && instr_get_opcode(step) != OP_inc) ||
+        instr_num_dsts(step) != 1)
+      return auxiliary;
+    opnd_t dst = instr_get_dst(step, 0);
+    unsigned counter = gpr_bit(dst);
+    if (!counter || durante_partial_gpr(opnd_get_reg(dst)) ||
+        (counter & (activity_reg_bit(DR_REG_RSP) | gpr_bit(instr_get_src(first, 0)) |
+                    gpr_bit(instr_get_dst(first, 0)))))
+      return auxiliary;
+    return auxiliary | ROW_COPY | (__builtin_ctz(counter) << ROW_BASE) | copy;
+  }
+  /* Require a single zero-extending row index read through a full
+   * width LEA. The input and table must still have their entry values. */
+  reg_id_t ptr, column;
+  reg_id_t out = scalar_load(step, &ptr, &column);
+  if (out == DR_REG_NULL || instr_get_opcode(step) != OP_mov_ld ||
+      opnd_get_size(instr_get_dst(step, 0)) != OPSZ_4 ||
+      instr_get_opcode(first) != OP_lea || instr_num_srcs(first) != 1 ||
+      instr_num_dsts(first) != 1 || ptr == DR_REG_NULL || ptr == DR_REG_RSP ||
+      !opnd_is_reg(instr_get_dst(first, 0)) || opnd_get_reg(instr_get_dst(first, 0)) != ptr)
+    return 0;
+  opnd_t address = instr_get_src(first, 0), read = instr_get_src(step, 0);
+  unsigned bits = address_bits(address), result = activity_reg_bit(out);
+  if (!bits || !(bits & (bits - 1)) ||
+      (bits & (activity_reg_bit(DR_REG_RSP) | activity_reg_bit(ptr) | result)) ||
+      opnd_get_disp(address) || opnd_get_disp(read) || opnd_get_scale(address) < 4 ||
+      (column != DR_REG_NULL && (column == ptr || column == DR_REG_RSP ||
+        (bits & activity_reg_bit(column)) || opnd_get_scale(read) != 4)) ||
+      (gpr_bit(instr_get_src(test, 0)) != result && gpr_bit(instr_get_src(test, 1)) != result))
+    return 0;
+  for (instr_t *in = instrlist_first(bb); in != first; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_reads_memory(in) || instr_writes_memory(in))
+      return 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      if (gpr_bit(instr_get_dst(in, i)) & bits)
+        return 0;
+  }
+  unsigned input = address_reg(opnd_get_index(address)), base = address_reg(opnd_get_base(address));
+  unsigned copy = ((input ^ STREAM_NULL) << 4) | (address_reg(out) ^ STREAM_NULL);
+  return ROW_READ | (opnd_get_scale(address) << ROW_WIDTH) | (base << ROW_BASE) | copy;
+}
+
 static bool field_address(opnd_t a, unsigned modified) {
   unsigned bits = address_bits(a);
   return bits && !(bits & (modified | activity_reg_bit(DR_REG_RSP))) &&

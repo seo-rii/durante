@@ -9384,6 +9384,113 @@ static void check_fixed_rows(void *ctx) {
     }
 }
 
+/* Read a row with RDI, load one of its two children into R13D,
+ * then copy it to EDI on the taken edge. Keep the path tag intact. */
+static void check_copied_rows(void *ctx, byte *routine) {
+    const uint32_t copy = ((7u ^ STREAM_NULL) << 4) | (13u ^ STREAM_NULL);
+    const uint32_t read = ROW_READ | (8u << ROW_WIDTH) | (15u << ROW_BASE) | copy;
+    const uint32_t move = ROW_COPY | (5u << ROW_BASE) | copy;
+    const uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS;
+    const uint32_t word = ACT_TARGET | ((ACT_TARGET_BIAS - 19u) << ACT_BASE) | 1;
+    enum { BODY, REPLACED, TRUNCATED, OTHER_TEST, FORWARD, LATCH, OUTER, PARTIAL };
+    for (unsigned mode = BODY; mode <= PARTIAL; ++mode) {
+        byte code[] = {
+            0x44, 0x89, 0xef,                    /* mov %r13d, %edi */
+            0xff, 0xcd, 0x83, 0xfd, 0x01,        /* dec %ebp; cmp $1, %ebp */
+            0x76, 0x21,                          /* jbe done */
+            0x4c, 0x39, 0xe7, 0x0f, 0x83, 24, 0, 0, 0, /* bounds check */
+            0x8d, 0x4d, 0xfe, 0x31, 0xc0,        /* lea -2(%rbp), %ecx; xor %eax, %eax */
+            0x0f, 0xa3, 0xcb, 0x0f, 0x92, 0xc0,  /* bt %ecx, %ebx; setb %al */
+            0x49, 0x8d, 0x0c, 0xff,              /* lea (%r15,%rdi,8), %rcx */
+            0x44, 0x8b, 0x2c, 0x81,              /* mov (%rcx,%rax,4), %r13d */
+            0x45, 0x85, 0xed, 0x75, 0xd5         /* test %r13d, %r13d; jne latch */
+        };
+        byte *body = code + 19;
+        if (mode == REPLACED) body[4] = 0xff;    /* xor %edi, %edi */
+        if (mode == TRUNCATED) body[11] = 0x41;  /* lea into ECX */
+        if (mode == OTHER_TEST) body[21] = 0xe4; /* test %r12d, %r12d */
+        if (mode == FORWARD) body[23] = 4;
+        if (mode == OUTER) code[9] = 0xca;       /* jbe outer_loop */
+        if (mode == PARTIAL) code[1] = 0x88;     /* mov %r13b, %dil */
+        unsigned count = mode >= LATCH ? 4 : 8;
+        byte *start = mode >= LATCH ? code : body;
+        byte *pc = start;
+        instrlist_t *bb = instrlist_create(ctx);
+        for (unsigned i = 0; i < count; ++i) {
+            instr_t *in = instr_create(ctx);
+            pc = decode(ctx, pc, in);
+            assert(pc);
+            instrlist_append(bb, in);
+        }
+        uint32_t reads;
+        uint32_t desc = activity_tag(ctx, bb, count, start, true, &reads);
+        reads = locality_checked_reads(bb, desc, reads);
+        if (mode == BODY)
+            assert(desc == (branch | 8) && reads == word);
+        uint32_t prior = reduction_flow(bb, count, start);
+        uint32_t marked = copied_row_flow(bb, desc, reads, prior);
+        assert(marked == (mode == BODY ? read : mode == LATCH || mode == OUTER ? prior | move : prior));
+        if (mode == LATCH)
+            assert(prior == REDUCE_GUARD && (marked & FIELD_MASK) == prior);
+        if (mode == OUTER)
+            assert(!prior);
+        assert(copied_row_flow(bb, desc, reads, FP_GUARD) == FP_GUARD);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+
+    /* Only a verified recurrence adds delay. A counterfactual reading
+     * with no auxiliary tag must make the same branch observation. */
+    enum { PLAIN, DIRECT, GUARDED, DISTANT, WRONG_EDGE, WRONG_COPY, WRONG_BASE,
+           HIGH_BITS, EXTRA, RESAMPLED, RESTART, CHANGED };
+    activity_counts_t reference = {0};
+    for (unsigned k = PLAIN; k <= CHANGED; ++k) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        tables.history[branch_slot(ENTRY_PC)].from = ENTRY_PC;
+        tables.history[branch_slot(ENTRY_PC)].to = ENTRY_PC + 24;
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        top[-16] = 4096;       /* R15 */
+        top[-6] = 1u << 20;   /* RDI */
+        slots[RAW_TLS_FLOW] = (uint64_t)(k == PLAIN ? 0 : read) << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | (branch | 8);
+        tls_callback(&d, (int)(branch | 8), 8, ENTRY_PC);
+        assert(!!d.activity.link.site.pc == (k != PLAIN));
+        top[-14] = 1;         /* R13 */
+        uint32_t latch = k == WRONG_COPY ? move ^ 1u : k == GUARDED ? move | REDUCE_GUARD : move;
+        slots[RAW_TLS_FLOW] = (uint64_t)latch << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_TARGET | (555u << ACT_BASE)) << 32 | (branch | 4);
+        tls_callback(&d, (int)(branch | 4), 4, ENTRY_PC - 19 + (k == WRONG_EDGE));
+        assert(!d.activity.sum.load_delay_x4);
+        top[-6] = 1;
+        if (k >= GUARDED && d.activity.link.site.pc) {
+            uint32_t check = k == DISTANT ? LOCALITY_CHECK_LONG : LOCALITY_CHECK | (545u << ACT_BASE);
+            slots[RAW_TLS_FLOW] = 0;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)(ACT_TARGET | check) << 32 | (branch | 2);
+            if (k == RESTART)
+                d.restart_pc = ENTRY_PC;
+            follow_link(&d, ENTRY_PC - 9, branch | 2, k == RESAMPLED);
+            if (k == EXTRA)
+                follow_link(&d, ENTRY_PC - 4, branch | 2, false);
+        }
+        if (d.activity.link.site.pc) {
+            if (k == WRONG_BASE) top[-16] += UINT64_C(1) << 32;
+            if (k == HIGH_BITS) top[-6] += UINT64_C(1) << 61;
+            slots[RAW_TLS_FLOW] = (uint64_t)(k == CHANGED ? 0 : read) << 32;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | (branch | 8);
+            follow_link(&d, ENTRY_PC, branch | 8, false);
+        }
+        assert(!d.activity.link.site.pc && !d.replay_error);
+        activity_counts_t s = d.activity.sum;
+        assert(s.load_delay_x4 == (k >= DIRECT && k <= DISTANT ? 256u : 0u));
+        if (k == PLAIN)
+            reference = s;
+        assert(s.branch_pairs == 1 && s.changes == 1 && s.periodic_changes == reference.periodic_changes);
+        assert(s.pressure_x128 == reference.pressure_x128 && s.blocks == 1);
+    }
+}
+
 /* Check both motion limits and expiration. One bad observation
  * must prevent a match at the next visit. A different hop can
  * replace the history only on a collision. */
@@ -12183,6 +12290,7 @@ static void check_tls_live_entries(void *ctx) {
     check_record_cost(routine);
     check_link_deadlines(routine);
     check_fixed_rows(ctx);
+    check_copied_rows(ctx, routine);
     check_row_progress(routine);
     check_guarded_branches(routine);
     check_observed_guards();
