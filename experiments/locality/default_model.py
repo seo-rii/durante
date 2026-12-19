@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Estimate uninstrumented GCE AMD Milan CPU time from one ordinary v15 native report."""
+"""Estimate uninstrumented GCE AMD Milan CPU time from an ordinary v15 or v15r1 report."""
 import argparse
 from collections import Counter
 from contextlib import nullcontext
@@ -33,6 +33,14 @@ HOST_CLIENT = "fe77bd9687eab6dbf24e17661c38fbc44ee9fb5c034c5d885a3d4efc0077b91e"
 BASIS_SHA256 = "3afa105b8d19c3fa10b66beb79b3f4e11e2dec261fc7cb694334020a04df1c13"
 FROZEN_SHA256 = "a30d8beb9a8f1341ca3ba2a0b3a1e78fe8206c399dad13b79e717fdb246206bd"
 PROFILE = "dynamorio-11.3-durante-v15-vm32m"
+# Dispatch is installed only with the Linux replay backport. Bare clients
+# used in direct counter experiments have no embedded worker identity.
+R1_PROFILE = "dynamorio-11.3-durante-v15r1-vm32m"
+R1_SOURCE = "cd71462ab02c2a8e50475dce5c98bd3a624fe526"
+R1_CLIENT = "8287dcfe51e017fc442cf0bfcccdd0020500d9c40557726ece1102cd72f90ecf"
+R1_HOST_CLIENT = "48fafa69c4334a556915abe74ff5402af8a50da3bb2cb776993c3d40a5bb1417"
+R1_CORE = "ce086de134cab6a52a80bceb1271eee53f602f61d64b5671112a84a1790e56dc"
+R1_REPLAY = "f4a67909125264d21545b0c47bd0bd02c393b54e2e0b46b104630ad65b25918b"
 RUNTIME = {
     "runtime_source_commit": "6847bb210bea0ca11d1bf47704383d6a075da490",
     "runtime_patch_sha256": "bc899631e407d25e36bccdee29cf9a8451f479ea925a0f5d3d59781f9cf0e159",
@@ -715,7 +723,7 @@ def report_features(report, engine):
             "expected uninterrupted ordinary native work with complete REP coverage")
     require(report.get("valid", True) is True, "invalid collector report")
     if "engine_profile" in report:
-        require(report["engine_profile"] == PROFILE and report.get("dispatch_profile") == "default"
+        require(report["engine_profile"] in (PROFILE, R1_PROFILE) and report.get("dispatch_profile") == "default"
                 and uint(report.get("client_version"), "client_version") == 1
                 and "installation" in report and report.get("family") in ("cpp", "native"),
                 "incompatible Aonohako profile")
@@ -731,15 +739,20 @@ def report_features(report, engine):
         installation = report["installation"]
         common = dict(RUNTIME, unchanged_before_after=True, launcher_sha256=engine["drrun"],
                       release_core_sha256=engine["core"])
+        if report["engine_profile"] == R1_PROFILE:
+            common.update(release_core_sha256=R1_CORE, runtime_code_replay_patch_sha256=R1_REPLAY)
+            builds = ((R1_SOURCE, R1_CLIENT), (R1_SOURCE, R1_HOST_CLIENT))
+        else:
+            builds = ((SOURCE, engine["client"]), (NEW_SOURCE, NEW_CLIENT), (NEW_SOURCE, HOST_CLIENT))
         require(any(exact_object(installation, dict(common, source_commit=source, client_sha256=client))
-                    for source, client in ((SOURCE, engine["client"]), (NEW_SOURCE, NEW_CLIENT),
-                                           (NEW_SOURCE, HOST_CLIENT))),
+                    for source, client in builds),
                 "incompatible installation")
-        require(("rep_locality" in report) == (installation["source_commit"] == NEW_SOURCE),
+        modern = installation["source_commit"] in (NEW_SOURCE, R1_SOURCE)
+        require(("rep_locality" in report) == modern,
                 "REP locality disagrees with installation")
     work = reported_work(report)
     if "installation" in report:
-        require(("periodic_changes" in work) == (installation["source_commit"] == NEW_SOURCE),
+        require(("periodic_changes" in work) == modern,
                 "activity version disagrees with installation")
     return terms(work)
 
@@ -1067,7 +1080,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--fit", action="store_true", help="fit 984 native cases and eight calibration walks")
-    action.add_argument("--report", metavar="FILE", help="estimate a v15 report JSON, or use - for stdin")
+    action.add_argument("--report", metavar="FILE", help="estimate a v15 or v15r1 JSON report, or use - for stdin")
     parser.add_argument("--jsonl", action="store_true", help="read and print one complete JSON result per line")
     parser.add_argument("--limit-ms", type=int, help="override the optional limit_ms per report with a positive CPU deadline")
     args = parser.parse_args()

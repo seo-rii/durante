@@ -89,6 +89,34 @@ class Report(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "installation"):
             m.predict(report, self.model)
 
+    def test_v15r1_pins_profile_source_library_and_replay_runtime_together(self):
+        report = forwarded(self.engine)
+        expected = m.predict(report, self.model) | dict(rep_locality_available=True)
+        report["engine_profile"] = "dynamorio-11.3-durante-v15r1-vm32m"
+        receipt = report["installation"]
+        receipt.update(source_commit="cd71462ab02c2a8e50475dce5c98bd3a624fe526",
+                       release_core_sha256="ce086de134cab6a52a80bceb1271eee53f602f61d64b5671112a84a1790e56dc",
+                       runtime_code_replay_patch_sha256="f4a67909125264d21545b0c47bd0bd02c393b54e2e0b46b104630ad65b25918b")
+        report["activity"].update(activity_v2())
+        report["rep_locality"] = dict(dict.fromkeys(m.native.REP_LOCALITY, 0), version=1)
+        for client in ("8287dcfe51e017fc442cf0bfcccdd0020500d9c40557726ece1102cd72f90ecf",
+                       "48fafa69c4334a556915abe74ff5402af8a50da3bb2cb776993c3d40a5bb1417"):
+            receipt["client_sha256"] = client
+            with self.subTest(client=client):
+                self.assertEqual(m.predict(report, self.model), expected)
+        for changed in (dict(source_commit=m.NEW_SOURCE), dict(client_sha256=m.NEW_CLIENT),
+                        dict(client_sha256=m.HOST_CLIENT), dict(release_core_sha256=self.engine["core"]),
+                        dict(runtime_code_replay_patch_sha256=m.RUNTIME["runtime_code_replay_patch_sha256"]),
+                        dict(unchanged_before_after=1), dict(extra=0)):
+            with self.subTest(fields=changed), self.assertRaisesRegex(ValueError, "installation"):
+                m.predict(report | dict(installation=receipt | changed), self.model)
+        for wrong in (report | dict(engine_profile=m.PROFILE),
+                      report | dict(installation=forwarded(self.engine)["installation"]),
+                      report | dict(activity=direct()["activity"]),
+                      {key: value for key, value in report.items() if key != "rep_locality"}):
+            with self.assertRaises(ValueError):
+                m.predict(wrong, self.model)
+
     def test_periodic_subset_is_discounted_once_in_both_terms(self):
         raw = direct()
         raw["activity"].update(activity_v2(periodic_changes=39), changes=83)

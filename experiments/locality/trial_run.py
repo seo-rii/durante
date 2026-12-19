@@ -20,7 +20,7 @@ MAX_ANSWER = 2 << 20
 
 # An additional measured build of the same engine ABI (Durante #199).
 # Never replace the historical core identity in the frozen price model.
-BACKPORT_CORE = "ce086de134cab6a52a80bceb1271eee53f602f61d64b5671112a84a1790e56dc"
+BACKPORT_CORE = model.R1_CORE
 BACKPORT_MANIFEST = "77af79e83a4ffc22f5d44901f23dac7a95baae2d5f492a7ecfcaa29a911dd0c3"
 BACKPORT_DISPATCH = "d7fbf65bfae295f2a969db7454c08901411da5b8564b4c1a5dcb751dfaf50b69"
 
