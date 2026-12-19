@@ -452,6 +452,19 @@ an optional column offset and an indexed read can carry a similar
 dependency. A fixed record width can instead come from a chain of
 full-width LEA, ADD and MOV instructions. Check the entire row number
 before scaling it, including when a separate bounds check intervenes.
+
+The next row can also arrive in a different register. For a single
+32-bit read through a table address formed by LEA, retain the tested
+result register, the original table base and the input index register.
+On a sampled backward branch, require the exact target to start with
+a whole-register MOV from the result to the index. An independent
+counter step, comparison and branch may exit to an outer loop.
+Allow at most one more comparison and branch before the original read
+block. Check the table base on every visit and the full index after
+the copy. An insertion path, a restart or a new sample cancels the
+observation. The ordinary branch and path counters keep their previous
+meaning. A verified copy uses the existing fixed-row delay and cap.
+
 Preserve an earlier read whose address can be recovered from copies.
 Compare register values on return to the same site and
 track recent lines and pages to distinguish dispersed loads from a
