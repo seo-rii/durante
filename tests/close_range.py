@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare close_range semantics and ordinary Python subprocesses with native controls."""
+"""Compare descriptor, signal and Python subprocess behavior with native controls."""
 import argparse
 import json
 from pathlib import Path
@@ -12,7 +12,8 @@ from clone_clear_sighand import run_bounded
 from concurrent_spawn import cleanup_orphans, own_subreaper
 
 ROOT = Path(__file__).resolve().parents[1]
-MODES = ("all", "empty", "invalid", "cloexec", "unshare-thread", "signalfd")
+SIGNAL_MODES = ("signalfd-masks", "signalfd-unshare", "sigpending", "ignored-read")
+MODES = ("all", "empty", "invalid", "cloexec", "unshare-thread", "signalfd") + SIGNAL_MODES
 PYTHON = {
     "default": 'import subprocess; assert subprocess.run(["/bin/true"]).returncode == 0; print("ok")',
     "pipes": 'import subprocess; r=subprocess.run(["/bin/sh","-c","cat; printf durante-stderr >&2"],input="hello",text=True,capture_output=True); assert (r.returncode,r.stdout)==(0,"hello") and "durante-stderr" in r.stderr; print("ok")',
@@ -58,12 +59,24 @@ def main():
             for name, command in cases:
                 control = run_bounded(command, work / ("native-" + name), timeout_ms)
                 assert control["exit_code"] == 0 and control["stdout"].strip() == "ok", control
+                # The Durante client observes signals, which changes how the engine
+                # intercepts them. Exercise the same cases without a client too.
+                if name in SIGNAL_MODES:
+                    case = "drrun-" + name
+                    row = run_bounded([str(drrun), "--", *command], work / case, timeout_ms)
+                    row["case"] = case
+                    row["passed"] = (row["exit_code"] == 0 and row["stdout"].strip() == "ok"
+                                     and not row["harness_timeout"] and row["harness_cleanup_complete"])
+                    rows.append(row)
                 for index in range(args.repeats):
                     path = work / f"{index}-{name}"
                     report = path / "report.json"
+                    # Enable live accounting so the client intercepts read(2).
+                    # Its default syscall filter only sees process lifecycle calls.
+                    options = ["--work-budget", str(10**15)] if name == "ignored-read" else []
                     run = [str(args.runner_bin.resolve()), "run", "--drrun", str(drrun), "--client",
                            str(args.client.resolve()), "--report", str(report), "--timeout-ms", str(timeout_ms),
-                           "--", *command]
+                           *options, "--", *command]
                     row = run_bounded(run, path, timeout_ms)
                     row["case"] = f"{index}-{name}"
                     envelope = json.loads(report.read_text()) if report.exists() else {}
