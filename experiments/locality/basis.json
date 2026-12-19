@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "authority": "diagnostic_only",
+  "source_commit": "44b3a129722676b2c69ee4418e6f2196c56f1a75",
+  "engine": {
+    "client": "e69a011bf237c92b22e20a74e1f988e38405625e10be03453445519e2564932b",
+    "drrun": "0d059cb874edc7cfea3036c65dc975c1b0504464182980036a062df7d9bc206b",
+    "core": "4d8ace41c6fb799a2260d2a9684dab15db947b174694400d6d7ceb284a10f1c7",
+    "v14": "c2d4e207785e1db69c2dc9e1fe8574afc0b590a09f36f276e755aa368452dac2"
+  },
+  "training": {
+    "rows": 984,
+    "problems": 74,
+    "walks": 4,
+    "counters_and_reference_sha256": "8e2f27ce715e3fdf1218822d79d4c9d76529546f3855c834508a757ea55b13b9",
+    "p95_error_factor_x1000": 1920,
+    "maxima": {
+      "launch": 1,
+      "instructions": 22930614522,
+      "movs_bytes": 18872,
+      "stos_bytes": 32320,
+      "serial_far": 15204,
+      "parallel_far": 4595,
+      "changes": 152299,
+      "divides": 67806,
+      "excess_x4": 4295648,
+      "indirect": 1097008,
+      "regions": 53121,
+      "serial_pairs": 15204,
+      "parallel_pairs": 4598,
+      "serial_far_region_min": 15204,
+      "region_fill_x1024": 1028745,
+      "change_excess_min": 8672,
+      "pressure_x128": 366929673
+    },
+    "walk_only": [
+      "parallel_far",
+      "parallel_pairs"
+    ]
+  },
+  "ridge": 0.3,
+  "ticks_per_ns": 1000000000,
+  "prices": {
+    "launch": 1195703495000000,
+    "instructions": 35473527,
+    "movs_bytes": 10006673,
+    "stos_bytes": 18007051,
+    "serial_far": 6980594693000,
+    "parallel_far": 2612993389000,
+    "changes": 1550859597000,
+    "divides": 471692407500,
+    "excess_x4": 17168180550,
+    "indirect": 124095194700,
+    "regions": 811809748000,
+    "serial_pairs": 104079198500,
+    "parallel_pairs": 0,
+    "serial_far_region_min": 17327111230000,
+    "region_fill_x1024": 5324933725,
+    "change_excess_min": 998739999900,
+    "pressure_x128": 1889290147
+  }
+}
