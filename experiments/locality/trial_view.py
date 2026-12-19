@@ -258,31 +258,65 @@ def installed_html(*, v15r1=False):
     return projection_html(groups, phase_summary.HISTORY, client, "installed")
 
 
+def projected_series(group, arm):
+    """Preserve the comparison pairs while converting all readings to the worker clock."""
+    from . import trial_projection, worker_clock
+
+    require(all(arm in panel["arms"] for panel in group["panels"].values()), "different projection source")
+    times = trial_projection.project(group, arm, worker_clock.WORKER)
+    return {name: dict(panel["arms"][arm], timings=times[name]["arms"]["projected"]["timings"])
+            for name, panel in group["panels"].items()}
+
+
+def rows_html():
+    """Apply the same public conversion to the first report from each direct client."""
+    from . import trial_projection, trial_rows
+
+    runs, groups = trial_rows.paired_groups()
+    frozen = replay.model.read_model()
+
+    def clients(group):
+        for arm in ("base", "plus"):
+            samples = trial_projection.samples(group, runs, arm, frozen)
+            yield projected_series(dict(group, samples=samples), arm)
+
+    return worker_html(groups, trial_rows.BATCHES, clients, rows=True, control=trial_rows.CLIENTS["base"],
+                       candidate=trial_rows.CLIENTS["plus"])
+
+
 def projection_html(groups, history, candidate, arm):
-    from . import trial_projection, trial_startup, worker_clock
+    def clocks(group):
+        projected = projected_series(group, arm)
+        raw = {name: panel["arms"][arm] for name, panel in group["panels"].items()}
+        return raw, projected
 
     batches = dict(history, unseen=limits.UNSEEN)
+    flag = "installed" if arm == "installed" else "dispatch"
+    return worker_html(groups, batches, clocks, candidate=candidate, **{flag: True})
+
+
+def worker_html(groups, batches, series, **identity):
+    from . import trial_startup
+
     require(groups.keys() == batches.keys(), "different projection batches")
     trial_startup.disjoint(groups.values())
 
-    data = dict(candidate=candidate, cpus=replay.trial.CPUS, limits=limits.limits.LIMITS, worker_limits={})
-    data["installed" if arm == "installed" else "dispatch"] = True
+    data = dict(**identity, cpus=replay.trial.CPUS, limits=limits.limits.LIMITS, worker_limits={})
     calibration = {limits.limits.LIMITS: "worker_calibration",
                    limits.worker.SUSTAINED_LIMITS: "worker_calibration_long"}
     for key, batch in batches.items():
         group = groups[key]
         require(group["deadlines"] == batch.deadlines and batch.deadlines in calibration,
                 "different worker deadline grid")
-        require(group["panels"].keys() == batch.studies.keys()
-                and all(arm in panel["arms"] for panel in group["panels"].values()), "different projection source")
+        require(group["panels"].keys() == batch.studies.keys(), "different projection source")
         suite = "worker_" + key if key in ("density", "unseen") else calibration[batch.deadlines]
         data["worker_limits"][suite] = batch.deadlines
-        projected = trial_projection.project(group, arm, worker_clock.WORKER)
+        before, after = series(group)
         panels = {}
         for name, study in batch.studies.items():
-            raw = dict(group["panels"][name]["arms"][arm], builds=dict(pairs=replay.build_pairs(study)))
-            clock = dict(raw, timings=projected[name]["arms"]["projected"]["timings"])
-            panels[name] = dict(arms=dict(base=raw, plus=clock))
+            builds = dict(pairs=replay.build_pairs(study))
+            panels[name] = dict(arms=dict(base=dict(before[name], builds=builds),
+                                          plus=dict(after[name], builds=builds)))
         workers = worker_panels(panels, group["specs"], group["cells"], group["finishes"], batch.deadlines)
         data.setdefault(suite, {}).update(compact(workers, batch.deadlines))
     return render(data)
@@ -371,7 +405,18 @@ def render(data):
     payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     warning = "실험용 계측기 결과이며 실제 채점에는 쓰지 않습니다."
     unseen_source = history_source = ""
-    if data.get("dispatch") or data.get("installed"):
+    if data.get("rows"):
+        from . import trial_rows
+        require(data.get("control") == trial_rows.CLIENTS["base"] and data.get("candidate") == trial_rows.CLIENTS["plus"]
+                and not data.get("installed") and not data.get("dispatch"), "different row clients")
+        labels = dict(title="행 번호 복사 추적과 CPU 시간", base="복사 추적 전", plus="복사 추적 후",
+                      metric="복사 추적 후", client="복사 추적 후",
+                      intro="두 계측기의 첫 측정값에 같은 워커 환산식을 적용했습니다.",
+                      note="행 번호를 다른 레지스터로 복사하는 경로를 추적했을 때의 차이입니다. "
+                           "55문제의 기존 자료로 환산식을 정하고 밀도 2문제와 새 3문제에는 그대로 적용했습니다.")
+        unseen_source = "직접 계측한 두 추정치를 v15r1 워커의 네이티브 실행과 비교했습니다."
+        history_source = "직접 계측한 두 추정치를 이전 워커의 네이티브 실행과 비교했습니다."
+    elif data.get("dispatch") or data.get("installed"):
         labels = dict(base="Milan 원본", plus="워커 환산", metric="워커 환산",
                       intro="첫 계측값 하나로 Milan 원본과 워커 환산 시간을 구했습니다.")
         if data.get("installed"):
@@ -408,6 +453,7 @@ def main():
     parser.add_argument("output", type=Path, help="write a new standalone HTML file")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dispatch", action="store_true", help="compare Milan and worker clocks from one Dispatch run")
+    group.add_argument("--rows", action="store_true", help="compare both direct row clients on one worker clock")
     group.add_argument("--installed", action="store_true", help="compare both clocks from one installed v15 worker report")
     group.add_argument("--v15r1", action="store_true", help="compare both clocks from one installed v15r1 worker report")
     group.add_argument("--phase", action="store_true", help="use the memory client and its five new problems")
@@ -430,6 +476,8 @@ def main():
     choice = {key: value for key, value in vars(args).items() if key != "output" and value}
     if args.dispatch:
         text = dispatch_html()
+    elif args.rows:
+        text = rows_html()
     elif args.installed or args.v15r1:
         text = installed_html(v15r1=args.v15r1)
     else:

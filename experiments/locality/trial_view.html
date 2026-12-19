@@ -127,6 +127,7 @@ footer code{font-size:.85rem;overflow-wrap:anywhere}
   <p>양쪽 코어의 결과를 각각 확인했습니다. 한쪽이 기준을 벗어나면 해당 비교는 통과로 세지 않습니다.
   배수 오차는 측정값을 기준값으로 나눈 값과 그 역수 중 큰 값입니다. 같은 입력이나 실행 파일이 여러 비교에 등장해 결과들 사이에 상관관계가 있습니다.</p>
   <p>$note</p>
+  <p id="control" hidden>복사 추적 전 SHA-256 &nbsp; <code id="controlDigest"></code></p>
   <p>$client SHA-256 &nbsp; <code id="digest"></code></p>
 </footer>
 </main>
@@ -134,7 +135,9 @@ footer code{font-size:.85rem;overflow-wrap:anywhere}
 <script>
 "use strict"
 const data = JSON.parse(document.querySelector("#data").textContent)
-const projection = data.dispatch || data.installed
+const projection = data.dispatch || data.installed || data.rows
+const defaults = data.rows && data.worker_calibration_long?.prefixes ?
+  {suite:"worker_calibration_long",panel:"prefixes",axis:"absolute"} : {}
 const el = id => document.getElementById(id)
 const labels = ["기준", "CPU 1회", "$base", "$plus"]
 const names = {methods:"구현 비교", changes:"입력 변화", builds:"같은 방법의 빌드 차이", absolute:"실행 시간",
@@ -154,7 +157,7 @@ const multiple = value => str(value) + "배"
 const number = n => absolute ? str(n) + " ms" : multiple(n)
 const tally = (n, total) => total ? n + " / " + total : "해당 없음"
 function options(id, values) {
-  const select = el(id), current = select.value
+  const select = el(id), current = select.value || defaults[id]
   select.replaceChildren(...Object.entries(values).map(([key, value]) => new Option(value, key)))
   if (Object.hasOwn(values,current)) select.value = current
 }
@@ -293,7 +296,7 @@ function refresh() {
   const worker = hasVotes()
   el("decisions").hidden = el("limitFilter").hidden = !worker
   el("onlyErrors").checked = false
-  const source = !data.installed ? "" : el("suite").value === "worker_unseen" ?
+  const source = !(data.installed || data.rows) ? "" : el("suite").value === "worker_unseen" ?
     "$unseen_source " : "$history_source "
   const scope = !projection ? "" : el("suite").value.startsWith("worker_calibration") ?
     "환산식 보정에 쓴 55문제 중 시간 제한이 같은 "+Object.keys(set).length+"문제입니다. " :
@@ -386,7 +389,7 @@ function showVotes(r) {
   text(el("voteTitle"),r.label+" · 시간 제한별 판정")
   text(el("decisionGuide"),"두 코어의 두 번째와 세 번째 워커 판정 네 개가 일치하면 기준으로 삼습니다. " +
     "갈림은 비교에서 제외합니다. "+cpu+"의 첫 워커 판정과 "+
-    (projection ? "${client}의 첫 계측에서 얻은 두 추정치" : "두 계측기의 첫 추정치")+"를 비교했습니다. 주황색은 기준과 다른 판정입니다.")
+    (projection && !data.rows ? "${client}의 첫 계측에서 얻은 두 추정치" : "두 계측기의 첫 추정치")+"를 비교했습니다. 주황색은 기준과 다른 판정입니다.")
   const table = heading(el("votes"),["측정",...deadlines().map(t => t+" ms")])
   const readings = ["기준",cpu+" 1회",...labels.slice(2)]
   for (const [prefix,key] of [["A",r.first],["B",r.second]]) if (key) {
@@ -419,7 +422,7 @@ function summarizeVotes() {
   }
   text(el("decisionSummary"),"선택한 비교에 등장하는 "+seen.size+"건을 중복 없이 집계했습니다. 판정이 갈린 "+split+
     "개를 제외한 "+held+"개 중 CPU "+data.cpus[core]+"의 첫 판정은 "+hits[1]+"개, "+
-    labels[2]+(projection ? "은 " : "는 ")+hits[2]+"개, "+labels[3]+(projection ? "은 " : "는 ")+hits[3]+"개가 기준과 일치합니다.")
+    labels[2]+(projection ? "은 " : "는 ")+hits[2]+"개, "+labels[3]+(projection && !data.rows ? "은 " : "는 ")+hits[3]+"개가 기준과 일치합니다.")
 }
 function showBuilds(r) {
   const panel = data[el("suite").value][r.name], root = el("buildTables")
@@ -578,6 +581,10 @@ const projectionSuites = {worker_unseen:"새 문제 검증 · 3문제",worker_de
 options("suite",Object.fromEntries(Object.entries(projection ? projectionSuites : suites).filter(([k]) => data[k]).map(([k,title]) =>
   [k,title+" ("+Object.values(data[k]).reduce((n,p) => n+Object.keys(p.timings).length,0)+"건)"])))
 text(el("digest"),data.candidate)
+if (data.rows) {
+  text(el("controlDigest"),data.control)
+  el("control").hidden = false
+}
 options("core",Object.fromEntries(data.cpus.map((cpu,i) => [i,"CPU "+cpu])))
 el("suite").onchange = choosePanel
 el("panel").onchange = chooseAxis

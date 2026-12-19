@@ -141,6 +141,46 @@ class Trials(TestCase):
                       for cpu in data["cpus"]] for ms in density["deadlines"]]
             self.assertEqual(result["votes"][label], votes)
 
+    def test_rows_compare_both_clients_on_one_worker_clock(self):
+        from . import trial_rows
+
+        page = view.rows_html()
+        self.assertIn("복사 추적 전", page)
+        self.assertIn("복사 추적 후", page)
+        self.assertNotIn("Milan 원본", page)
+        data = json.loads(page.split('id="data">')[1].split("</script>")[0])
+        self.assertTrue(data["rows"])
+        self.assertNotIn("dispatch", data)
+        self.assertNotIn("installed", data)
+        base, plus = trial_rows.CLIENTS["base"], trial_rows.CLIENTS["plus"]
+        self.assertEqual((data["control"], data["candidate"]), (base, plus))
+        other = view.replay.model.NEW_CLIENT
+        for control, candidate in ((base, other), (other, plus), (plus, base)):
+            with self.subTest(control=control), self.assertRaises(Invalid):
+                view.render(dict(rows=True, control=control, candidate=candidate))
+
+        suites = {"worker_calibration", "worker_calibration_long", "worker_density", "worker_unseen"}
+        self.assertEqual(data["worker_limits"].keys(), suites)
+        panels = [panel for suite in suites for panel in data[suite].values()]
+        self.assertEqual((len(panels), sum(len(p["timings"]) for p in panels)), (60, 1780))
+        suite, label = "worker_calibration_long", "rust-trie/262144/wide"
+        panel = data[suite]["prefixes"]
+        # Half-nanoseconds, using the three native finishes at 2048 ms.
+        cpu = data["cpus"].index(0)
+        self.assertEqual(panel["timings"][label][cpu], [372_168_000, 369_620_000, 41_350_004, 62_184_496])
+        votes = dict(zip(data["worker_limits"][suite], panel["votes"][label], strict=True))
+        self.assertEqual(votes[64][cpu], [0, 0, 0])
+        self.assertEqual(votes[128][cpu], [0, 1, 1])
+        self.assertEqual(votes[128][data["cpus"].index(2)], [1, 1, 1])
+
+    def test_rows_cli_selects_the_copy_comparison(self):
+        with patch.object(view, "rows_html", return_value="page") as rows, \
+                patch("sys.argv", ["trial_view", "--rows", "view.html"]), \
+                patch("pathlib.Path.open", mock_open()) as output:
+            view.main()
+            rows.assert_called_once_with()
+            output().write.assert_called_once_with("page")
+
     def test_installed_worker_uses_its_first_report_and_own_native_votes(self):
         from . import phase_summary, trial_installed, trial_package, trial_projection
 
