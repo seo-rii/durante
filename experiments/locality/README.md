@@ -23,15 +23,22 @@ decisions. The first native runs made four and five errors. Changing
 the [native reference](PR_RUNTIME.md#results-on-the-72-cases) changes
 the comparison. Keep the native verdict for grading.
 
+For the largest remaining v15r1 error, the [copied row experiment](ROWS.md)
+compares two direct clients on 61 problems. Recognizing a register
+copy restores the order of the Rust trie's narrow and wide inputs.
+Both clients still miss the 64 ms timeout. The worker installation
+remains unchanged.
+
 These commands create standalone Korean viewers from the local
-archives. Each compares both clocks on the same first run and applies
-the final conversion. The first two use worker reports. The last uses
-the experimental direct client.
+archives. The first two compare both clocks on the same first worker
+report. The third does this for the direct Dispatch client. The
+fourth applies the same worker clock to two direct clients.
 
 ```sh
 python3 -B -m experiments.locality.trial_view --v15r1 v15r1.html
 python3 -B -m experiments.locality.trial_view --installed installed.html
 python3 -B -m experiments.locality.trial_view --dispatch dispatch.html
+python3 -B -m experiments.locality.trial_view --rows rows.html
 ```
 
 [default_model.py](default_model.py) converts one completed ordinary

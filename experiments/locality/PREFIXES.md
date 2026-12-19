@@ -1,5 +1,9 @@
 # Count distinct binary prefixes
 
+See the [installed worker comparison](V15R1.md#rechecking-the-five-largest-remaining-errors)
+and the [copied row experiment](ROWS.md) for the Rust trie's change
+in cost as the key width grows.
+
 Read three unsigned decimal integers `N B S`. N is between 0 and
 262,144 inclusive, B between 1 and 32, and S fits in 32 bits.
 For each of N keys, first update S to (1,664,525 × S + 1,013,904,223)
