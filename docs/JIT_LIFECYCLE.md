@@ -29,10 +29,12 @@ any worker has executed from the new one. Such an area is removed without the
 flush synchronization, and the original runtime kept using its stale pointer
 when a thread's lookup of it failed after a lock upgrade: the engine and
 supervisor crashed in 17 of 20 cases. The prepared runtime clears the pointer.
-The harness runs a native control, the engine with the release core and the
-supervisor; every call must return the expected value. The debug core is not
-run: it first trips a separate consistency check for code that becomes writable
-while another thread executes it, which this fix does not address.
+A second phase runs two writers on overlapping ranges of one and two pages.
+The runtime tracks pending protection changes per thread so completing one
+change leaves the other visible. It clips newly discovered code to the region
+containing the instruction and checks neighboring tracked areas before assigning
+write protection. The harness runs a native control and checks every call with
+both release and debug cores, alone and under the supervisor.
 
 ## Code patched in place
 
@@ -209,15 +211,13 @@ The event does not expose or alter an application context. Its callback performs
 bounded TLS/atomic bookkeeping without allocation, locks or I/O. Runtime patch
 hashes are installation consistency checks, not hostile-host attestation.
 
-**Known runtime limit: AVX-512 scatters in sandboxed code.** After more than
-`-ro2sandbox_threshold` writes to a page, the runtime sandboxes the page's code:
-each write in a block is followed by a check of whether it hit the block. The
-runtime cannot encode that check for a VSIB (scatter) destination. A block with
-an AVX-512 scatter on such a page therefore aborts the runtime (debug: "instr_encode
-error: no encoding found"), with or without the client and with main's runtime as
-well. An RWX page that holds `vpscatterdd` and is rewritten in place about a dozen
-times reproduces it. Code that is mapped, run and unmapped, as
-`tests/meter_protect_compat.py` does, is not sandboxed and is not affected.
+**AVX-512 scatters in sandboxed code.** A scatter can write to a different
+address for every active lane. The runtime ends the sandboxed block at the
+scatter and checks the following instructions at the next block entry. This
+avoids trying to encode a vector index in a scalar address calculation.
+On machines without AVX-512, translation can still be checked up to the
+application's illegal-instruction signal. Checking the stores themselves
+requires AVX-512 hardware.
 
 ## Reproduce
 
