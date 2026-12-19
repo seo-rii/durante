@@ -1,0 +1,1086 @@
+{
+  "median": {
+    "20": [
+      {
+        "copies": 8,
+        "terms": {
+          "atlas-s-01-cache-frequency-eviction-47": -300,
+          "expanded-native-coins-1": -77,
+          "atlas-a-canonical-necklace-41": 228,
+          "native-parallel-cpp-thread-primes-6": 148
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "atlas-s-11-interval-union-length-46": -8,
+          "expanded-native-paths-1": -8,
+          "scale/scrivener/interwoven_pages": 8,
+          "v12/branch_scan/2": -5
+        }
+      },
+      {
+        "copies": 12,
+        "terms": {
+          "scale/scrivener/interwoven_pages": 79,
+          "atlas-s-04-branching-ledger-42": -38,
+          "v12/branch_scan/1": -100,
+          "expanded-native-paths-6": -13
+        }
+      },
+      {
+        "copies": 15,
+        "terms": {
+          "atlas-s-11-interval-union-length-42": -264,
+          "native-convolution-7": 9,
+          "native-parallel-cpp-thread-primes-5": 51,
+          "atlas-t-packed-subset-queries-11": -544,
+          "atlas-v-bulk-change-count-06": 700
+        }
+      },
+      {
+        "copies": 12,
+        "terms": {
+          "atlas-s-15-condensed-corridors-44": 300,
+          "expanded-native-convolution-4": 9,
+          "observer-holdout-20261207-room-unions-4": -800,
+          "atlas-s-04-branching-ledger-45": -92,
+          "atlas-v-bulk-change-count-07": 582
+        }
+      },
+      {
+        "copies": 17,
+        "terms": {
+          "atlas-s-21-integer-line-envelope-44": 97,
+          "atlas-s-00-cache-lru-eviction-47": -600,
+          "native-parallel-cpp-thread-primes-6": 249,
+          "native-grid-3": -1,
+          "atlas-v-ambiguity-lags-07": 252
+        }
+      },
+      {
+        "copies": 13,
+        "terms": {
+          "expanded-native-coins-2": -29,
+          "scale/scrivener/interwoven_pages": 60,
+          "atlas-s-04-branching-ledger-45": -33,
+          "expanded-native-paths-5": -26,
+          "native-convolution-6": 1
+        }
+      },
+      {
+        "copies": 5,
+        "terms": {
+          "native-coins-6": 199,
+          "atlas-s-04-branching-ledger-43": -1226,
+          "native-transfer-cpp-dijkstra-heap-8": 8260,
+          "expanded-native-convolution-1": 310,
+          "expanded-native-coins-5": -20000
+        }
+      },
+      {
+        "copies": 5,
+        "terms": {
+          "observer-holdout-20261207-minimum-notes-4": -190,
+          "atlas-s-15-condensed-corridors-40": 1690,
+          "atlas-v-bulk-change-count-06": 5226,
+          "atlas-t-periodic-substrings-15": 264,
+          "atlas-s-20-bipartite-workshops-39": -7000
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "atlas-s-10-deadline-pruning-44": -16828,
+          "expanded-native-coins-5": -200000,
+          "atlas-t-blocked-lattice-paths-14": -261,
+          "v12/sort/4": 8207,
+          "native-transfer-rust-sort-bs-6": 54306,
+          "native-coins-2": 2221
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-s-21-integer-line-envelope-44": 1076,
+          "atlas-s-10-deadline-pruning-46": -2150,
+          "atlas-v-ambiguity-lags-06": 2304,
+          "native-parallel-cpp-thread-primes-5": 1781,
+          "atlas-s-07-cartesian-range-minimum-44": 1986,
+          "atlas-s-01-cache-frequency-eviction-47": -5000
+        }
+      },
+      {
+        "copies": 10,
+        "terms": {
+          "expanded-native-paths-1": -1653,
+          "atlas-s-06-route-range-quantiles-44": -2713,
+          "atlas-s-09-offline-color-ranges-45": 5000,
+          "native-transfer-cpp-dijkstra-heap-7": 1538,
+          "v12/branch/4": 352,
+          "atlas-s-20-bipartite-workshops-38": -2527
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "atlas-t-periodic-substrings-15": 232,
+          "native-parallel-cpp-thread-primes-8": 461,
+          "atlas-a-canonical-necklace-41": 2169,
+          "atlas-s-00-cache-lru-eviction-47": -3001,
+          "v12/sort/4": 133,
+          "atlas-s-04-branching-ledger-43": -265,
+          "atlas-s-22-concurrent-shard-aggregation-45": 93
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "atlas-s-10-deadline-pruning-44": -583,
+          "atlas-s-14-weighted-bridges-43": 1000,
+          "observer-holdout-20261207-minimum-notes-3": -605,
+          "atlas-s-20-bipartite-workshops-39": -653,
+          "expanded-native-convolution-3": 72,
+          "atlas-s-07-cartesian-range-minimum-44": 81,
+          "v12/branch/4": 19,
+          "atlas-a-canonical-necklace-41": 556
+        }
+      },
+      {
+        "copies": 6,
+        "terms": {
+          "atlas-s-10-deadline-pruning-46": -121,
+          "atlas-s-07-cartesian-range-minimum-44": 147,
+          "native-parallel-cpp-thread-primes-5": 233,
+          "atlas-s-06-route-range-quantiles-40": 120,
+          "atlas-a-canonical-necklace-44": 210,
+          "atlas-s-21-integer-line-envelope-47": 104,
+          "atlas-s-00-cache-lru-eviction-47": -700,
+          "expanded-native-paths-8": 3
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "counter-transfer-holdout-20261207-trapped-basin-4": -977,
+          "atlas-s-20-bipartite-workshops-33": -6701,
+          "atlas-s-15-condensed-corridors-40": 8000,
+          "native-transfer-rust-histogram-8": -2365,
+          "observer-holdout-20261207-minimum-notes-4": -121,
+          "atlas-t-blocked-lattice-paths-14": 40,
+          "native-paths-4": 24,
+          "v12/branch_scan/1": -423
+        }
+      },
+      {
+        "copies": 5,
+        "terms": {
+          "expanded-native-paths-6": -6,
+          "native-transfer-cpp-dijkstra-heap-7": 5,
+          "atlas-s-00-cache-lru-eviction-45": -14,
+          "atlas-s-07-cartesian-range-minimum-42": -2,
+          "atlas-s-09-offline-color-ranges-41": -185,
+          "atlas-s-09-offline-color-ranges-45": 200,
+          "v12/branch/2": 14,
+          "v12/branch_scan/1": -18
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "atlas-s-10-deadline-pruning-44": -99,
+          "expanded-native-convolution-1": 15,
+          "expanded-native-coins-1": -73,
+          "atlas-s-07-cartesian-range-minimum-43": -12,
+          "atlas-s-14-weighted-bridges-43": 200,
+          "atlas-t-blocked-lattice-paths-15": 2,
+          "atlas-t-two-depot-grid-14": 5,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -2,
+          "atlas-s-04-branching-ledger-37": -128
+        }
+      },
+      {
+        "copies": 10,
+        "terms": {
+          "atlas-s-20-bipartite-workshops-38": -2,
+          "atlas-s-01-cache-frequency-eviction-46": -2,
+          "v12/branch/2": 6,
+          "atlas-t-packed-subset-queries-12": -1,
+          "atlas-s-09-offline-color-ranges-45": 70,
+          "v12/branch_scan/2": -3,
+          "atlas-s-09-offline-color-ranges-41": -69,
+          "native-transfer-cpp-dijkstra-heap-7": 3,
+          "expanded-native-paths-5": -5
+        }
+      },
+      {
+        "copies": 13,
+        "terms": {
+          "atlas-t-blocked-lattice-paths-14": 22,
+          "expanded-native-convolution-4": 45,
+          "observer-holdout-20261207-minimum-notes-3": -1000,
+          "native-parallel-cpp-thread-primes-7": 58,
+          "atlas-s-11-interval-union-length-46": -126,
+          "atlas-v-ambiguity-lags-06": 905,
+          "v12/mod_inverse/2": -222,
+          "v12/sort/4": 154,
+          "atlas-s-14-weighted-bridges-45": 150
+        }
+      },
+      {
+        "copies": 17,
+        "terms": {
+          "atlas-t-packed-subset-queries-13": -1,
+          "atlas-s-04-branching-ledger-46": -67,
+          "native-coins-2": 9,
+          "native-transfer-cpp-dijkstra-heap-8": 378,
+          "atlas-s-10-deadline-pruning-45": -1,
+          "atlas-s-22-concurrent-shard-aggregation-45": 18,
+          "atlas-s-00-cache-lru-eviction-40": 34,
+          "v12/sort/2": 30,
+          "expanded-native-coins-5": -1000
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-1": 24,
+          "observer-holdout-20261207-room-unions-4": -400,
+          "atlas-s-15-condensed-corridors-40": 337,
+          "atlas-s-04-branching-ledger-45": -47,
+          "v12/branch_scan/2": -3,
+          "expanded-native-paths-1": -10,
+          "atlas-v-ambiguity-lags-06": 109,
+          "native-grid-5": -19,
+          "expanded-native-convolution-7": 7
+        }
+      },
+      {
+        "copies": 11,
+        "terms": {
+          "expanded-native-convolution-8": 1,
+          "native-transfer-rust-max-subarray-8": -7,
+          "atlas-t-periodic-substrings-15": 7,
+          "atlas-a-canonical-necklace-40": 1,
+          "atlas-s-00-cache-lru-eviction-41": 296,
+          "atlas-s-01-cache-frequency-eviction-47": -300,
+          "atlas-s-10-deadline-pruning-47": -2,
+          "atlas-s-11-interval-union-length-42": -16,
+          "native-parallel-cpp-thread-primes-7": 6
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-s-21-integer-line-envelope-44": 83,
+          "atlas-s-07-cartesian-range-minimum-44": 321,
+          "atlas-a-canonical-necklace-41": 311,
+          "native-paths-4": 2,
+          "native-parallel-cpp-thread-primes-6": 198,
+          "native-transfer-rust-histogram-8": -98,
+          "atlas-s-01-cache-frequency-eviction-47": -700,
+          "counter-transfer-holdout-20261207-trapped-basin-3": -14,
+          "atlas-s-10-deadline-pruning-40": -179,
+          "v12/integer/4": -1
+        }
+      },
+      {
+        "copies": 6,
+        "terms": {
+          "atlas-t-packed-subset-queries-12": -77,
+          "atlas-t-two-depot-grid-15": 3,
+          "atlas-s-04-branching-ledger-37": -358,
+          "atlas-s-06-route-range-quantiles-44": -287,
+          "atlas-s-07-cartesian-range-minimum-44": 131,
+          "atlas-s-10-deadline-pruning-40": -21,
+          "atlas-s-14-weighted-bridges-43": 85,
+          "atlas-v-bulk-change-count-07": 500,
+          "v12/integer/1": -6,
+          "v12/sort/4": 25
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "atlas-t-periodic-substrings-11": 13,
+          "atlas-s-16-ancestor-rendezvous-42": 53,
+          "v12/integer/4": -1,
+          "atlas-s-20-bipartite-workshops-39": -225,
+          "native-parallel-cpp-thread-primes-8": 31,
+          "atlas-v-bulk-change-count-07": 600,
+          "atlas-s-04-branching-ledger-43": -5,
+          "expanded-native-convolution-3": 15,
+          "atlas-t-packed-subset-queries-11": -488,
+          "expanded-native-convolution-1": 2
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "expanded-native-coins-5": -2001,
+          "native-coins-6": 19,
+          "native-transfer-cpp-dijkstra-heap-8": 793,
+          "atlas-t-packed-subset-queries-12": -1,
+          "atlas-s-00-cache-lru-eviction-40": 95,
+          "atlas-s-00-cache-lru-eviction-41": 3,
+          "atlas-s-04-branching-ledger-43": -118,
+          "atlas-s-10-deadline-pruning-44": -1,
+          "v12/sort/1": 23,
+          "counter-transfer-holdout-20261207-thread-coprime-census-3": 5
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-coins-6": -3,
+          "v12/branch/4": 5,
+          "atlas-t-periodic-substrings-15": 25,
+          "atlas-t-packed-subset-queries-12": -60,
+          "v12/integer/2": -1,
+          "expanded-native-convolution-5": 21,
+          "expanded-native-paths-1": -20,
+          "atlas-v-bulk-change-count-07": 419,
+          "atlas-s-20-bipartite-workshops-39": -500,
+          "atlas-s-15-condensed-corridors-44": 110
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "expanded-native-convolution-7": 76,
+          "atlas-t-packed-subset-queries-11": -3069,
+          "atlas-s-20-bipartite-workshops-32": -988,
+          "native-coins-6": 3,
+          "atlas-s-14-weighted-bridges-45": 7,
+          "native-paths-6": 3,
+          "native-transfer-rust-histogram-8": -100,
+          "atlas-t-two-depot-grid-14": 7,
+          "atlas-t-periodic-substrings-15": 40,
+          "atlas-v-bulk-change-count-07": 4000
+        }
+      },
+      {
+        "copies": 5,
+        "terms": {
+          "expanded-native-convolution-7": 154,
+          "native-coins-4": 5,
+          "atlas-t-blocked-lattice-paths-12": 17,
+          "atlas-t-two-depot-grid-14": 250,
+          "atlas-s-09-offline-color-ranges-41": -760,
+          "atlas-s-10-deadline-pruning-44": -466,
+          "atlas-s-14-weighted-bridges-45": 618,
+          "atlas-s-22-concurrent-shard-aggregation-45": 12,
+          "atlas-v-bulk-change-count-06": 2000,
+          "observer-holdout-20261207-minimum-notes-3": -1833
+        }
+      },
+      {
+        "copies": 12,
+        "terms": {
+          "expanded-native-paths-8": 3,
+          "observer-holdout-20261207-minimum-notes-4": -74,
+          "atlas-t-two-depot-grid-15": 50,
+          "atlas-s-15-condensed-corridors-44": 77,
+          "atlas-s-10-deadline-pruning-40": -1,
+          "atlas-s-21-integer-line-envelope-47": 1004,
+          "atlas-s-03-intrusive-ring-removal-44": 37,
+          "native-transfer-rust-grid-7": 1998,
+          "native-transfer-rust-histogram-8": -2000,
+          "atlas-s-20-bipartite-workshops-33": -1098
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "native-grid-5": -25,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -5,
+          "atlas-a-canonical-necklace-41": 53,
+          "expanded-native-convolution-1": 29,
+          "v12/branch_scan/2": -6,
+          "expanded-native-convolution-7": 8,
+          "expanded-native-paths-1": -9,
+          "atlas-s-04-branching-ledger-43": -114,
+          "observer-holdout-20261207-room-unions-4": -435,
+          "atlas-s-15-condensed-corridors-40": 500
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "v12/branch_scan/2": -64,
+          "atlas-t-periodic-substrings-15": 44,
+          "native-transfer-rust-sort-bs-6": 1,
+          "atlas-s-04-branching-ledger-46": -98,
+          "atlas-t-packed-subset-queries-13": -59,
+          "atlas-t-blocked-lattice-paths-14": 4,
+          "atlas-s-20-bipartite-workshops-33": -1000,
+          "atlas-s-15-condensed-corridors-40": 909,
+          "atlas-a-canonical-necklace-41": 336,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -101
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "atlas-s-15-condensed-corridors-46": 345,
+          "atlas-s-20-bipartite-workshops-33": -3001,
+          "atlas-s-16-ancestor-rendezvous-42": 59,
+          "atlas-t-two-depot-grid-15": 37,
+          "atlas-s-03-intrusive-ring-removal-44": 740,
+          "atlas-s-07-cartesian-range-minimum-44": 1346,
+          "atlas-t-packed-subset-queries-12": -59,
+          "atlas-t-blocked-lattice-paths-15": 11,
+          "atlas-s-10-deadline-pruning-42": -690,
+          "native-transfer-rust-sort-bs-6": 236,
+          "atlas-v-ambiguity-lags-07": 971
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "atlas-s-15-condensed-corridors-46": 932,
+          "atlas-s-20-bipartite-workshops-33": -9000,
+          "atlas-s-16-ancestor-rendezvous-42": 322,
+          "atlas-t-two-depot-grid-15": 83,
+          "atlas-s-03-intrusive-ring-removal-44": 2393,
+          "atlas-s-07-cartesian-range-minimum-44": 3890,
+          "atlas-t-packed-subset-queries-12": -98,
+          "native-transfer-cpp-dijkstra-heap-8": 123,
+          "atlas-t-blocked-lattice-paths-15": 31,
+          "atlas-s-10-deadline-pruning-42": -1806,
+          "atlas-v-ambiguity-lags-07": 2659
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-s-20-bipartite-workshops-38": -1,
+          "atlas-s-07-cartesian-range-minimum-43": -1,
+          "atlas-s-09-offline-color-ranges-41": -188,
+          "atlas-s-00-cache-lru-eviction-45": -12,
+          "native-transfer-rust-sort-bs-6": 1,
+          "atlas-s-07-cartesian-range-minimum-42": -1,
+          "v12/sort/2": 6,
+          "expanded-native-paths-5": -15,
+          "v12/branch_scan/1": -18,
+          "v12/branch/2": 12,
+          "atlas-s-09-offline-color-ranges-45": 200
+        }
+      },
+      {
+        "copies": 6,
+        "terms": {
+          "atlas-t-blocked-lattice-paths-15": 44,
+          "atlas-s-04-branching-ledger-46": -381,
+          "expanded-native-convolution-7": 158,
+          "atlas-s-00-cache-lru-eviction-41": 114,
+          "atlas-s-07-cartesian-range-minimum-43": -98,
+          "observer-holdout-20261207-minimum-notes-3": -1730,
+          "v12/branch/4": 214,
+          "native-parallel-cpp-thread-primes-8": 43,
+          "atlas-s-14-weighted-bridges-43": 3000,
+          "atlas-s-10-deadline-pruning-46": -1460,
+          "v12/mod_inverse/2": -224
+        }
+      },
+      {
+        "copies": 5,
+        "terms": {
+          "expanded-native-coins-1": -400,
+          "expanded-native-convolution-1": 39,
+          "native-transfer-rust-grid-7": 342,
+          "atlas-t-blocked-lattice-paths-13": 3,
+          "atlas-t-two-depot-grid-14": 14,
+          "atlas-s-06-route-range-quantiles-40": 378,
+          "atlas-s-10-deadline-pruning-44": -127,
+          "atlas-s-20-bipartite-workshops-39": -325,
+          "v12/sort/2": 23,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -2,
+          "native-parallel-cpp-thread-primes-8": 51
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "expanded-native-coins-1": -500,
+          "native-paths-4": 1,
+          "native-transfer-rust-grid-7": 444,
+          "atlas-t-blocked-lattice-paths-13": 4,
+          "atlas-a-canonical-necklace-41": 42,
+          "atlas-s-06-route-range-quantiles-40": 423,
+          "atlas-s-10-deadline-pruning-46": -148,
+          "atlas-s-20-bipartite-workshops-39": -408,
+          "v12/sort/2": 57,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -2,
+          "native-parallel-cpp-thread-primes-7": 84
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-1": 499,
+          "atlas-t-two-depot-grid-14": 5,
+          "atlas-t-blocked-lattice-paths-13": 31,
+          "atlas-s-21-integer-line-envelope-47": 54,
+          "v12/branch_scan/2": -3,
+          "atlas-s-20-bipartite-workshops-39": -458,
+          "atlas-s-10-deadline-pruning-42": -478,
+          "observer-holdout-20261207-minimum-notes-4": -29,
+          "atlas-s-14-weighted-bridges-43": 1000,
+          "native-transfer-rust-histogram-8": -396,
+          "atlas-t-packed-subset-queries-11": -279
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-paths-8": 1,
+          "native-transfer-rust-sort-bs-6": 488,
+          "atlas-t-blocked-lattice-paths-15": 23,
+          "atlas-t-two-depot-grid-14": 157,
+          "atlas-s-03-intrusive-ring-removal-44": 1005,
+          "atlas-s-07-cartesian-range-minimum-44": 2777,
+          "atlas-s-10-deadline-pruning-42": -1424,
+          "atlas-s-15-condensed-corridors-46": 922,
+          "atlas-s-20-bipartite-workshops-33": -6000,
+          "atlas-v-ambiguity-lags-07": 2084,
+          "observer-holdout-20261207-minimum-notes-4": -38
+        }
+      },
+      {
+        "copies": 10,
+        "terms": {
+          "native-grid-5": -47,
+          "atlas-s-04-branching-ledger-43": -165,
+          "expanded-native-coins-2": -2,
+          "atlas-s-10-deadline-pruning-42": -2,
+          "expanded-native-convolution-5": 41,
+          "atlas-t-parallel-divisor-interval-15": 1,
+          "atlas-s-15-condensed-corridors-40": 800,
+          "atlas-v-ambiguity-lags-06": 93,
+          "expanded-native-paths-2": -2,
+          "expanded-native-convolution-7": 14,
+          "observer-holdout-20261207-room-unions-4": -735
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-paths-4": 6,
+          "atlas-s-14-weighted-bridges-45": 957,
+          "atlas-s-20-bipartite-workshops-34": -723,
+          "atlas-s-10-deadline-pruning-44": -917,
+          "counter-transfer-holdout-20261207-trapped-basin-4": 9,
+          "atlas-s-04-branching-ledger-42": -122,
+          "atlas-t-blocked-lattice-paths-15": 15,
+          "atlas-t-parallel-divisor-interval-15": 22,
+          "expanded-native-convolution-4": 41,
+          "atlas-t-packed-subset-queries-11": -2549,
+          "atlas-v-bulk-change-count-06": 3000
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "v12/branch/4": 62,
+          "native-parallel-cpp-thread-primes-8": 230,
+          "atlas-s-10-deadline-pruning-46": -436,
+          "atlas-s-04-branching-ledger-37": -1539,
+          "atlas-t-two-depot-grid-14": 247,
+          "atlas-s-06-route-range-quantiles-40": 1719,
+          "native-transfer-rust-grid-7": 1698,
+          "atlas-t-blocked-lattice-paths-13": 18,
+          "expanded-native-paths-1": -173,
+          "atlas-s-07-cartesian-range-minimum-43": -197,
+          "expanded-native-coins-1": -2000
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "v12/branch/4": 137,
+          "native-parallel-cpp-thread-primes-8": 219,
+          "atlas-s-10-deadline-pruning-46": -806,
+          "atlas-s-04-branching-ledger-37": -1626,
+          "native-transfer-rust-sort-bs-6": 463,
+          "atlas-t-two-depot-grid-14": 186,
+          "atlas-s-06-route-range-quantiles-40": 1875,
+          "native-transfer-rust-grid-7": 1571,
+          "atlas-t-blocked-lattice-paths-13": 14,
+          "expanded-native-paths-1": -183,
+          "expanded-native-coins-1": -2000
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-t-parallel-divisor-interval-15": 114,
+          "atlas-t-blocked-lattice-paths-15": 244,
+          "v12/branch_scan/2": -263,
+          "atlas-s-21-integer-line-envelope-47": 3996,
+          "native-transfer-rust-sort-bs-6": 8000,
+          "atlas-s-04-branching-ledger-37": -4747,
+          "native-transfer-rust-histogram-8": -5477,
+          "v12/mod_inverse/2": -3128,
+          "atlas-s-10-deadline-pruning-44": -3636,
+          "observer-holdout-20261207-minimum-notes-4": -387,
+          "atlas-s-14-weighted-bridges-43": 5529,
+          "expanded-native-paths-5": -249
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "counter-transfer-holdout-20261207-trapped-basin-4": -44,
+          "atlas-t-blocked-lattice-paths-15": 77,
+          "expanded-native-convolution-5": 880,
+          "v12/branch_scan/2": -147,
+          "atlas-t-parallel-divisor-interval-15": 11,
+          "atlas-s-21-integer-line-envelope-44": 90,
+          "native-transfer-rust-sort-bs-6": 822,
+          "atlas-s-14-weighted-bridges-43": 4000,
+          "atlas-t-packed-subset-queries-11": -1015,
+          "atlas-s-10-deadline-pruning-42": -2150,
+          "atlas-s-20-bipartite-workshops-39": -1569,
+          "native-transfer-rust-histogram-8": -1259
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "expanded-native-convolution-1": 189,
+          "native-transfer-rust-histogram-8": -1136,
+          "atlas-t-blocked-lattice-paths-14": 53,
+          "native-transfer-rust-sort-bs-6": 1947,
+          "atlas-t-parallel-divisor-interval-15": 119,
+          "atlas-s-10-deadline-pruning-44": -945,
+          "atlas-t-two-depot-grid-14": 97,
+          "v12/branch_scan/1": -354,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -37,
+          "atlas-s-10-deadline-pruning-42": -1274,
+          "atlas-s-14-weighted-bridges-43": 3000,
+          "atlas-s-20-bipartite-workshops-39": -1665
+        }
+      },
+      {
+        "copies": 4,
+        "terms": {
+          "native-convolution-7": 1,
+          "expanded-native-paths-8": 2,
+          "atlas-t-periodic-substrings-11": 13,
+          "atlas-s-00-cache-lru-eviction-41": 654,
+          "native-transfer-rust-max-subarray-8": -21,
+          "atlas-t-parallel-divisor-interval-15": 8,
+          "atlas-s-04-branching-ledger-37": -1,
+          "atlas-s-10-deadline-pruning-40": -15,
+          "v12/integer/1": -1,
+          "native-parallel-cpp-thread-primes-5": 69,
+          "v12/branch_scan/1": -15,
+          "atlas-s-01-cache-frequency-eviction-47": -700
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "native-grid-5": -8,
+          "atlas-t-blocked-lattice-paths-14": 16,
+          "observer-holdout-20261207-minimum-notes-4": -182,
+          "atlas-t-parallel-divisor-interval-15": 1,
+          "v12/branch_scan/2": -181,
+          "expanded-native-paths-1": -245,
+          "expanded-native-convolution-1": 328,
+          "atlas-a-canonical-necklace-41": 575,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -408,
+          "atlas-s-21-integer-line-envelope-47": 801,
+          "atlas-s-04-branching-ledger-37": -4000,
+          "atlas-s-15-condensed-corridors-40": 3297
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-transfer-rust-sort-bs-6": 669,
+          "atlas-t-parallel-divisor-interval-15": 86,
+          "v12/branch_scan/1": -465,
+          "atlas-s-15-condensed-corridors-46": 687,
+          "atlas-s-03-intrusive-ring-removal-44": 235,
+          "v12/mod_inverse/2": -1121,
+          "atlas-s-14-weighted-bridges-45": 67,
+          "atlas-t-blocked-lattice-paths-14": 100,
+          "atlas-v-ambiguity-lags-07": 2505,
+          "atlas-s-14-weighted-bridges-44": 384,
+          "observer-holdout-20261207-room-unions-4": -3000,
+          "expanded-native-paths-1": -153
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-t-blocked-lattice-paths-15": 10,
+          "atlas-s-14-weighted-bridges-45": 469,
+          "v12/sort/1": 7,
+          "atlas-s-06-route-range-quantiles-40": 93,
+          "atlas-s-07-cartesian-range-minimum-43": -6,
+          "atlas-s-04-branching-ledger-37": -411,
+          "native-transfer-rust-sort-bs-6": 194,
+          "v12/mod_inverse/2": -40,
+          "atlas-a-canonical-necklace-41": 156,
+          "atlas-s-21-integer-line-envelope-47": 45,
+          "atlas-s-10-deadline-pruning-44": -500,
+          "native-transfer-cpp-dijkstra-heap-7": 323,
+          "expanded-native-coins-1": -346
+        }
+      }
+    ],
+    "30": [
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-coins-5": -90,
+          "expanded-native-convolution-1": 24,
+          "expanded-native-paths-1": -38,
+          "atlas-s-04-branching-ledger-43": -9,
+          "scale/scrivener/interwoven_pages": 37
+        }
+      }
+    ],
+    "example_30_ticks": [
+      1698743075596054,
+      27440530,
+      0,
+      1028278614353,
+      1697290742079,
+      300856920568,
+      35938686143,
+      123693626378,
+      495684768692,
+      0,
+      0,
+      4399808932,
+      1936877636441,
+      1378604311,
+      0,
+      0,
+      10763128978,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "any_reading": {
+    "20": [
+      {
+        "copies": 1,
+        "terms": {
+          "atlas-v-ambiguity-lags-06": 2164,
+          "native-parallel-cpp-thread-primes-5": 2050,
+          "atlas-s-00-cache-lru-eviction-47": -5000,
+          "atlas-s-20-bipartite-workshops-39": -52,
+          "atlas-s-21-integer-line-envelope-47": 814
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-coins-1": -200,
+          "expanded-native-convolution-1": 71,
+          "expanded-native-paths-6": -13,
+          "atlas-s-04-branching-ledger-42": -62,
+          "scale/scrivener/interwoven_pages": 83
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "expanded-native-coins-5": -2000,
+          "native-coins-6": 21,
+          "v12/sort/2": 81,
+          "native-transfer-cpp-dijkstra-heap-7": 766,
+          "atlas-s-04-branching-ledger-46": -56
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "expanded-native-paths-1": -145,
+          "v12/branch_scan/1": -196,
+          "scale/scrivener/interwoven_pages": 135,
+          "atlas-s-10-deadline-pruning-44": -106,
+          "atlas-a-canonical-necklace-41": 200
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "native-parallel-cpp-thread-primes-5": 285,
+          "atlas-s-00-cache-lru-eviction-47": -700,
+          "native-transfer-rust-max-subarray-8": -5,
+          "atlas-s-21-integer-line-envelope-47": 115,
+          "atlas-v-ambiguity-lags-07": 302
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "atlas-s-04-branching-ledger-37": -8255,
+          "native-convolution-4": 246,
+          "atlas-t-packed-subset-queries-11": -23641,
+          "atlas-t-two-depot-grid-14": 587,
+          "atlas-v-bulk-change-count-07": 30000,
+          "native-parallel-cpp-thread-primes-6": 1060
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "atlas-v-bulk-change-count-06": 239,
+          "native-parallel-cpp-thread-primes-7": 171,
+          "atlas-s-00-cache-lru-eviction-47": -400,
+          "expanded-native-paths-8": 1,
+          "atlas-s-11-interval-union-length-42": -30,
+          "atlas-t-two-depot-grid-14": 17
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-convolution-4": 19,
+          "atlas-s-01-cache-frequency-eviction-47": -7000,
+          "atlas-s-00-cache-lru-eviction-41": 6596,
+          "native-parallel-cpp-thread-primes-8": 341,
+          "atlas-s-20-bipartite-workshops-33": -443,
+          "atlas-s-10-deadline-pruning-42": -21,
+          "atlas-t-periodic-substrings-15": 166
+        }
+      },
+      {
+        "copies": 2,
+        "terms": {
+          "native-transfer-cpp-dijkstra-heap-7": 3730,
+          "atlas-s-06-route-range-quantiles-40": 356,
+          "atlas-s-07-cartesian-range-minimum-42": -404,
+          "expanded-native-coins-5": -8000,
+          "observer-holdout-20261207-thread-divisors-4": 8,
+          "atlas-s-22-concurrent-shard-aggregation-45": 56,
+          "native-coins-7": 117
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-5": 11,
+          "native-grid-5": -2,
+          "native-transfer-rust-histogram-8": -47,
+          "atlas-t-periodic-substrings-15": 34,
+          "atlas-a-canonical-necklace-41": 276,
+          "atlas-s-01-cache-frequency-eviction-47": -401,
+          "atlas-s-21-integer-line-envelope-44": 35,
+          "v12/branch_scan/1": -5,
+          "native-parallel-cpp-thread-primes-7": 65
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-parallel-cpp-thread-primes-8": 2639,
+          "native-transfer-rust-grid-7": 12741,
+          "observer-holdout-20261207-room-unions-4": -40000,
+          "atlas-s-15-condensed-corridors-40": 10653,
+          "atlas-v-bulk-change-count-06": 36545,
+          "expanded-native-coins-1": -9705,
+          "atlas-t-blocked-lattice-paths-14": 1282,
+          "v12/mod_inverse/2": -12648,
+          "expanded-native-paths-1": -1511
+        }
+      },
+      {
+        "copies": 3,
+        "terms": {
+          "expanded-native-paths-5": -30,
+          "native-transfer-rust-sort-bs-6": 10,
+          "atlas-s-00-cache-lru-eviction-45": -37,
+          "atlas-s-06-route-range-quantiles-44": -56,
+          "atlas-s-09-offline-color-ranges-41": -193,
+          "atlas-s-09-offline-color-ranges-45": 300,
+          "atlas-s-20-bipartite-workshops-34": -23,
+          "v12/integer/1": -1,
+          "v12/branch/4": 14,
+          "v12/branch_scan/2": -4
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-convolution-4": 7,
+          "atlas-t-packed-subset-queries-11": -718,
+          "atlas-t-periodic-substrings-15": 15,
+          "atlas-s-04-branching-ledger-37": -215,
+          "atlas-s-11-interval-union-length-42": -33,
+          "atlas-s-14-weighted-bridges-45": 1,
+          "atlas-s-15-condensed-corridors-40": 50,
+          "atlas-s-20-bipartite-workshops-33": -125,
+          "atlas-v-bulk-change-count-07": 1000,
+          "v12/sort/4": 14
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "native-transfer-rust-histogram-8": -67,
+          "atlas-t-parallel-divisor-interval-15": 3,
+          "atlas-t-periodic-substrings-15": 25,
+          "atlas-s-00-cache-lru-eviction-41": 164,
+          "atlas-s-01-cache-frequency-eviction-47": -400,
+          "atlas-s-10-deadline-pruning-40": -6,
+          "atlas-v-ambiguity-lags-06": 166,
+          "v12/branch/4": 22,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -2,
+          "native-parallel-cpp-thread-primes-7": 35
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "atlas-t-blocked-lattice-paths-13": 94,
+          "observer-holdout-20261207-room-unions-4": -280,
+          "native-transfer-rust-sort-bs-6": 48,
+          "v12/mod_inverse/2": -686,
+          "atlas-v-bulk-change-count-06": 2000,
+          "atlas-s-14-weighted-bridges-43": 773,
+          "native-parallel-cpp-thread-primes-8": 167,
+          "v12/sort/4": 261,
+          "atlas-s-04-branching-ledger-37": -648,
+          "expanded-native-convolution-3": 162,
+          "observer-holdout-20261207-minimum-notes-3": -1898
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-3": 7,
+          "atlas-t-two-depot-grid-13": 60,
+          "atlas-s-10-deadline-pruning-42": -139,
+          "expanded-native-convolution-1": 102,
+          "atlas-s-01-cache-frequency-eviction-47": -2000,
+          "atlas-s-00-cache-lru-eviction-41": 1602,
+          "native-transfer-rust-histogram-8": -252,
+          "expanded-native-paths-4": 3,
+          "atlas-s-07-cartesian-range-minimum-44": 288,
+          "atlas-t-blocked-lattice-paths-15": 2,
+          "native-parallel-cpp-thread-primes-6": 238
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-paths-8": 12,
+          "native-coins-4": 5,
+          "native-convolution-6": 100,
+          "atlas-t-packed-subset-queries-11": -7666,
+          "atlas-s-11-interval-union-length-42": -860,
+          "atlas-s-14-weighted-bridges-45": 18,
+          "atlas-s-15-condensed-corridors-44": 479,
+          "atlas-s-20-bipartite-workshops-39": -1777,
+          "atlas-v-bulk-change-count-07": 10000,
+          "observer-holdout-20261207-minimum-notes-3": -806,
+          "native-parallel-cpp-thread-primes-6": 491
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-coins-1": -295,
+          "expanded-native-paths-8": 1,
+          "native-transfer-rust-grid-7": 302,
+          "atlas-t-blocked-lattice-paths-15": 17,
+          "atlas-s-04-branching-ledger-46": -68,
+          "atlas-s-14-weighted-bridges-43": 247,
+          "atlas-s-15-condensed-corridors-40": 155,
+          "atlas-s-20-bipartite-workshops-33": -115,
+          "atlas-v-bulk-change-count-06": 602,
+          "v12/mod_inverse/2": -212,
+          "observer-holdout-20261207-room-unions-4": -700,
+          "native-parallel-cpp-thread-primes-8": 60
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-coins-1": -2970,
+          "native-transfer-rust-grid-7": 5000,
+          "native-transfer-rust-histogram-8": -3004,
+          "atlas-t-blocked-lattice-paths-15": 2,
+          "atlas-t-two-depot-grid-14": 556,
+          "atlas-s-10-deadline-pruning-44": -2,
+          "atlas-s-20-bipartite-workshops-39": -3686,
+          "atlas-v-ambiguity-lags-07": 3411,
+          "v12/sort/2": 724,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -59,
+          "observer-holdout-20261207-minimum-notes-3": -720,
+          "native-parallel-cpp-thread-primes-5": 742
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-3": 2,
+          "atlas-s-09-offline-color-ranges-45": 400,
+          "atlas-s-09-offline-color-ranges-41": -103,
+          "expanded-native-convolution-5": 7,
+          "atlas-s-10-deadline-pruning-46": -6,
+          "atlas-s-20-bipartite-workshops-33": -236,
+          "atlas-s-06-route-range-quantiles-44": -138,
+          "expanded-native-paths-6": -17,
+          "atlas-t-blocked-lattice-paths-08": -2,
+          "v12/sort/2": 28,
+          "atlas-s-15-condensed-corridors-44": 57,
+          "atlas-t-parallel-divisor-interval-15": 3
+        }
+      },
+      {
+        "copies": 1,
+        "terms": {
+          "expanded-native-convolution-3": 192,
+          "expanded-native-paths-5": -59,
+          "native-transfer-rust-grid-7": 270,
+          "atlas-t-blocked-lattice-paths-15": 127,
+          "atlas-s-14-weighted-bridges-43": 1772,
+          "atlas-s-20-bipartite-workshops-39": -1361,
+          "atlas-s-21-integer-line-envelope-47": 1167,
+          "atlas-v-ambiguity-lags-07": 2246,
+          "v12/mod_inverse/2": -1511,
+          "counter-transfer-holdout-20261207-trapped-basin-4": -42,
+          "observer-holdout-20261207-minimum-notes-3": -3000,
+          "native-parallel-cpp-thread-primes-7": 194
+        }
+      }
+    ],
+    "30": [],
+    "example_30_ticks": [
+      0,
+      23868723,
+      0,
+      0,
+      2507040785767,
+      282887361101,
+      23133830582,
+      135788253601,
+      1226085318075,
+      0,
+      0,
+      3010306135,
+      417086002658,
+      1709985121,
+      0,
+      0,
+      8286577181,
+      0,
+      0,
+      0,
+      1094473571806,
+      0
+    ]
+  }
+}
