@@ -11,9 +11,6 @@ import subprocess
 import tempfile
 
 from concurrent_spawn import cleanup_orphans, collector, own_subreaper
-from jit_replay import FIXTURES
-from online_work_clock import ELIGIBLE
-from rep_breakdown import CASES
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = struct.Struct("<6Q")
@@ -196,6 +193,10 @@ def check_boundary_signal(gdb, prefix, work, client, exe, point, name):
 
 
 def main():
+    from jit_replay import FIXTURES
+    from online_work_clock import ELIGIBLE
+    from rep_breakdown import CASES
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--drrun", required=True, type=Path)
     parser.add_argument("--client", required=True, type=Path)
