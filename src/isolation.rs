@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 const SOURCE_SHA: &str = "9760d007363e3abba7c747489910f9f82d9fca53ba3bd3282e396fa3c97a3314";
 const PATCH_SHA: &str = "617e143716b533c36535fea64be9192bc46b3c2d52d140c3dbbded90487b1b54";
 const SDK_REPLAY_PATCH_SHA: &str =
-    "3f4ba63903ba7fa008ef6e31bbff7cb3f6033b153e7131e35f7ab73b254b44d7";
+    "f4a67909125264d21545b0c47bd0bd02c393b54e2e0b46b104630ad65b25918b";
 const SOURCE_URL: &str =
     "https://github.com/containers/bubblewrap/releases/download/v0.12.0/bubblewrap-0.12.0.tar.xz";
 const MAX_FILES: usize = 256;
@@ -1459,7 +1459,11 @@ mod tests {
         let marker = sdk.join(".durante-runtime.json");
         fs::write(&marker, serde_json::to_vec(&manifest).unwrap()).unwrap();
         assert!(verify_sdk(sdk).is_ok());
-        for unreviewed in [Value::Null, json!("0".repeat(64))] {
+        for unreviewed in [
+            Value::Null,
+            json!("0".repeat(64)),
+            json!("3f4ba63903ba7fa008ef6e31bbff7cb3f6033b153e7131e35f7ab73b254b44d7"),
+        ] {
             manifest["inputs"]["code_replay_patch_sha256"] = unreviewed;
             fs::write(&marker, serde_json::to_vec(&manifest).unwrap()).unwrap();
             assert!(verify_sdk(sdk).is_err());

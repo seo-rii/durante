@@ -7,21 +7,24 @@ Each switch removes the page's executable area in the runtime. A runtime that
 kept a stale pointer to such an area after a failed lookup crashed (exit 255
 with an internal crash report) within a second.
 
-Each round runs the fixture natively, under the engine alone with the release
-core, and under the supervisor with the client and default options. Every run
-must complete with all calls returning the right value. The debug core is not
-run here: it hits a separate consistency assertion for code made writable while
-another thread executes it, before this race.
+The second phase races two writers over partially overlapping ranges that both
+contain the function. The debug core checks that code from a page about to
+become writable cannot be treated as read-only during the protection change.
+After a native control, each repeat exercises release and debug cores both
+alone and with the supervised client. All calls must return the right value.
 """
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 
 from concurrent_spawn import ROOT, bounded_number, cleanup_orphans, own_subreaper
 from clone_clear_sighand import run_bounded
+
+CORES = ("release", "debug")
 
 
 def guest_errors(row, rounds):
@@ -30,6 +33,8 @@ def guest_errors(row, rounds):
         return ["harness deadline or cleanup failed"]
     if not isinstance(guest, dict) or guest.get("rounds") != rounds:
         return ["fixture did not complete its rounds"]
+    if guest.get("overlap_rounds") != (rounds + 1) // 2:
+        return ["fixture did not complete both overlapping writers"]
     if guest.get("wrong") != 0:
         return [f'{guest["wrong"]} calls returned a wrong value']
     if not guest.get("calls"):
@@ -50,27 +55,29 @@ def run_native(args, work, executable):
     return row
 
 
-def run_engine(args, work, executable, index):
-    case = f"{index:02d}-engine-release"
-    command = [str(args.drrun), "-quiet", "-stderr_mask", "12", "--",
+def run_engine(args, work, executable, core, index):
+    case = f"{index:02d}-engine-{core}"
+    command = [str(args.drrun), "-quiet", *(["-debug"] if core == "debug" else []),
+               "-stderr_mask", "12", "--",
                *fixture_args(args, executable)]
     row = run_bounded(command, work / case, args.timeout_ms)
-    row.update(case=case, errors=guest_errors(row, args.rounds))
+    row.update(case=case, core=core, errors=guest_errors(row, args.rounds))
     if row["exit_code"] != 0:
         row["errors"].append("fixture did not exit normally under the engine")
     row["passed"] = not row["errors"]
     return row
 
 
-def run_supervised(args, work, executable, index):
-    case = f"{index:02d}-supervisor-release"
+def run_supervised(args, work, executable, core, index):
+    case = f"{index:02d}-supervisor-{core}"
     directory = work / case
     report, records = directory / "report.json", directory / "records"
-    command = [str(args.runner_bin), "run", "--drrun", str(args.drrun), "--client",
+    drrun = args.drrun if core == "release" else args.drrun_debug
+    command = [str(args.runner_bin), "run", "--drrun", str(drrun), "--client",
                str(args.client), "--report", str(report), "--records-dir", str(records),
                "--timeout-ms", str(args.timeout_ms), "--", *fixture_args(args, executable)]
     row = run_bounded(command, directory, args.timeout_ms)
-    row.update(case=case, errors=guest_errors(row, args.rounds))
+    row.update(case=case, core=core, errors=guest_errors(row, args.rounds))
     errors = row["errors"]
     if not report.is_file():
         errors.append("missing supervisor report")
@@ -78,7 +85,7 @@ def run_supervised(args, work, executable, index):
         envelope = json.loads(report.read_text())
         execution, measurement = envelope["execution"], envelope["measurement"]
         row["execution"], row["measurement"] = execution, measurement
-        if execution["exit_code"] != 0 or execution["state"] != "complete":
+        if row["exit_code"] != 0 or execution["exit_code"] != 0 or execution["state"] != "complete":
             errors.append("fixture or supervisor did not complete normally")
         if not execution["cleanup_complete"] or not execution["records_cleanup_complete"]:
             errors.append("supervisor cleanup failed")
@@ -108,8 +115,12 @@ def main():
     subprocess.run(["gcc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread",
                     str(source_paths[0]), "-o", str(executable)], check=True, umask=0o022)
     args.drrun = args.sdk / "bin64/drrun"
+    args.drrun_debug = work / "drrun-debug"
+    args.drrun_debug.write_text(f'#!/bin/sh\nexec {shlex.quote(str(args.drrun))} -debug "$@"\n')
+    args.drrun_debug.chmod(0o755)
     binary_hashes = {}
     for label, path in (("release_core", args.sdk / "lib64/release/libdynamorio.so"),
+                        ("debug_core", args.sdk / "lib64/debug/libdynamorio.so"),
                         ("client", args.client), ("runner", args.runner_bin)):
         with path.open("rb") as stream:
             binary_hashes[label] = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -119,8 +130,9 @@ def main():
         native = run_native(args, work, executable)
         if native["passed"]:
             for index in range(args.repeats):
-                rows.append(run_engine(args, work, executable, index))
-                rows.append(run_supervised(args, work, executable, index))
+                for core in CORES:
+                    rows.append(run_engine(args, work, executable, core, index))
+                    rows.append(run_supervised(args, work, executable, core, index))
     finally:
         cleaned = cleanup_orphans()
         libc.prctl(36, old_subreaper, 0, 0, 0)
@@ -128,7 +140,7 @@ def main():
                             for path, digest in source_hashes.items())
     failures = [row["case"] for row in rows if not row["passed"]]
     success = (native["passed"] and cleaned and sources_unchanged and not failures and
-               len(rows) == args.repeats * 2)
+               len(rows) == args.repeats * len(CORES) * 2)
     summary = {"exit_code": 0 if success else 1, "rounds": args.rounds,
                "threads": args.threads, "cases": len(rows),
                "passed": len(rows) - len(failures), "failures": failures,
