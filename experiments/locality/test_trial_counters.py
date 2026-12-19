@@ -1,4 +1,5 @@
 """The cross-language test vector contains only the quantities being checked."""
+from collections import Counter
 from io import StringIO
 import json
 from unittest import TestCase
@@ -39,7 +40,20 @@ class Counters(TestCase):
         self.assertEqual(set(result), {"case", "expected_ns", "expected_worker_ns", *counters.FIELDS})
         self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
+        self.assertEqual(dict(result, case="rows/test"),
+                         counters.vector("rows/test", dict(row, cpu_ns=2, wall_ns=3), frozen))
         self.assertNotIn("expected_worker_ns", counters.vector("short/test", row, frozen))
+
+    def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
+        panels = dict(counters.batches("rows"))
+        self.assertEqual(len(panels), 2 * (61 + 1))
+        self.assertEqual(sum(map(len, panels.values())), 15_136 + 48)
+        for cpu in (0, 2):
+            self.assertEqual(len(panels[f"paired/{cpu}/copied_rows"]), 24)
+        for label, rows in panels.items():
+            self.assertEqual({r["arm"] for r in rows}, {"base", "plus"}, label)
+            counts = Counter((r["case"], r["arm"]) for r in rows)
+            self.assertEqual(set(counts.values()), {2}, label)
 
     def test_candidate_sources_and_counts(self):
         for name, expected, transfer in (("adaptive", 14488, 0), ("unified", 14488, 0),

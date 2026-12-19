@@ -19,7 +19,7 @@ def vector(name, row, frozen):
     ns = model.estimate_ns(work, frozen)
     require(row.get("estimate_ns", ns) == ns, "different direct estimate")
     result = dict(case=name, expected_ns=ns, **counts)
-    if name.startswith("dispatch/"):
+    if name.startswith(("dispatch/", "rows/")):
         result["expected_worker_ns"] = worker_clock.WORKER(ns, work, frozen)
     return result
 
@@ -68,6 +68,20 @@ def transfers(client, studies):
 
 
 def batches(name):
+    if name == "rows":
+        from . import copied_rows, trial_rows as study
+        frozen = model.read_model()
+        control = copied_rows.STUDY
+        controls = pinned(control.archive.name, control.digest)
+        for cpu, extra in zip(trial_replay.trial.CPUS, controls, strict=True):
+            panels = study.read(cpu)
+            require("copied_rows" not in panels and control.clients == study.CLIENTS, "different row control")
+            panels["copied_rows"] = extra
+            for label, panel in (*study.studies(), ("copied_rows", control)):
+                run = panels[label]
+                panel.checked(run, cpu, panel.plan(), frozen)
+                yield f"paired/{cpu}/{label}", [row for row in run["rows"] if row["arm"] != "native"]
+        return
     if name in ("indexed", "short", "dispatch"):
         yield from paired(name)
         return
@@ -132,7 +146,7 @@ def export(name, stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch"))
+    parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch", "rows"))
     args = parser.parse_args()
     print(f"{export(args.candidate, sys.stdout)} counter vectors", file=sys.stderr)
 
