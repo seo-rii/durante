@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>CPU와 Durante의 상대 실행 시간</title>
+<style>
+:root { --ink:#132c39; --muted:#506573; --edge:#d9e2e6; --green:#007461; --orange:#b84015 }
+* { box-sizing:border-box }
+body { margin:0; background:#f5f7f8; color:var(--ink); word-break:keep-all; font:15px/1.55 system-ui,"Noto Sans KR","Malgun Gothic",sans-serif; font-variant-numeric:tabular-nums }
+main { max-width:1220px; margin:auto; padding:36px 32px }
+h1,h2,p,figure { margin:0 }
+h1 { font-size:clamp(24px,3vw,33px); letter-spacing:-.04em; margin:4px 0 }
+h2 { font-size:18px; letter-spacing:-.02em }
+p,small,label,figcaption { color:var(--muted) }
+header b { font-size:13px; color:var(--green); letter-spacing:.08em }
+button,input,select { font:inherit; color:inherit; cursor:pointer }
+button { border:0; background:none; padding:0; text-align:inherit; font-weight:650 }
+:focus-visible { outline:3px solid #1876c5; outline-offset:2px }
+.filters,.stats { display:grid; gap:12px; margin:22px 0 }
+.filters { grid-template-columns:1.2fr .95fr .9fr 1fr 1fr 1.25fr; margin-bottom:12px }
+.filters label { min-width:0 }
+#basis { font-size:14px; margin-bottom:18px }
+label { font-size:13px; font-weight:600 }
+input,select { color:var(--ink); width:100%; min-width:0; padding:0 10px; height:42px; background:white; border:1px solid #bdcbd1; border-radius:7px; margin-top:5px; font-size:14px }
+input { cursor:text }
+select:disabled { color:var(--muted); background:#edf1f3 }
+.stats { grid-template-columns:repeat(4,1fr); padding:18px 0; margin:0; text-align:center; color:var(--muted); font-size:13px }
+.stats div+div { border-left:1px solid var(--edge) }
+.stats b { display:block; font-size:23px; color:var(--ink) }
+section { background:white; border:1px solid var(--edge); border-radius:14px }
+.panel { display:grid; grid-template-columns:1.6fr 1fr; border-top:1px solid var(--edge) }
+figure,aside { min-width:0; padding:22px }
+.row { display:flex; align-items:center; gap:6px 14px; justify-content:space-between; flex-wrap:wrap }
+.legend,figcaption,aside p,footer { font-size:13px }
+.ok { color:var(--green) }
+.wrong { color:var(--orange) }
+.unclear { color:var(--muted) }
+svg { display:block; width:100%; height:clamp(275px,32vw,360px); margin:8px 0; overflow:visible }
+svg text { fill:var(--muted); font-size:12px; text-anchor:middle }
+.grid { stroke:#e5ebee }
+.one { stroke:#94a7b0; stroke-dasharray:5 4 }
+.diagonal { stroke:var(--ink); stroke-width:1.5 }
+.dot { fill:currentColor; stroke:white; stroke-width:1; cursor:pointer; opacity:.78 }
+.dot.unclear { fill:#9daeb9; opacity:.62 }
+.dot:hover { stroke:var(--ink); opacity:1 }
+.dot.tie,#ties { color:#7651a6 }
+#ring { fill:none; stroke:var(--ink); stroke-width:2; pointer-events:none }
+aside { background:#f8fbfb; border-left:1px solid var(--edge); border-radius:0 0 14px 0 }
+aside h2 { font-size:21px; margin:6px 0 }
+aside small { font-size:13px }
+aside .side { padding:10px 0; border-top:1px solid var(--edge); font-size:14px }
+code { display:block; color:var(--muted); font-size:12px; overflow-wrap:anywhere }
+.readings { margin:8px 0 12px; border-radius:8px; background:#133440; color:white; padding:10px 14px; font-size:14px }
+.readings div { padding:3px 0 }
+.readings b { overflow-wrap:anywhere; font-weight:600 }
+.readings div:last-child { color:#a9eee1 }
+aside details { margin:12px 0 0; border-top:1px solid var(--edge); padding-top:10px; font-size:13px }
+aside summary { cursor:pointer; font-weight:650 }
+aside details p { margin:6px 0 }
+aside details code { min-width:0 }
+aside details select { width:auto; margin:6px 0; height:34px }
+aside details .row { margin-top:3px }
+#list { margin:20px 0 12px }
+#list>.row { padding:15px 20px; font-size:13px; color:var(--muted) }
+.scroll { overflow:auto; max-height:570px; border-radius:0 0 14px 14px }
+table { border-spacing:0; width:100%; font-size:14px; text-align:right; white-space:nowrap }
+td,th { border-top:1px solid var(--edge); padding:11px 13px }
+th { position:sticky; top:0; background:#eef3f5; font-size:13px }
+th[aria-sort=ascending] button::after { content:" ↑" }
+th[aria-sort=descending] button::after { content:" ↓" }
+td:first-child,th:first-child { text-align:left }
+td small { display:block; font-size:12px }
+tbody tr[data-i] { cursor:pointer }
+tbody tr:hover { background:#f1f7f8 }
+tr[aria-current=true] { background:#e8f5f0; box-shadow:inset 4px 0 var(--green) }
+footer { line-height:1.75; padding:6px 3px }
+@media(max-width:1080px) {
+  .filters { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media(max-width:900px) {
+  main { padding:22px 18px }
+  .panel { grid-template-columns:1fr }
+  aside { border-left:0; border-top:1px solid var(--edge); border-radius:0 0 14px 14px }
+  table,thead,tbody { display:block }
+  thead { position:sticky; top:0; z-index:1 }
+  tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--edge) }
+  tr>:nth-child(2),tr>:nth-child(3) { display:none }
+  tr>:last-child { grid-area:1/3; text-align:right }
+  tr>:first-child { grid-column:1/3; white-space:normal }
+  td[colspan] { grid-column:1/-1 }
+  td,th { text-align:center; font-size:13px; border:0; padding:7px 9px }
+  th { position:static; font-size:12px; padding:7px 3px }
+  td:nth-child(n+4):not(:last-child) { padding-top:0 }
+}
+@media(max-width:630px) {
+  body { font-size:14px }
+  h1 { font-size:clamp(21px,6vw,26px) }
+  main { padding:18px 11px }
+  .filters,.stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  .stats div:nth-child(3) { border:0 }
+  .stats b { font-size:20px }
+  figure,aside { padding:14px }
+  .filters select { padding:0 4px; font-size:13px }
+  .legend { font-size:12px }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <b>AONOHAKO · DURANTE 진단용</b>
+  <h1>CPU와 Durante의 시간 비율</h1>
+  <p>실제 CPU에서 더 빨랐던 쪽을 Durante도 더 빠르게 평가했는지 살펴보세요. 시간 비율은 B ÷ A로, 1보다 크면 B가 더 느립니다.</p>
+</header>
+<div class="filters">
+  <label>실험<select id="study">
+    <option value="standard">기본 8문제</option>
+    <option value="long">장시간 4문제 · GCC</option>
+    <option value="clang">장시간 4문제 · Clang</option>
+    <option value="compiler">GCC와 Clang 비교</option>
+    <option value="window">이동 중앙값 추가 실험</option>
+    <option value="memory">메모리 접근 4문제 · Rust</option>
+  </select></label>
+  <label>비교 항목<select id="contrast">
+    <option value="algorithms">알고리즘</option>
+    <option value="growth">입력 크기</option>
+    <option value="distribution">입력 분포</option>
+    <option value="compiler" hidden>컴파일러</option>
+  </select></label>
+  <label>실측 방식<select id="reference">
+    <option value="worker">워커 실행</option>
+    <option value="direct">직접 실행</option>
+  </select></label>
+  <label>실측 CPU<select id="worker">
+    <option value="forward">CPU 1 · 정순</option>
+    <option value="reverse">CPU 3 · 역순</option>
+  </select></label>
+  <label>표시 대상<select id="status">
+    <option value="all">전체 비교</option>
+    <option value="stable">CPU 순서 안정</option>
+    <option value="wrong">안정 · 순서 반대</option>
+    <option value="unclear">CPU 순서 불확실</option>
+  </select></label>
+  <label>사례 검색<input id="search" type="search" placeholder="문제, 풀이, 입력 크기"></label>
+</div>
+<p id="basis" aria-live="polite"></p>
+<section aria-label="비교 결과">
+  <div class="stats" id="stats" aria-live="polite"></div>
+  <div class="panel">
+    <figure>
+      <div class="row">
+        <h2>시간 비율 비교</h2>
+        <div class="row legend">
+          <span class="ok">● 순서 일치</span><span class="wrong">◆ 순서 반대</span><span class="unclear">● CPU 순서 불확실</span>
+          <span id="ties" hidden>■ 예측 동률</span>
+        </div>
+      </div>
+      <svg id="plot" role="img" aria-label="가로축은 CPU 실측 비율, 세로축은 Durante 예측 비율입니다. 표에서도 각 사례를 선택할 수 있습니다."></svg>
+      <figcaption>두 축 모두 로그 눈금입니다. 대각선에 가까울수록 실제와 예측한 비율이 비슷합니다. 점이나 표의 행을 선택해 수치를 확인하세요.</figcaption>
+    </figure>
+    <aside id="detail" aria-label="선택한 비교" aria-live="polite"></aside>
+  </div>
+</section>
+<section id="list">
+  <div class="row"><h2>사례별 비교</h2><span>열 제목을 눌러 정렬할 수 있습니다.</span></div>
+  <div class="scroll" tabindex="0" aria-label="비교 표">
+    <table aria-label="사례별 CPU 실측 중앙값과 시간 비율">
+      <thead><tr>
+        <th><button data-key="title">문제와 비교 조건</button></th>
+        <th><button data-key="first_native_ms">CPU A (ms)</button></th>
+        <th><button data-key="second_native_ms">CPU B (ms)</button></th>
+        <th><button data-key="native">CPU B/A</button></th>
+        <th><button data-key="durante">Durante B/A</button></th>
+        <th><button data-key="factor">비율 오차</button></th>
+        <th><button data-key="label">순서</button></th>
+      </tr></thead>
+      <tbody id="cases"></tbody>
+    </table>
+  </div>
+</section>
+<footer>
+  <p><strong>판독 기준</strong>　순서 일치는 두 CPU에서 순서가 안정적인 쌍 중 선택한 Durante 예측이 더 빠른 쪽을 맞힌 비율입니다.
+  그래프의 CPU 시간 비율은 두 실측 중앙값을 사용합니다. 비율 오차는 실측과 예측의 시간 비율 중 큰 값을 작은 값으로 나눈 배수입니다.</p>
+  <p><strong>측정 환경</strong>　AMD EPYC 7B12에서 측정한 CPU 시간의 중앙값과 GCE Milan 단가를 적용한 Durante 기본 모드의 첫 예측치를 비교합니다.
+  장시간 실험과 컴파일러 비교는 같은 입력을 공유하므로 각각 따로 표시합니다.</p>
+</footer>
+</main>
+<script type="application/json" id="report">__DEVICE_REPORT_JSON__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const report = JSON.parse($("report").textContent);
+const [study, contrast, reference, worker, filter, search, plot, cases] =
+  ["study", "contrast", "reference", "worker", "status", "search", "plot", "cases"].map($);
+const tasks = {
+  sieve:["구간 내 소수 개수","1부터 n까지","n+1부터 2n까지"], matrix:["행렬 곱셈","밀집 행렬","대각 행렬"],
+  cycle:["순열을 따라 128번 이동","순서대로 방문","임의 순서로 방문"], lcs:["최장 공통 부분수열","문자 2종","문자 26종"],
+  window:["이동 중앙값 192,000개","무작위 순서","오름차순"],
+  jumps:["점프 비용","일반 비용","할인 구간"], overlap:["구간 겹침","흩어진 예약","고정 시간대"],
+  zerosum:["합이 0인 구간","무작위 수열","상쇄 쌍"], reach:["그래프 도달성","일반 DAG","단층 DAG"],
+  ranges:["구간 내 값의 종류 수","무작위 범위","짧은 범위"], lca:["최소 공통 조상","무작위 트리","경로 트리"],
+  match:["문자열 검색","무작위 본문","반복 본문"], median:["이동 중앙값","무작위 값","계단형 값"],
+  pack:["배낭 문제","무게 범위가 큼","가치 범위가 큼"], radius:["근접 점 쌍","가로로 긴 분포","세로로 긴 분포"],
+  routes:["최단 경로","희소 그래프","밀집 그래프"], poly:["다항식 곱셈","밀집 계수","희소 계수"]
+};
+const methods = {
+  full_sieve:"전체 체", segmented_sieve:"구간별 체", row_column:"행과 열의 내적", transposed:"전치 후 내적",
+  one_start:"시작점별 이동", all_starts:"전체를 한 칸씩 이동", full_table:"전체 표", two_rows:"두 행만 유지",
+  deque:"덱", heap:"힙", difference:"차분 배열", sweep:"이벤트 정렬", hash:"해시 맵", sort:"정렬",
+  bitset:"비트셋", bfs:"너비 우선 탐색", fenwick:"펜윅 트리", mo:"모 알고리즘",
+  binary_lifting:"이진 도약", euler_rmq:"오일러 순회와 구간 최솟값", kmp:"KMP", z:"Z 알고리즘",
+  two_multisets:"멀티셋 두 개", compressed_fenwick:"좌표 압축과 펜윅 트리",
+  weight_dp:"무게 기준 DP", value_dp:"가치 기준 DP", all_pairs:"모든 점 쌍", sweep_x:"가로축 스위프",
+  floyd_warshall:"플로이드 워셜", dijkstra:"다익스트라", schoolbook:"직접 곱셈", karatsuba:"카라추바"
+};
+const esc = s => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const fixed = x => x.toFixed(3);
+let rows = [], selected = null, key = "factor", order = -1;
+
+function describe(id) {
+  const fields = id.split("/");
+  const [task,n,variant,trial,method] = fields.slice(-5);
+  const compiler = fields.length === 6 ? (fields[0] === "gcc" ? "GCC" : "Clang") : "";
+  return {algorithms:methods[method], growth:(task === "window" ? "창 너비 " : "n ") + Number(n).toLocaleString("ko-KR"),
+          distribution:tasks[task][1 + Number(variant)], seed:"시드 번호 " + trial, compiler};
+}
+
+function roundWinner(run) {
+  return run.first_wins >= 14 ? 1 : run.second_wins >= 14 ? -1 : 0;
+}
+
+function point(row) {
+  const run = row[worker.value], axis = contrast.value;
+  const a = describe(row.first), b = describe(row.second);
+  const title = tasks[row.problem][0] + " · " + a[axis] + " → " + b[axis];
+  const subtitle = Object.keys(a).filter(k => k !== axis && a[k]).map(k => a[k]).join(" · ");
+  let {stable, disagreement} = row;
+  let winner = Math.sign(run.native - 1);
+  if (reference.value === "direct") {
+    const first = roundWinner(row.forward), second = roundWinner(row.reverse);
+    stable = first * second === 1;
+    disagreement = first * second === -1;
+    winner = roundWinner(run);
+  }
+  const state = !stable ? "unclear" : run.durante === 1 ? "tie" :
+    winner === Math.sign(run.durante - 1) ? "ok" : "wrong";
+  const label = {ok:"일치", wrong:"반대", unclear:"불확실", tie:"예측 동률"}[state];
+  const factor = Math.max(run.native,run.durante) / Math.min(run.native,run.durante);
+  return {...row,...run,stable,disagreement,winner,title,subtitle,state,label,factor,a:a[axis],b:b[axis]};
+}
+
+function refresh() {
+  const compiler = study.value === "compiler";
+  contrast.querySelector('[value="growth"]').textContent = study.value === "window" ? "창 너비" : "입력 크기";
+  contrast.querySelector('[value="distribution"]').textContent = study.value === "window" ? "정렬 순서" : "입력 분포";
+  contrast.disabled = compiler;
+  if (compiler) contrast.value = "compiler";
+  else if (contrast.value === "compiler") contrast.value = "algorithms";
+  const direct = reference.value === "direct";
+  const source = direct ? report.direct : report;
+  const group = compiler ? source.compiler : source[study.value].comparisons[contrast.value];
+  worker.options[0].textContent = direct ? "CPU 0 · 정순" : "CPU 1 · 정순";
+  worker.options[1].textContent = direct ? "CPU 2 · 역순" : "CPU 3 · 역순";
+  const meter = worker.value === "forward" ? 1 : 3;
+  $("basis").textContent = direct ?
+    `CPU ${meter - 1}의 직접 실행과 CPU ${meter}의 첫 Durante 예측을 비교합니다. CPU 0과 2에서 각각 16회 중 14회 이상 같은 쪽이 빠르면 순서를 안정으로 분류합니다.` :
+    `CPU ${meter}의 워커 실행과 같은 CPU의 첫 Durante 예측을 비교합니다. CPU 1과 3에서 각각 6회씩 측정한 A와 B의 시간 범위가 겹치지 않고 순서도 같으면 안정으로 분류합니다.`;
+  const query = search.value.toLowerCase().replaceAll(",", "").trim();
+  rows = group.details.map(point).filter(r =>
+    (filter.value === "all" || filter.value === r.state || (filter.value === "stable" && r.stable)) &&
+    [r.title,r.subtitle,r.first,r.second].join(" ").toLowerCase().replaceAll(",", "").includes(query));
+  const stable = rows.filter(r => r.stable).length;
+  const hits = rows.filter(r => r.state === "ok").length;
+  const errors = rows.map(r => r.factor).sort((a,b) => a-b);
+  const n = errors.length, mid = Math.floor(n/2);
+  const metrics = [
+    ["표시한 비교 쌍", n + " / " + group.details.length],
+    ["안정 쌍 중 순서 일치", stable ? hits + " / " + stable : "—"],
+    ["비율 오차 중앙값", n ? fixed((errors[mid]+errors[n-1-mid])/2) + "배" : "—"],
+    ["비율 오차 95백분위", n ? fixed(errors[Math.ceil(.95*n)-1]) + "배" : "—"]
+  ];
+  $("stats").innerHTML = metrics.map(([label,x]) => `<div>${label}<b>${x}</b></div>`).join("");
+  $("ties").hidden = !rows.some(r => r.state === "tie");
+  const current = selected && rows.find(r => r.first === selected.first && r.second === selected.second);
+  table(current);
+}
+
+function table(current) {
+  rows.sort((a,b) => order * (typeof a[key] === "string" ? a[key].localeCompare(b[key],"ko") : a[key]-b[key]));
+  for (const h of document.querySelectorAll("th")) {
+    if (h.firstChild.dataset.key === key) h.setAttribute("aria-sort",order > 0 ? "ascending" : "descending");
+    else h.removeAttribute("aria-sort");
+  }
+  cases.innerHTML = rows.map((r,i) => `<tr data-i="${i}">
+    <td><button>${esc(r.title)}</button><small>${esc(r.subtitle)}</small></td>
+    <td>${r.first_native_ms}</td><td>${r.second_native_ms}</td>
+    <td>${fixed(r.native)}</td><td>${fixed(r.durante)}</td>
+    <td><b>${fixed(r.factor)}배</b></td><td class="${r.state}">${r.label}</td></tr>`).join("") ||
+    '<tr><td colspan="7">조건에 맞는 사례가 없습니다.</td></tr>';
+  cases.closest(".scroll").scrollTop = 0;
+  selected = current || rows[0];
+  draw();
+  select(selected);
+}
+
+function casePasses(id) {
+  if (study.value !== "compiler") return report.passes[study.value][id];
+  const [compiler, ...parts] = id.split("/");
+  return report.passes[compiler === "gcc" ? "long" : "clang"][parts.join("/")];
+}
+
+function deadlinePanel(r) {
+  const options = Object.keys(casePasses(r.first)).map(ms =>
+    `<option value="${ms}" ${ms === deadline ? "selected" : ""}>${ms} ms</option>`).join("");
+  return `<details id="limits">
+    <summary>공통 시간 제한별 판정</summary>
+    <label class="row">워커 시간 제한<select id="deadline">${options}</select></label>
+    <p>각 CPU에서 네이티브로 3회씩 실행한 통과 횟수입니다. Durante는 선택한 방향의 첫 예측치로 판정합니다.</p>
+    <div id="votes"></div></details>`;
+}
+
+let deadline = "16";
+function showVotes() {
+  deadline = $("deadline").value;
+  $("votes").innerHTML = [["A", "first"], ["B", "second"]].map(([side,k]) => {
+    const counts = casePasses(selected[k])[deadline];
+    const finish = selected[k + "_estimate_ns"] <= Number(deadline) * 1e6;
+    const total = counts.cpu0 + counts.cpu2;
+    const state = total !== 0 && total !== 6 ? "unclear" : finish === (total === 6) ? "ok" : "wrong";
+    return `<div class="row"><b>${side}</b><span>CPU 0　${counts.cpu0}/3 · CPU 2　${counts.cpu2}/3</span>
+      <b class="${state}">예측 ${finish ? "통과" : "시간 초과"}</b></div>`;
+  }).join("");
+}
+
+function contributions(r) {
+  const terms = Object.entries(r.contributions_ms).sort((a,b) => Math.abs(b[1])-Math.abs(a[1]));
+  const list = terms.map(([key, ms]) =>
+    `<div class="row"><code>${esc(key)}</code><b>${ms > 0 ? "+" : ""}${fixed(ms)} ms</b></div>`).join("");
+  return `<details id="explain"><summary>어떤 항목이 예측 차이를 만들었나요?</summary>
+    <p>공통 단가를 곱한 B와 A의 차이입니다. 양수면 B의 예측 시간이 늘어납니다. 각 항목은 모델이 계산한 값이며, 실제 CPU 단계별 소요 시간은 여기서 알 수 없습니다.</p>
+    ${list || "<p>모든 항목이 같습니다.</p>"}</details>`;
+}
+
+function select(r) {
+  selected = r;
+  cases.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  if (!r) {
+    $("detail").innerHTML = "<p>다른 검색어나 표시 대상을 선택하세요.</p>";
+    return;
+  }
+  cases.rows[rows.indexOf(r)].setAttribute("aria-current", "true");
+  $("ring").setAttribute("cx", r.x);
+  $("ring").setAttribute("cy", r.y);
+  const expanded = ["explain","limits","once"].filter(id => $(id)?.open);
+  const direct = reference.value === "direct";
+  let note = r.disagreement ? "두 CPU에서 더 빠른 쪽이 바뀌었습니다." :
+    r.stable ? "두 CPU에서 모두 " + (r.winner === 1 ? "A" : "B") + "가 더 빨랐습니다." :
+    direct ? "적어도 한 CPU에서 A와 B 모두 14승에 이르지 못했습니다." :
+    "적어도 한 CPU에서 A와 B의 실측 범위가 겹칩니다.";
+  if (direct && r.winner && r.winner !== Math.sign(r.native - 1)) {
+    note += " 선택한 CPU의 중앙값 순서와 회차별 승수가 다르므로 회차별 승수로 판정했습니다.";
+  }
+  const wins = (cpu, run) => {
+    const tied = 16 - run.first_wins - run.second_wins;
+    return `<p class="row">CPU ${cpu} · 16회<span>A ${run.first_wins}승 · B ${run.second_wins}승${tied ? " · 동률 " + tied + "회" : ""}</span></p>`;
+  };
+  $("detail").innerHTML = `
+    <div class="row"><small>CPU 실측 중앙값 · ${esc(r.problem)}</small>
+      <b class="${r.state}">순서 ${r.label}</b></div>
+    <h2>${tasks[r.problem][0]}</h2><p>${esc(r.subtitle)}</p>
+    <div class="side"><div class="row"><b>A　${esc(r.a)}</b><span>${r.first_native_ms} ms</span></div>
+      <code>${esc(r.first)}</code></div>
+    <div class="side"><div class="row"><b>B　${esc(r.b)}</b><span>${r.second_native_ms} ms</span></div>
+      <code>${esc(r.second)}</code></div>
+    ${direct ? wins(0, r.forward) + wins(2, r.reverse) : ""}
+    <div class="readings">
+      <div class="row">Durante A <b>${fixed(r.first_estimate_ns/1e6)} ms</b></div>
+      <div class="row">Durante B <b>${fixed(r.second_estimate_ns/1e6)} ms</b></div>
+      <div class="row">CPU B/A <b>${fixed(r.native)}</b></div>
+      <div class="row">Durante B/A <b>${fixed(r.durante)}</b></div>
+      <div class="row">비율 오차 <b>${fixed(r.factor)}배</b></div>
+    </div><p>${note}</p>
+    <details id="once"><summary>실제 CPU도 한 번만 측정했다면</summary>
+      <p>선택한 CPU에서 첫 실행을 제외한 ${direct ? 15 : 5}회의 중앙값으로 기준 비율을 계산했습니다. 모두 B ÷ A입니다.</p>
+      <div class="row">기준 비율<b>${fixed(r.later_cpu)}</b></div>
+      <div class="row">CPU 첫 실행<b>${fixed(r.first_cpu)}</b></div>
+      <div class="row">Durante 첫 측정<b>${fixed(r.durante)}</b></div>
+    </details>
+    ${deadlinePanel(r)}${contributions(r)}`;
+  $("deadline").addEventListener("change",showVotes);
+  showVotes();
+  for (const id of expanded) if ($(id)) $(id).open = true;
+}
+function draw() {
+  const w = plot.clientWidth, h = plot.clientHeight;
+  if (!rows.length) {
+    plot.innerHTML = `<text x="50%" y="50%">조건에 맞는 사례가 없습니다.</text>`;
+    return;
+  }
+  const powers = rows.flatMap(r => [Math.log2(r.native),Math.log2(r.durante)]);
+  const tick = powers.every(t => Math.abs(t) <= .5) ? .125 : 1;
+  const lo = tick*Math.floor(Math.min(-tick,...powers)/tick);
+  const hi = tick*Math.ceil(Math.max(tick,...powers)/tick);
+  const x = t => 56 + (w-76) * (t-lo)/(hi-lo);
+  const y = t => 16 + (h-62) * (hi-t)/(hi-lo);
+  const step = tick*Math.ceil((hi-lo)*42/(tick*(w-76)));
+  const parts = [`<text x="${w/2}" y="${h-4}">CPU 실측 B/A</text>
+    <text transform="translate(10 ${h/2-12}) rotate(-90)">Durante 예측 B/A</text>`];
+  for (let t=lo; t<=hi; t+=tick) {
+    if (t % step) continue;
+    const label = t < -2 ? "1/" + 2**(-t) : Number((2**t).toFixed(2));
+    parts.push(`<path class="${t===0 ? "one" : "grid"}" d="M${x(t)} 9V${h-38} M47 ${y(t)}H${w-10}"/>
+      <text x="${x(t)}" y="${h-23}">${label}</text><text x="32" y="${y(t)+4}">${label}</text>`);
+  }
+  parts.push(`<path class="diagonal" d="M${x(lo)} ${y(lo)}L${x(hi)} ${y(hi)}"/>`);
+  for (const state of ["unclear","ok","tie","wrong"]) {
+    rows.forEach((r,i) => {
+      if (r.state !== state) return;
+      r.x = x(Math.log2(r.native));
+      r.y = y(Math.log2(r.durante));
+      const shape = state === "wrong" ? '<path d="M0 -7L7 0L0 7L-7 0Z"/>' :
+        state === "tie" ? '<rect x="-5" y="-5" width="10" height="10"/>' : '<circle r="5"/>';
+      parts.push(`<g class="dot ${state}" data-i="${i}" transform="translate(${r.x} ${r.y})">
+        <title>${esc(r.title)} · ${fixed(r.factor)}배</title>${shape}</g>`);
+    });
+  }
+  parts.push(`<circle id="ring" cx="${selected.x}" cy="${selected.y}" r="9"/>`);
+  plot.innerHTML = parts.join("");
+}
+
+for (const element of [study,contrast,reference,worker,filter]) element.addEventListener("change",refresh);
+search.addEventListener("input",refresh);
+for (const element of [plot,cases]) element.addEventListener("click",e => {
+  const item = e.target.closest("[data-i]");
+  if (!item) return;
+  select(rows[item.dataset.i]);
+  $("detail").scrollIntoView({block:"nearest"});
+});
+document.querySelector("thead").addEventListener("click",e => {
+  const next = e.target.dataset.key;
+  if (!next) return;
+  order = next === key ? -order : ["title","label"].includes(next) ? 1 : -1;
+  key = next;
+  table(selected);
+});
+refresh();
+new ResizeObserver(draw).observe(plot);
+</script>
+</body>
+</html>
