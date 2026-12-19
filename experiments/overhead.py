@@ -49,25 +49,43 @@ def child_limits(timeout):
     resource.setrlimit(resource.RLIMIT_CPU, (math.ceil(timeout) + 1, math.ceil(timeout) + 1))
 
 
-def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL):
+def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL, page_faults=False, stdout_limit=None):
+    """Limit a direct command before exec, then collect its own usage."""
+    return _run_child(command, timeout, stdin, page_faults, before_exec=lambda: child_limits(timeout),
+                      stdout_limit=stdout_limit)
+
+
+def _run_child(command, timeout, stdin, page_faults, *, before_exec, stdout_limit):
     """Consume wait4 exactly once for this child; never use cumulative rusage."""
+    if stdout_limit is not None and (type(stdout_limit) is not int or stdout_limit < 1):
+        raise ValueError("invalid stdout capture limit")
+    limits = {"stdout": stdout_limit if stdout_limit is not None else MAX_CAPTURE, "stderr": MAX_CAPTURE}
     row = {"pid": None, "exit_code": None, "timed_out": False, "output_limit": False,
            "reaped": False, "error": None, "metrics": None}
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
     selector = selectors.DefaultSelector()
-    process = usage = None
+    process = usage = pidfd = None
     started = time.monotonic_ns()
     deadline = time.monotonic() + timeout
     try:
         process = subprocess.Popen(command, stdin=stdin, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, start_new_session=True, env=CHILD_ENV,
-                                   umask=0o077, preexec_fn=lambda: child_limits(timeout))
+                                   umask=0o077, preexec_fn=before_exec)
         row["pid"] = process.pid
         for label, stream in (("stdout", process.stdout), ("stderr", process.stderr)):
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, label)
+        # A child can close its pipes early or leave them open in a
+        # descendant. Watch its exit separately and still reap via wait4.
+        try:
+            pidfd = os.pidfd_open(process.pid, 0)
+            selector.register(pidfd, selectors.EVENT_READ, "exit")
+        except (AttributeError, OSError):
+            if pidfd is not None:
+                os.close(pidfd)
+                pidfd = None
         while not row["reaped"] or selector.get_map():
-            if not row["reaped"]:
+            if not row["reaped"] and pidfd is None:
                 pid, status, observed = os.wait4(process.pid, os.WNOHANG)
                 if pid:
                     process.returncode = os.waitstatus_to_exitcode(status)
@@ -79,6 +97,8 @@ def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL):
                         "cpu_seconds": usage.ru_utime + usage.ru_stime,
                         "peak_rss_kib": usage.ru_maxrss,
                     }
+                    if page_faults:
+                        row["metrics"].update(minor_faults=usage.ru_minflt, major_faults=usage.ru_majflt)
             if row["reaped"] and not selector.get_map():
                 break
             remaining = deadline - time.monotonic()
@@ -88,14 +108,20 @@ def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL):
             if not selector.get_map():
                 time.sleep(min(remaining, 0.001))
                 continue
-            for key, _ in selector.select(min(remaining, 0.005)):
+            wait = remaining if pidfd is not None or row["reaped"] else min(remaining, 0.005)
+            for key, _ in selector.select(wait):
+                if key.data == "exit":
+                    selector.unregister(pidfd)
+                    os.close(pidfd)
+                    pidfd = None
+                    continue
                 data = os.read(key.fileobj.fileno(), 65536)
                 if not data:
                     selector.unregister(key.fileobj)
                     key.fileobj.close()
                     continue
                 buffer = buffers[key.data]
-                available = MAX_CAPTURE - len(buffer)
+                available = limits[key.data] - len(buffer)
                 buffer.extend(data[:available])
                 if len(data) > available:
                     row["output_limit"] = True
@@ -105,6 +131,8 @@ def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL):
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         row["error"] = str(error)[:500]
     finally:
+        if pidfd is not None:
+            os.close(pidfd)
         if process is not None:
             # A descendant can hold open the capture pipes after the direct
             # child exits, so a capture failure still owns the process group.
@@ -133,8 +161,16 @@ def run_timed(command, timeout=5, *, stdin=subprocess.DEVNULL):
 
 
 def process_error(row):
-    if row["error"] or row["timed_out"] or row["output_limit"] or not row["reaped"]:
-        return "execution, output bound or cleanup failed"
+    # An output abort can also prevent the timer from writing a
+    # complete record. Report the initiating limit first.
+    if row["output_limit"]:
+        return "child output exceeded the capture limit"
+    if row["timed_out"]:
+        return "measurement exceeded its wall timeout"
+    if row["error"]:
+        return "measurement or timer failed"
+    if not row["reaped"]:
+        return "incomplete child cleanup"
     if row["exit_code"] != 0 or row["stderr"]:
         return "unexpected exit status or diagnostics"
     metrics = row["metrics"]
@@ -144,10 +180,14 @@ def process_error(row):
     return None
 
 
-def run_sample(timer, usage_file, command, timeout=5):
+def run_sample(timer, usage_file, command, timeout=5, *, stdin=subprocess.DEVNULL, stdout_limit=None):
     # The outer wait4 belongs to the timer, so its metrics are deliberately
     # discarded. The timer reports its own child's usage without Python's RSS.
-    row = run_timed([str(timer), str(usage_file), str(round(timeout * 1000)), *command], timeout + 2)
+    # This launcher is the experiment's own compiled overhead_timer.c.
+    # It sets all four limits in the measured child before exec. Avoid
+    # forking a Python callback just to limit the trusted outer timer.
+    args = [str(timer), str(usage_file), str(round(timeout * 1000)), *command]
+    row = _run_child(args, timeout + 2, stdin, page_faults=False, before_exec=None, stdout_limit=stdout_limit)
     row["launcher"] = {key: row[key] for key in ("pid", "exit_code", "reaped", "timed_out")}
     row.update(pid=None, exit_code=None, reaped=False, metrics=None)
     try:
