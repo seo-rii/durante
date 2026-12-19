@@ -1,6 +1,7 @@
 """Overhead validation policy and actual per-child resource/capture regressions."""
 import copy
 import contextlib
+import errno
 import importlib.util
 import io
 import os
@@ -135,6 +136,73 @@ class OverheadPolicyTests(unittest.TestCase):
         self.assertEqual(ratios["wall_seconds"], 2)
         self.assertIsNone(ratios["user_seconds"])
 
+    def test_long_answers_do_not_relax_stderr_or_subsequent_runs(self):
+        limit = 2 << 20
+        answer = [sys.executable, "-I", "-c", f"import sys; sys.stdout.buffer.write(b'x'*{limit})"]
+        noise = [sys.executable, "-I", "-c", f"import sys; sys.stderr.buffer.write(b'x'*{limit})"]
+        for timed in (False, True):
+            def run(label, command, **kwargs):
+                if timed:
+                    return bench.run_sample(self.timer, self.root / (label + ".json"), command, **kwargs)
+                return bench.run_timed(command, **kwargs)
+            with self.subTest(timer=timed):
+                row = run("long-answer", answer, stdout_limit=limit)
+                self.assertIsNone(bench.process_error(row))
+                self.assertEqual(row["stdout"], b"x" * limit)
+                for label, cmd, field, n, args in (
+                        ("short-answer", answer, "stdout", limit - 1, dict(stdout_limit=limit - 1)),
+                        ("long-noise", noise, "stderr", bench.MAX_CAPTURE, dict(stdout_limit=limit)),
+                        ("default-limit", answer, "stdout", bench.MAX_CAPTURE, {})):
+                    row = run(label, cmd, **args)
+                    self.assertTrue(row["output_limit"])
+                    self.assertEqual(len(row[field]), n)
+                    self.assertIn("output", bench.process_error(row))
+                for bad in (0, True, -1, 1.0):
+                    with self.assertRaises(ValueError):
+                        run("bad-limit", answer, stdout_limit=bad)
+
+    def test_per_child_page_faults_are_opt_in(self):
+        command = [sys.executable, "-I", "-c", "x = bytearray(8 * 1024 * 1024)"]
+        regular = bench.run_timed(command)
+        measured = bench.run_timed(command, page_faults=True)
+        for row in (regular, measured):
+            self.assertIsNone(bench.process_error(row))
+        self.assertEqual(set(measured["metrics"]) - set(regular["metrics"]), {"minor_faults", "major_faults"})
+        self.assertGreater(measured["metrics"]["minor_faults"], 0)
+        self.assertGreaterEqual(measured["metrics"]["major_faults"], 0)
+
+    def test_timer_applies_limits_without_a_python_callback_in_the_launcher(self):
+        command = [sys.executable, "-I", "-c",
+                   "import resource as r\n"
+                   "for k in ('CORE','FSIZE','AS','CPU'):\n"
+                   "    print(*r.getrlimit(getattr(r, 'RLIMIT_' + k)))"]
+        with patch.object(bench.subprocess, "Popen", wraps=bench.subprocess.Popen) as spawn:
+            direct = bench.run_timed(command, timeout=2)
+            via_timer = self.sample("timer-limits", command, timeout=2)
+        for run in (direct, via_timer):
+            self.assertIsNone(bench.process_error(run))
+            self.assertEqual(run["stdout"], b"0 0\n1048576 1048576\n1073741824 1073741824\n3 3\n")
+        regular, launcher = spawn.call_args_list
+        self.assertTrue(callable(regular.kwargs["preexec_fn"]))
+        self.assertIsNone(launcher.kwargs.get("preexec_fn"))
+        self.assertEqual(launcher.args[0][0], str(self.timer))
+        for call in (regular, launcher):
+            self.assertTrue(call.kwargs["start_new_session"])
+            self.assertEqual(call.kwargs["umask"], 0o077)
+
+    def test_timer_forwards_the_open_input_to_the_measured_child(self):
+        usage = self.root / "input.json"
+        with tempfile.TemporaryFile() as data:
+            data.write(b"skip\0abc\xff\n")
+            data.seek(4)
+            command = [sys.executable, "-I", "-c",
+                       "import os,sys; print(os.getpid(),sys.stdin.buffer.read().hex())"]
+            result = bench.run_sample(self.timer, usage, command, stdin=data)
+            self.assertIsNone(bench.process_error(result))
+            self.assertNotEqual(result["pid"], result["launcher"]["pid"])
+            self.assertEqual(result["stdout"], f"{result['pid']} 00616263ff0a\n".encode())
+            self.assertEqual(data.tell(), 10)
+
     def test_per_child_rss_can_fall_after_a_larger_child(self):
         # RUSAGE_CHILDREN.ru_maxrss is a high-water mark; subtracting cumulative
         # snapshots would yield zero here rather than this child's own RSS.
@@ -151,12 +219,12 @@ class OverheadPolicyTests(unittest.TestCase):
         self.assertTrue(row["timed_out"])
         self.assertTrue(row["reaped"])
         self.assertEqual(row["exit_code"], -signal.SIGKILL)
-        self.assertIsNotNone(bench.process_error(row))
+        self.assertIn("wall timeout", bench.process_error(row))
         original = (self.root / "timer-deadline.json").read_bytes()
         sentinel = self.root / "must-not-run"
         repeated = self.sample("timer-deadline", [sys.executable, "-I", "-c",
                               "from pathlib import Path; Path(" + repr(str(sentinel)) + ").touch()"])
-        self.assertIsNotNone(bench.process_error(repeated))
+        self.assertIn("timer failed", bench.process_error(repeated))
         self.assertEqual((self.root / "timer-deadline.json").read_bytes(), original)
         self.assertFalse(sentinel.exists())
 
@@ -164,7 +232,7 @@ class OverheadPolicyTests(unittest.TestCase):
         row = self.sample("timer-flood", [sys.executable, "-I", "-c",
                           "import os\nwhile True: os.write(1,b'x'*65536)"])
         self.assertTrue(row["output_limit"])
-        self.assertIsNotNone(bench.process_error(row))
+        self.assertIn("capture limit", bench.process_error(row))
         self.assertTrue(bench.cleanup_orphans())
         self.assertEqual(Path(f"/proc/self/task/{bench.os.getpid()}/children").read_text().strip(), "")
 
@@ -205,24 +273,73 @@ os._exit(17)
         _, status = os.waitpid(int(row["stdout"]), 0)
         self.assertEqual(os.waitstatus_to_exitcode(status), -signal.SIGKILL)
 
+    def test_early_pipe_eof_waits_for_pidfd_and_preserves_wait4_usage(self):
+        try:
+            probe = os.pidfd_open(os.getpid(), 0)
+            try:
+                with bench.selectors.DefaultSelector() as selector:
+                    selector.register(probe, bench.selectors.EVENT_READ)
+            finally:
+                os.close(probe)
+        except (AttributeError, OSError) as error:
+            self.skipTest(str(error))
+        command = [sys.executable, "-I", "-c",
+                   "import os,time; os.close(1); os.close(2); time.sleep(.03); os._exit(23)"]
+        descriptors = set(os.listdir("/proc/self/fd"))
+        with patch.object(os, "pidfd_open", wraps=os.pidfd_open) as opened, \
+                patch.object(os, "wait4", wraps=os.wait4) as waited, \
+                patch.object(bench.time, "sleep", wraps=bench.time.sleep) as slept:
+            row = bench.run_timed(command)
+        self.assertEqual(set(os.listdir("/proc/self/fd")), descriptors)
+        slept.assert_not_called()
+        opened.assert_called_once_with(row["pid"], 0)
+        waited.assert_called_once_with(row["pid"], os.WNOHANG)
+        self.assertTrue(row["reaped"])
+        self.assertFalse(row["timed_out"])
+        self.assertEqual(row["exit_code"], 23)
+        self.assertGreater(row["metrics"]["cpu_seconds"], 0)
+
+    def test_pidfd_unavailable_keeps_wait4_and_capture(self):
+        for error in (AttributeError(), OSError(errno.ENOSYS, ""), OSError(errno.EMFILE, ""),
+                      PermissionError(errno.EPERM, "")):
+            with self.subTest(error=error), patch.object(os, "pidfd_open", create=True, side_effect=error):
+                row = bench.run_timed([sys.executable, "-I", "-c", "print('ok')"])
+                self.assertIsNone(bench.process_error(row))
+                self.assertEqual(row["stdout"], b"ok\n")
+
+    def test_unwatchable_exit_descriptor_is_closed(self):
+        # Linux epoll rejects regular files. A failed registration must
+        # release the extra descriptor and keep watching the two pipes.
+        fd = os.open(__file__, os.O_RDONLY)
+        with patch.object(os, "pidfd_open", create=True, return_value=fd):
+            row = bench.run_timed([sys.executable, "-I", "-c", "print('ok')"])
+        self.assertIsNone(bench.process_error(row))
+        self.assertEqual(row["stdout"], b"ok\n")
+        with self.assertRaises(OSError) as closed:
+            os.fstat(fd)
+        self.assertEqual(closed.exception.errno, errno.EBADF)
+
     def test_timeout_and_flood_are_bounded_and_reaped(self):
+        descriptors = set(os.listdir("/proc/self/fd"))
         sleeping = bench.run_timed([sys.executable, "-I", "-c", "import time; time.sleep(60)"], timeout=0.1)
         self.assertTrue(sleeping["timed_out"])
         self.assertTrue(sleeping["reaped"])
         self.assertEqual(sleeping["exit_code"], -signal.SIGKILL)
-        self.assertIsNotNone(bench.process_error(sleeping))
+        self.assertIn("wall timeout", bench.process_error(sleeping))
         flood = bench.run_timed([sys.executable, "-I", "-c", "import os\nwhile True: os.write(2,b'x'*65536)"])
         self.assertTrue(flood["output_limit"])
         self.assertTrue(flood["reaped"])
         self.assertEqual(len(flood["stderr"]), bench.MAX_CAPTURE)
-        self.assertIsNotNone(bench.process_error(flood))
+        self.assertIn("capture limit", bench.process_error(flood))
+        self.assertEqual(set(os.listdir("/proc/self/fd")), descriptors)
 
     def test_crash_invalid_resources_and_launch_errors_are_failures(self):
         crashed = bench.run_timed([sys.executable, "-I", "-c",
                                   "import os,signal; os.kill(os.getpid(),signal.SIGKILL)"])
         self.assertTrue(crashed["reaped"])
         self.assertEqual(crashed["exit_code"], -signal.SIGKILL)
-        self.assertIsNotNone(bench.process_error(crashed))
+        self.assertIn("exit status", bench.process_error(crashed))
+        self.assertIn("cleanup", bench.process_error(dict(crashed, reaped=False)))
         missing = bench.run_timed(["/definitely/nonexistent/durante-overhead-fixture"])
         self.assertIsNotNone(missing["error"])
         self.assertIsNotNone(bench.process_error(missing))
