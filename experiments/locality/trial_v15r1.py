@@ -32,8 +32,14 @@ NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0], XOR[0], CHANGES[0])
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES, *XOR, *CHANGES)
 PINS = {
-    "changes-native": {},
-    "changes": {},
+    "changes-native": {
+        0: "078ca058f420f144148774afdf2e5a7dcc697d749a06fa6cdbf3c3f5d1787a9b",
+        2: "ea76b06d986d20728f7e8e0fa3d000a721251c1573527b3e368d3bf8392eba7d",
+    },
+    "changes": {
+        0: "1e2d71804ec3d8f47b9faf19b86e33798ab7cdcd905d6f2e985063d552b22f61",
+        2: "65f873ecc2d1a17d6af5d5dab57d26e5fd8a86dd116d4161472fd45f080d82ed",
+    },
     "xornearest-native": {
         0: "bf3e51d210ff6610bd63fdf90330b40b30eb1c044e1669ce70edc16a4a8e8063",
         2: "4491344757b2353eed108e4a81fed0590db73969774c0ab5c10a2458ba5426be",
