@@ -38,8 +38,13 @@ at the next branch](PAIRED_UPDATES.md#results) distinguished these
 inputs. It missed all nine of the same submission timeouts on
 two further problems. Including [integer memory operands](INTEGER_OPERANDS.md#results)
 fixed six of those nine but missed the same eight timeouts as the
-installed client on two new problems. The [offline comparison](INTEGER_OPERANDS.md#replay)
-shows every input, vote and timing. See also the [branch cost](WINDOW_SPEED.md)
+installed client on two new problems. [Keeping the compute cost
+alongside the read count](COMPUTE_PAIRS.md#results) fixed four more
+submission errors across the earlier 71 problems, leaving 72.
+On ballots and rectangle sums all three clients missed the same
+six timeouts among 59 decisions settled across two recordings.
+The [offline comparison](COMPUTE_PAIRS.md#replay) shows the original
+votes and timings on all 73 problems. See also the [branch cost](WINDOW_SPEED.md)
 and [compiler, block scan and callback comparisons](TRANSLATION_SPEED.md).
 
 For **local Aonohako grading**, start with the
