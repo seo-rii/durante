@@ -552,20 +552,28 @@ those comparisons in the loop period. This probe uses the same row
 history and cost as a verified copy. It adds no inline register saves.
 
 A binary tree can store a signed next row in one of two four-byte
-slots. Follow the case where a full-width LEA turns the row into
-its address, a sign-extending load replaces it with the selected
-link and a sign test branches away for a leaf. Check the entire
-column register on the fallthrough. Even a one-byte selector write
-must leave a value of zero or one in that register.
+slots. A full-width LEA scales the row by eight and can include the
+table base or add it separately. A 32-bit MOV or a sign-extending
+MOVSXD replaces the row with the selected link. Test the sign on
+the low 32 bits or on the full sign-extended result. The starting
+row and the returned link must both be in the range 0 to INT32_MAX.
+Check the entire selector register for zero or one at the following
+boundary. If the load overwrites that register, require an AND with
+one immediately before the load.
 
-The next two conditional branches must lead back to that read.
-The first block may update counters. The second reads one input
-byte and can spill a value to a fixed stack slot. A write to any
-part of the row or table base breaks the link, even if the register
-later has the same value. Include both blocks in the loop period.
-Only a complete return with the same base and nonnegative link
-can add row delay. The client uses the register snapshot already
-available at each boundary.
+When JS exits at a leaf, two conditional branches must lead from
+the fallthrough back to the read. The first block may update
+counters. The second reads one input byte and can spill a value to
+a fixed stack slot. A write to any part of the row or table base
+breaks the link, even if the register later has the same value.
+
+JNS can jump directly back to the read or to a three-instruction
+block immediately before it. That block must copy the row register
+to itself with a 32-bit or 64-bit MOV, compare or test, and branch
+forward conditionally. Only a complete return with the same table
+base and the same nonnegative link can add row delay. Include any
+intervening blocks in the loop period. Both paths use the register
+snapshot already available at each boundary.
 
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
