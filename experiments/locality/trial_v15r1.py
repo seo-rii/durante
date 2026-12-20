@@ -51,8 +51,14 @@ NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
-    "reuse": {},
-    "reuse-native": {},
+    "reuse-native": {
+        0: "10839c32b7a4b0c87a05be68a2790fc582b5b306513e472656d8db9c8f7add2a",
+        2: "56fb6977dec0cf40bb84a61fb793a8c41746cc5ce250e006480ef5589a64e964",
+    },
+    "reuse": {
+        0: "64bb9ccc7f576c5a0c929e72031da4fca1bcce1410b190632d05467bdb277ff8",
+        2: "0df46d2a598aeeb3ce7aa7590c097678ac6ba12d0d11b074abc617868c5e5943",
+    },
     "compute": {
         0: "5a5192b590a70f923d106986ddd41e1f6453fa9c3c8bd3b17a9be842f87cfba1",
         2: "572da47838f663afe44fe66e71e21e4ad368e447088e7ef9fc725b1f12d2d361",
