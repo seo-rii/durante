@@ -116,6 +116,10 @@ class Entry(TestCase):
         for group in groups:
             self.assertEqual(set(group["cells"]), {(i, limit) for i in range(len(group["specs"]))
                                                   for limit in group["deadlines"]})
+        for start, cases, problems in ((2, 1116, 30), (16, 688, 31)):
+            grid = {start << n for n in range(8)}
+            rows = [s for g in groups if set(g["deadlines"]) == grid for s in g["specs"]]
+            self.assertEqual((len(rows), len({s["problem"] for s in rows})), (cases, problems))
         limits, times = entry.references(self.specs, groups=groups)
         self.assertEqual((len(times), len(limits)), (1804, 14432))
         self.assertEqual(sum(v is None for v in limits.values()), 418)

@@ -88,8 +88,11 @@ the timing score. Use the same worker projection throughout.
 
 We matched 1,804 cases to existing worker votes by binary, input
 and output. For timing, use the mean of four later native readings
-at 256 ms. For each of eight deadlines use the four later votes
-at that limit. Exclude the 418 split decisions. The two experiments
+at the largest registered deadline for each problem. That deadline
+was 256 ms for 1,116 cases from 30 problems and 2,048 ms for 688
+cases from 31 problems. For each of the eight deadlines on that
+problem, use the four later votes at that limit. Exclude the 418
+split decisions. The two experiments
 agreed on which settled predictions went from four wrong to four
 right. None went from four right to four wrong.
 
