@@ -85,6 +85,9 @@ Report the three earlier transfer problems separately. Keep both sets
 outside calibration. An improvement on the historical table alone
 does not justify replacing the public estimate.
 
+The [completed check](PROSPECTIVE.md) found the same six missed and
+three false timeouts per CPU with both clocks. Keep the public clock.
+
 From the Durante root, reproduce the historical comparison with
 
 ```sh

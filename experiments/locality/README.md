@@ -23,6 +23,13 @@ decisions. The first native runs made four and five errors. Changing
 the [native reference](PR_RUNTIME.md#results-on-the-72-cases) changes
 the comparison. Keep the native verdict for grading.
 
+On [three more problems](PROSPECTIVE.md), the public worker clock
+matched **549 of 558** settled decisions per CPU. The
+[sparse memory correction](SPARSE.md) made the same nine errors.
+Both clocks placed 58 of 72 timings within 1.30× on both CPUs.
+The largest error persisted on two additional CPUs. A Rust graph
+search took over 30 ms against a prediction near 13 ms.
+
 For the largest remaining v15r1 error, the [copied row experiment](ROWS.md)
 compares two direct clients on 61 problems. Recognizing a register
 copy restores the order of the Rust trie's narrow and wide inputs.
@@ -32,13 +39,16 @@ remains unchanged.
 These commands create standalone Korean viewers from the local
 archives. The first two compare both clocks on the same first worker
 report. The third does this for the direct Dispatch client. The
-fourth applies the same worker clock to two direct clients.
+fourth applies the same worker clock to two direct clients. The
+last compares the public and sparse conversions on the same reports,
+starting with the three new problems.
 
 ```sh
 python3 -B -m experiments.locality.trial_view --v15r1 v15r1.html
 python3 -B -m experiments.locality.trial_view --installed installed.html
 python3 -B -m experiments.locality.trial_view --dispatch dispatch.html
 python3 -B -m experiments.locality.trial_view --rows rows.html
+python3 -B -m experiments.locality.trial_view --sparse worker-comparison.html
 ```
 
 [default_model.py](default_model.py) converts one completed ordinary
