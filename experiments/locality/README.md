@@ -43,6 +43,22 @@ settled deadline changes on either CPU. The remaining errors include
 the Rust trie's 64 ms limit and a compiled state machine where the
 client missed the dependency between reads.
 
+The [table and tree experiments](ROW_DEPENDENCIES.md) follow the value
+that selects the next row. On the same 61 problems the original
+client got 13,794 of 14,014 input decisions right on each CPU.
+The final client got 13,796 right. Across 1,886 settled submission
+limits it still missed 46 timeouts and predicted nine extra ones
+on all four runs. Measuring the full schedule cost 1.07% more CPU
+time.
+
+On 108 additional compiled cases the number within 1.30× of the
+local native time rose from 40 to 47. The same comparison on
+98 assembly cases went from 37 to 61.
+These inputs helped develop the client. On the subsequent
+[nearest XOR problem](XORNEAREST.md), both direct clients missed
+five of 184 settled deadlines on each CPU. Both missed the 32 ms
+timeout on the large Rust trie.
+
 The [block entry comparison](ENTRY.md) tested a shorter counter
 sequence on 64 problems. Both direct clients produced the same first
 decisions on 14,014 settled worker deadlines per CPU. Total CPU time
@@ -52,8 +68,10 @@ These commands create standalone Korean viewers from the local
 archives. The first two compare both clocks on the same first worker
 report. The third does this for the direct Dispatch client. The
 fourth applies the same worker clock to two direct clients. The
-last compares the public and sparse conversions on the same reports,
-starting with the three new problems.
+fifth compares the public and sparse conversions on the same reports,
+starting with the three new problems. The last shows each step of
+the row experiments with both repetitions, native references, deadline
+filters and separate CSV files for timings and decisions.
 
 ```sh
 python3 -B -m experiments.locality.trial_view --v15r1 v15r1.html
@@ -61,6 +79,7 @@ python3 -B -m experiments.locality.trial_view --installed installed.html
 python3 -B -m experiments.locality.trial_view --dispatch dispatch.html
 python3 -B -m experiments.locality.trial_view --rows rows.html
 python3 -B -m experiments.locality.trial_view --sparse worker-comparison.html
+python3 -B -m experiments.locality.trial_view --row-history origin-comparison.html
 ```
 
 [default_model.py](default_model.py) converts one completed ordinary
