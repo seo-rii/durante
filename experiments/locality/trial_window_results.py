@@ -23,9 +23,10 @@ def read(cpu):
     return trial_counters.pinned(f"window-limits-cpu{cpu}.json.gz", PINS[cpu])
 
 
-def receipts(specs, captures):
+def receipts(specs, captures, *, seen=None):
     """Require both CPU orders and recover the four held-out times at each repeated control."""
-    seen = set()
+    if seen is None:
+        seen = set()
     count = 0
     times = defaultdict(list)
     for cpu, data in zip(comparison.WORKER_CPUS, captures, strict=True):
@@ -54,10 +55,11 @@ def original(selection, groups, data):
     require(model.fingerprint(plan) == replay.PLAN_SHA256 and plan == selection, "changed window selection")
 
 
-def classify(native, ms):
+def classify(native, ms, *, runs=1):
     """Check if complete runs at the control also predict a pass or a timeout at ms."""
+    require(type(runs) is int and runs in (1, 2), "invalid run count")
     require(type(ms) is int and ms > 0 and native and all(
-        len(r) == 4 and all(v is None or (type(v) is int and v > 0) for v in r) for r in native),
+        len(r) == 4 * runs and all(v is None or (type(v) is int and v > 0) for v in r) for r in native),
         "invalid control times")
     if any(all(t is not None and t > ms * MS for t in row) for row in native):
         return TLE
@@ -66,15 +68,16 @@ def classify(native, ms):
     return None
 
 
-def drift(names, old, new):
+def drift(names, old, new, *, runs=1):
     """A censored run has a verdict but cannot supply an uncensored duration."""
+    require(type(runs) is int and runs in (1, 2), "invalid run count")
     signed = []
     for name in names:
         a, b = old[name], new[name]
-        require(len(a) == len(b) == 4 and all(type(t) is int and t > 0 for t in a)
+        require(len(a) == 4 and len(b) == 4 * runs and all(type(t) is int and t > 0 for t in a)
                 and all(t is None or (type(t) is int and t > 0) for t in b), "invalid control times")
         if None not in b:
-            signed.append(Fraction(sum(b), sum(a)))
+            signed.append(Fraction(sum(b), runs * sum(a)))
     return dict(inputs=len(names), censored=len(names) - len(signed),
                 median_ratio=float(median(signed)) if signed else None,
                 factors=device_metrics.spread(device_metrics.factor(v, 1) for v in signed) if signed else None)
@@ -91,7 +94,7 @@ def endpoint(ms, target, installed, actual):
     return "mixed" if actual is None else "confirmed" if expected == actual else "refuted"
 
 
-def examine(selection, specs, data, votes, controls):
+def examine(selection, specs, data, votes, controls, *, runs=1):
     """All four builds share a grid. Mark only the selected limit for each target."""
     builds = defaultdict(list)
     for spec in specs:
@@ -118,7 +121,7 @@ def examine(selection, specs, data, votes, controls):
                 require(target["control"] == grid[-1], "different target control")
                 result = endpoint(ms, target, peaks["installed"], actual)
                 targets[program] = dict(ms=ms, miss=target["miss"], result=result, native=actual,
-                                        control_projection=classify([controls[n] for n in names], ms))
+                                        control_projection=classify([controls[n] for n in names], ms, runs=runs))
             else:
                 role = "others"
             verdicts[role].append((program, ms, cells, peaks))
@@ -133,12 +136,8 @@ def counts(targets):
     return {k: tally[k] for k in ("confirmed", "refuted", "mixed")}
 
 
-def score():
-    selected, specs = replay.registered()
-    votes, controls = receipts(specs, [read(cpu) for cpu in comparison.WORKER_CPUS])
-    groups, data = change.collect()
-    original(selected, groups, data)
-    targets, rows, parts = examine(selected, specs, data, votes, controls)
+def evaluate(selected, specs, data, votes, controls, *, runs=1):
+    targets, rows, parts = examine(selected, specs, data, votes, controls, runs=runs)
     by_direction = {k: counts(t for t in targets.values() if t["miss"] == miss)
                     for k, miss in (("missed_timeouts", True), ("false_timeouts", False))}
     predictions = {k: comparison.decisions(items, clients=CLIENTS, reference="installed_adjusted")
@@ -149,9 +148,17 @@ def score():
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False,
                 model_sha256=model.FROZEN_SHA256, requests=replay.REQUESTS_SHA256, server=replay.trial_v15r1.SERVER,
                 clients=change.candidate.CLIENTS, problems=len(selected["grids"]), inputs=len(specs),
-                native_launches=6 * len(votes), submitted=len(rows), matched=matched, by_direction=by_direction,
-                drift=drift(controls.keys(), data["native"], controls), predictions=predictions,
+                native_launches=6 * runs * len(votes), submitted=len(rows), matched=matched, by_direction=by_direction,
+                drift=drift(controls.keys(), data["native"], controls, runs=runs), predictions=predictions,
                 targets=targets, decisions=rows)
+
+
+def score():
+    selected, specs = replay.registered()
+    votes, controls = receipts(specs, [read(cpu) for cpu in comparison.WORKER_CPUS])
+    groups, data = change.collect()
+    original(selected, groups, data)
+    return evaluate(selected, specs, data, votes, controls)
 
 
 if __name__ == "__main__":
