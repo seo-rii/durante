@@ -53,9 +53,25 @@ class Reference(TestCase):
             rows = archive["rows"] if isinstance(archive, dict) else archive
             reports.extend(model.unwrap(r.get("result", r)) for r in rows)
         self.assertEqual(len(reports), 1773)
+        self.check_stream(reports, (None, 1, 8, 32, 1_000, 2**64 - 1))
+
+    def test_switch_installations_on_the_full_prospective_grid(self):
+        from . import trial_package, trial_prospective
+
+        # Both workers use the ordinary v15 wire format. The decoder
+        # must recheck the installation and the counters on every line.
+        previous = trial_package.measurements()[2]
+        current = list(trial_prospective.reports())
+        self.assertEqual((len(previous), len(current)), (288, 288))
+        mixed = [r for pair in zip(previous, current, strict=True) for r in pair]
+        self.check_stream(mixed, (None, *trial_prospective.installed.FRESH.deadlines, 2**64 - 1))
+
+    def check_stream(self, reports, limits):
+        from . import default_model as model
+
         payload = b"".join(json.dumps(r, separators=(",", ":")).encode() + b"\n" for r in reports)
         frozen = model.read_model()
-        for ms in (None, 1, 8, 32, 1_000, 2**64 - 1):
+        for ms in limits:
             args = [os.environ["DURANTE_TEST_REFERENCE"], "simulate", "-jsonl"]
             if ms is not None:
                 args += ["-limit-ms", str(ms)]

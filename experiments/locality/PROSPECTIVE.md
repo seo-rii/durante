@@ -132,6 +132,13 @@ each power of two from 1 to 2,048 ms and the maximum unsigned 64-bit
 limit. The standalone commands apply the public prices. Use the first
 command above for the comparison with the experimental correction.
 
+To exercise version changes within a single stream, set
+`DURANTE_TEST_REFERENCE` to the built Aonohako `durante-reference`
+binary and run `python3 -B -m unittest experiments.locality.test_worker_clock`.
+The test alternates 288 earlier v15 reports with all 288 prospective
+v15r1 reports and compares every output byte at the eight deadlines,
+with no limit and at the maximum unsigned 64-bit limit.
+
 To repeat collection, use the [v15r1 installation](V15R1.md#reproduce-the-installation-and-schedules)
 and prepare the packet file with `--group prospective`. On each of
 CPUs 0 and 2 pass the same file to `capture_long.sh` with

@@ -68,17 +68,23 @@ def viewer_groups():
     return {key: dict(group, candidate_samples=new[key]["samples"]) for key, group in old.items()}
 
 
+def reports():
+    """Validate votes and both passes before exposing the first report."""
+    registrations()
+    streams = list(installed.captures(installed.PROSPECTIVE))
+    for group, _, data, _ in streams:
+        if group not in installed.NATIVE:
+            for row in data["rows"]:
+                yield row["result"]["work_measurement"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", action="store_true", help="emit the checked prospective reports as JSONL")
     args = parser.parse_args()
     if args.reports:
-        registrations()
-        streams = list(installed.captures(installed.PROSPECTIVE))
-        for group, _, data, _ in streams:
-            if group not in installed.NATIVE:
-                for row in data["rows"]:
-                    print(json.dumps(row["result"]["work_measurement"], separators=(",", ":"), allow_nan=False))
+        for report in reports():
+            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
     else:
         print(json.dumps(score(), indent=2, allow_nan=False))
 
