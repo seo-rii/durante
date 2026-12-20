@@ -1,0 +1,102 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7953,10 +7953,12 @@
+     instr_t *store = NULL;
+     if ((loads & 255) >= 2 || missing)
+       auxiliary = paired_update_flow(bb, count, first_pc, missing ? &store : NULL);
++    if (!auxiliary && missing && (loads & 255) >= 2)
++      auxiliary = tested_pair_flow(bb, count, &store);
+     if (store) {
+       /* No other element or auxiliary flow owns the second slot.
+        * This store leaves all application registers and flags intact. */
+-      opnd_t dst = instr_get_dst(store, 0);
++      opnd_t dst = instr_get_opcode(store) == OP_mov_ld ? instr_get_src(store, 0) : instr_get_dst(store, 0);
+       reg_id_t reg = auxiliary & SAVED_INDEX ? opnd_get_index(dst) : opnd_get_base(dst);
+       instrlist_meta_preinsert(bb, store, INSTR_CREATE_mov_st(
+           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(reg)));
+--- a/client/activity.h
++++ b/client/activity.h
+@@ -2805,6 +2805,83 @@
+          (lost == activity_reg_bit(opnd_get_index(stores[0])) ? SAVED_INDEX : 0);
+ }
+
++/* At a zero test a loaded pair can feed both arms of the branch.
++ * The stores, if any, need not occur in the block with the reads.
++ * Require two computed, stable expressions or one common lost index. */
++static uint32_t tested_pair_flow(instrlist_t *bb, int count, instr_t **save) {
++  if (count < 5 || count > 48)
++    return 0;
++  instr_t *branch = instrlist_last_app(bb);
++  if (!branch)
++    return 0;
++  int op = instr_get_opcode(branch);
++  if (op != OP_je && op != OP_jne && op != OP_je_short && op != OP_jne_short)
++    return 0;
++  instr_t *test = instr_get_prev_app(branch);
++  if (!test || instr_get_opcode(test) != OP_test || instr_num_srcs(test) != 2 ||
++      !opnd_same(instr_get_src(test, 0), instr_get_src(test, 1)))
++    return 0;
++  opnd_t flag = instr_get_src(test, 0);
++  if (!gpr_bit(flag))
++    return 0;
++  opnd_t src[2], dst[2];
++  instr_t *capture = NULL;
++  unsigned used = 0, computed = 0, lost = 0, n = 0;
++  for (instr_t *in = instrlist_first_app(bb); in != test; in = instr_get_next_app(in)) {
++    if (!in || instr_writes_memory(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
++      return 0;
++    unsigned changed = 0;
++    for (int i = 0; i < instr_num_dsts(in); ++i)
++      changed |= gpr_bit(instr_get_dst(in, i));
++    if (instr_reads_memory(in)) {
++      if (n >= 2 || instr_get_opcode(in) != OP_mov_ld || instr_num_srcs(in) != 1 ||
++          instr_num_dsts(in) != 1 || !changed)
++        return 0;
++      opnd_t a = instr_get_src(in, 0);
++      if (!n && fixed_stack_reload(a)) {
++        computed |= changed;
++        continue;
++      }
++      unsigned bits = address_bits(a);
++      if (!(bits & computed) || (bits & (activity_reg_bit(DR_REG_RSP) | lost)) ||
++          opnd_get_base(a) == DR_REG_NULL ||
++          (opnd_get_size(a) != OPSZ_4 && opnd_get_size(a) != OPSZ_8))
++        return 0;
++      if (n && ((gpr_bit(dst[0]) & (bits | changed)) || (changed & used & ~bits)))
++        return 0;
++      src[n] = a;
++      dst[n++] = instr_get_dst(in, 0);
++      used |= bits | changed;
++      lost |= changed & bits;
++      capture = in;
++    } else if (changed & used)
++      return 0;
++    computed |= changed;
++  }
++  if (n != 2 || opnd_get_size(src[0]) != opnd_get_size(src[1]) ||
++      (!opnd_same(dst[0], flag) && !opnd_same(dst[1], flag)))
++    return 0;
++  uint32_t a = activity_address(src[0]) >> ACT_BASE;
++  uint32_t b = activity_address(src[1]) >> ACT_BASE;
++  int x = opnd_get_disp(src[0]), y = opnd_get_disp(src[1]);
++  int width = opnd_get_size(src[0]) == OPSZ_4 ? 4 : 8;
++  if (a == b ? !((x == 0 && y == width) || (y == 0 && x == width)) : x || y)
++    return 0;
++  if (!lost)
++    return PAIRED_UPDATE | a | (b << PAIRED_SECOND);
++  /* First load replaces its base, second replaces their shared index.
++   * Sample the second address alone, with its surviving base. */
++  reg_id_t index = opnd_get_index(src[1]);
++  if (!save || a == b || index == DR_REG_NULL || opnd_get_index(src[0]) != index ||
++      opnd_get_scale(src[0]) != opnd_get_scale(src[1]) ||
++      opnd_get_base(src[0]) == index || opnd_get_base(src[1]) == index ||
++      gpr_bit(dst[0]) != activity_reg_bit(opnd_get_base(src[0])) ||
++      gpr_bit(dst[1]) != activity_reg_bit(index))
++    return 0;
++  *save = capture;
++  return SAVED_UPDATE | b | SAVED_INDEX;
++}
++
+ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+                              bool streams, uint32_t *loads) {
+   return activity_tag_impl(ctx, bb, count, first_pc, streams, loads, NULL);
