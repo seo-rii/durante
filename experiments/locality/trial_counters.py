@@ -9,6 +9,8 @@ from collect import require
 
 FIELDS = ("instructions", "locality", "activity", "rep_locality",
           "movs_bytes", "stos_bytes", "movs_entries", "stos_entries")
+ROW_TRIALS = ("entry", "origins", "cadence", "index-walk")
+WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
 def vector(name, row, frozen):
@@ -19,7 +21,7 @@ def vector(name, row, frozen):
     ns = model.estimate_ns(work, frozen)
     require(row.get("estimate_ns", ns) == ns, "different direct estimate")
     result = dict(case=name, expected_ns=ns, **counts)
-    if name.startswith(("dispatch/", "rows/", "entry/", "origins/", "cadence/")):
+    if name.startswith(WORKER_PREFIXES):
         result["expected_worker_ns"] = worker_clock.WORKER(ns, work, frozen)
     return result
 
@@ -71,7 +73,12 @@ def row_batches(name):
     from functools import partial
     from . import row_origins, trial_automaton, trial_entry, trial_origins
     cases = dict(paired=trial_entry.cases, controls=row_origins.cases, transfer=trial_automaton.cases)
-    if name == "cadence":
+    if name == "index-walk":
+        from . import trial_feedback
+        panels = trial_feedback.PANELS
+        cases = {k: partial(trial_feedback.cases, k) for k in panels}
+        readers = {k: partial(trial_feedback.read, k) for k in panels}
+    elif name == "cadence":
         from . import trial_cadence
         panels = trial_cadence.PANELS
         readers = {k: partial(trial_cadence.read, k) for k in panels}
@@ -85,7 +92,7 @@ def row_batches(name):
     frozen = model.read_model()
     for key, panel in panels.items():
         specs = cases[key]()
-        check = row_origins.checked if key == "controls" else trial_entry.checked
+        check = row_origins.checked if key in ("controls", "walk") else trial_entry.checked
         for cpu in panel.cpus:
             data = readers[key](cpu)
             check(data, cpu, specs, frozen, panel)
@@ -93,7 +100,7 @@ def row_batches(name):
 
 
 def batches(name):
-    if name in ("entry", "origins", "cadence"):
+    if name in ROW_TRIALS:
         yield from row_batches(name)
         return
     if name == "rows":
@@ -175,7 +182,7 @@ def export(name, stream):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch",
-                                               "rows", "entry", "origins", "cadence"))
+                                               "rows", *ROW_TRIALS))
     args = parser.parse_args()
     print(f"{export(args.candidate, sys.stdout)} counter vectors", file=sys.stderr)
 

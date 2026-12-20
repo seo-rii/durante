@@ -40,11 +40,13 @@ class Counters(TestCase):
         self.assertEqual(set(result), {"case", "expected_ns", "expected_worker_ns", *counters.FIELDS})
         self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
-        for name in ("rows/test", "entry/test", "origins/test", "cadence/test"):
+        self.assertTrue(set(counters.ROW_TRIALS).isdisjoint(counters.device_candidates.PINS))
+        for name in ("rows/test", "entry/test", "origins/test", "cadence/test", "index-walk/test"):
             self.assertEqual(dict(result, case=name),
                              counters.vector(name, dict(row, cpu_ns=2, wall_ns=3), frozen))
         for name in ("short/test", "entry-old/test", "other/entry/test", "other/origins/test", "origins-old/test",
-                     "cadence-old/test", "other/cadence/test"):
+                     "cadence-old/test", "other/cadence/test", "feedback/test", "other/index-walk/test",
+                     "index-walk", "index-walk-old/test"):
             self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
 
     def test_entry_vectors_keep_every_run_in_capture_order(self):
@@ -57,10 +59,12 @@ class Counters(TestCase):
             self.assertNotEqual(rows[0]["arm"], rows[1]["arm"])
 
     def test_origin_vectors_keep_metered_repeats_only(self):
-        sizes = {"paired/0": 1964, "paired/3": 1964, "controls/1": 46, "controls/2": 46,
-                 "transfer/1": 24, "transfer/2": 24}
-        for name in ("origins", "cadence"):
+        common = {"paired/0": 1964, "paired/3": 1964, "transfer/1": 24, "transfer/2": 24}
+        controls = {"controls/1": 46, "controls/2": 46}
+        walks = {"walk/1": 12, "walk/2": 12, "roads/1": 12, "roads/2": 12}
+        for name, extra in (("origins", controls), ("cadence", controls), ("index-walk", walks)):
             with self.subTest(name=name):
+                sizes = common | extra
                 batches = dict(counters.batches(name))
                 self.assertEqual(batches.keys(), sizes.keys())
                 for label, records in batches.items():
