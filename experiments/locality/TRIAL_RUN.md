@@ -36,8 +36,14 @@ The [row history client](https://github.com/seo-rii/durante/commit/4ff813d70da5f
 also requires this newer runtime and manifest. Its bare release build
 has SHA-256 `cf10a6b0008b7e1ed6817dadcdc75ce68089e3ac9a852fffdc5a12e670463f68`.
 It follows a loaded index into the next iteration and uses the same
-prices on small and large tables. To test it, point `CLIENT` to this
-library for the entire run. There is no input-specific selection.
+prices on small and large tables.
+
+The [signed-link client](https://github.com/seo-rii/durante/commit/634fbb7a2f923044dd4bbf1835f2a34d3e96132f)
+uses the same newer runtime, manifest and prices. It also follows
+nonnegative links across a checked loop back edge. Its bare release
+build has SHA-256 `28f54edc7eadbf589f755bee984491ac214ccefc0be38434c902747aea44962a`.
+Point `CLIENT` to one library for the entire run. The command never
+selects a client by program, input or time limit.
 The output is diagnostic only. Keep native decisions for grading.
 
 [trial_run.py](trial_run.py) and [trial_meter.py](trial_meter.py)

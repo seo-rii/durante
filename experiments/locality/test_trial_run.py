@@ -179,6 +179,10 @@ class Capture(TestCase):
         self.assertNotEqual(cli.BACKPORT_WARM_ROWS, cli.BACKPORT_DISPATCH)
         self.check_backport("BACKPORT_WARM_ROWS")
 
+    def test_signed_links_use_the_registered_core_and_manifest(self):
+        self.assertNotIn(cli.BACKPORT_LOOP_ROWS, (cli.BACKPORT_DISPATCH, cli.BACKPORT_WARM_ROWS))
+        self.check_backport("BACKPORT_LOOP_ROWS")
+
     def check_backport(self, identity):
         args = self.args
         before, = cli.run(args)
