@@ -106,6 +106,29 @@ class Counters(TestCase):
                 self.assertEqual({r["case"].split("/")[-1] for r in rows}, endings)
                 self.assertEqual(set(Counter((r["arm"], r["case"]) for r in rows).values()), {2})
 
+    def test_new_panel_exports_unadjusted_clocks_for_each_direct_client(self):
+        frozen = counters.model.read_model()
+        captures = dict(counters.batches("row-changes"))
+        output = StringIO()
+        self.assertEqual(counters.export("row-changes", output), 576)
+        rows = list(map(json.loads, output.getvalue().splitlines()))
+        self.assertEqual(len({r["case"] for r in rows}), 576)
+        groups = Counter()
+        for row in rows:
+            family, key, cpu, index, arm, problem, label = row["case"].split("/", 6)
+            self.assertEqual((family, key), ("row-changes", "changes"))
+            self.assertIn(cpu, ("1", "2"))
+            self.assertLess(int(index), 288)
+            self.assertIn(arm, ("base", "plus"))
+            self.assertIn(problem, ("linehaul", "suffixorder", "roomkeys"))
+            groups[cpu, arm, problem, label] += 1
+            self.assertEqual(set(row), {*counters.FIELDS, "case", "expected_ns", "expected_worker_ns"})
+            original = captures[f"{key}/{cpu}"][int(index)]
+            self.assertEqual((original["case"], original["arm"]), (problem + "/" + label, arm))
+            self.assertEqual(counters.vector(row["case"], original, frozen), row)
+        self.assertEqual(len(groups), 288)
+        self.assertEqual(set(groups.values()), {2})
+
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
         self.assertEqual(len(panels), 2 * (61 + 1))

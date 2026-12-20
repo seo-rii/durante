@@ -21,7 +21,8 @@ ROW_STUDIES = {
     "final-rows": "trial_final_rows",
     "row-holdout": "trial_xornearest",
 }
-ROW_TRIALS = ("entry", "origins", "cadence", "row-xor-count", *ROW_STUDIES)
+SINGLE_PANELS = {"row-xor-count": ("count", "trial_xor_count"), "row-changes": ("changes", "trial_change_panel")}
+ROW_TRIALS = ("entry", "origins", "cadence", *SINGLE_PANELS, *ROW_STUDIES)
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
@@ -105,11 +106,12 @@ def row_batches(name):
     elif name == "entry":
         panels = dict(paired=trial_entry.ENTRY)
         readers = dict(paired=trial_entry.read)
-    elif name == "row-xor-count":
-        from . import trial_xor_count
-        panels = dict(count=trial_xor_count.PANEL)
-        cases = dict(count=trial_xor_count.cases)
-        readers = dict(count=trial_xor_count.read)
+    elif name in SINGLE_PANELS:
+        key, module = SINGLE_PANELS[name]
+        study = import_module("." + module, __package__)
+        panels = {key: study.PANEL}
+        cases = {key: study.cases}
+        readers = {key: study.read}
     else:
         raise ValueError("unknown row trial")
 
