@@ -9,7 +9,7 @@ from collect import require
 
 FIELDS = ("instructions", "locality", "activity", "rep_locality",
           "movs_bytes", "stos_bytes", "movs_entries", "stos_entries")
-ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk")
+ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk", "table-loop")
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
@@ -78,9 +78,10 @@ def row_batches(name):
     from functools import partial
     from . import row_origins, trial_automaton, trial_entry, trial_origins
     cases = dict(paired=trial_entry.cases, controls=row_origins.cases, transfer=trial_automaton.cases)
-    if name in ("index-walk", "record-walk"):
-        from . import trial_feedback, trial_record_walk
-        study = trial_feedback if name == "index-walk" else trial_record_walk
+    if name in ("index-walk", "record-walk", "table-loop"):
+        from . import trial_feedback, trial_record_walk, trial_table_loop
+        study = {"index-walk": trial_feedback, "record-walk": trial_record_walk,
+                 "table-loop": trial_table_loop}[name]
         panels = study.PANELS
         cases = {k: partial(study.cases, k) for k in panels}
         readers = {k: partial(study.read, k) for k in panels}

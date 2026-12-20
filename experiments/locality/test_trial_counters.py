@@ -42,12 +42,13 @@ class Counters(TestCase):
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
         self.assertTrue(set(counters.ROW_TRIALS).isdisjoint(counters.device_candidates.PINS))
         for name in ("rows/test", "entry/test", "origins/test", "cadence/test", "index-walk/test",
-                     "record-walk/test"):
+                     "record-walk/test", "table-loop/test"):
             self.assertEqual(dict(result, case=name),
                              counters.vector(name, dict(row, cpu_ns=2, wall_ns=3), frozen))
         for name in ("short/test", "entry-old/test", "other/entry/test", "other/origins/test", "origins-old/test",
                      "cadence-old/test", "other/cadence/test", "feedback/test", "other/index-walk/test",
-                     "index-walk", "index-walk-old/test", "record-walk", "record-walk-old/test"):
+                     "index-walk", "index-walk-old/test", "record-walk", "record-walk-old/test",
+                     "table-loop", "table-loop-old/test"):
             self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
 
     def test_entry_export_prices_each_measurement_once(self):
@@ -76,7 +77,7 @@ class Counters(TestCase):
         walks = {"walk/1": 12, "walk/2": 12, "roads/1": 12, "roads/2": 12}
         full = walks | {"transducer/1": 24, "transducer/2": 24}
         for name, extra in (("origins", controls), ("cadence", controls), ("index-walk", walks),
-                            ("record-walk", full)):
+                            ("record-walk", full), ("table-loop", full)):
             with self.subTest(name=name):
                 sizes = common | extra
                 batches = dict(counters.batches(name))
