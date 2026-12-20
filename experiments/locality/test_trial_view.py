@@ -239,6 +239,37 @@ class Trials(TestCase):
                 self.assertRaisesRegex(Invalid, "projection batches"):
             view.installed_html()
 
+    def test_sparse_view_keeps_new_and_previous_problems_separate(self):
+        from . import phase_summary, trial_installed, trial_projection, trial_sparse, trial_v15r1, worker_clock
+
+        with patch.object(phase_summary, "HISTORY", {}), patch.object(trial_installed, "GROUPS", {}), \
+                patch.object(trial_projection, "history", return_value={}), \
+                patch.object(trial_sparse, "fit", side_effect=AssertionError("unexpected fit")):
+            page = view.sparse_html()
+        self.assertIn("기존 환산식", page)
+        self.assertIn("후보 환산식", page)
+        self.assertIn("사전 등록 검증", page)
+        self.assertIn("실제 채점에는 쓰지 않습니다", page)
+        data = json.loads(page.split('id="data">')[1].split("</script>")[0])
+        self.assertTrue(data["installed"] and data["sparse"])
+        self.assertEqual(data["candidate"], view.replay.model.R1_CLIENT)
+        self.assertEqual(set(data["worker_limits"]), {"worker_unseen", "worker_prospective"})
+        self.assertEqual(data["worker_unseen"].keys(), view.replay.UNSEEN.keys())
+        self.assertEqual(data["worker_prospective"].keys(), view.replay.PROSPECTIVE.keys())
+        frozen = view.replay.model.read_model()
+        for cpu, core in ((0, 0), (2, 1)):
+            archive = trial_v15r1.read("prospective", cpu)
+            first = trial_v15r1.checked(archive, "prospective", cpu, set())[:72]
+            for row in first:
+                panel = data["worker_prospective"][row["problem"]]
+                work = view.replay.model.features(row)
+                raw = view.replay.model.estimate_ns(work, frozen)
+                self.assertEqual(panel["timings"][row["label"]][core][2:],
+                                 [2 * clock(raw, work, frozen) for clock in (worker_clock.WORKER, trial_sparse.SPARSE)])
+                self.assertEqual(len(panel["votes"][row["label"]]), 8)
+        with self.assertRaisesRegex(Invalid, "installation"):
+            view.render(dict(installed=True, sparse=True, candidate=view.replay.model.NEW_CLIENT))
+
     def test_v15r1_selects_the_revised_worker_and_labels_both_vote_sources(self):
         from . import phase_summary, trial_v15r1
 

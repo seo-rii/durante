@@ -261,14 +261,27 @@ def installed_html(*, v15r1=False):
     return projection_html(groups, phase_summary.HISTORY, client, "installed")
 
 
-def projected_series(group, arm):
+def projected_series(group, arm, *, clock=None):
     """Preserve the comparison pairs while converting all readings to the worker clock."""
     from . import trial_projection, worker_clock
 
     require(all(arm in panel["arms"] for panel in group["panels"].values()), "different projection source")
-    times = trial_projection.project(group, arm, worker_clock.WORKER)
+    times = trial_projection.project(group, arm, worker_clock.WORKER if clock is None else clock)
     return {name: dict(panel["arms"][arm], timings=times[name]["arms"]["projected"]["timings"])
             for name, panel in group["panels"].items()}
+
+
+def sparse_html():
+    """Compare frozen conversions using the same first installed report on each CPU."""
+    from . import phase_summary, trial_prospective, trial_sparse
+
+    def clocks(group):
+        alternative = dict(group, samples=group["candidate_samples"])
+        return projected_series(group, "installed"), projected_series(alternative, "installed", clock=trial_sparse.SPARSE)
+
+    batches = {**trial_prospective.BATCHES, **phase_summary.HISTORY}
+    return worker_html(trial_prospective.viewer_groups(), batches, clocks,
+                       candidate=replay.model.R1_CLIENT, installed=True, sparse=True)
 
 
 def rows_html():
@@ -312,7 +325,7 @@ def worker_html(groups, batches, series, **identity):
         require(group["deadlines"] == batch.deadlines and batch.deadlines in calibration,
                 "different worker deadline grid")
         require(group["panels"].keys() == batch.studies.keys(), "different projection source")
-        suite = "worker_" + key if key in ("density", "unseen") else calibration[batch.deadlines]
+        suite = "worker_" + key if key in ("density", "unseen", "prospective") else calibration[batch.deadlines]
         data["worker_limits"][suite] = batch.deadlines
         before, after = series(group)
         panels = {}
@@ -408,7 +421,18 @@ def render(data):
     payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     warning = "실험용 계측기 결과이며 실제 채점에는 쓰지 않습니다."
     unseen_source = history_source = ""
-    if data.get("rows"):
+    if data.get("sparse"):
+        require(data.get("installed") and data.get("candidate") == replay.model.R1_CLIENT
+                and not data.get("dispatch") and not data.get("rows"), "different sparse clock installation")
+        labels = dict(title="워커 CPU 시간 환산식 비교", base="기존 환산식", plus="후보 환산식",
+                      metric="후보 환산식", client="v15r1 설치본",
+                      intro="같은 계측값으로 계산한 두 CPU 시간과 실제 채점 프로그램의 실행 시간을 비교합니다.",
+                      note="후보 환산식은 주소를 드물게 관측했을 때 메모리 접근 비용을 보정합니다. "
+                           "두 식 모두 기존 55문제로 계수를 정했고 보정 자료에도 전체 계수를 적용했습니다. "
+                           "사전 등록한 3문제는 두 식을 확정한 뒤 실행했습니다.")
+        unseen_source = "계측과 네이티브 실행에 같은 v15r1 워커를 사용했습니다."
+        history_source = "v15r1 설치본으로 계측하고 이전 워커의 네이티브 실행과 비교했습니다."
+    elif data.get("rows"):
         from . import trial_rows
         require(data.get("control") == trial_rows.CLIENTS["base"] and data.get("candidate") == trial_rows.CLIENTS["plus"]
                 and not data.get("installed") and not data.get("dispatch"), "different row clients")
@@ -459,6 +483,7 @@ def main():
     group.add_argument("--rows", action="store_true", help="compare both direct row clients on one worker clock")
     group.add_argument("--installed", action="store_true", help="compare both clocks from one installed v15 worker report")
     group.add_argument("--v15r1", action="store_true", help="compare both clocks from one installed v15r1 worker report")
+    group.add_argument("--sparse", action="store_true", help="compare frozen clocks on prospective and prior v15r1 inputs")
     group.add_argument("--phase", action="store_true", help="use the memory client and its five new problems")
     group.add_argument("--arithmetic", action="store_true", help="include the two new arithmetic problems")
     group.add_argument("--feedback", action="store_true", help="include the longer worker runs")
@@ -481,6 +506,8 @@ def main():
         text = dispatch_html()
     elif args.rows:
         text = rows_html()
+    elif args.sparse:
+        text = sparse_html()
     elif args.installed or args.v15r1:
         text = installed_html(v15r1=args.v15r1)
     else:

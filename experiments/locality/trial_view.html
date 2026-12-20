@@ -136,7 +136,8 @@ footer code{font-size:.85rem;overflow-wrap:anywhere}
 "use strict"
 const data = JSON.parse(document.querySelector("#data").textContent)
 const projection = data.dispatch || data.installed || data.rows
-const defaults = data.rows && data.worker_calibration_long?.prefixes ?
+const defaults = data.sparse ? {suite:"worker_prospective",axis:"absolute"} :
+  data.rows && data.worker_calibration_long?.prefixes ?
   {suite:"worker_calibration_long",panel:"prefixes",axis:"absolute"} : {}
 const el = id => document.getElementById(id)
 const labels = ["기준", "CPU 1회", "$base", "$plus"]
@@ -170,7 +171,8 @@ function choosePanel() {
 function category(panel,key) {
   return key === panel.methods ? "methods" : key === "builds" ? "builds" : "changes"
 }
-const distributions = {midrank:"값의 중복",routecost:"간선의 도달 범위",windowmax:"수열의 순서",colors:"색상 분포",spans:"구간 밀도"}
+const distributions = {midrank:"값의 중복",routecost:"간선의 도달 범위",windowmax:"수열의 순서",colors:"색상 분포",spans:"구간 밀도",
+  districts:"간선의 도달 범위",hullarea:"점의 배치",runlength:"바이트 반복 길이"}
 function axisLabel(problem,axis) {
   if (projection && axis === "orders" && distributions[problem]) return distributions[problem]
   return names[axis] || axis
@@ -296,7 +298,7 @@ function refresh() {
   const worker = hasVotes()
   el("decisions").hidden = el("limitFilter").hidden = !worker
   el("onlyErrors").checked = false
-  const source = !(data.installed || data.rows) ? "" : el("suite").value === "worker_unseen" ?
+  const source = !(data.installed || data.rows) ? "" : ["worker_unseen","worker_prospective"].includes(el("suite").value) ?
     "$unseen_source " : "$history_source "
   const scope = !projection ? "" : el("suite").value.startsWith("worker_calibration") ?
     "환산식 보정에 쓴 55문제 중 시간 제한이 같은 "+Object.keys(set).length+"문제입니다. " :
@@ -576,7 +578,8 @@ const suites = {
   worker_holdout:"워커 · 3차",holdout:"일반 실행 · 3차",
   worker:"워커 · 1차",worker_extra:"워커 · 2차",transfer:"일반 실행 · 1차",
   extension:"일반 실행 · 2차",development:"일반 실행 · 개발용"}
-const projectionSuites = {worker_unseen:"새 문제 검증 · 3문제",worker_density:"밀도 검증 · 2문제",
+const projectionSuites = {worker_prospective:"사전 등록 검증 · 3문제",worker_unseen:data.sparse ? "이전 검증 · 3문제" : "새 문제 검증 · 3문제",
+  worker_density:"밀도 검증 · 2문제",
   worker_calibration:"보정 자료 · 최대 256 ms",worker_calibration_long:"보정 자료 · 최대 2048 ms"}
 options("suite",Object.fromEntries(Object.entries(projection ? projectionSuites : suites).filter(([k]) => data[k]).map(([k,title]) =>
   [k,title+" ("+Object.values(data[k]).reduce((n,p) => n+Object.keys(p.timings).length,0)+"건)"])))
