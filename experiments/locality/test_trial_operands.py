@@ -6,6 +6,23 @@ from collect import Invalid
 
 
 class OperandSchedule(TestCase):
+    def test_both_captures_use_the_registered_clients_and_all_repeats(self):
+        hosts = set()
+        frozen = model.read_model()
+        for key in ("keyslots", "updates", "operands"):
+            specs = study.cases(key)
+            panel = study.PANELS[key]
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+                runs = study.entry.checked(data, cpu, specs, frozen, panel)
+                self.assertEqual(len(data["rows"]), (4 + 2 * panel.native_each_side) * len(specs))
+                self.assertEqual(runs.keys(), {s["name"] for s in specs})
+        self.assertEqual(len(hosts), 1)
+        for wrong in (True, 0, 3.0):
+            with self.subTest(cpu=wrong), self.assertRaises(Invalid):
+                study.read("operands", wrong)
+
     def test_all_registered_inputs_and_controls_are_fixed(self):
         self.assertEqual(study.registrations(), dict(previous_cases=2370, cases=64, binaries=8, inputs=16))
         counts = dict(paired=1964, branches=24, xornearest=24, changes=72, keyslots=40, updates=64, operands=64)
