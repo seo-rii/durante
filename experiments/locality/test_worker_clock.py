@@ -76,7 +76,8 @@ class Reference(TestCase):
         limits = {s["case"]: s["fixed"] for s in specs}
         seen, streams, fresh = Counter(), defaultdict(list), defaultdict(list)
         additional = {"changes": (worker.CHANGE_SET, 72), "keyslots": (worker.SLOT_SET, 40),
-                      "updates": (worker.UPDATE_SET, 64), "operands": (worker.OPERAND_SET, 64)}
+                      "updates": (worker.UPDATE_SET, 64), "operands": (worker.OPERAND_SET, 64),
+                      "compute": (worker.COMPUTE_SET, 64)}
         groups = (*worker.installed.GROUPS, "unseen", "prospective", *additional)
         for group, _, capture, rows in worker.captures(groups):
             for receipt, item in zip(capture["rows"], rows, strict=True):
