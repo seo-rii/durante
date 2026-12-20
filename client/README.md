@@ -483,6 +483,13 @@ If the advances fit but their periods differ or either has a remainder,
 keep the original distance charge. Expire each observation after 256
 samples. Always update both histories, even on a page hit.
 
+For a row, the page tags identify 4 KiB bands of offsets from the
+start of the table. They omit the base address and can alias across
+tables. If the origin hits both histories and the next offset stays
+in that band, add no delay. Cap other hits in both histories at
+four cycles. A hit in just the longer history can cost up to 16
+cycles, as for a pointer. The scan cap still takes precedence.
+
 For a cold, distant row outside these scans, require two previous row
 reads at the same site and width on distinct lines, with each gap
 within 256 samples. Raise the 32, 64 and 128 cycle charges to 64, 192
