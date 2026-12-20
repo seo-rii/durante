@@ -20,7 +20,7 @@ ACTION is one of
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
   --window-limits --grid-recheck
-  --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|$installed
+  --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
 EOF
@@ -64,7 +64,7 @@ if [[ $# == 7 ]]; then
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
         --v15r1-*)
-            if [[ ! $6 =~ ^--v15r1-(native|unseen|(prospective|branches|xornearest|changes|keyslots|updates|operands|compute)(-native)?|$installed)$ ]]; then usage; fi
+            if [[ ! $6 =~ ^--v15r1-(native|unseen|(prospective|branches|xornearest|changes|keyslots|updates|operands|compute|reuse)(-native)?|$installed)$ ]]; then usage; fi
             worker_tag=durante_v15r1
             study=${6#--}; checker=trial_v15r1; flags=(--cpu "$cpu" --group "${6#--v15r1-}")
             if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;

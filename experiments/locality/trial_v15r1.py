@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from . import (ballots, branch_layout, coverage, credits, default_model as model, drift, keyslots, linehaul,
-               rainfall, rectsum, revision, roomkeys, suffixorder,
+               rainfall, recency, rectsum, revision, roomkeys, subsetweights, suffixorder,
                trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock, xornearest)
@@ -21,6 +21,7 @@ KEYSLOTS = ("keyslots-native", "keyslots")
 UPDATES = ("updates-native", "updates")
 OPERANDS = ("operands-native", "operands")
 COMPUTE = ("compute-native", "compute")
+REUSE = ("reuse-native", "reuse")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
@@ -39,14 +40,19 @@ OPERAND_SET = limits.Batch("operands", (drift, coverage), {"drift": drift.STUDY,
                            "ec0df9725ba79cfff5f0e8d64ada4fc5946b73a1ef682623d4f5e22bed0ca32b", {})
 COMPUTE_SET = limits.Batch("compute", (ballots, rectsum), {"ballots": ballots.STUDY, "rectsum": rectsum.STUDY},
                            "c54e4d126ccba39f3e77381e27ff84b1969bd2f79c5e66866e010a12377e601d", {})
+REUSE_SET = limits.Batch("reuse", (recency, subsetweights),
+                         {"recency": recency.STUDY, "subsetweights": subsetweights.STUDY},
+                         "5c2aa28244c432f0668fa79abd7ab0d56a83d99a06ed7b3c1aa0bee524793d0b", {})
 PAIRS = ((LATER, package.BATCH), (PROSPECTIVE, FRESH), (BRANCHES, LAYOUTS),
          (XOR, NEAREST), (CHANGES, CHANGE_SET), (KEYSLOTS, SLOT_SET), (UPDATES, UPDATE_SET),
-         (OPERANDS, OPERAND_SET), (COMPUTE, COMPUTE_SET))
+         (OPERANDS, OPERAND_SET), (COMPUTE, COMPUTE_SET), (REUSE, REUSE_SET))
 TRANSFERS = {key: batch for names, batch in PAIRS for key in names}
 NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
+    "reuse": {},
+    "reuse-native": {},
     "compute": {
         0: "5a5192b590a70f923d106986ddd41e1f6453fa9c3c8bd3b17a9be842f87cfba1",
         2: "572da47838f663afe44fe66e71e21e4ad368e447088e7ef9fc725b1f12d2d361",
