@@ -25,8 +25,22 @@ class Display(TestCase):
         self.votes[a, 16] = self.mixed
         self.controls = {a: [1, None, 1, 1], b: [1, 2, 3, 4]}
 
-    def rows(self):
-        return list(view.programs(self.groups, self.data, self.plan, self.votes, self.controls))
+    def rows(self, later=None):
+        first = self.votes, self.controls
+        second = first if later is None else later
+        return list(view.programs(self.groups, self.data, self.plan, first, second,
+                                  view.repeat.combine(first, second)))
+
+    def test_repeated_timeout_must_use_the_same_input(self):
+        a, b = self.names
+        later = dict(self.votes)
+        later[a, 4], later[b, 4] = self.late, self.good
+        item, = self.rows((later, {a: [3] * 4, b: [2] * 4}))
+        row = item["runs"][2]
+        self.assertEqual((row["actual"], row["repeat"], row["pooled"]), (TLE, TLE, None))
+        self.assertEqual(row["repeated_votes"], ["011111", "100000"])
+        self.assertEqual(item["cases"][0]["later"], [3] * 4)
+        self.assertNotIn("pooled", item["runs"][0])
 
     def test_separate_reference_and_control_at_the_same_deadline(self):
         item, = self.rows()

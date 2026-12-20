@@ -3,8 +3,8 @@ from collections import defaultdict
 import json
 from pathlib import Path
 
-from . import (row_view, trial_change_score, trial_deadline_conflicts as conflicts,
-               trial_submissions, trial_window_replay as replay, trial_window_results as results)
+from . import (row_view, trial_change_score, trial_deadline_conflicts as conflicts, trial_submissions,
+               trial_window_repeat as repeat, trial_window_replay as replay, trial_window_results as results)
 from .device_votes import AC, TLE
 from collect import require
 
@@ -29,15 +29,17 @@ def times(values, *, censored=False):
     return values
 
 
-def programs(groups, data, selection, new, controls):
+def programs(groups, data, selection, first, second, pooled):
     """Show separate denominators for the independent test, selected cases, and known problems."""
+    (new, controls), (again, later), (both, _) = first, second, pooled
     original = defaultdict(set)
     for name, ms in data["votes"]:
         original[name].add(ms)
     extra = defaultdict(set)
     for name, ms in new:
         extra[name].add(ms)
-    require(set(extra) == set(controls) <= set(original), "unmatched replays")
+    require(set(extra) == set(controls) == set(later) <= set(original)
+            and new.keys() == again.keys() == both.keys(), "unmatched replays")
     estimates = dict(data["readings"], **{k + "_adjusted": v for k, v in data["changed"].items()})
     shown = set()
     for cohort, items in groups.items():
@@ -57,30 +59,41 @@ def programs(groups, data, selection, new, controls):
             target = selection["targets"].get(program)
             cases = [dict(name=sample, old=times(data["native"][n]),
                           control=times(controls[n], censored=True) if reopened else None,
+                          later=times(later[n], censored=True) if reopened else None,
                           predictions={k: times(estimates[k][n]) for k in results.CLIENTS})
                      for n, sample in inputs]
             runs = [decision(ms, cohort, [data["votes"][n, ms] for n, _ in inputs]) for ms in sorted(current)]
             for ms in reopened:
                 role = "controls" if ms == reopened[-1] else "targeted" if target and ms == target["ms"] else "others"
-                runs.append(decision(ms, role, [new[n, ms] for n, _ in inputs]))
+                row = decision(ms, role, [new[n, ms] for n, _ in inputs])
+                second_row = decision(ms, role, [again[n, ms] for n, _ in inputs])
+                pooled_status = trial_submissions.reference([both[n, ms] for n, _ in inputs])
+                runs.append(dict(row, repeat=second_row["actual"], repeated_votes=second_row["votes"],
+                                 pooled=pooled_status))
             yield dict(problem=problem, build=build, control_ms=max(current), target=target, cases=cases, runs=runs)
 
 
 def payload():
     selection, specs = replay.registered()
-    captures = [results.read(cpu) for cpu in results.comparison.WORKER_CPUS]
-    votes, controls = results.receipts(specs, captures)
+    evidence = repeat.measurements(specs)
     groups, data = trial_change_score.collect()
     results.original(selection, groups, data)
-    targets, rows, _ = results.examine(selection, specs, data, votes, controls)
-    items = list(programs(groups, data, selection, votes, controls))
-    selected = {(p["problem"] + "/" + p["build"], r["ms"]): (r["role"], r["actual"])
-                for p in items for r in p["runs"] if r["role"] in ("targeted", "others", "controls")}
-    require(len(selected) == len(rows) and len(targets) == len(selection["targets"])
-            and all(selected[r["program"], r["limit_ms"]] == (r["role"], r["native"]) for r in rows),
-            "different display decisions")
-    bounds = {group: {arm: value["all_wrong"] for arm, value in study.items()}
-              for group, study in conflicts.evaluate(groups, data, rows).items() if group != "combined"}
+    items = list(programs(groups, data, selection, *evidence))
+    selected = {(p["problem"] + "/" + p["build"], r["ms"]): r
+                for p in items for r in p["runs"] if "pooled" in r}
+    bounds = {}
+    for field, batch in zip(("actual", "repeat", "pooled"), evidence, strict=True):
+        targets, rows, _ = results.examine(selection, specs, data, *batch, runs=2 if field == "pooled" else 1)
+        require(len(selected) == len(rows) and len(targets) == len(selection["targets"]),
+                "different display counts")
+        for row in rows:
+            shown = selected[row["program"], row["limit_ms"]]
+            require(shown["role"] == row["role"] and shown[field] == row["native"], "different display decisions")
+        stress = [row for row in rows if row["role"] != "controls"]
+        bounds[field] = {k: conflicts.bound(stress, k) for k in results.CLIENTS}
+    for key, sets in (("original", ("history", "prospective", "unseen")), ("new_problems", ("changes",))):
+        rows = conflicts.initial(set().union(*(groups[k] for k in sets)), data)
+        bounds[key] = {k: conflicts.bound(rows, k) for k in results.CLIENTS}
     return dict(programs=items, bounds=bounds, authority="diagnostic_only", trusted_verdict_eligible=False,
                 request_sha256=replay.REQUESTS_SHA256, model_sha256=results.model.FROZEN_SHA256)
 

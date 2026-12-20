@@ -98,6 +98,9 @@ td:last-child,th:last-child{padding-right:18px}
 .pair{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .pair button{font-size:12.5px;padding:5px 9px}
 .pair button[aria-pressed=true]{background:var(--ink);color:white}
+#passes{align-items:center;margin:12px 0}
+#passes small{margin-left:4px}
+.again{display:block;margin-top:4px}
 .empty{padding:32px 18px;text-align:center}
 details{margin-top:20px;padding:14px 16px;background:#e7edeb;border-radius:9px}
 details p{margin-top:10px;max-width:94ch}
@@ -141,6 +144,12 @@ footer{margin-top:19px;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
   <button id="download" type="button">CSV 저장 ↓</button>
 </div>
 <p id="context" class="explain"></p>
+<div class="pair" role="group" aria-label="재채점 회차" id="passes" hidden>
+  <button data-run="actual" aria-pressed="true">1차 · 4회</button>
+  <button data-run="repeat" aria-pressed="false">2차 · 4회</button>
+  <button data-run="pooled" aria-pressed="false">통합 · 8회</button>
+  <small>통합하면 같은 입력에서 8회 모두 초과해야 시간 초과로 봅니다.</small>
+</div>
 <div class="counts" id="counts" aria-label="판정 결과별로 필터"></div>
 <div class="columns">
   <section id="results" class="sheet" aria-label="제출 목록">
@@ -157,7 +166,7 @@ footer{margin-top:19px;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
   <section class="sheet" id="detail" tabindex="-1" aria-label="선택한 제출"></section>
 </div>
 <details><summary>판정 방법과 자료 범위</summary>
-  <p>모든 제한시간은 입력 하나에 적용합니다. 입력 하나에서라도 네 번 모두 시간 초과가 나면 그 풀이의 제출은 시간 초과입니다. 모든 입력이 네 번 모두 통과하면 제출도 통과입니다. 이외에는 실제 판정이 엇갈린 것으로 표시합니다.</p>
+  <p>모든 제한시간은 입력 하나에 적용합니다. 입력 하나에서라도 네 번 모두 시간 초과가 나면 그 풀이의 제출은 시간 초과입니다. 모든 입력이 네 번 모두 통과하면 제출도 통과입니다. 이외에는 실제 판정이 엇갈린 것으로 표시합니다. 통합 보기에서는 두 차례의 판정을 모아 같은 기준을 여덟 번에 적용합니다.</p>
   <p>추정에는 같은 순번끼리 입력별 최댓값을 사용합니다. 예측 네 번이 모두 같은 판정일 때만 일치 또는 오판으로 집계합니다. 추정값이 정확히 제한시간과 같으면 통과입니다. 표시는 소수점 아래에서 반올림하며 판정은 나노초 단위로 합니다.</p>
   <p>초과 누락은 실제 시간 초과를 통과로 예측한 경우입니다. 초과 오인은 실제 통과를 시간 초과로 예측한 경우입니다.</p>
   <p>설치본은 v15r1 워커에서 수집한 보고서를 사용합니다. 직측은 워커 외부에서 원본과 행 의존성을 추적하는 실험 클라이언트를 번갈아 실행한 기록입니다. 보정식은 분기 변화와 메모리 관측 횟수에 따라 같은 보고서에 추가 시간을 더합니다. 보정 전후 모두 문제별 설정이 없습니다.</p>
@@ -208,6 +217,9 @@ choices(el("group"),Object.fromEntries(Object.entries(scopes).filter(([k])=>byGr
 choices(el("clock"),clocks);
 const pageSize=10;
 let filter="all", page=0, chosen=null, shown=[];
+let run="actual";
+const passes={actual:"1차",repeat:"2차",pooled:"통합"};
+const actual=r=>"pooled" in r?r[run]:r.actual;
 const mode=()=>el("clock").value;
 function forecast(peaks,ms){
  const count=peaks.filter(x=>x>ms*1e6).length;
@@ -215,9 +227,9 @@ function forecast(peaks,ms){
 }
 function status(item){
  const predicted=forecast(item.peaks[mode()],item.r.ms);
- if(!item.r.actual)return "mixed";
+ if(!actual(item.r))return "mixed";
  if(!predicted)return "unstable";
- if(predicted===item.r.actual)return "ok";
+ if(predicted===actual(item.r))return "ok";
  return predicted==="Accepted"?"miss":"false";
 }
 function group(reset){
@@ -225,6 +237,7 @@ function group(reset){
  const problems=Array.from(new Set(byGroup[key].map(v=>v.p.problem))).sort();
  choices(el("problem"),{"":"전체 문제",...Object.fromEntries(problems.map(k=>[k,k]))});
  el("context").textContent=scopes[key][1];
+ el("passes").hidden=!byGroup[key][0].r.repeated_votes;
  if(reset)el("search").value="";
  filter="all";
  refresh();
@@ -288,18 +301,23 @@ function render(){
 function chart(x){
  const wrap=box("div",null,"plot"), p=x.p;
  const plotted=Object.entries(clocks).map(([k,n])=>[k,n,x.peaks[k]]);
- for(const [k,n] of [["old","최초 실측"],["control","재검사 실측"]]){
-   if(p.cases.every(c=>c[k]&&c[k].every(t=>t!=null))){
-     plotted.push([k,n,[0,1,2,3].map(i=>Math.max(...p.cases.map(c=>c[k][i])))]);
-   }
+ for(const [k,n] of [["old","최초 실측"],["control","1차 재검사"],["later","2차 재검사"]]){
+   if(p.cases.every(c=>!c[k]))continue;
+   const complete=p.cases.every(c=>c[k]&&!c[k].includes(null));
+   plotted.push([k,n,complete?[0,1,2,3].map(i=>Math.max(...p.cases.map(c=>c[k][i]))):[]]);
  }
  const cap=x.r.ms*1e6, upper=1.05*Math.max(cap,...plotted.flatMap(r=>r[2]));
  const percent=v=>100*v/upper+"%";
  wrap.style.setProperty("--limit",percent(cap));
  for(const [k,n,values]of plotted){
    const t=box("div",null,"track"+(k===mode()?" chosen":k in clocks?"":" real"));
-   t.title=values.map(z=>z.toLocaleString("ko-KR")+" ns").join(" / ");
    t.setAttribute("aria-hidden","true");
+   if(!values.length){
+     t.append(box("div",null,"threshold"));
+     wrap.append(box("div",n),t,box("div","완주 기록 부족","range"));
+     continue;
+   }
+   t.title=values.map(z=>z.toLocaleString("ko-KR")+" ns").join(" / ");
    const s=box("div",null,"segment");
    s.style.left=percent(Math.min(...values));
    s.style.width=percent(Math.max(...values)-Math.min(...values));
@@ -313,14 +331,18 @@ function chart(x){
  }
  return wrap;
 }
-function marks(code){
+function marks(codes){
  const td=box("td");
- for(let i=0;i<code.length;i++){
-    const a=code[i]==="0", first=i===0;
-    const m=box("span",a?"통":"초","mark"+(a?"":" limit")+(first?" baseline":""));
-    m.title=(first?"첫 실행":i+"차 판정")+" · "+(a?"통과":"시간 초과");
-    td.append(m);
- }
+ codes.forEach((code,row)=>{
+    const line=box("span",null,row?"again":"");
+    for(let i=0;i<code.length;i++){
+       const a=code[i]==="0", first=i===0;
+       const m=box("span",a?"통":"초","mark"+(a?"":" limit")+(first?" baseline":""));
+       m.title=(first?"첫 실행":i+"차 판정")+" · "+(a?"통과":"시간 초과");
+       line.append(m);
+    }
+    td.append(line);
+ });
  return td;
 }
 function inputs(x){
@@ -329,14 +351,16 @@ function inputs(x){
  for(const h of ["입력","CPU 0","CPU 2","추정값 4회 (ms)"])head.append(box("th",h));
  const body=table.createTBody();
  x.p.cases.forEach((c,i)=>{
-   const tr=body.insertRow(), td=box("td",c.name), r=x.r.votes[i];
-   const other=c.control&&["targeted","others","controls"].includes(x.r.role);
-   const high=other?c.control:c.old;
+   const tr=body.insertRow(), td=box("td",c.name), r=x.r;
+   const other=r.repeated_votes;
+   const elapsed={actual:c.control,repeat:c.later,pooled:other&&c.control.concat(c.later)};
+   const high=other?elapsed[run]:c.old;
+   const codes=!other||run==="actual"?[r.votes[i]]:run==="repeat"?[other[i]]:[r.votes[i],other[i]];
    td.append(box("br"),box("small",high.includes(null)?"완주 기록 부족":"평균 "+fmt(avg(high))+" ms"));
    const pred=box("td",null,"pred num"), v=c.predictions[mode()];
    pred.title=v.join(" / ")+" ns";
    for(const pair of [v.slice(0,2),v.slice(2)])pred.append(box("span",pair.map(fmt).join(" · ")));
-   tr.append(td,marks(r.slice(0,3)),marks(r.slice(3)),pred);
+   tr.append(td,marks(codes.map(v=>v.slice(0,3))),marks(codes.map(v=>v.slice(3))),pred);
  });
  scroller.append(table);
  return scroller;
@@ -345,7 +369,7 @@ function contradiction(x){
  const sets={targeted:"new_limits",others:"new_limits",changes:"new_problems",
              history:"original",prospective:"original",unseen:"original"};
  const names={original:"기존 61문제",new_limits:"추가 제한",new_problems:"새 문제 3개"};
- const key=sets[x.r.role], study=data.bounds[key]?.[mode()];
+ const key=sets[x.r.role], study=data.bounds[key==="new_limits"?run:key]?.[mode()];
  if(!study)return;
  const matches=(row,s)=>row.name===s.program&&row.r.ms===s.limit_ms;
  const pair=study.conflicts.find(c=>matches(x,c.pass)||matches(x,c.timeout));
@@ -372,7 +396,7 @@ function details(x){
  position.onclick=()=>{el("rows").querySelector("[aria-current]")?.focus();el("results").scrollIntoView()};
  h.append(box("h2",p.problem+" / "+p.build),position);
  const result=box("div");result.id="verdict";
- const pairs=[["실제 판정",titleOf(r.actual)],["선택한 추정",titleOf(forecast(x.peaks[mode()],r.ms))],["비교 결과",labels[status(x)]]];
+ const pairs=[["실제 판정",titleOf(actual(r))],["선택한 추정",titleOf(forecast(x.peaks[mode()],r.ms))],["비교 결과",labels[status(x)]]];
  for(const [caption,value]of pairs){
     const card=box("div");card.append(box("small",caption),box("strong",value,caption==="비교 결과"?styleFor(status(x)):""));result.append(card);
  }
@@ -384,9 +408,13 @@ function details(x){
     other.append(b);
  }
  top.append(h,box("div",r.ms+" ms 제한","big"),box("p",p.cases.length+"개 입력 · "+clocks[mode()]),result);
+ if(r.repeated_votes){
+    top.append(box("p",Object.entries(passes).map(([key,title])=>title+" "+titleOf(r[key])).join(" · "),"hint"));
+ }
  if(r.role==="targeted"){
-    const t=p.target, word=!r.actual?"실측 혼합":(r.actual==="Time Limit Exceeded")===t.miss?"오판 재현":"오판 미재현";
-    const note=box("p","설치본 최초 선별 구간 "+t.window[0]+"–"+t.window[1]+" ms · "+(t.miss?"초과 누락":"초과 오인")+" 의심 · "+word);
+    const t=p.target, word=!actual(r)?"실측 혼합":(actual(r)==="Time Limit Exceeded")===t.miss?"오판 재현":"오판 미재현";
+    const extent=t.window[0]===t.window[1]?t.window[0]:t.window.join("–");
+    const note=box("p","설치본 최초 선별 구간 "+extent+" ms · "+(t.miss?"초과 누락":"초과 오인")+" 의심 · "+word);
     note.id="why";top.append(note);
  }
  if(other.children.length>1)top.append(other);
@@ -395,13 +423,15 @@ function details(x){
  const hd=box("h2","입력별 채점 기록");hd.id="inputhead";
  const help=box("div",null,"legend");
  help.append(box("span","통 · 통과"),box("span","초 · 시간 초과"),box("span","외곽선만 있는 첫 실행은 판정에서 제외"));
+ const pooled=r.repeated_votes&&run==="pooled";
+ if(pooled)help.append(box("span","위는 1차, 아래는 2차 재채점"));
  top.append(sub,chart(x),box("p","실측 시간은 "+p.control_ms+" ms 제한에서 완주한 기록입니다. 이번 제한의 실제 판정은 아래 각 입력의 결과를 사용합니다.","hint"));
  const notePair=contradiction(x);
  if(notePair)top.append(notePair);
  top.append(hd,help);
  const cpu=x.r.role==="changes"||["branches","xornearest"].includes(x.r.role)?"1과 2":"0과 3";
  const text=mode().startsWith("installed")?"추정값은 CPU 0과 2의 두 번씩입니다.":"직측 추정값은 CPU "+cpu+"의 두 번씩입니다.";
- const note=box("p",text+" 입력별 평균은 최대 제한시간에서 첫 실행을 뺀 네 번의 CPU 시간입니다.","hint pad");
+ const note=box("p",text+" 입력별 평균은 최대 제한시간에서 첫 실행을 뺀 "+(pooled?"여덟":"네")+" 번의 CPU 시간입니다.","hint pad");
  outer.replaceChildren(top,inputs(x),note);
 }
 el("prev").onclick=()=>selectIt(shown[(page-1)*pageSize],false);
@@ -411,10 +441,18 @@ el("search").oninput=()=>{filter="all";refresh()};
 el("group").onchange=()=>group(true);
 el("sort").onchange=()=>refresh();
 el("clock").onchange=()=>{filter="all";refresh(true)};
+for(const b of el("passes").querySelectorAll("button")){
+ b.onclick=()=>{
+    run=b.dataset.run;
+    for(const other of el("passes").querySelectorAll("button"))other.setAttribute("aria-pressed",String(b===other));
+    filter="all";refresh(true);
+ };
+}
 el("download").onclick=()=>{
- const rows=[["묶음","문제","풀이","제한시간_ms","실제 판정","예측 방식","예측 판정","결과","예측1_ns","예측2_ns","예측3_ns","예측4_ns","입력 수"]];
- for(const x of shown)rows.push([scopes[x.r.role][0],x.p.problem,x.p.build,x.r.ms,titleOf(x.r.actual),
-    clocks[mode()],titleOf(forecast(x.peaks[mode()],x.r.ms)),labels[status(x)],...x.peaks[mode()],x.r.votes.length]);
+ const rows=[["묶음","문제","풀이","제한시간_ms","실제 판정","예측 방식","예측 판정","결과","예측1_ns","예측2_ns","예측3_ns","예측4_ns","입력 수","실측 기준"]];
+ for(const x of shown)rows.push([scopes[x.r.role][0],x.p.problem,x.p.build,x.r.ms,titleOf(actual(x.r)),
+    clocks[mode()],titleOf(forecast(x.peaks[mode()],x.r.ms)),labels[status(x)],...x.peaks[mode()],x.r.votes.length,
+    x.r.repeated_votes?passes[run]:"최초"]);
  const field=v=>{
    const text=String(v);
    return '"'+(/^\s*[-@=+]/.test(text)?"'":"")+text.replaceAll('"','""')+'"';
@@ -422,7 +460,8 @@ el("download").onclick=()=>{
  const csv=rows.map(row=>row.map(field).join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob(["\ufeff"+csv+"\r\n"],{type:"text/csv;charset=utf-8"}));
  const a=box("a");
- a.download="durante-"+el("group").value+"-"+mode()+".csv";a.href=url;
+ const tag=el("passes").hidden?"":"-"+run;
+ a.download="durante-"+el("group").value+"-"+mode()+tag+".csv";a.href=url;
  document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1500);
 };
