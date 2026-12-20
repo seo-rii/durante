@@ -245,6 +245,12 @@ locked operations and even partial changes to address registers from
 the matching read through the branch. The sampler uses saved registers
 at the existing branch successor. It reads no application memory.
 
+The read count may share its word with a nonzero `ACT_COMPUTE`
+cost. In that case the pair check uses just the low byte for the
+count. The ordinary pressure calculation still uses the whole word.
+This interpretation requires an empty first stream and a clear exit
+bit. An existing auxiliary tag or a saved element keeps priority.
+
 If a regular observation lacked an address, the first pair can supply
 one. A read already observed at entry still counts once. Each pair
 can incur a delay after two consecutive moves of at least 32 KiB at
