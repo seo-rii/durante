@@ -9,6 +9,25 @@ under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
+**Keep native judging enabled.** On [three additional problems](CHANGE_PRESSURE.md)
+the default v15r1 clock missed seven timeouts on 93 settled
+submission limits. A fixed correction for nonperiodic branch changes
+recovered one. Among 110 suspected errors at
+[previously untested limits](WINDOWS.md), **69** recurred across
+two native runs on 38 problems. The selection deliberately sought
+disagreements. Its error fraction does not represent ordinary
+submissions. [Build an offline viewer](WINDOWS.md#replaying-both-runs)
+to compare both runs, switch clocks and inspect each vote.
+
+Changing the conversion of an existing estimate has limits.
+[Contradictory decisions](WINDOWS.md#can-one-conversion-fix-the-errors)
+force at least 36 errors under any common nondecreasing conversion
+of the installed estimate on the original 61 problems.
+The [key layout experiment](KEYSLOTS.md) tests memory placement
+while holding the request sequence fixed. The
+[speed comparison](WINDOW_SPEED.md) checks the cost of a shorter
+branch calculation in 11,264 launches.
+
 For **local Aonohako grading**, start with the
 [installed v15r1 comparison](V15R1.md). It uses the Dispatch sampler
 and the same prices and conversion as [installed v15](PROJECTION.md#what-the-installed-worker-can-predict).
