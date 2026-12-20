@@ -1,13 +1,13 @@
 # Can compilation, fewer block scans or shorter callbacks reduce child CPU time?
 
-None of the six alternatives met the threshold for a larger test.
+None of the seven alternatives met the threshold for a larger test.
 The [scan patch](probe/translation-scan.patch) won on 55 of the 72
 inputs, but reduced total CPU time by only 0.39%. An optimization
 for binary size increased CPU time by 4.40%.
 
 ## Measurement
 
-All three comparisons used the 72 [change cases](CHANGE_PRESSURE.md)
+All four comparisons used the 72 [change cases](CHANGE_PRESSURE.md)
 and the v15r1 runtime. We kept ASLR, normal dispatch and the public
 time conversion. The timer measures child user and system CPU time,
 including startup and reporting. All programs had to produce the
@@ -22,6 +22,7 @@ host. Compare each candidate to its own control within a row.
 | Less alignment | −1.63% | +3.43% | +0.88% | +0.48% | 30 | −2.88 to +4.60% |
 | Skip inapplicable scans | −0.32% | −0.46% | −0.39% | −0.78% | 55 | −0.93 to +0.17% |
 | Skip six register restores | +1.38% | −0.91% | +0.23% | +0.45% | 29 | −1.00 to +1.72% |
+| Store three full callback words | −0.24% | +1.52% | +0.67% | −0.24% | 41 | −1.02 to +2.48% |
 
 Sum all repetitions for each case before comparing costs. Resample
 72 cases with replacement 10,000 times, keeping the measurements for
@@ -87,10 +88,30 @@ order, CPUs and repetitions. The control used 168.886 CPU seconds
 and the patch used 169.271. No paired predictions changed sides at
 any of the eight limits. We kept the original callback.
 
+### Callback arguments
+
+Apply the [argument patch](probe/compact-arguments.patch) to
+[86b5911](https://github.com/seo-rii/durante/commit/86b5911cbfad77ecac8281b16f59b694c4001552).
+The entry already spills RCX before passing its arguments. Use the
+register to store three 64-bit words in place of six 32-bit stores.
+This shortens the callback path by 15 bytes per block. It leaves the
+instruction count on the common path unchanged.
+
+Before patching the two halves of each immediate, check that the
+encoder actually emitted a 64-bit load. Execute both entry forms
+with narrow and wide debits and four argument patterns, including
+zero and sign-extended values. The replay and callback checks passed.
+
+The same six rounds on CPUs 0 and 2 consumed 169.546 CPU seconds
+for the control and 170.683 for the patch. The eight tested limits
+gave identical decisions across repetitions. Only one CPU improved,
+so the client keeps the original argument stores.
+
 ## Replay
 
-The [first two comparisons](translation-times.json.gz) and the
-[callback comparison](restore-times.json.gz) contain the client
+The [first two comparisons](translation-times.json.gz),
+[register restores](restore-times.json.gz) and
+[callback arguments](compact-times.json.gz) contain the client
 digests, order and raw child CPU times. The
 [replay](trial_translation_cost.py) checks the registration and
 every position before computing the paired intervals.

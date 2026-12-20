@@ -11,6 +11,14 @@ class TranslationCost(TestCase):
         self.assertEqual(report["compiler"]["launches"], 3600)
         self.assertEqual(report["scan"]["launches"], 3456)
         self.assertEqual(report["restore"]["launches"], 3456)
+        self.assertEqual(report["compact"]["launches"], 3456)
+        compact = report["compact"]["comparisons"]["cpct"]
+        self.assertEqual(compact["faster"], 41)
+        self.assertAlmostEqual(compact["ratio"], (81_279_721 + 89_403_016) / (81_477_691 + 88_068_154))
+        self.assertLess(compact["ratios"]["0"], 1)
+        self.assertGreater(compact["ratios"]["2"], 1)
+        self.assertLess(compact["interval"][0], 1)
+        self.assertGreater(compact["interval"][1], 1)
         restore = report["restore"]["comparisons"]["pops"]
         self.assertEqual(restore["faster"], 29)
         self.assertAlmostEqual(restore["ratio"], (85_184_870 + 84_086_349) / (84_026_134 + 84_860_046))

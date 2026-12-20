@@ -3,14 +3,17 @@ import json
 
 import numpy as np
 
-from . import benchmark, trial_change_panel as changes, trial_counters, trial_operands, trial_update_pairs
+from . import (benchmark, trial_change_panel as changes, trial_compute_pairs, trial_counters,
+               trial_operands, trial_update_pairs)
 from collect import require
 
 PIN = "2a3333ef63feefe463dd14523effb83633567e84250aba876c9338826d9aba5e"
 RESTORE_PIN = "cd321a9088bf92a61484841a815bf3e23be3a52c38b8afdb0adcdb9813422d8f"
+COMPACT_PIN = "7193c355df7056441f691ca5a7550047c3cb99cc7d1570188a1d73581f0a84ca"
 PANELS = {"compiler": (("loop", "opt2", "size", "part", "cold"), ("1", "3"), trial_update_pairs.CLIENTS["base"]),
           "scan": (("move", "scan"), ("0", "2"), trial_update_pairs.MOTION),
-          "restore": (("aluf", "pops"), ("0", "2"), trial_operands.CLIENTS["plus"])}
+          "restore": (("aluf", "pops"), ("0", "2"), trial_operands.CLIENTS["plus"]),
+          "compact": (("mix1", "cpct"), ("0", "2"), trial_compute_pairs.CLIENTS["plus"])}
 
 
 def order(study, j, reverse):
@@ -72,7 +75,8 @@ def summarize(data):
 
 def inputs():
     return [*trial_counters.pinned("translation-times.json.gz", PIN),
-            trial_counters.pinned("restore-times.json.gz", RESTORE_PIN)]
+            trial_counters.pinned("restore-times.json.gz", RESTORE_PIN),
+            trial_counters.pinned("compact-times.json.gz", COMPACT_PIN)]
 
 
 def score():

@@ -1,0 +1,201 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7309,8 +7309,9 @@
+   return instr_get_raw_bits(bundle);
+ }
+
+-/* Every patch covers the last field of its instruction. TLS entries
+- * can start with an 8-bit debit. All other patches are 32 bits. */
++/* Each patch covers a trailing field. Repeated instructions identify
++ * the low and high halves of a 64-bit TLS argument. The initial TLS
++ * debit can be 8 bits. All other patches are 32 bits. */
+ enum { TEMPLATE_IMMEDIATES = 7 };
+ typedef struct {
+   encoded_sequence_t code;
+@@ -7329,11 +7330,19 @@
+   fresh->byte_first = byte_first;
+   uint offset = 0, index = 0;
+   for (instr_t *in = instrlist_first(ilist); in; in = instr_get_next(in)) {
+-    offset += instr_length(ctx, in);
++    uint length = instr_length(ctx, in);
++    offset += length;
+     if (index < immediates && in == imm[index]) {
+       uint width = byte_first && !index ? 1 : 4;
+-      if (offset < width)
++      if (length < width || offset > fresh->code.length)
+         fail(failure);
++      if (index + 1 < immediates && in == imm[index + 1]) {
++        /* Only MOVABS RCX, imm64 has two patchable halves here. */
++        if (width != 4 || length != 10 || fresh->code.bytes[offset - 10] != 0x48 ||
++            fresh->code.bytes[offset - 9] != 0xb9)
++          fail(failure);
++        fresh->immediate[index++] = offset - 8;
++      }
+       fresh->immediate[index++] = offset - width;
+     }
+   }
+@@ -7587,7 +7596,7 @@
+                "live latency entry immediates");
+
+ /* The first immediate patches the SUB or LEA. Both TLS entries spill
+- * RCX before reaching the five arguments of this slow path. */
++ * RCX before reaching the three argument words of this slow path. */
+ enum { TLS_IMMEDIATES = 5 + ENTRY_IMMEDIATES };
+ _Static_assert((int)TLS_IMMEDIATES <= (int)TEMPLATE_IMMEDIATES, "TLS entry immediates");
+ /* Analyze the original block before inserting the countdown or
+@@ -7613,37 +7622,24 @@
+ #define INSERT(i) \
+   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
+   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
+-  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+-  opnd_set_size(&arg, OPSZ_4);
+-  instr_t *message = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(tag));
+-  INSERT(message);
+-  if (imm)
+-    *imm++ = message;
+-  opnd_set_disp(&arg, opnd_get_disp(arg) + 4);
+-  instr_t *read_count = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32((int)loads));
+-  INSERT(read_count);
+-  if (imm)
+-    *imm++ = read_count;
+-  arg = raw_slot(RAW_TLS_FLOW);
+-  opnd_set_size(&arg, OPSZ_4);
+-  instr_t *registers = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32((int)flow));
+-  INSERT(registers);
+-  if (imm)
+-    *imm++ = registers;
+-  opnd_set_disp(&arg, opnd_get_disp(arg) + 4);
+-  instr_t *fp = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(0));
+-  INSERT(fp);
+-  if (imm)
+-    *imm++ = fp;
+-  for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
+-    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
+-    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
+-    opnd_set_size(&arg, OPSZ_4);
+-    instr_t *half = INSTR_CREATE_mov_st(
+-        ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
+-    INSERT(half);
++  /* Reuse the spilled RCX for one full-width store per slot. Keep the
++   * return tag last. A template seed must require an imm64 even for a
++   * zero PC or a flow without an auxiliary word. */
++  const struct {
++    uint slot;
++    uint64_t value;
++  } args[] = {{RAW_TLS_BOUNDARY_COUNT, (uint32_t)tag | ((uint64_t)loads << 32)},
++              {RAW_TLS_FLOW, flow},
++              {RAW_TLS_BOUNDARY_PC, (ptr_uint_t)first_pc}};
++  enum { WORDS = sizeof(args) / sizeof(args[0]) };
++  _Static_assert(TLS_IMMEDIATES == 1 + 2 * WORDS, "TLS argument halves");
++  for (int i = 0; i < WORDS; ++i) {
++    uint64_t value = imm ? UINT64_C(0x100000000) : args[i].value;
++    instr_t *load = INSTR_CREATE_mov_imm(ctx, rcx, OPND_CREATE_INTPTR((ptr_int_t)value));
++    INSERT(load);
++    INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(args[i].slot), rcx));
+     if (imm)
+-      imm[i] = half;
++      imm[2 * i] = imm[2 * i + 1] = load;
+   }
+   INSERT(INSTR_CREATE_lea(ctx, rcx, opnd_create_mem_instr(end, 0, OPSZ_lea)));
+   INSERT(INSTR_CREATE_jmp_ind(ctx, raw_slot(RAW_TLS_ROUTINE)));
+@@ -7660,11 +7656,12 @@
+  *   bswap ecx
+  *   movzx ecx, cl                 top byte, zero iff nonnegative
+  *   jecxz fast
+- *   mov dword gs:BOUNDARY_COUNT, count
+- *   mov dword gs:BOUNDARY_COUNT+4, reads
+- *   mov dword gs:FLOW, register dependencies
+- *   mov dword gs:FLOW+4, FP register transfers
+- *   mov dword gs:BOUNDARY_PC, pc low / high
++ *   movabs rcx, tag and reads
++ *   mov gs:BOUNDARY_COUNT, rcx
++ *   movabs rcx, flow and auxiliary
++ *   mov gs:FLOW, rcx
++ *   movabs rcx, pc
++ *   mov gs:BOUNDARY_PC, rcx
+  *   lea rcx, [end]
+  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
+  * fast:
+@@ -7808,11 +7805,12 @@
+  *   sub dword gs:WRITE, count     charged
+  *   jns fast
+  *   mov gs:SPILL_RCX, rcx         slow path only
+- *   mov dword gs:BOUNDARY_COUNT, count
+- *   mov dword gs:BOUNDARY_COUNT+4, reads
+- *   mov dword gs:FLOW, register dependencies
+- *   mov dword gs:FLOW+4, FP register transfers
+- *   mov dword gs:BOUNDARY_PC, pc low / high
++ *   movabs rcx, tag and reads
++ *   mov gs:BOUNDARY_COUNT, rcx
++ *   movabs rcx, flow and auxiliary
++ *   mov gs:FLOW, rcx
++ *   movabs rcx, pc
++ *   mov gs:BOUNDARY_PC, rcx
+  *   lea rcx, [end]
+  *   jmp gs:ROUTINE                charges, restores RCX, returns to end
+  * fast:
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -12930,6 +12930,54 @@
+     }
+ }
+
++/* Exercise both halves of each cached MOVABS, including values that
++ * could otherwise have been sign-extended from a shorter immediate. */
++static void check_tls_argument_words(void *ctx, byte *copy) {
++    static const uint64_t words[][3] = {
++        {UINT64_C(0x80000001), UINT32_MAX, UINT64_C(0xfedcba98)},
++        {UINT64_C(0xffffffff80000002), UINT64_C(0x123456789abcdef0), UINT64_C(0xffffffff87654321)},
++        {UINT64_C(0x76543210fedcba98), UINT64_C(0xffffffff00000000), UINT64_C(0x432100000000)},
++        {0, 0, 0},
++    };
++    for (int dead = 0; dead < 2; ++dead) {
++        for (int small = 0; small < 2; ++small) {
++            /* check_tls_debit_widths has populated all four templates. */
++            const patched_template_t *t = flat_tls_entries[dead][small];
++            assert(t && t->immediates == TLS_IMMEDIATES);
++            int n = small ? 5 : 256;
++            for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
++                uint32_t value[TLS_IMMEDIATES] = {(uint32_t)(dead ? n : -n)};
++                for (int j = 0; j < 3; ++j) {
++                    assert(t->immediate[2 + 2 * j] == t->immediate[1 + 2 * j] + 4);
++                    value[1 + 2 * j] = (uint32_t)words[i][j];
++                    value[2 + 2 * j] = (uint32_t)(words[i][j] >> 32);
++                }
++                instrlist_t *bb = instrlist_create(ctx);
++                instr_t *ret = INSTR_CREATE_ret(ctx);
++                instrlist_append(bb, ret);
++                insert_patched(ctx, bb, ret, t, value, TLS_IMMEDIATES);
++                tls_executable(false);
++                byte *end = instrlist_encode(ctx, bb, copy, true);
++                assert(end && end <= copy + SEQUENCE_BYTES && end[-1] == 0xc3);
++                tls_executable(true);
++                instrlist_clear_and_destroy(ctx, bb);
++                /* Zero room forces the slow path. Jump to the trailing RET
++                 * to inspect the slots before a callback consumes the tags. */
++                reg_t slots[RAW_TLS_LIVE_SLOTS] = {0};
++                slots[RAW_TLS_ROUTINE] = (reg_t)(end - 1);
++                slots[RAW_TLS_BOUNDARY_COUNT] = ~words[i][0];
++                slots[RAW_TLS_FLOW] = ~words[i][1];
++                slots[RAW_TLS_BOUNDARY_PC] = ~words[i][2];
++                run_with_slots(copy, slots);
++                assert(slots[RAW_TLS_SPILL_RCX] == 0x1111 && (int32_t)slots[RAW_TLS_WRITE] == -n);
++                assert(slots[RAW_TLS_BOUNDARY_COUNT] == words[i][0]);
++                assert(slots[RAW_TLS_FLOW] == words[i][1]);
++                assert(slots[RAW_TLS_BOUNDARY_PC] == words[i][2]);
++            }
++        }
++    }
++}
++
+ static void check_tls_live_entries(void *ctx) {
+     const bool saved_flat = flat_inline, saved_raw = raw_tls_enabled, saved_tls = tls_live;
+     flat_inline = raw_tls_enabled = tls_live = true;
+@@ -13176,6 +13224,7 @@
+     check_activity_counts(ctx, routine);
+     check_loop_probes(routine);
+     check_tls_debit_widths(ctx);
++    check_tls_argument_words(ctx, copy);
+     check_loop_periods(routine);
+     check_register_restarts(routine);
+     check_period_companion(routine);
