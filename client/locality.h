@@ -1085,6 +1085,148 @@ static uint32_t copied_row_flow(instrlist_t *bb, uint32_t desc, uint32_t word,
   return ROW_READ | (opnd_get_scale(address) << ROW_WIDTH) | (base << ROW_BASE) | copy;
 }
 
+/* Follow a 32-bit table entry through an address calculation. The
+ * low byte names the address index and carried register. The next
+ * byte counts bytes from a guard to its fallthrough. A self-loop
+ * instead saves its computed element index immediately before MOV. */
+enum {
+  FEEDBACK_LOOP = (7u << 28) | (1u << 25), FEEDBACK_LOAD = (7u << 28) | (1u << 24),
+  FEEDBACK_KIND = ~0xfffffu, FEEDBACK_BASE = 16, FEEDBACK_GUARD = REDUCE_GUARD | (1u << 16)
+};
+
+/* Return the carried source of index = offset + state * scale.
+ * A zero-extending identity copy can follow narrow arithmetic. */
+static unsigned feedback_source(instr_t *in, unsigned index, bool narrow) {
+  if (in && narrow && locality_copy(in) && opnd_get_size(instr_get_dst(in, 0)) == OPSZ_4 &&
+      gpr_bit(instr_get_dst(in, 0)) == index && gpr_bit(instr_get_src(in, 0)) == index)
+    in = instr_get_prev(in);
+  if (!in || !instr_is_app(in) || instr_num_dsts(in) != 1)
+    return 0;
+  opnd_t dst = instr_get_dst(in, 0);
+  if (gpr_bit(dst) != index ||
+      (opnd_get_size(dst) != OPSZ_8 && !(narrow && opnd_get_size(dst) == OPSZ_4)))
+    return 0;
+  unsigned state = 0;
+  if (instr_get_opcode(in) == OP_lea && instr_num_srcs(in) == 1) {
+    opnd_t a = instr_get_src(in, 0);
+    unsigned bits = address_bits(a);
+    if (!bits || !(bits & (bits - 1)) || (bits & (1u << STREAM_NULL)) || opnd_get_disp(a))
+      return 0;
+    state = activity_reg_bit(opnd_get_index(a));
+  } else if (instr_get_opcode(in) == OP_add && instr_num_srcs(in) == 2 &&
+             opnd_same(dst, instr_get_src(in, 1))) {
+    opnd_t other = instr_get_src(in, 0);
+    if (opnd_get_size(other) == opnd_get_size(dst))
+      state = gpr_bit(other);
+  }
+  return state & ~(index | (1u << STREAM_NULL));
+}
+
+/* Only the fallthrough from a register-only unsigned guard can supply
+ * the next index. Retain its original reduction role in the high bits. */
+static uint32_t feedback_guard(void *ctx, instrlist_t *bb, app_pc pc) {
+  instr_t *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) ||
+      !opnd_is_pc(instr_get_target(last)))
+    return REDUCE_GUARD;
+  int op = instr_get_opcode(last);
+  if ((op != OP_jnb && op != OP_jnb_short) || !instr_get_app_pc(last))
+    return REDUCE_GUARD;
+  instr_t *cmp = instr_get_prev(last);
+  if (!cmp || !instr_is_app(cmp) || instr_get_opcode(cmp) != OP_cmp || instr_num_srcs(cmp) != 2)
+    return REDUCE_GUARD;
+  opnd_t index = instr_get_src(cmp, 0);
+  unsigned bit = gpr_bit(index);
+  if (!bit || bit == (1u << STREAM_NULL) || opnd_get_size(index) != OPSZ_8 ||
+      !gpr_bit(instr_get_src(cmp, 1)) || gpr_bit(instr_get_src(cmp, 1)) == bit)
+    return REDUCE_GUARD;
+  unsigned state = feedback_source(instr_get_prev(cmp), bit, false);
+  if (!state)
+    return REDUCE_GUARD;
+  for (instr_t *in = instrlist_first(bb); in != last; in = instr_get_next(in)) {
+    if (!instr_is_app(in))
+      return REDUCE_GUARD;
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      if (gpr_bit(instr_get_dst(in, j)) & state)
+        return REDUCE_GUARD;
+  }
+  ptr_uint_t next = (ptr_uint_t)instr_get_app_pc(last) + instr_length(ctx, last);
+  ptr_uint_t gap = next - (ptr_uint_t)pc;
+  if (!gap || gap > 255 || (ptr_uint_t)opnd_get_pc(instr_get_target(last)) <= next)
+    return REDUCE_GUARD;
+  return FEEDBACK_GUARD | (gap << 8) | (__builtin_ctz(bit) << 4) | __builtin_ctz(state);
+}
+
+static uint32_t feedback_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
+                              uint32_t reads, uint32_t prior, instr_t **save) {
+  if (!pc || *save || (desc & (ACT_TAG | ACT_BRANCH)) != (ACT_TAG | ACT_BRANCH) ||
+      (desc & 255) < 2 || (desc & 255) > LOCALITY_MAX_BLOCK)
+    return prior;
+  if (prior == REDUCE_GUARD)
+    return feedback_guard(ctx, bb, pc);
+  if (prior)
+    return prior;
+  instr_t *first = instrlist_first(bb), *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !opnd_is_pc(instr_get_target(last)) ||
+      !(instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return 0;
+  ptr_uint_t back = (ptr_uint_t)pc - (ptr_uint_t)opnd_get_pc(instr_get_target(last));
+  if (back > 255 || (!back && reads != 1))
+    return 0;
+  instr_t *load = first;
+  if (!back) {
+    while (load != last && !instr_reads_memory(load))
+      load = instr_get_next(load);
+  }
+  reg_id_t base, index;
+  reg_id_t result = scalar_load(load, &base, &index);
+  if (result == DR_REG_NULL || instr_get_opcode(load) != OP_mov_ld ||
+      opnd_get_size(instr_get_dst(load, 0)) != OPSZ_4 ||
+      base == DR_REG_NULL || index == DR_REG_NULL || base == index || base == result ||
+      base == DR_REG_RSP || index == DR_REG_RSP)
+    return 0;
+  opnd_t addr = instr_get_src(load, 0);
+  if (opnd_get_disp(addr) || opnd_get_scale(addr) != 4)
+    return 0;
+  unsigned state = activity_reg_bit(result);
+  instr_t *definition = load;
+  if (!back) {
+    instr_t *copy = instr_get_next(load);
+    if (!locality_copy(copy) || gpr_bit(instr_get_src(copy, 0)) != state)
+      return 0;
+    definition = copy;
+    state = gpr_bit(instr_get_dst(copy, 0));
+    if (feedback_source(instr_get_prev(load), activity_reg_bit(index), true) != state)
+      return 0;
+  }
+  unsigned stable = activity_reg_bit(base) | (1u << STREAM_NULL);
+  if (state & (stable | activity_reg_bit(index)))
+    return 0;
+  /* A checked access may spill its result or accumulator to the
+   * stack. Reject other memory traffic and any clobber of the link. */
+  for (instr_t *in = first; in != last; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || (in != load && instr_reads_memory(in)) ||
+        activity_fence(instr_get_opcode(in)))
+      return 0;
+    if (instr_writes_memory(in)) {
+      if (!back || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1 ||
+          address_bits(instr_get_dst(in, 0)) != (1u << STREAM_NULL) ||
+          opnd_get_base(instr_get_dst(in, 0)) != DR_REG_RSP)
+        return 0;
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      unsigned writes = gpr_bit(instr_get_dst(in, j));
+      if ((writes & stable) || (in != definition && (writes & state)))
+        return 0;
+    }
+  }
+  if (!back)
+    *save = load;
+  return (back ? FEEDBACK_LOAD : FEEDBACK_LOOP) | (address_reg(base) << FEEDBACK_BASE) |
+         (back << 8) | (address_reg(index) << 4) | __builtin_ctz(state);
+}
+
 static bool field_address(opnd_t a, unsigned modified) {
   unsigned bits = address_bits(a);
   return bits && !(bits & (modified | activity_reg_bit(DR_REG_RSP))) &&

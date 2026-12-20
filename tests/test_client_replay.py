@@ -9690,6 +9690,134 @@ static void check_band_progress(void) {
     }
 }
 
+/* Decode both forms of address generation. An unrelated register
+ * can carry the very same values without closing the dependency. */
+static uint32_t decode_feedback(void *ctx, byte *start, byte *end, bool expect_save) {
+    instrlist_t *bb = instrlist_create(ctx);
+    unsigned n = 0;
+    for (byte *at = start; at < end; ++n) {
+        instr_t *in = instr_create(ctx);
+        byte *next = decode(ctx, at, in);
+        assert(next && next <= end);
+        instr_set_translation(in, at);
+        instrlist_append(bb, in);
+        at = next;
+    }
+    uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | n;
+    uint32_t prior = reduction_flow(bb, n, start);
+    instr_t *save = instrlist_first(bb);
+    assert(feedback_flow(ctx, bb, start, desc, 1, prior, &save) == prior && save == instrlist_first(bb));
+    save = NULL;
+    assert(feedback_flow(ctx, bb, start, desc, 1, FP_GUARD, &save) == FP_GUARD && !save);
+    assert(feedback_flow(ctx, bb, start, desc, 1, ROW_READ, &save) == ROW_READ && !save);
+    uint32_t tagged = feedback_flow(ctx, bb, start, desc, 1, prior, &save);
+    assert(!!save == expect_save);
+    if (save) {
+        assert(instr_get_opcode(save) == OP_mov_ld && instr_reads_memory(save));
+        assert(opnd_get_index(instr_get_src(save, 0)) == DR_REG_RAX);
+    }
+    instrlist_clear_and_destroy(ctx, bb);
+    return tagged;
+}
+
+static void check_feedback_shapes(void *ctx) {
+    enum { VALID, INDEPENDENT, PARTIAL, CHANGED_BASE, CHANGED_STATE, WIDTH, COLUMN, FORWARD };
+    for (int mode = VALID; mode <= FORWARD; ++mode) {
+        byte loop[] = {
+            0x89, 0xc8, 0xc1, 0xe8, 30,           /* mov eax,ecx; shr eax,30 */
+            0x42, 0x8d, 0x04, 0xa0,               /* lea eax,[rax+r12*4] */
+            0x41, 0x8b, 0x04, 0x87,               /* mov eax,[r15+rax*4] */
+            0x49, 0x89, 0xc4, 0x48, 0x01, 0xc6,   /* mov r12,rax; add rsi,rax */
+            0x45, 0x39, 0xee, 0x75, 0xe8          /* cmp r14d,r13d; jne loop */
+        };
+        if (mode == INDEPENDENT) loop[8] = 0xa8; /* R13 */
+        if (mode == PARTIAL) loop[14] = 0x88;    /* only R12B */
+        if (mode == CHANGED_BASE || mode == CHANGED_STATE) {
+            loop[16] = 0x49;
+            loop[18] = mode == CHANGED_BASE ? 0xc7 : 0xc4;
+        }
+        if (mode == WIDTH) loop[12] = 0x47;
+        if (mode == COLUMN) loop[12] = 0x8f;    /* RCX */
+        if (mode == FORWARD) loop[23] = 1;
+        uint32_t code = FEEDBACK_LOOP | (15u << FEEDBACK_BASE) | 12;
+        assert(decode_feedback(ctx, loop, loop + sizeof(loop), mode == VALID) == (mode == VALID ? code : 0));
+    }
+    byte add[] = {
+        0x89, 0xc8, 0x0f, 0xaf, 0xc5, 0x44, 0x01, 0xe0, 0x89, 0xc0, /* add eax,r12d; mov eax,eax */
+        0x41, 0x8b, 0x04, 0x86, 0x49, 0x89, 0xc4, 0x48, 0x01, 0xc6,
+        0x45, 0x39, 0xef, 0x75, 0xe7
+    };
+    assert(decode_feedback(ctx, add, add + sizeof(add), true) ==
+           (FEEDBACK_LOOP | (14u << FEEDBACK_BASE) | 12));
+    add[9] = 0xc8; /* mov eax,ecx severs the dependency */
+    assert(!decode_feedback(ctx, add, add + sizeof(add), false));
+    byte pair[] = {
+        0x89, 0xcf, 0x83, 0xe7, 3,                 /* mov edi,ecx; and edi,3 */
+        0x48, 0x8d, 0x3c, 0x97,                    /* lea rdi,[rdi+rdx*4] */
+        0x48, 0x39, 0xf7, 0x73, 0x15,              /* cmp rdi,rsi; jae exit */
+        0x8b, 0x14, 0xbb,                          /* mov edx,[rbx+rdi*4] */
+        0x48, 0x89, 0x54, 0x24, 0x18, 0x48, 1, 0xd0,
+        0x48, 0x89, 0x44, 0x24, 0x20, 0x41, 0xff, 0xcc, 0x75, 0xdd
+    };
+    uint32_t route = (14u << 8) | (7u << 4) | 2;
+    assert(decode_feedback(ctx, pair, pair + 14, false) == (FEEDBACK_GUARD | route));
+    assert(decode_feedback(ctx, pair + 14, pair + sizeof(pair), false) ==
+           (FEEDBACK_LOAD | (3u << FEEDBACK_BASE) | route));
+    pair[11] = 0xf0; /* compare RAX */
+    assert(decode_feedback(ctx, pair, pair + 14, false) == REDUCE_GUARD);
+    pair[11] = 0xf7;
+    pair[12] = 0x72; /* reversed condition */
+    assert(decode_feedback(ctx, pair, pair + 14, false) == REDUCE_GUARD);
+    pair[20] = 0x23; /* store through RBX */
+    assert(!decode_feedback(ctx, pair + 14, pair + sizeof(pair), false));
+}
+
+static void check_feedback_reads(byte *routine) {
+    const uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS;
+    const uint32_t route = (14u << 8) | (7u << 4) | 2;
+    enum { LONG_HOP, SHORT_HOP, BAD_BASE, LOST_STATE, LOST_INDEX, OTHER_PC,
+           OTHER_WORD, CHANGED_SITE, SAMPLE, RETRY, WRONG_ROUTE, WRONG_EDGE, EXTRA_BLOCK };
+    for (unsigned split = 0; split <= 1; ++split) {
+        uint32_t flow = split ? FEEDBACK_LOAD | (3u << FEEDBACK_BASE) | route :
+                                FEEDBACK_LOOP | (15u << FEEDBACK_BASE) | 12;
+        unsigned n = split ? 6 : 8;
+        for (int mode = LONG_HOP; mode <= (split ? EXTRA_BLOCK : RETRY); ++mode) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            reg_t slots[RAW_TLS_LIVE_SLOTS];
+            tls_slots_for(slots, &d, -1, routine);
+            reg_t *top = (reg_t *)d.boundary_stack_top;
+            top[-11] = top[-16] = 4096; /* RBX and R15 */
+            top[-6] = 1u << 21;        /* RDI */
+            top[-4] = top[-13] = 1;    /* RDX and R12 */
+            slots[RAW_TLS_FLOW] = (uint64_t)flow << 32;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (UINT64_C(1) << 32) | (branch | n);
+            tls_callback(&d, (int)(branch | n), n, ENTRY_PC);
+            assert(d.activity.link.site.pc && !d.activity.sum.load_delay_x4);
+            slots[RAW_TLS_SECOND_INDEX] = top[-6];
+            if (split)
+                slots[RAW_TLS_FLOW] = (uint64_t)(FEEDBACK_GUARD | (route ^ (mode == WRONG_ROUTE))) << 32;
+            follow_link(&d, split ? ENTRY_PC - 14 + (mode == WRONG_EDGE) : ENTRY_PC,
+                        branch | (split ? 5 : n), false);
+            assert(!d.activity.sum.load_delay_x4);
+            if (mode == BAD_BASE) top[split ? -11 : -16] += UINT64_C(1) << 32;
+            if (mode == LOST_STATE) top[split ? -4 : -13] += split ? 1 : UINT64_C(1) << 32;
+            top[-6] = mode == SHORT_HOP ? top[-6] + 16 : mode == LOST_INDEX ? UINT64_C(1) << 32 : 1;
+            slots[RAW_TLS_SECOND_INDEX] = top[-6];
+            if (mode == EXTRA_BLOCK)
+                follow_link(&d, ENTRY_PC - 14, branch | 5, false);
+            if (mode == RETRY) d.restart_pc = ENTRY_PC;
+            slots[RAW_TLS_FLOW] = (uint64_t)(flow ^ (mode == WRONG_ROUTE || mode == OTHER_WORD)) << 32;
+            if (d.activity.link.site.pc)
+                follow_link(&d, ENTRY_PC + (mode == OTHER_PC), branch | (n + (mode == CHANGED_SITE)),
+                            mode == SAMPLE);
+            assert(!d.activity.link.site.pc && !d.replay_error);
+            assert(d.activity.sum.load_delay_x4 == (mode == LONG_HOP ? load_charge(128, n) : 0));
+            assert(d.activity.sum.blocks == 1);
+        }
+    }
+}
+
 static void check_path_deadlines(void *ctx, byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
     uint32_t jump = ACT_TAG | ACT_NO_ADDRESS | 2;
@@ -12418,6 +12546,8 @@ static void check_tls_live_entries(void *ctx) {
     check_row_progress(routine);
     check_row_delay();
     check_band_progress();
+    check_feedback_shapes(ctx);
+    check_feedback_reads(routine);
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();

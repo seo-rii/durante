@@ -4458,6 +4458,57 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
   add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
+SCALAR static inline bool feedback_read(uint32_t flow) {
+  return (flow & FEEDBACK_KIND) == FEEDBACK_LOOP || (flow & FEEDBACK_KIND) == FEEDBACK_LOAD;
+}
+
+/* Compare the actual element indices, including the independent
+ * column offset. For a self-loop the index only exists at the load.
+ * Wait for two complete trips before consuming the second saved value.
+ * A checked loop instead exposes both indices at block boundaries. */
+SCALAR static void follow_feedback(thread_data_t *d, const activity_site_t *site,
+                                    app_pc pc, uint32_t desc) {
+  activity_state_t *s = &d->activity;
+  link_probe_t *p = &s->link;
+  unsigned state = p->copy & 15;
+  uint64_t value = sampled_reg(d, state);
+  if (sampled_reg(d, (p->copy >> FEEDBACK_BASE) & 15) != p->row_base || value > UINT32_MAX)
+    return;
+  uint32_t flow = fp_boundary(d);
+  bool split = (p->copy & FEEDBACK_KIND) == FEEDBACK_LOAD;
+  if (split && !p->gap) {
+    unsigned back = (p->copy >> 8) & 255;
+    if ((ptr_uint_t)site->pc - (ptr_uint_t)pc != back ||
+        flow != (FEEDBACK_GUARD | (p->copy & 65535)) || !(desc & 255))
+      return;
+    p->target = value;
+    p->gap = desc & 255;
+    p->site.pc = site->pc;
+    return;
+  }
+  if (flow != p->copy || !matching_site(site, pc, desc, boundary_reads(d)))
+    return;
+  uint64_t index;
+  if (split) {
+    if (value != p->target)
+      return;
+    index = sampled_reg(d, (flow >> 4) & 15);
+  } else {
+    const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+    index = slots[RAW_TLS_SECOND_INDEX];
+  }
+  if (index > UINT32_MAX)
+    return;
+  if (!split && !p->checked) {
+    p->origin = index * 4;
+    p->checked = true;
+    p->site.pc = site->pc;
+    return;
+  }
+  p->target = index * 4;
+  add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
+}
+
 /* A pointer test can reach the loaded node either directly or on the
  * next loop entry. For a computed row, require the row index to feed
  * the next address at this same site. No application memory is read. */
@@ -4474,7 +4525,11 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
   }
   bool row = p->row_bytes != 0;
   if (row && p->copy) {
-    if (!due)
+    if (due)
+      return;
+    if (feedback_read(p->copy))
+      follow_feedback(d, &site, pc, desc);
+    else
       follow_copied_row(d, &site, pc, desc);
     return;
   }
@@ -5246,7 +5301,20 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     uint32_t flow = fp_boundary(d);
     if ((flow & ~INDEXED_MASK) == INDEXED_UPDATE)
       track_indexed_write(d, pc, flow, count);
-    else if ((flow & ~0xffffu) == ROW_READ && (input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u)) {
+    else if (feedback_read(flow)) {
+      bool split = (flow & FEEDBACK_KIND) == FEEDBACK_LOAD;
+      uint64_t index = split ? sampled_reg(d, (flow >> 4) & 15) : 0;
+      if (index <= UINT32_MAX && sampled_reg(d, flow & 15) <= UINT32_MAX) {
+        link_probe_t *p = &s->link;
+        p->site = (activity_site_t){pc, entry_desc, input};
+        p->copy = flow;
+        p->row_base = sampled_reg(d, (flow >> FEEDBACK_BASE) & 15);
+        p->row_bytes = 4;
+        p->origin = index * 4;
+        p->gap = 0;
+        p->checked = false;
+      }
+    } else if ((flow & ~0xffffu) == ROW_READ && (input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u)) {
       uint64_t row = sampled_reg(d, ((flow >> 4) & 15) ^ STREAM_NULL);
       if (row <= UINT32_MAX) {
         link_probe_t *p = &s->link;
@@ -7634,6 +7702,13 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   if (!auxiliary)
     auxiliary = reduction_flow(bb, count, first_pc);
   auxiliary = copied_row_flow(bb, desc, loads, auxiliary);
+  instr_t *element = save;
+  auxiliary = feedback_flow(ctx, bb, first_pc, desc, loads, auxiliary, &element);
+  if (element && !save) {
+    reg_id_t index = opnd_get_index(instr_get_src(element, 0));
+    instrlist_meta_preinsert(bb, element, INSTR_CREATE_mov_st(
+        ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
+  }
   /* Exclude fixed displacements, direct calls, returns and all blocks
    * already using the auxiliary word. Follow the successor PC only. */
   if (!auxiliary && count <= 32) {
