@@ -23,8 +23,10 @@ Changing the conversion of an existing estimate has limits.
 [Contradictory decisions](WINDOWS.md#can-one-conversion-fix-the-errors)
 force at least 36 errors under any common nondecreasing conversion
 of the installed estimate on the original 61 problems.
-The [key layout experiment](KEYSLOTS.md) tests memory placement
-while holding the request sequence fixed. The
+In the [key layout experiment](KEYSLOTS.md#same-report-different-verdict),
+two inputs produced eight identical full reports but opposite native
+verdicts at 16 ms. Even a new formula using every reported field
+would have to give both inputs the same verdict. The
 [speed comparison](WINDOW_SPEED.md) checks the cost of a shorter
 branch calculation in 11,264 launches.
 

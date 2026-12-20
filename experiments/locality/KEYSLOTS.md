@@ -54,3 +54,92 @@ client and the signed loop client, keeping their local native times
 separate from the worker. This is a targeted diagnostic selected
 after seeing the LRU failure. Keep it separate from the three-problem
 test and the [selected limits](WINDOWS.md).
+
+## Same report, different verdict
+
+The default worker produced the **same complete measurement eight
+times** for the two `gcc-split/32768` inputs. All eight reports
+contain 33,070,086 instructions and seven region insertions. They
+give the same estimate of 5,994,954 ns. At 16 ms the four held-out
+native votes passed the dense input and all four timed out on the
+spread input.
+
+| Mapping | CPU 0 times at 256 ms | CPU 2 times at 256 ms | Estimated ms | Native verdict at 16 ms |
+| --- | --- | --- | ---: | --- |
+| Dense | 13.064, 12.598 | 12.890, 12.117 | 5.995 | Pass |
+| Spread | 15.141, 16.159 | 17.618, 19.238 | 5.995 | Timeout |
+
+The 256 ms times above come from separate launches. We used the
+actual 16 ms votes for the decision. On this host, each native CPU
+also ran the spread mapping more slowly in the separate direct
+comparison, by factors of 1.50 and 1.74 on CPUs 1 and 3.
+
+Any deterministic function of the report and deadline must return
+the same answer on these two inputs. At least one answer will be
+wrong on all four readings. This example also applies to a
+nonlinear model with access to every counter in the report.
+
+Three pairs that split at 16 ms have complete reports in common.
+The other two are `gcc-packed/131072` and `gcc-split/131072`.
+Each has three disjoint matches. Counting each observation at most
+once per deadline gives a lower bound of **10 wrong readings**,
+four plus three plus three. Only the first example forces one
+unanimously wrong input decision. A failure elsewhere in a submission
+can still decide the whole submission.
+
+## Results for all layouts
+
+Ten of the 20 pairs had a gap of at least 1.25× on both native
+CPUs. The spread mapping was slower in all ten. Eight comparisons
+of the two mappings at a common deadline gave opposite settled
+verdicts. Each client separated just one of those eight on every
+reading. An arbitrarily small difference can win the direction
+test, so we report the threshold test alongside it.
+
+| Client | Direction out of 10 | At least 1.25× out of 10 | Median error factor | 95th percentile | Within 1.30× out of 40 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Installed v15r1 | 6 | 3 | 2.399 | 4.807 | 5 |
+| Original direct | 5 | 3 | 2.401 | 4.814 | 5 |
+| Signed loop direct | 4 | 3 | 2.401 | 4.814 | 5 |
+
+The timing factor takes the worse of the two first predictions
+relative to the native mean, in either direction. The installed
+worker underestimated the worst case, `gcc-split/524288/spread`,
+by 5.04×. Comparing the two implementations on the same input is
+easier. The installed worker ordered the packed and split methods
+correctly in all seven clear comparisons, with 17 of the 20 method
+ratios within a factor of 1.30.
+
+After excluding ten mixed input decisions and one mixed submission,
+all three clients missed 43 timeouts among 310 input decisions and
+seven among 31 submission decisions. All four readings agreed on
+those errors. No client added a false timeout. These 40 cases come
+from one deliberately selected problem.
+
+For 160 complete runs per method, the worker used 2.676 CPU seconds
+in native mode and 14.678 seconds with v15r1, a factor of 5.49.
+The direct clients used 15.788 and 15.313 CPU seconds respectively.
+They ran on different CPUs from the worker. These figures include
+process startup and reflect the load on a shared host.
+
+## Reproduce
+
+The [registration](trial_keyslots.py) binds the programs and inputs
+to their expected output. The [scorer](trial_slot_layout.py) aligns
+the 1,920 native launches, 160 installed reports and 960 direct
+launches by their registered identities. Each direct comparison uses
+two readings of each client between groups of four native runs.
+The [regression test](test_trial_slot_layout.py) also compares the
+eight complete measurement objects without hashing them.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m unittest experiments.locality.test_keyslots \
+  experiments.locality.test_trial_keyslots experiments.locality.test_trial_slot_layout
+python3 -B -m experiments.locality.trial_slot_layout > slot-layout.json
+python3 -B -m experiments.locality.trial_counters row-keyslots > slot-counters.jsonl
+```
+
+Inspect `layouts` for the four observations on each side and the
+limits with opposite verdicts. The direct clients have no installation
+receipt. Native judging remains authoritative.
