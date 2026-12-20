@@ -551,6 +551,22 @@ or after one or two read-only comparisons and branches. Include
 those comparisons in the loop period. This probe uses the same row
 history and cost as a verified copy. It adds no inline register saves.
 
+A binary tree can store a signed next row in one of two four-byte
+slots. Follow the case where a full-width LEA turns the row into
+its address, a sign-extending load replaces it with the selected
+link and a sign test branches away for a leaf. Check the entire
+column register on the fallthrough. Even a one-byte selector write
+must leave a value of zero or one in that register.
+
+The next two conditional branches must lead back to that read.
+The first block may update counters. The second reads one input
+byte and can spill a value to a fixed stack slot. A write to any
+part of the row or table base breaks the link, even if the register
+later has the same value. Include both blocks in the loop period.
+Only a complete return with the same base and nonnegative link
+can add row delay. The client uses the register snapshot already
+available at each boundary.
+
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
