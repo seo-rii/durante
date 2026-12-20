@@ -173,6 +173,13 @@ class Capture(TestCase):
         self.measure.assert_not_called()
 
     def test_backport_keeps_prices_and_reports_the_measured_core(self):
+        self.check_backport("BACKPORT_DISPATCH")
+
+    def test_row_history_uses_the_same_backport_and_prices(self):
+        self.assertNotEqual(cli.BACKPORT_WARM_ROWS, cli.BACKPORT_DISPATCH)
+        self.check_backport("BACKPORT_WARM_ROWS")
+
+    def check_backport(self, identity):
         args = self.args
         before, = cli.run(args)
         original_core = self.core.read_bytes()
@@ -180,11 +187,11 @@ class Capture(TestCase):
         marker = args.drrun.parent.parent / ".durante-runtime.json"
         marker.write_bytes(b"registered build")
         core = cli.digest(self.core)
-        args.client.write_bytes(b"rebuilt Dispatch")
+        args.client.write_bytes(identity.encode())
         candidate = cli.digest(args.client)
         with (patch.object(cli, "BACKPORT_CORE", core),
               patch.object(cli, "BACKPORT_MANIFEST", cli.digest(marker)),
-              patch.object(cli, "BACKPORT_DISPATCH", candidate)):
+              patch.object(cli, identity, candidate)):
             args.case *= 2
             results = list(cli.run(args))
             self.assertNotEqual(cli.model.read_model()["engine"]["core"], core)
@@ -207,7 +214,7 @@ class Capture(TestCase):
             args.client.write_bytes(b"client")
             with self.assertRaisesRegex(ValueError, "unexpected DynamoRIO"):
                 list(cli.run(args))
-            args.client.write_bytes(b"rebuilt Dispatch")
+            args.client.write_bytes(identity.encode())
             marker.unlink()
             with self.assertRaisesRegex(ValueError, "unexpected DynamoRIO"):
                 list(cli.run(args))

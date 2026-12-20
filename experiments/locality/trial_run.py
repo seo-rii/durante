@@ -23,14 +23,19 @@ MAX_ANSWER = 2 << 20
 BACKPORT_CORE = model.R1_CORE
 BACKPORT_MANIFEST = "77af79e83a4ffc22f5d44901f23dac7a95baae2d5f492a7ecfcaa29a911dd0c3"
 BACKPORT_DISPATCH = "d7fbf65bfae295f2a969db7454c08901411da5b8564b4c1a5dcb751dfaf50b69"
+BACKPORT_WARM_ROWS = "cf10a6b0008b7e1ed6817dadcdc75ce68089e3ac9a852fffdc5a12e670463f68"
 
 # Retain the historical affine baseline for offline experiment replays.
 WORKER_RATE = Fraction(16_689_000, 14_456_807)
 WORKER_STARTUP_NS = Fraction(9_660_004_738_375, 14_456_807)
 
 
+def uses_backport(candidate):
+    return candidate in (BACKPORT_DISPATCH, BACKPORT_WARM_ROWS)
+
+
 def check_client(digest):
-    require(digest in (trial.WRITEBACK, trial.INDEXED, trial.SHORT, trial.DISPATCH, BACKPORT_DISPATCH),
+    require(uses_backport(digest) or digest in (trial.WRITEBACK, trial.INDEXED, trial.SHORT, trial.DISPATCH),
             "unexpected diagnostic client")
 
 
@@ -43,7 +48,7 @@ def verified_core(drrun, engine, candidate):
     root = drrun.parent.parent
     require(digest(drrun) == engine["drrun"], "unexpected DynamoRIO runtime")
     core = digest(root / "lib64/release/libdynamorio.so")
-    if candidate == BACKPORT_DISPATCH:
+    if uses_backport(candidate):
         marker = root / ".durante-runtime.json"
         require(core == BACKPORT_CORE and marker.is_file() and digest(marker) == BACKPORT_MANIFEST,
                 "unexpected DynamoRIO core or runtime manifest")
