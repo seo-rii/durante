@@ -234,11 +234,15 @@ moving stream, both read costs and the indirect count remain intact.
 
 A conditional block of 5 to 48 instructions can instead carry two
 scalar read and write pairs in the spare auxiliary word. Each of
-the two stores must have a matching earlier 32- or 64-bit load.
+the two stores must have a matching earlier 32- or 64-bit read.
+Accept moves between a register and memory, along with the memory
+operands of ADD, ADC, SUB, SBB, AND, OR and XOR with a register.
+A memory destination in such an instruction counts as a store.
+It still needs a distinct preceding instruction reading that location.
 Match the width and full address expression, including displacement.
 Require a zero displacement on the first store. Reject stack addresses,
 locked operations and even partial changes to address registers from
-the matching load through the branch. The sampler uses saved registers
+the matching read through the branch. The sampler uses saved registers
 at the existing branch successor. It reads no application memory.
 
 If a regular observation lacked an address, the first pair can supply
