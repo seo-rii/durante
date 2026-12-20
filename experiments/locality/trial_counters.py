@@ -21,6 +21,7 @@ ROW_STUDIES = {
     "final-rows": "trial_final_rows",
     "row-holdout": "trial_xornearest",
     "row-updates": "trial_update_pairs",
+    "row-operands": "trial_operands",
 }
 SINGLE_PANELS = {
     "row-xor-count": ("count", "trial_xor_count"),
