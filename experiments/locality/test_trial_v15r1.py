@@ -10,6 +10,20 @@ from collect import Invalid
 
 
 class WorkerCapture(TestCase):
+    def test_new_change_panel_stays_out_of_the_original_comparison(self):
+        native, metered = study.CHANGES
+        self.assertTrue(set(study.CHANGES).isdisjoint(study.ORIGINAL))
+        self.assertIn(native, study.NATIVE)
+        self.assertNotIn(metered, study.NATIVE)
+        rows = study.packets(native)
+        self.assertEqual(len(rows), 72)
+        self.assertEqual(len({s["binary_sha256"] for s in rows}), 12)
+        self.assertEqual(len({s["input_sha256"] for s in rows}), 18)
+        self.assertEqual(len({p for s in rows for p in s["fixed"]}), 576)
+        for cpu in (0, 2):
+            self.assertEqual(study.schedule(native, cpu), rows)
+            self.assertEqual(study.schedule(metered, cpu), installed.alternating(cpu, rows))
+
     def test_registered_methods_match_the_historical_and_later_schedules(self):
         for cpu in (0, 2):
             self.assertEqual(study.schedule("native", cpu), package.schedule("native", cpu))

@@ -4,7 +4,8 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from . import (branch_layout, default_model as model, revision, trial_installed as installed, trial_limits as limits,
+from . import (branch_layout, default_model as model, linehaul, revision, roomkeys, suffixorder,
+               trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock, xornearest)
 from collect import require
@@ -14,6 +15,7 @@ LATER = ("native", "unseen")
 PROSPECTIVE = ("prospective-native", "prospective")
 BRANCHES = ("branches-native", "branches")
 XOR = ("xornearest-native", "xornearest")
+CHANGES = ("changes-native", "changes")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
@@ -21,12 +23,17 @@ LAYOUTS = limits.Batch("branch-layout", (branch_layout,), {"branch-layout": bran
                        "918404d3648bfbf2455c1ddeff69a5bfd8191a53cd06c9576b79c2454420c697", {})
 NEAREST = limits.Batch("xornearest", (xornearest,), {"xornearest": xornearest.STUDY},
                        "7515e1b23b4f78e8ec5d6fab04e2c27bf16ea7190b1d339f07c0209a043d57e7", {})
+CHANGE_SET = limits.Batch("changes", (linehaul, suffixorder, roomkeys),
+                          {"linehaul": linehaul.STUDY, "suffixorder": suffixorder.STUDY, "roomkeys": roomkeys.STUDY},
+                          "855eba61f276e92b273b9ca34f2fce3d52e83ab63cf1c53ab14ee25f4229ac22", {})
 TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH),
-             **dict.fromkeys(BRANCHES, LAYOUTS), **dict.fromkeys(XOR, NEAREST)}
-NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0], XOR[0])
+             **dict.fromkeys(BRANCHES, LAYOUTS), **dict.fromkeys(XOR, NEAREST), **dict.fromkeys(CHANGES, CHANGE_SET)}
+NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0], XOR[0], CHANGES[0])
 ORIGINAL = (*LATER, *installed.GROUPS)
-GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES, *XOR)
+GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES, *XOR, *CHANGES)
 PINS = {
+    "changes-native": {},
+    "changes": {},
     "xornearest-native": {
         0: "bf3e51d210ff6610bd63fdf90330b40b30eb1c044e1669ce70edc16a4a8e8063",
         2: "4491344757b2353eed108e4a81fed0590db73969774c0ab5c10a2458ba5426be",
