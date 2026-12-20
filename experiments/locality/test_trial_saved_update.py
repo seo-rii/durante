@@ -7,6 +7,28 @@ from collect import Invalid
 
 
 class SavedSchedule(TestCase):
+    def test_both_orders_of_every_direct_run(self):
+        hosts, names = set(), set()
+        launches = metered = 0
+        frozen = model.read_model()
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        for key, panel in study.PANELS.items():
+            specs = study.cases(key)
+            self.assertEqual(panel.cpus, (1, 3))
+            self.assertEqual(set(study.PINS[key]), set(panel.cpus))
+            self.assertTrue(names.isdisjoint(s["name"] for s in specs))
+            names.update(s["name"] for s in specs)
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+                runs = study.entry.checked(data, cpu, specs, frozen, panel)
+                self.assertEqual(runs.keys(), {s["name"] for s in specs})
+                self.assertEqual(len(data["rows"]), (4 + 2 * panel.native_each_side) * len(specs))
+                launches += len(data["rows"])
+                metered += sum(r["arm"] != "native" for r in data["rows"])
+        self.assertEqual(len(hosts), 1)
+        self.assertEqual((len(names), launches, metered), (2380, 25696, 19040))
+
     def test_registered_transfer_and_previous_inputs(self):
         self.assertEqual(study.registrations(), dict(previous_cases=2498, cases=64, binaries=8, inputs=16))
         self.assertEqual(study.CLIENTS["base"], study.previous.CLIENTS["plus"])
