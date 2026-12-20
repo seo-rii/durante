@@ -1,0 +1,222 @@
+diff --git a/client/activity.h b/client/activity.h
+index 1f6d051..8217de7 100644
+--- a/client/activity.h
++++ b/client/activity.h
+@@ -1779,18 +1779,26 @@ static uint32_t update_stream(instrlist_t *bb, instr_t *writer) {
+   return stream_expression(dst, origins, bits);
+ }
+
++/* Keep the original app counts before packing the read word. Only
++ * short conditional blocks with streams enabled need the store count. */
++typedef struct {
++  instr_t *save;
++  unsigned reads, stores, fp_cycles;
++} activity_scan_t;
++
+ /* The low byte of a short block's read word holds the number of reads
+  * or a comparison, read pair or indexed update tag. Two
+  * 12-bit stream descriptors fit above it.
+  * Count app instructions with at least one read, including implicit reads,
+  * once each. Prefetch hints affect the address proxy but add no read cost. */
+ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+-                                  bool streams, uint32_t *loads, instr_t **save) {
+-  if (save)
+-    *save = NULL;
++                                  bool streams, uint32_t *loads, activity_scan_t *scan) {
+   *loads = 0;
+-  if (!first_pc || count <= 0)
++  if (!first_pc || count <= 0) {
++    if (scan)
++      *scan = (activity_scan_t){0};
+     return (uint32_t)count;
++  }
+   /* Each address must still have its block-entry value. Also count
+    * intra-block uses of a memory instruction's result as an address. */
+   unsigned selects = 0, packed_ops = 0, fp_cycles = 0;
+@@ -2050,6 +2058,10 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+       loaded = (loaded & ~bit) | (from_load ? bit : 0);
+     }
+   }
++  instr_t **save = scan ? &scan->save : NULL;
++  if (scan)
++    *scan = (activity_scan_t){.reads = *loads, .stores = conditional ? stores : 0,
++                              .fp_cycles = fp_cycles};
+   /* A loaded row pointer followed by a scaled lookup can also end
+    * at an unconditional jump to a shared latch. Admit just a single
+    * entry index, retaining every other jump's ordinary descriptor. */
+diff --git a/client/durante.c b/client/durante.c
+index 446983e..d8f0262 100644
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7867,8 +7867,9 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where,
+                          "cannot lay out the live entry");
+   }
+   uint32_t loads;
+-  instr_t *save = NULL;
+-  uint32_t desc = activity_tag_impl(ctx, bb, count, first_pc, true, &loads, &save);
++  activity_scan_t scan;
++  uint32_t desc = activity_tag_impl(ctx, bb, count, first_pc, true, &loads, &scan);
++  instr_t *save = scan.save;
+   loads = locality_checked_reads(bb, desc, loads);
+   loads = layered_result(bb, desc, loads);
+   loads = locality_node(bb, desc, loads);
+@@ -7885,10 +7886,12 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where,
+     instrlist_meta_preinsert(bb, save, INSTR_CREATE_mov_st(
+         ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(DR_REG_RAX + index)));
+   }
+-  uint32_t auxiliary = fp_flow(bb, count, first_pc, flow);
+-  if (!auxiliary)
++  uint32_t auxiliary = fp_flow(bb, count, first_pc, flow, scan.fp_cycles != 0);
++  /* An indexed update has one real read but may also spill to the stack.
++   * All field paths require a scalar load. Prefetch alone cannot match. */
++  if (!auxiliary && scan.reads == 1 && scan.stores)
+     auxiliary = indexed_write_flow(bb, count, first_pc);
+-  if (!auxiliary && !save) {
++  if (!auxiliary && !save && scan.reads) {
+     instr_t *address = NULL, *store = NULL;
+     auxiliary = field_flow(bb, count, first_pc, &address, &store);
+     if (address) {
+@@ -7929,7 +7932,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where,
+       }
+     }
+   }
+-  if (!auxiliary && !element && (desc & ACT_BRANCH) && loads >= 2 && loads <= (unsigned)count)
++  if (!auxiliary && !element && scan.stores == 2 && (desc & ACT_BRANCH) &&
++      loads >= 2 && loads <= (unsigned)count)
+     auxiliary = paired_update_flow(bb, count, first_pc);
+   const uint32_t value[TLS_IMMEDIATES] = {
+       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
+diff --git a/client/fp_flow.h b/client/fp_flow.h
+index 64ef206..7189bdd 100644
+--- a/client/fp_flow.h
++++ b/client/fp_flow.h
+@@ -286,15 +286,18 @@ static uint32_t fp_bridge(instrlist_t *bb, instr_t *conversion, bool to_float, i
+   return outputs ? FP_OUT | format | outputs | (reg << FP_REG) | (depth << FP_NEXT) : 0;
+ }
+
+-static uint32_t fp_flow(instrlist_t *bb, int count, app_pc pc, uint32_t flow) {
++/* The activity scan covers the same app instructions. The final branch,
++ * call or return has no FP interval. Guards and conversions need no unit. */
++static uint32_t fp_flow(instrlist_t *bb, int count, app_pc pc, uint32_t flow, bool unit) {
+   if (!pc || count < 1 || count > 48 || (flow != UINT32_MAX && (flow || count > 2)))
+     return 0;
+   instr_t *last = instrlist_last_app(bb);
+-  if (!last || !(instr_is_cbr(last) || instr_is_ubr(last) ||
+-                 instr_is_return(last) || instr_is_call_direct(last)))
++  if (!last)
+     return 0;
+   bool guard = instr_is_cbr(last) || instr_is_ubr(last);
+-  bool to_float = false, unit = false;
++  if (!guard && !instr_is_return(last) && !instr_is_call_direct(last))
++    return 0;
++  bool to_float = false;
+   unsigned cleared = 0;
+   instr_t *conversion = NULL;
+   for (instr_t *in = instrlist_first_app(bb); in && in != last; in = instr_get_next_app(in)) {
+@@ -307,7 +310,9 @@ static uint32_t fp_flow(instrlist_t *bb, int count, app_pc pc, uint32_t flow) {
+       conversion = in;
+       to_float = to;
+     }
+-    if (guard && fp_zero(in)) {
++    if (!guard)
++      continue;
++    if (fp_zero(in)) {
+       unsigned dst = fp_xmm(instr_get_dst(in, 0));
+       if (!dst)
+         return 0;
+@@ -315,7 +320,6 @@ static uint32_t fp_flow(instrlist_t *bb, int count, app_pc pc, uint32_t flow) {
+     } else if (!(op == OP_cmp || op == OP_test || op == OP_ucomisd || op == OP_ucomiss ||
+                op == OP_vucomisd || op == OP_vucomiss || instr_is_nop(in)))
+       guard = false;
+-    unit |= durante_fp_unit(op).interval != 0;
+   }
+   if (guard)
+     return FP_GUARD | cleared;
+diff --git a/tests/test_client_replay.py b/tests/test_client_replay.py
+index d843716..7a84555 100644
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -2857,8 +2857,8 @@ static void check_selected_node(void *ctx, byte *routine) {
+             instrlist_append(bb, in);
+         }
+         uint32_t raw;
+-        instr_t *saved = NULL;
+-        uint32_t desc = activity_tag_impl(ctx, bb, 7, code, true, &raw, &saved);
++        activity_scan_t scan;
++        uint32_t desc = activity_tag_impl(ctx, bb, 7, code, true, &raw, &scan);
+         raw = layered_result(bb, desc, locality_checked_reads(bb, desc, raw));
+         uint32_t word = locality_node(bb, desc, raw);
+         instrlist_clear_and_destroy(ctx, bb);
+@@ -4839,6 +4839,17 @@ static void check_indexed_write_flow(void *ctx) {
+         uint32_t expected = mode <= WIDE ? INDEXED_UPDATE | (2u << 8) | (1u << 4) | 13u : 0;
+         assert(indexed_write_flow(bb, n, pc) == expected);
+         assert(!indexed_write_flow(bb, n, NULL) && !indexed_write_flow(bb, 49, pc));
++        if (mode == SPILL) {
++            /* A spill is a second store, a meta copy is not. Neither
++             * the copy nor a prefetch adds a real app read. */
++            instrlist_meta_preinsert(bb, instrlist_first_app(bb),
++                INSTR_CREATE_mov_st(ctx, OPND_CREATE_MEM32(DR_REG_RSP, 0), value));
++            instrlist_prepend(bb, INSTR_CREATE_prefetcht0(ctx, OPND_CREATE_MEM8(DR_REG_RAX, 0)));
++            activity_scan_t scan;
++            uint32_t word;
++            activity_tag_impl(ctx, bb, n + 1, pc, true, &word, &scan);
++            assert(scan.reads == 1 && scan.stores == 2 && !scan.fp_cycles);
++        }
+         instrlist_clear_and_destroy(ctx, bb);
+     }
+ }
+@@ -5442,15 +5453,15 @@ static void check_computed_vectors(void *ctx, byte *routine) {
+         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 64)));
+         int n = 4 + (mode == BOTH_READS) - (mode == DIRECT);
+         instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+-        instr_t *save = NULL;
++        activity_scan_t scan;
+         uint32_t word;
+-        uint32_t desc = activity_tag_impl(ctx, bb, n, ENTRY_PC, true, &word, &save);
++        uint32_t desc = activity_tag_impl(ctx, bb, n, ENTRY_PC, true, &word, &scan);
+         bool vector = mode <= LOW_BYTE;
+         bool spill = mode == KILLED || mode == LOW_BYTE;
+         assert((word & 255) == (unsigned)(1 + (mode == BOTH_READS)));
+         assert(((desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS) == (mode >= DIRECT));
+         assert(!!(word & ACT_SAVED_INDEX) == spill);
+-        assert(save == (spill ? read : NULL));
++        assert(scan.save == (spill ? read : NULL));
+         if (mode == BOTH_READS)
+             assert(word == (ACT_TARGET | ((512u + 64u) << ACT_BASE) | 2u));
+         if (!vector) {
+@@ -5862,13 +5873,13 @@ static void check_layered_reads(void *ctx, byte *routine) {
+         }
+         instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC + 64)));
+         instr_set_translation(instrlist_first_app(bb), ENTRY_PC);
+-        instr_t *save = NULL;
++        activity_scan_t scan;
+         uint32_t word, other;
+-        uint32_t desc = activity_tag_impl(ctx, bb, n, ENTRY_PC, true, &word, &save);
++        uint32_t desc = activity_tag_impl(ctx, bb, n, ENTRY_PC, true, &word, &scan);
+         const unsigned mask = ACT_DENSE_MASK | ACT_TABLE;
+         bool paired = mode <= SIGNED;
+         assert(((word & mask) == (ACT_LOOKUP | ACT_EXIT)) == paired);
+-        assert(save == (mode == LOST ? read : NULL));
++        assert(scan.save == (mode == LOST ? read : NULL));
+         activity_tag(ctx, bb, n, ENTRY_PC, true, &other);
+         assert((other & mask) != (ACT_LOOKUP | ACT_EXIT));
+         if (!paired) {
+@@ -11161,8 +11172,17 @@ static void check_arithmetic_units(void *ctx) {
+     instrlist_append(bb, INSTR_CREATE_sqrtsd(ctx, x, x));
+     instrlist_append(bb, INSTR_CREATE_ret(ctx));
+     uint32_t word;
+-    uint32_t desc = activity_tag(ctx, bb, 2, ENTRY_PC, true, &word);
++    activity_scan_t scan;
++    uint32_t desc = activity_tag_impl(ctx, bb, 2, ENTRY_PC, true, &word, &scan);
+     assert(desc == (ACT_TAG | ACT_NO_ADDRESS | 2));
+     assert(word == (ACT_COMPUTE | (ACT_COST_LIMIT << ACT_BASE) | 1u));
++    assert(scan.reads == 1 && !scan.stores && scan.fp_cycles == durante_fp_unit(OP_sqrtsd).interval);
++    assert((fp_flow(bb, 2, ENTRY_PC, locality_flow(bb, 2), scan.fp_cycles != 0) & FP_KIND) == FP_LEAF);
++    instrlist_clear(ctx, bb);
++    instrlist_append(bb, INSTR_CREATE_nop(ctx));
++    instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
++    activity_tag_impl(ctx, bb, 2, ENTRY_PC, true, &word, &scan);
++    assert(!scan.reads && !scan.stores && !scan.fp_cycles);
++    assert(fp_flow(bb, 2, ENTRY_PC, locality_flow(bb, 2), scan.fp_cycles != 0) == FP_GUARD);
+     instrlist_clear_and_destroy(ctx, bb);
+ }
