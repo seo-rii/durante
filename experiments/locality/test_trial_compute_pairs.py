@@ -7,6 +7,23 @@ from collect import Invalid
 
 
 class ComputeSchedule(TestCase):
+    def test_both_orders_of_every_direct_run(self):
+        hosts = set()
+        frozen = model.read_model()
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        for key, panel in study.PANELS.items():
+            specs = study.cases(key)
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+                runs = study.entry.checked(data, cpu, specs, frozen, panel)
+                self.assertEqual(len(data["rows"]), (4 + 2 * panel.native_each_side) * len(specs))
+                self.assertEqual(runs.keys(), {s["name"] for s in specs})
+        self.assertEqual(len(hosts), 1)
+        for wrong in (True, 2, 3.0):
+            with self.subTest(cpu=wrong), self.assertRaises(Invalid):
+                study.read("compute", wrong)
+
     def test_registered_programs_and_controls(self):
         self.assertEqual(study.registrations(), dict(previous_cases=2434, cases=64, binaries=8, inputs=16))
         self.assertEqual(study.PANELS.keys(), {*study.previous.PANELS, "compute"})
