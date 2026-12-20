@@ -471,6 +471,24 @@ track recent lines and pages to distinguish dispersed loads from a
 small ring. A series of long row jumps can also move like a scan.
 Compare origins for the same signed hop, site and width. Two local
 advances in one direction can limit the distance charge to four cycles.
+
+Two scans can also alternate and change the signed hop every time.
+For each 1 MiB band of origin offsets, retain the full site, width,
+loop length, sample number and instruction count. Divide the elapsed
+instructions by the length of the read block and its confirmed latch
+to bound the number of trips. Check that an integral number of rows
+could have been visited. Two advances in the same direction with the
+same exact number of trips per row (1 through 256) get the scan cap.
+If the advances fit but their periods differ or either has a remainder,
+keep the original distance charge. Expire each observation after 256
+samples. Always update both histories, even on a page hit.
+
+For a cold, distant row outside these scans, require two previous row
+reads at the same site and width on distinct lines, with each gap
+within 256 samples. Raise the 32, 64 and 128 cycle charges to 64, 192
+and 512 cycles respectively. The split loop retains its arithmetic
+charge. The usual per-sample cap still applies. Page hits, hops below
+32 KiB and ordinary pointers cannot receive the extra charge.
 These checks can add to the same delay counter. They
 cannot identify actual cache contents or confirm arbitrary aliasing.
 
@@ -538,8 +556,9 @@ many sets. Each thread also keeps
 4,096 bits for serial chain pages, 128 recent chain
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
 in those traversals. Another 64 sites track isolated reads through a
-base register. The tables take 149,144 bytes on Linux x86-64 in addition to the
-16 KiB private callback stack.
+base register. Row traversal keeps 64 signed hop histories, 64 origin
+bands and one recent pair. The tables take 165,576 bytes on Linux
+x86-64 in addition to the 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts
 the oldest tag if needed. Two hot regions whose addresses differ by a
