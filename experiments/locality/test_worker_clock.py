@@ -74,25 +74,28 @@ class Reference(TestCase):
         # the new native launches in this study ran with instrumentation.
         _, specs = replay.registered()
         limits = {s["case"]: s["fixed"] for s in specs}
-        seen, streams, fresh = Counter(), defaultdict(list), []
-        groups = (*worker.installed.GROUPS, "unseen", "prospective", "changes")
+        seen, streams, fresh = Counter(), defaultdict(list), defaultdict(list)
+        additional = {"changes": (worker.CHANGE_SET, 72), "keyslots": (worker.SLOT_SET, 40)}
+        groups = (*worker.installed.GROUPS, "unseen", "prospective", *additional)
         for group, _, capture, rows in worker.captures(groups):
             for receipt, item in zip(capture["rows"], rows, strict=True):
                 report = receipt["result"]["work_measurement"]
                 name = item["case"]
-                if group == "changes":
-                    fresh.append(report)
+                if group in additional:
+                    fresh[group].append(report)
                 elif name in limits:
                     seen[name] += 1
                     for ms in limits[name]:
                         streams[ms].append(report)
         self.assertEqual(seen, dict.fromkeys(limits, 4))
         self.assertEqual(sum(map(len, streams.values())), 4 * 4_428)
-        self.assertEqual(len(fresh), 4 * 72)
         for ms, reports in sorted(streams.items()):
             with self.subTest(ms=ms):
                 self.check_stream(reports, (ms,))
-        self.check_stream(fresh, (None, *worker.CHANGE_SET.deadlines, 2**64 - 1))
+        for group, (batch, size) in additional.items():
+            with self.subTest(group=group):
+                self.assertEqual(len(fresh[group]), 4 * size)
+                self.check_stream(fresh[group], (None, *batch.deadlines, 2**64 - 1))
 
     def check_stream(self, reports, limits):
         from . import default_model as model
