@@ -9,7 +9,8 @@ class OperandSchedule(TestCase):
     def test_both_captures_use_the_registered_clients_and_all_repeats(self):
         hosts = set()
         frozen = model.read_model()
-        for key in ("keyslots", "updates", "operands"):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        for key in study.PANELS:
             specs = study.cases(key)
             panel = study.PANELS[key]
             for cpu in panel.cpus:
