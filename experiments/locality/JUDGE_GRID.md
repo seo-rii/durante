@@ -1,6 +1,46 @@
 # Can a single installed report replace the native worker?
 
-**Keep native judging enabled.** The installed v15r1 client and the
+## All 75 problems
+
+**Keep native judging enabled.** The extended replay adds ballots,
+rectangle sums, return intervals and subset sums to the original
+71 problems. It uses the same installed client, clock, eight limits
+per problem and voting rule throughout. Only the original recordings
+count here. The [repeated grids](SAVED_UPDATES.md) have their own
+denominators.
+
+| Problems | Inputs with a build | Settled submissions | Mixed | Missed timeouts | False timeouts | First native errors on CPUs 0 and 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 55 used to fit the worker clock | 1,660 | 1,698 | 62 | 38 | 7 | 9 and 16 |
+| 20 added later | 560 | 614 | 26 | 58 | 3 | 9 and 8 |
+| All 75 | 2,220 | 2,312 | 88 | 96 | 10 | 18 and 24 |
+
+The four estimates agreed on every submission decision. Errors
+affected 46 problems. At the input level the first estimates on
+the two CPUs missed 388 and 387 of 17,247 settled decisions. The
+first native runs missed 86 and 103. Another 513 input limits
+had mixed votes.
+
+| Problems | Within 1.30× | Median factor | 95th percentile | Correct method orders | Measurement cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 55 | 1,244 / 1,660 | 1.153 | 1.697 | 441 / 446 | 5.77× |
+| Later 20 | 373 / 560 | 1.155 | 3.061 | 106 / 113 | 8.25× |
+| All 75 | 1,617 / 2,220 | 1.154 | 1.921 | 547 / 559 | 6.15× |
+
+The 8,880 installed reports used 940.782 CPU seconds. The same
+number of completed native controls used 153.095. The original
+deadline grids contain 106,560 native launches including controls.
+
+The raw estimate made 174 submission errors. Even after seeing
+every settled decision, the best common multiplier of the worker
+estimate leaves at least 84 errors. A nondecreasing conversion
+leaves at least 66. Both CPUs still missed 14 timeouts in the
+1,812 settled submissions outside a factor of two. These numbers
+describe this suite on a shared machine.
+
+## Original 71 problems
+
+The installed v15r1 client and the
 public worker clock missed 85 timeouts and predicted nine extra
 ones across 2,186 settled submission limits. All four predictions
 made the same mistakes. They affected 43 of 71 problems. The first
@@ -140,6 +180,7 @@ From the repository root the following commands only read archives.
 export PYTHONPATH="$PWD:$PWD/tests"
 python3 -B -m unittest experiments.locality.test_trial_judge_grid experiments.locality.test_trial_grid_recheck
 python3 -B -m experiments.locality.trial_judge_grid > judge-grid.json
+python3 -B -m experiments.locality.trial_judge_grid --extended > judge-grid-75.json
 python3 -B -m unittest experiments.locality.test_trial_grid_results
 python3 -B -m experiments.locality.trial_grid_results > grid-results.json
 ```
