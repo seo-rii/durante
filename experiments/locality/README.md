@@ -9,12 +9,14 @@ under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
-**Keep native judging enabled.** Over the [71-problem worker comparison](JUDGE_GRID.md)
-the installed v15r1 worker estimate got 2,092 of 2,186 settled
-submission limits right. It missed 85 timeouts and added nine.
-On the 16 problems added after fitting the clock it missed 47
-timeouts and added two among 488 settled decisions. Metering the
-full set used 6.04 times the native CPU time.
+**Keep native judging enabled.** In the [75-problem worker comparison](JUDGE_GRID.md#all-75-problems)
+the installed v15r1 worker estimate got 2,206 of 2,312 settled
+submission limits right. It missed 96 timeouts and added ten.
+On the 20 problems added after fitting the clock it missed 58
+timeouts and added three among 614 settled decisions. Metering
+the full set used 6.15 times the native CPU time. A common
+nondecreasing conversion of this estimate would still leave at
+least 66 submission errors.
 
 On [three additional problems](CHANGE_PRESSURE.md)
 the default v15r1 clock missed seven timeouts on 93 settled
@@ -32,7 +34,9 @@ force at least 36 errors under any common nondecreasing conversion
 of the installed estimate on the original 61 problems.
 In the [key layout experiment](KEYSLOTS.md#same-report-different-verdict),
 two inputs produced eight identical full reports but opposite native
-verdicts at 16 ms. Even a new formula using every reported field
+verdicts at 16 ms. A [second recording](REPORT_LIMITS.md#which-disagreements-repeated)
+confirmed both decisions across all eight native votes per input.
+Even a new formula using every reported field
 would have to give both inputs the same verdict. A [motion sample
 at the next branch](PAIRED_UPDATES.md#results) distinguished these
 inputs. It missed all nine of the same submission timeouts on
@@ -43,8 +47,23 @@ alongside the read count](COMPUTE_PAIRS.md#results) fixed four more
 submission errors across the earlier 71 problems, leaving 72.
 On ballots and rectangle sums all three clients missed the same
 six timeouts among 59 decisions settled across two recordings.
-The [offline comparison](COMPUTE_PAIRS.md#replay) shows the original
-votes and timings on all 73 problems. See also the [branch cost](WINDOW_SPEED.md)
+
+The [saved register experiment](SAVED_UPDATES.md#results) recovered
+five of the six ballot timeouts. Across all 75 problems, the
+experimental submission error count fell from 84 to 79 out of
+2,312 settled limits. All five gains came on a problem used to
+design the change. Metering CPU time changed by −0.24%, with a
+[resampling interval](SAVED_UPDATES.md#metering-cost) spanning zero.
+On two new problems the installed worker and both experimental
+clients missed the same five timeouts among 64 submission limits.
+A [diagnostic on paired reads](TESTED_READS.md#results) then
+corrected two submissions but only one of those corrections
+identified a confirmed late input.
+
+The [offline comparison](SAVED_UPDATES.md#replay) shows votes and
+timings on 75 problems. Check the individual inputs behind a
+submission timeout and switch between the original and repeated
+votes on four problems. See also the [branch cost](WINDOW_SPEED.md)
 and [compiler, block scan and callback comparisons](TRANSLATION_SPEED.md).
 
 For **local Aonohako grading**, start with the
