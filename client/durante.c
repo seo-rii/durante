@@ -3347,6 +3347,14 @@ SCALAR static inline unsigned index_cycles(uint64_t delta) {
   return delta >= 4194304 ? 32 : delta >= 524288 ? 16 : delta >= 32768 ? 8 : 0;
 }
 
+/* A conditional block can carry a plain read count alongside a
+ * compute cost. Leave that cost intact and do not reinterpret streams. */
+SCALAR static inline bool paired_reads(uint32_t word, unsigned count) {
+  if ((word & ~(ACT_ADDRESS_MASK | 255u)) == ACT_COMPUTE && (word & ACT_ADDRESS_MASK))
+    word &= 255;
+  return word >= 2 && word <= count;
+}
+
 /* Follow the same distance bands as an indexed pair at entry. Require
  * two consecutive distant moves and a line absent from recent updates.
  * For two fields of one record the motion and cost are shared. */
@@ -6029,7 +6037,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   /* Borrow the existing branch callback. An entry read keeps its
    * region observation. A stream or a recovered entry owns its sample. */
-  if (s->pending && entry_desc == desc && !s->stream_word && input >= 2 && input <= count &&
+  if (s->pending && entry_desc == desc && !s->stream_word && paired_reads(input, count) &&
       d->raw_tls_base) {
     uint32_t flow = fp_boundary(d);
     if ((flow & ~PAIRED_MASK) == PAIRED_UPDATE) {
@@ -7929,7 +7937,7 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       }
     }
   }
-  if (!auxiliary && !element && (desc & ACT_BRANCH) && loads >= 2 && loads <= (unsigned)count)
+  if (!auxiliary && !element && (desc & ACT_BRANCH) && paired_reads(loads, (unsigned)count))
     auxiliary = paired_update_flow(bb, count, first_pc);
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,

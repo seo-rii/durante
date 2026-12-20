@@ -3976,6 +3976,69 @@ static void check_paired_regions(byte *routine) {
     }
 }
 
+/* Two shifts on a backward edge reserve compute pressure in the read
+ * word. Neither the pair tag nor the successor may consume that cost. */
+static void check_paired_compute(void *ctx, byte *routine, byte *code) {
+    const uint32_t cost = ACT_COMPUTE | (128u << ACT_BASE);
+    assert(paired_reads(2, 8) && paired_reads(8, 8) && paired_reads(cost | 8, 8));
+    const uint32_t rejected[] = {
+        0, 1, 9, cost, cost | 1, cost | 9, ACT_COMPUTE | 2, (1u << ACT_BASE) | 2,
+        cost | (1u << 8) | 2, cost | ACT_LOOKUP | 2, cost | ACT_EXIT | 2,
+        ACT_TARGET | 2, ACT_SIMD_UPDATE | 2, ACT_TWO_READS | 2, ACT_EXIT | 2
+    };
+    for (unsigned i = 0; i < sizeof(rejected) / sizeof(*rejected); ++i)
+        assert(!paired_reads(rejected[i], 8));
+
+    instrlist_t *bb = instrlist_create(ctx);
+    opnd_t index = opnd_create_reg(DR_REG_RCX);
+    opnd_t a = opnd_create_reg(DR_REG_EDX), b = opnd_create_reg(DR_REG_EBX);
+    opnd_t x = opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 8, 0, OPSZ_4);
+    opnd_t y = opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 8, 4, OPSZ_4);
+    instrlist_append(bb, INSTR_CREATE_shr(ctx, index, OPND_CREATE_INT8(4)));
+    instrlist_append(bb, INSTR_CREATE_shr(ctx, index, OPND_CREATE_INT8(8)));
+    instrlist_append(bb, INSTR_CREATE_add(ctx, a, x));
+    instrlist_append(bb, INSTR_CREATE_add(ctx, b, y));
+    instrlist_append(bb, INSTR_CREATE_mov_st(ctx, x, a));
+    instrlist_append(bb, INSTR_CREATE_mov_st(ctx, y, b));
+    instrlist_append(bb, INSTR_CREATE_cmp(ctx, a, b));
+    instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC - 64)));
+    instr_t *first = instrlist_first_app(bb);
+    instr_set_translation(first, ENTRY_PC);
+    insert_flat_live_charge(ctx, bb, first, 8, ENTRY_PC, entry_flags_dead(bb));
+    /* Execute only the real entry and supply the shifted index at the successor. */
+    while ((first = instrlist_first_app(bb)) != NULL) {
+        instrlist_remove(bb, first);
+        instr_destroy(ctx, first);
+    }
+    instrlist_append(bb, INSTR_CREATE_ret(ctx));
+    tls_executable(false);
+    byte *end = instrlist_encode(ctx, bb, code, true);
+    assert(end && end - code < 512);
+    instrlist_clear_and_destroy(ctx, bb);
+    tls_executable(true);
+
+    activity_tables_t tables = {0};
+    thread_data_t d = {.activity.tables = &tables};
+    reg_t slots[RAW_TLS_LIVE_SLOTS];
+    tls_slots_for(slots, &d, -1, routine);
+    run_with_slots(code, slots);
+    activity_state_t *s = &d.activity;
+    uint32_t addr = activity_address(x) >> ACT_BASE;
+    uint32_t flow = PAIRED_UPDATE | addr | (addr << PAIRED_SECOND);
+    assert(boundary_reads(&d) == (cost | 2) && fp_boundary(&d) == flow);
+    assert(s->paired.pending == flow && s->paired.missing && !s->sum.addresses);
+    /* (one entry + two units per read) * 128 / 8, plus the two shifts. */
+    assert(s->sum.pressure_x128 == 80 + 128 && !s->stream_word);
+    ((reg_t *)d.boundary_stack_top)[-2] = 8192;
+    slots[RAW_TLS_SPILL_RCX] = 1024;
+    slots[RAW_TLS_FLOW] = 0;
+    observe_activity(&d, 0, ENTRY_PC - 64, false, 1);
+    assert(!s->paired.pending && s->paired.first == 16384 && s->paired.second == 16384);
+    observe_activity(&d, 0, ENTRY_PC, false, 1);
+    assert(s->sum.blocks == 1 && s->sum.addresses == 1 && s->sum.regions == 1);
+    assert(s->sum.pressure_x128 == 80 + 128);
+}
+
 static void check_paired_motion(byte *routine) {
     enum { PACKED, SPLIT, CLOSE, HOT, ONCE, PC, GAP, CUT, CHANGED, ENTRY };
     for (int mode = PACKED; mode <= ENTRY; ++mode) {
@@ -13048,6 +13111,7 @@ static void check_tls_live_entries(void *ctx) {
     check_paired_reads(ctx, routine);
     check_entry_copies(ctx, routine);
     check_paired_regions(routine);
+    check_paired_compute(ctx, routine, copy);
     check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);
