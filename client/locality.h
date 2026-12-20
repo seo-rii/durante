@@ -1233,7 +1233,7 @@ static uint32_t feedback_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t de
  * At the boundary the selector must still be inside this row. */
 enum {
   RECORD_PAIR = 0x73000000u, RECORD_RELOAD = 0x75000000u, RECORD_SPILL = 0x76000000u,
-  RECORD_KIND = 0xff000000u, RECORD_COPY = REDUCE_GUARD | (1u << 15),
+  RECORD_DIRECT = 0x77000000u, RECORD_KIND = 0xff000000u, RECORD_COPY = REDUCE_GUARD | (1u << 15),
   RECORD_ROW = 8, RECORD_TABLE = 12, RECORD_SHIFT = 16, RECORD_AUX = 18
 };
 
@@ -1412,7 +1412,163 @@ static uint32_t record_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc
   }
   if (spill)
     return payload | spill;
+  /* A self-edge cannot lead to a copy preceding this block. Leave
+   * an in-place state update to the direct loop check. */
+  if (opnd_get_pc(instr_get_target(last)) == pc)
+    return 0;
   return payload | RECORD_PAIR | __builtin_ctz(x) | (__builtin_ctz(y) << RECORD_AUX);
+}
+
+/* Two 32-bit fields can use separate table bases or share a record.
+ * Track a stable base, a shifted entry row, and one bounded column.
+ * The column id names its defining instruction. An empty expression
+ * is unknown, including any unmodelled write to part of a register. */
+typedef struct {
+  uint16_t base, row;
+  byte shift, column, scale, limit;
+} table_term_t;
+
+static table_term_t table_join(table_term_t a, table_term_t b, unsigned scale) {
+  if (!(a.base | a.row | a.column) || !(b.base | b.row | b.column) ||
+      (a.base && b.base) || (a.row && b.row) || (a.column && b.column) ||
+      (scale != 1 && (b.base || b.row)) || !scale || scale * b.scale > 64)
+    return (table_term_t){0};
+  return (table_term_t){a.base | b.base, a.row | b.row, a.shift | b.shift,
+                        a.column | b.column, a.scale | (scale * b.scale), a.limit | b.limit};
+}
+
+static table_term_t table_address(opnd_t a, const table_term_t reg[16]) {
+  if (!address_bits(a) || opnd_get_base(a) == DR_REG_NULL || opnd_get_index(a) == DR_REG_NULL)
+    return (table_term_t){0};
+  return table_join(reg[address_reg(opnd_get_base(a))], reg[address_reg(opnd_get_index(a))],
+                    opnd_get_scale(a));
+}
+
+static table_term_t table_step(instr_t *in, unsigned id, const table_term_t reg[16]) {
+  table_term_t unknown = {0};
+  if (instr_num_dsts(in) != 1 || !instr_num_srcs(in))
+    return unknown;
+  opnd_t dst = instr_get_dst(in, 0), src = instr_get_src(in, 0);
+  unsigned bit = gpr_bit(dst), source = gpr_bit(src);
+  bool wide = opnd_get_size(dst) == OPSZ_8;
+  if (!bit || (!wide && opnd_get_size(dst) != OPSZ_4))
+    return unknown;
+  int op = instr_get_opcode(in);
+  if (locality_copy(in)) {
+    table_term_t v = reg[__builtin_ctz(source)];
+    if (!wide) {
+      /* A 32-bit copy may carry a row number but never a table pointer. */
+      if (v.shift || (v.base && (v.row || v.column)))
+        return unknown;
+      v.row |= v.base;
+      v.base = 0;
+    }
+    return v;
+  }
+  if (wide && op == OP_lea && address_bits(src) && !opnd_get_disp(src))
+    return table_address(src, reg);
+  if (instr_num_srcs(in) != 2 || !opnd_same(dst, instr_get_src(in, 1)))
+    return unknown;
+  table_term_t v = reg[__builtin_ctz(bit)];
+  if (wide && op == OP_add && source)
+    return table_join(v, reg[__builtin_ctz(source)], 1);
+  if (!opnd_is_immed_int(src))
+    return unknown;
+  ptr_uint_t amount = opnd_get_immed_int(src);
+  unsigned bits = wide ? 64 : 32;
+  if (op == OP_shr && amount < bits && bits - amount <= 4)
+    return (table_term_t){.column = id, .scale = 1, .limit = (1u << (bits - amount)) - 1};
+  if (op == OP_and && amount && amount < 16)
+    return (table_term_t){.column = id, .scale = 1, .limit = amount};
+  if (op != OP_shl || amount > 6 || v.shift)
+    return unknown;
+  /* Even a narrow shift preserves a column bounded by 15 * 64. */
+  if (v.column && !v.base && !v.row && (v.scale << amount) <= 64) {
+    v.scale <<= amount;
+    return v;
+  }
+  if (wide && !v.column && amount >= 3 && (!!v.base != !!v.row))
+    return (table_term_t){.row = v.base | v.row, .shift = amount};
+  return unknown;
+}
+
+/* The two reads must use the same row and bounded column. Follow
+ * either result through whole-register copies to that row at exit.
+ * A fixed spill cannot stand in for the register. */
+static uint32_t table_loop(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t word) {
+  unsigned n = desc & 255;
+  if (n < 5 || n > LOCALITY_MAX_BLOCK || !pc ||
+      (desc & ~(255u | (127u << ACT_EXCESS))) != (ACT_TAG | ACT_NO_ADDRESS | ACT_BRANCH) ||
+      (word != 2 && (word & ~ACT_ADDRESS_MASK) != (ACT_TARGET | 2u) &&
+       (word & ~ACT_ADDRESS_MASK) != (ACT_COMPUTE | 2u)))
+    return 0;
+  instr_t *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !opnd_is_pc(instr_get_target(last)) ||
+      !(instr_get_arith_flags(last, DR_QUERY_INCLUDE_ALL) & EFLAGS_READ_6))
+    return 0;
+  ptr_uint_t back = (ptr_uint_t)pc - (ptr_uint_t)opnd_get_pc(instr_get_target(last));
+  if (back > 60)
+    return 0;
+  table_term_t reg[16] = {0}, fields[2] = {0};
+  byte carries[16] = {0};
+  for (unsigned i = 0; i < 16; ++i)
+    if (i != STREAM_NULL)
+      reg[i].base = 1u << i;
+  unsigned count = 0, written = 0, id = 0, offset[2] = {0};
+  for (instr_t *in = instrlist_first(bb); in != last; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    if (!instr_is_app(in) || activity_fence(op) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    ++id;
+    unsigned carry = 0;
+    if (instr_reads_memory(in)) {
+      reg_id_t base, index;
+      if (count == 2 || op != OP_mov_ld || scalar_load(in, &base, &index) == DR_REG_NULL ||
+          opnd_get_size(instr_get_dst(in, 0)) != OPSZ_4)
+        return 0;
+      opnd_t src = instr_get_src(in, 0);
+      table_term_t a = table_address(src, reg);
+      unsigned displacement = opnd_get_disp(src);
+      if (!a.base || !a.row || (a.row & (a.row - 1)) || !a.shift || !a.column || a.scale < 4 ||
+          (displacement && displacement != 4) ||
+          a.scale * a.limit + displacement + 4 > (1u << a.shift))
+        return 0;
+      fields[count] = a;
+      offset[count] = displacement;
+      carry = ++count;
+    } else if (instr_writes_memory(in)) {
+      if (count != 2 || op != OP_mov_st || instr_num_dsts(in) != 1 ||
+          !fixed_stack_reload(instr_get_dst(in, 0)))
+        return 0;
+    } else if (locality_copy(in)) {
+      carry = carries[__builtin_ctz(gpr_bit(instr_get_src(in, 0)))];
+    }
+    table_term_t next = table_step(in, id, reg);
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      unsigned bit = gpr_bit(instr_get_dst(in, j));
+      if (!bit)
+        continue;
+      if (bit == (1u << STREAM_NULL))
+        return 0;
+      written |= bit;
+      reg[__builtin_ctz(bit)] = next;
+      carries[__builtin_ctz(bit)] = carry;
+    }
+  }
+  if (count != 2)
+    return 0;
+  table_term_t a = fields[0], b = fields[1];
+  if (a.row != b.row || a.shift != b.shift || a.column != b.column || a.scale != b.scale ||
+      ((a.base | b.base) & written))
+    return 0;
+  if (a.base == b.base ? a.scale < 8 || offset[0] == offset[1] : offset[0] || offset[1])
+    return 0;
+  unsigned row = __builtin_ctz(a.row), selected = carries[row];
+  if (!selected)
+    return 0;
+  return RECORD_DIRECT | (row << RECORD_ROW) | (__builtin_ctz(fields[selected - 1].base) << RECORD_TABLE) |
+         ((a.shift - 3u) << RECORD_SHIFT) | (back << RECORD_AUX);
 }
 
 static bool field_address(opnd_t a, unsigned modified) {

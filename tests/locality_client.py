@@ -1971,6 +1971,97 @@ table:
             raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
 
 
+def check_carried_table_rows(args, root):
+    # The read at 4096 is the only sampled trip. Column one selects
+    # the same values even when the shift permits out-of-row columns.
+    # Both rows point to the second row. Check its score as well as
+    # the final index so an equal-value replacement cannot skip a hop.
+    for kind in ("record", "record-add", "record-wide", "record-near", "record-base", "record-mixed",
+                 "split", "split-wide", "split-near", "split-other", "split-partial", "split-reset"):
+        name = "carried-table-" + kind
+        split = kind.startswith("split")
+        width, column = (16, 4) if split else (32, 8)
+        target = 2 if kind.endswith("-near") else 1 + (1 << 22) // width
+        change = width if kind == "record-base" else 0
+        shift = 29 if kind.endswith("-wide") else 30
+        score, offset = ("%r14", 4) if split else ("%r15", 12)
+        guard = """
+next:
+    cmp %rbx, %r8
+    jae fail
+    cmp %rdi, %r8
+    jae fail
+"""
+        body = ["mov %r13d, %ecx", f"shr ${shift}, %ecx"]
+        if split:
+            body += ["shl $4, %r8", "lea (%r8,%r15), %r11", "shl $2, %rcx",
+                     "mov (%rcx,%r11), %edx", "add %r14, %r8"]
+            if kind == "split-reset":
+                body.append("mov $4, %ecx")
+            body += ["mov (%rcx,%r8), %r9d", "add %r9d, %r10d"]
+            if kind == "split-partial":
+                body.append("mov %r12w, %dx")
+            body.append("mov %r12, %r8" if kind == "split-other" else "mov %rdx, %r8")
+        else:
+            if kind == "record-mixed":
+                # Adding another entry register, even a zero, loses the original row.
+                body += ["mov %r8d, %r8d", "add %r14, %r8", "mov %r8d, %r8d"]
+            ptr, adjust = ("%r8", "add %r15, %r8") if kind == "record-add" else ("%r11", "lea (%r15,%r8), %r11")
+            body += ["shl $5, %r8", adjust, f"mov 4({ptr},%rcx,8), %r9d",
+                     f"mov ({ptr},%rcx,8), %r8d", "add %r9d, %r10d"]
+            if change:
+                body.append(f"add ${change}, %r15")
+        body += ["dec %ebp", "jnz next" if split else "jnz read"]
+        loop = "\n    ".join(body)
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    lea table(%rip), %r15
+    {"xor %r14d, %r14d" if kind == "record-mixed" else "lea scores(%rip), %r14"}
+    movl ${target}, {width + column}(%r15)
+    movl ${target}, {target * width + change + column}(%r15)
+    movl $3, {width + offset}({score})
+    movl $7, {target * width + change + offset}({score})
+    mov ${target}, %r12d
+    lea 1(%r12), %rbx
+    lea 2(%r12), %rdi
+    mov ${1 << shift}, %r13d
+    mov $1, %r8d
+    xor %r10d, %r10d
+    mov $2, %ebp
+    mov $2040, %edx
+pad:
+    dec %edx
+    jnz pad
+    nop
+    jmp read
+    {guard if split else ""}
+read:
+    {loop}
+    cmp %r12d, %r8d
+    jne fail
+    cmp $10, %r10d
+    jne fail
+    xor %edi, %edi
+    mov $60, %eax
+    syscall
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {width * (target + 1) + change}
+scores:
+    {f".skip {width * (target + 1)}" if split else ""}
+""")
+        n = len(body)
+        activity = check_modes(args, name, binary, 4096 + 2 * n + 4 * split + 7)["activity"]
+        expected = (16 * 128 + n // 2) // n if kind in ("record", "record-add", "split") else 0
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+
 def check_row_recurrence(args, root):
     # A multiply and a column offset lead to a single read. Split
     # the loop with a carry check, or close it with a direct edge.
@@ -4357,6 +4448,7 @@ def main():
         check_constant_rows(args, Path(tmp))
         check_copied_rows(args, Path(tmp))
         check_record_rows(args, Path(tmp))
+        check_carried_table_rows(args, Path(tmp))
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))

@@ -4459,7 +4459,8 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
 }
 
 SCALAR static inline bool record_read(uint32_t flow) {
-  return (flow & RECORD_KIND) == RECORD_PAIR || (flow & RECORD_KIND) == RECORD_SPILL;
+  unsigned kind = flow & RECORD_KIND;
+  return kind == RECORD_PAIR || kind == RECORD_SPILL || kind == RECORD_DIRECT;
 }
 
 /* The first successor selects a register by a whole-register copy or
@@ -4474,6 +4475,32 @@ SCALAR static void follow_record(thread_data_t *d, const activity_site_t *site,
   if (sampled_reg(d, (p->copy >> RECORD_TABLE) & 15) != p->row_base)
     return;
   uint32_t flow = fp_boundary(d);
+  if ((p->copy & RECORD_KIND) == RECORD_DIRECT) {
+    uint64_t next = sampled_reg(d, row);
+    unsigned back = (p->copy >> RECORD_AUX) & 63;
+    if (next > UINT32_MAX || (p->gap && next != p->target))
+      return;
+    if (pc != site->pc) {
+      /* Only two read-only comparisons may interrupt the back edge.
+       * The register carrying the new row survives both. */
+      unsigned role = checked_role(desc, boundary_entry(d) >> 32);
+      ptr_uint_t gap = (ptr_uint_t)site->pc - (ptr_uint_t)pc;
+      if (back && p->gap < 4 && (!p->gap ? gap == back : gap < back) &&
+          desc == (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2) &&
+          (role == LOCALITY_CHECK || role == LOCALITY_CHECK_LONG) && flow == FP_GUARD) {
+        p->target = next;
+        p->gap += 2;
+        p->site.pc = site->pc;
+      }
+      return;
+    }
+    if ((back && !p->gap) || flow != p->copy ||
+        !matching_site(site, pc, desc, boundary_reads(d)))
+      return;
+    p->target = next * p->row_bytes;
+    add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
+    return;
+  }
   if (!p->gap) {
     if (sampled_reg(d, (p->copy >> 4) & 15) >= p->row_bytes / 8 || !(desc & 255))
       return;
@@ -7769,6 +7796,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   auxiliary = feedback_flow(ctx, bb, first_pc, desc, loads, auxiliary, &element);
   if (!element)
     auxiliary = record_flow(ctx, bb, first_pc, desc, loads, auxiliary);
+  if (!auxiliary && !element)
+    auxiliary = table_loop(bb, first_pc, desc, loads);
   if (element && !save) {
     reg_id_t index = opnd_get_index(instr_get_src(element, 0));
     instrlist_meta_preinsert(bb, element, INSTR_CREATE_mov_st(

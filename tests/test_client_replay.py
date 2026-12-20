@@ -9835,6 +9835,8 @@ static uint32_t decode_record(void *ctx, byte *start, byte *end) {
     assert(record_flow(ctx, bb, start, desc, word, ROW_READ) == ROW_READ);
     assert(record_flow(ctx, bb, start, desc & ~ACT_BRANCH, word, prior) == prior);
     uint32_t tagged = record_flow(ctx, bb, start, desc, word, prior);
+    if (!tagged)
+        tagged = table_loop(bb, start, desc, word);
     instrlist_clear_and_destroy(ctx, bb);
     return tagged;
 }
@@ -9923,6 +9925,80 @@ static void check_record_returns(byte *routine) {
             unsigned cycles = mode == MATCH ? 128 : mode == BELOW ? 64 : 0;
             assert(d.activity.sum.load_delay_x4 == load_charge(cycles, 8));
         }
+    }
+}
+
+static void check_table_loop_shapes(void *ctx) {
+    /* Both table addresses combine the same shifted row and bounded
+     * selector. Only the first load feeds the row through a register
+     * copy after the independent score sum and two stack spills. */
+    byte code[] = {
+        0x45, 0x89, 0xf1, 0x41, 0xc1, 0xe9, 30,       /* mov r9d,r14d; shr r9d,30 */
+        0x48, 0xc1, 0xe2, 4, 0x4e, 0x8d, 0x14, 0x2a,  /* shl rdx,4; lea r10,[rdx+r13] */
+        0x41, 0xc1, 0xe1, 2, 0x47, 0x8b, 0x14, 0x11,  /* shl r9d,2; mov r10d,[r9+r10] */
+        0x48, 1, 0xda, 0x41, 0x8b, 0x14, 0x11,          /* add rdx,rbx; mov edx,[r9+rdx] */
+        0x48, 1, 0xd7, 0x48, 0x89, 0x7c, 0x24, 0x30, 0x4c, 0x89, 0x54, 0x24, 0x40,
+        0x4c, 0x89, 0xd2, 0x41, 0xff, 0xcc, 0x75, 0xbb  /* mov rdx,r10; dec r12d; jne guard */
+    };
+    uint32_t tag = RECORD_DIRECT | (18u << RECORD_AUX) | (1u << RECORD_SHIFT) |
+                   (13u << RECORD_TABLE) | (2u << RECORD_ROW);
+    assert(decode_record(ctx, code, code + sizeof(code)) == tag);
+    /* A mask provides the same column limit as an unsigned shift. */
+    code[4] = 0x83;
+    code[5] = 0xe1;
+    code[6] = 3;
+    assert(decode_record(ctx, code, code + sizeof(code)) == tag);
+    code[6] = 4;
+    assert(!decode_record(ctx, code, code + sizeof(code)));
+    code[6] = 3;
+    code[18] = 3; /* column scaling too wide */
+    assert(!decode_record(ctx, code, code + sizeof(code)));
+    code[18] = 2;
+    code[7] = 0x40; /* truncate the row while shifting */
+    assert(!decode_record(ctx, code, code + sizeof(code)));
+    code[7] = 0x48;
+    code[45] = 0xda; /* copy R11 instead of R10 */
+    assert(!decode_record(ctx, code, code + sizeof(code)));
+    code[45] = 0xd2;
+    code[50] = 1; /* forward target */
+    assert(!decode_record(ctx, code, code + sizeof(code)));
+}
+
+static void check_table_loop_returns(byte *routine) {
+    const uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS;
+    const uint32_t test = ACT_TARGET | LOCALITY_CHECK | ((ACT_TARGET_BIAS + 80u) << ACT_BASE);
+    enum { MATCH, WRONG_ENTRY, LOST_BASE, LOST_ROW, WRONG_TEST, COPY, THIRD, RESAMPLE, RETRY };
+    for (int mode = MATCH; mode <= RETRY; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        top[-4] = 1;      /* RDX */
+        top[-14] = 4096;  /* R13 */
+        uint32_t tag = RECORD_DIRECT | (18u << RECORD_AUX) | (1u << RECORD_SHIFT) |
+                       (13u << RECORD_TABLE) | (2u << RECORD_ROW);
+        slots[RAW_TLS_FLOW] = (uint64_t)tag << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (UINT64_C(2) << 32) | (branch | 14);
+        tls_callback(&d, (int)(branch | 14), 14, ENTRY_PC);
+        assert(d.activity.link.site.pc && !d.activity.sum.load_delay_x4);
+        top[-4] += 1u << 18;
+        slots[RAW_TLS_FLOW] = (uint64_t)FP_GUARD << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = ((uint64_t)test << 32) | (branch | 2);
+        follow_link(&d, ENTRY_PC - 18 + (mode == WRONG_ENTRY), branch | 2, false);
+        if (mode == LOST_BASE) top[-14] += UINT64_C(1) << 32;
+        if (mode == LOST_ROW) top[-4]++;
+        if (mode == WRONG_TEST) slots[RAW_TLS_FLOW] = 0;
+        if (mode == COPY) slots[RAW_TLS_BOUNDARY_COUNT] |= UINT64_C(8) << 32;
+        if (d.activity.link.site.pc) follow_link(&d, ENTRY_PC - 9, branch | 2, false);
+        if (mode == THIRD) follow_link(&d, ENTRY_PC - 3, branch | 2, false);
+        assert(!d.activity.sum.load_delay_x4);
+        if (mode == RETRY) d.restart_pc = ENTRY_PC;
+        slots[RAW_TLS_FLOW] = (uint64_t)tag << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (UINT64_C(2) << 32) | (branch | 14);
+        if (d.activity.link.site.pc) follow_link(&d, ENTRY_PC, branch | 14, mode == RESAMPLE);
+        assert(!d.activity.link.site.pc && !d.replay_error && d.activity.sum.blocks == 1);
+        assert(d.activity.sum.load_delay_x4 == (mode == MATCH ? load_charge(128, 14) : 0));
     }
 }
 
@@ -12658,6 +12734,8 @@ static void check_tls_live_entries(void *ctx) {
     check_feedback_reads(routine);
     check_record_shapes(ctx);
     check_record_returns(routine);
+    check_table_loop_shapes(ctx);
+    check_table_loop_returns(routine);
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();
