@@ -60,18 +60,21 @@ def registered(selected):
     return specs
 
 
-def main():
-    args = replay.arguments(__doc__, register=False)
-    selected = selection()
+def capture(args, selected):
     specs = registered(selected)
     if args.prepare:
         replay.prepare(args.prepare, selected["grids"])
         rows = replay.requests(args.prepare, selected["grids"])
         require(rows == [dict(case=s["case"], fixed=list(s["fixed"].values())) for s in specs],
                 "different original packet or deadline")
-        print(PLAN_SHA256)
+        print(model.fingerprint(selected))
     else:
         replay.check_capture(args, selected, specs)
+
+
+def main():
+    args = replay.arguments(__doc__, register=False)
+    capture(args, selection())
 
 
 if __name__ == "__main__":
