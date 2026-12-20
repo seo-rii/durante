@@ -4000,7 +4000,12 @@ SCALAR static unsigned link_cycles(activity_state_t *s, bool line_history) {
     return 0;
   unsigned cost = dist >= 32768 ? 4 * index_cycles(dist) : dist >= 4096 ? 16 : 8;
   if (!cold) {
-    unsigned cap = nearby || p->row_bytes ? 4 : 16;
+    /* Rows are offsets, not absolute addresses. A recent origin
+     * and a successor in the same 4 KiB band need no extra delay.
+     * A hit in just the longer history can still be a long walk. */
+    if (p->row_bytes && nearby && (p->origin >> 12) == (p->target >> 12))
+      return 0;
+    unsigned cap = nearby ? 4 : 16;
     return cost < cap ? cost : cap;
   }
   /* Two distant allocations may each be small. Require movement

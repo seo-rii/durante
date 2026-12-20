@@ -9574,6 +9574,42 @@ static unsigned visit_row(activity_state_t *s, const activity_site_t *site, uint
     return row_delay(s, site, s->sum.blocks * 8192);
 }
 
+static void check_link_reuse(void) {
+    for (unsigned row = 0; row <= 1; ++row) {
+        activity_tables_t tables = {0};
+        activity_state_t s = {.tables = &tables, .link = {.row_bytes = row, .row_base = 63}};
+        /* Use a different line each time. Row offsets are relative to
+         * the table, even if the base is unaligned. Ordinary pointers
+         * track the target instead and reach a cold page at 4096. */
+        s.link.target = 512;
+        assert(link_cycles(&s, false) == 8);
+        s.link.origin = 128;
+        s.link.target = 4095;
+        assert(link_cycles(&s, false) == (row ? 0 : 4));
+        s.link.origin = 256;
+        s.link.target = 4096;
+        assert(link_cycles(&s, false) == (row ? 4 : 8));
+
+        /* Evict page zero only from the smaller history. The first
+         * return keeps a short hop's cost or caps a long hop at 16.
+         * The next line has a nearby hit in both histories. */
+        for (unsigned far = 0; far <= 1; ++far) {
+            for (unsigned i = 1; i <= REGION_WAYS; ++i) {
+                s.link.origin = (far * REGION_WAYS + i) * NEAR_SETS * 4096;
+                s.link.target = s.link.origin + 128;
+                assert(link_cycles(&s, false) == 8);
+            }
+            unsigned distance = far ? 32768 : 128;
+            s.link.origin = row ? 0 : distance;
+            s.link.target = row ? distance : 0;
+            assert(link_cycles(&s, false) == (far ? 16 : 8));
+            s.link.origin += 128;
+            s.link.target += 128;
+            assert(link_cycles(&s, false) == (row && !far ? 0 : 4));
+        }
+    }
+}
+
 static void check_row_delay(void) {
     const uint64_t mib = UINT64_C(1) << 20;
     const activity_site_t site = {ENTRY_PC, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8,
@@ -12728,6 +12764,7 @@ static void check_tls_live_entries(void *ctx) {
     check_fixed_rows(ctx);
     check_copied_rows(ctx, routine);
     check_row_progress(routine);
+    check_link_reuse();
     check_row_delay();
     check_band_progress();
     check_feedback_shapes(ctx);
