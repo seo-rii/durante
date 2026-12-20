@@ -7,6 +7,24 @@ from collect import Invalid
 
 
 class SlotPanel(TestCase):
+    def test_local_references_surround_both_orders_of_the_two_clients(self):
+        frozen, specs = panel.model.read_model(), panel.cases()
+        hosts = set()
+        for cpu in panel.PANEL.cpus:
+            data = panel.read(cpu)
+            hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+            runs = panel.entry.checked(data, cpu, specs, frozen, panel.PANEL)
+            self.assertEqual(len(runs), 40)
+            self.assertEqual(len(data["rows"]), 480)
+        self.assertEqual(len(hosts), 1)
+        a, b = (list(panel.entry.schedule(specs, cpu, panel.PANEL)) for cpu in panel.PANEL.cpus)
+        orders = {("base", "plus", "plus", "base"), ("plus", "base", "base", "plus")}
+        for (left, first), (right, second) in zip(a, reversed(b), strict=True):
+            self.assertEqual(left, right)
+            self.assertEqual({first[4:8], second[4:8]}, orders)
+            for order in (first, second):
+                self.assertEqual(order[:4] + order[8:], ("native",) * 8)
+
     def test_layout_is_independent_of_registered_history(self):
         self.assertEqual(panel.registrations(), dict(previous_cases=2266, cases=40, binaries=4, inputs=10))
         self.assertEqual(panel.PANEL.clients, panel.trial_final_rows.CLIENTS)

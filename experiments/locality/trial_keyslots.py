@@ -10,7 +10,10 @@ from collect import require
 PANEL = replace(row_origins.PANEL, clients=trial_final_rows.CLIENTS, cpus=(1, 3),
                 prepare=partial(trial_feedback.prepare, group="keyslots", study=keyslots),
                 registration="d811ba0c6945647e71477a268750567cc537297ff889d905ef7ab41e6b7af74c")
-PINS = {}
+PINS = {
+    1: "89b33de893b4f6824ad8d0fbe8ec0df268c33a56771ad18df3bead0e8ac8a7d1",
+    3: "8d17ce7b39da4bbc18495ccdde841da48b7fec04cfcfd70b868a4ad15ea867a6",
+}
 
 
 def cases():
