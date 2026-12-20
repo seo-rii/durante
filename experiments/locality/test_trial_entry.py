@@ -89,18 +89,34 @@ class Entry(TestCase):
         spec = dict(name="problem/case", binary="binary", stdin="input", stdout="answer")
         request = dict(problem="problem", label="case", binary_sha256="binary",
                        input_sha256="input", expected_sha256="answer")
-        group = dict(observed={("problem", "case"): [dict(target_x2=110), dict(target_x2=150)]},
-                     specs=[request], cells={(0, 8): {}})
-        with patch.object(entry.trial_prospective, "measurements", return_value=({"x": group}, {}, {})), \
-                patch.object(entry.trial_submissions, "reference", return_value=None):
+        a, b = entry.votes.AC, entry.votes.TLE
+        group = dict(finishes={("problem", "case"): [[99, 50, 60], [300, 70, 80]]},
+                     panels={"problem": {}}, specs=[request],
+                     cells={(0, 8): {"cpu0": [a, a, b], "cpu2": [a, b, b]},
+                            (0, 16): {"cpu0": [b, a, a], "cpu2": [b, a, a]}})
+        with patch.object(entry, "native_groups", return_value=[group]):
             limits, times = entry.references([spec])
-            self.assertEqual(limits, {("problem/case", 8): None})
+            self.assertEqual(limits, {("problem/case", 8): None, ("problem/case", 16): a})
             self.assertEqual(times, {"problem/case": 260})
-            with self.assertRaises(Invalid):
-                entry.references([dict(spec, stdin="other")])
+            for bad in ([], [spec, spec], [dict(spec, stdin="other")], [dict(spec, stdout="other")]):
+                with self.assertRaises(Invalid):
+                    entry.references(bad)
+            with self.assertRaisesRegex(Invalid, "repeated problem"):
+                entry.references([spec], groups=[group, group])
+            with self.assertRaisesRegex(Invalid, "different native timings"):
+                entry.references([spec], groups=[dict(group, finishes={("problem", "case"): [[1], [2]]})])
             group["cells"].clear()
             with self.assertRaises(Invalid):
                 entry.references([spec])
+
+    def test_all_native_targets_match_the_frozen_replay(self):
+        with patch.object(entry.trial_prospective, "measurements", side_effect=AssertionError):
+            limits, times = entry.references(self.specs)
+        self.assertEqual((len(times), len(limits)), (1804, 14432))
+        self.assertEqual(sum(v is None for v in limits.values()), 418)
+        payload = dict(limits=[[name, ms, value] for (name, ms), value in sorted(limits.items())], times=times)
+        self.assertEqual(model.fingerprint(payload),
+                         "51797ae37a1cf50c1a21d20a46172cff204299c06f06ba3fc528d36247949295")
 
     def test_ratios_charge_both_runs_and_weight_quantiles_by_case(self):
         def group(a, b):

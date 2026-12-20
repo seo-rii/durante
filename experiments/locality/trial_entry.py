@@ -10,9 +10,9 @@ from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
 
-from . import (benchmark, default_model as model, device_votes as votes, revision, trial_counters,
-               trial_dispatch, trial_meter, trial_prospective, trial_rows, trial_run,
-               trial_submissions, worker_clock)
+from . import (benchmark, default_model as model, device_votes as votes, phase_summary, revision,
+               trial_counters, trial_dispatch, trial_limits, trial_meter, trial_prospective, trial_rows,
+               trial_run, trial_startup, trial_submissions, trial_v15r1, trial_worker, worker_clock)
 from collect import require, uint
 
 CPUS = (0, 3)
@@ -231,25 +231,51 @@ def summarize(groups, *, screen_problems=SCREEN):
                 between=differences(between), within=differences(within))
 
 
-def references(specs):
+def native_groups():
+    """Read only the worker receipts that supply native votes and times."""
+    # The two latest batches used the v15r1 server. Keep its exact
+    # packet checks and reject duplicate receipts across both batches.
+    keys = trial_v15r1.PROSPECTIVE[0], trial_v15r1.LATER[0]
+    runs = {k: [] for k in keys}
+    for key, _, data, _ in trial_v15r1.captures(keys):
+        runs[key].append(data)
+    for key, captures in runs.items():
+        batch = trial_v15r1.TRANSFERS[key]
+        specs = trial_limits.registered(batch)
+        yield dict(specs=specs, panels=batch.studies, cells=trial_limits.collect_votes(captures),
+                   finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+    # Older votes use the original server and each batch's own grid.
+    for batch in phase_summary.HISTORY.values():
+        specs = trial_limits.registered(batch)
+        captures = [trial_limits.read(cpu, batch) for cpu in trial_worker.CPUS]
+        cells = trial_limits.vote_cells(captures, specs, deadlines=batch.deadlines)
+        yield dict(specs=specs, panels=batch.studies, cells=cells,
+                   finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+
+
+def references(specs, *, groups=None):
     """Use the same four later native votes for every client, CPU and repetition."""
     index = {s["name"]: s for s in specs}
-    groups, _, _ = trial_prospective.measurements(history=True)
+    require(len(index) == len(specs), "duplicate diagnostic input")
+    groups = list(native_groups() if groups is None else groups)
+    trial_startup.disjoint(groups)
     limits, times = {}, {}
-    for group in groups.values():
-        for (problem, label), pair in group["observed"].items():
+    for group in groups:
+        for (problem, label), pair in group["finishes"].items():
             name = problem + "/" + label
-            require(name not in times and len(pair) == 2, "different native timings")
-            times[name] = sum(row["target_x2"] for row in pair)
+            require(name not in times and len(pair) == 2 and all(len(run) == 3 for run in pair),
+                    "different native timings")
+            times[name] = sum(t for run in pair for t in run[1:])
         for (i, ms), cell in group["cells"].items():
             request = group["specs"][i]
             name = request["problem"] + "/" + request["label"]
+            require(name in index, "missing diagnostic input")
             spec = index[name]
             require((spec["binary"], spec["stdin"], spec["stdout"]) ==
                     (request["binary_sha256"], request["input_sha256"], request["expected_sha256"])
                     and (name, ms) not in limits, "different or duplicate worker case")
             limits[name, ms] = trial_submissions.reference([cell])
-    require({name for name, _ in limits} == times.keys(), "different native cases")
+    require(times and {name for name, _ in limits} == times.keys(), "different native cases")
     return limits, times
 
 
