@@ -22,7 +22,10 @@ def prepare(root):
 
 PANEL = replace(row_origins.PANEL, clients=previous.CLIENTS, prepare=prepare,
                 registration="3afac0e29e167cb1737c8f3c204bb120e57366e0738d9e10150441e6bdf94ae1")
-PINS = {}
+PINS = {
+    1: "a3969e270d968439c678ba988bc9e30da4aa520504f73232462e7dee104d6012",
+    2: "7243c1aac09fa229d6ea8e52ba7c109db44c8e19b2b5d614d74068be411d576f",
+}
 
 
 def cases():

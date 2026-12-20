@@ -7,6 +7,20 @@ from collect import Invalid
 
 
 class ChangePanel(TestCase):
+    def test_checked_timing_archives_use_the_same_inputs_and_hosts(self):
+        frozen, specs = panel.model.read_model(), panel.cases()
+        hosts = set()
+        for cpu in panel.PANEL.cpus:
+            data = panel.read(cpu)
+            hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+            runs = panel.entry.checked(data, cpu, specs, frozen, panel.PANEL)
+            self.assertEqual(len(runs), 72)
+            self.assertEqual(len(data["rows"]), 864)
+        self.assertEqual(len(hosts), 1)
+        for invalid in (True, 1.0, 0, 3):
+            with self.subTest(cpu=invalid), self.assertRaisesRegex(Invalid, "CPU"):
+                panel.read(invalid)
+
     def test_registration_and_counterbalanced_order(self):
         counts = panel.registrations()
         self.assertGreater(counts["previous_cases"], 1900)
