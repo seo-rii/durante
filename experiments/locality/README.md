@@ -9,7 +9,14 @@ under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
-**Keep native judging enabled.** On [three additional problems](CHANGE_PRESSURE.md)
+**Keep native judging enabled.** Over the [71-problem worker comparison](JUDGE_GRID.md)
+the installed v15r1 worker estimate got 2,092 of 2,186 settled
+submission limits right. It missed 85 timeouts and added nine.
+On the 16 problems added after fitting the clock it missed 47
+timeouts and added two among 488 settled decisions. Metering the
+full set used 6.04 times the native CPU time.
+
+On [three additional problems](CHANGE_PRESSURE.md)
 the default v15r1 clock missed seven timeouts on 93 settled
 submission limits. A fixed correction for nonperiodic branch changes
 recovered one. Among 110 suspected errors at
@@ -29,8 +36,11 @@ verdicts at 16 ms. Even a new formula using every reported field
 would have to give both inputs the same verdict. A [motion sample
 at the next branch](PAIRED_UPDATES.md#results) distinguished these
 inputs. It missed all nine of the same submission timeouts on
-two further problems. See also the [branch cost](WINDOW_SPEED.md)
-and [compiler and block scan comparisons](TRANSLATION_SPEED.md).
+two further problems. Including [integer memory operands](INTEGER_OPERANDS.md#results)
+fixed six of those nine but missed the same eight timeouts as the
+installed client on two new problems. The [offline comparison](INTEGER_OPERANDS.md#replay)
+shows every input, vote and timing. See also the [branch cost](WINDOW_SPEED.md)
+and [compiler, block scan and callback comparisons](TRANSLATION_SPEED.md).
 
 For **local Aonohako grading**, start with the
 [installed v15r1 comparison](V15R1.md). It uses the Dispatch sampler
