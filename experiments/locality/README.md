@@ -36,6 +36,11 @@ copy restores the order of the Rust trie's narrow and wide inputs.
 Both clients still miss the 64 ms timeout. The worker installation
 remains unchanged.
 
+The [block entry comparison](ENTRY.md) tested a shorter counter
+sequence on 64 problems. Both direct clients produced the same first
+decisions on 14,014 settled worker deadlines per CPU. Total CPU time
+rose by 0.21%, so the proposed change remains an experimental patch.
+
 These commands create standalone Korean viewers from the local
 archives. The first two compare both clocks on the same first worker
 report. The third does this for the direct Dispatch client. The
