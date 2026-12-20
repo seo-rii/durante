@@ -58,11 +58,16 @@ def cases(key):
     return previous.cases(key)
 
 
-def registrations():
+def earlier_cases():
+    """All registered binaries and input streams preceding the compute trial."""
     old = [s for k in earlier.PANELS for s in earlier.cases(k)]
     for key in ("xornearest", "changes", "keyslots", "updates", "operands"):
         old.extend(cases(key))
-    return changes.distinct(cases("compute"), old)
+    return old
+
+
+def registrations():
+    return changes.distinct(cases("compute"), earlier_cases())
 
 
 if __name__ == "__main__":
