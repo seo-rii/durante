@@ -3859,9 +3859,10 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         DR_REG_R12, DR_REG_R13, DR_REG_R14, DR_REG_R15};
     static byte stack[4096] __attribute__((aligned(16)));
     machine_t in = {.flags = MACHINE_FLAGS}, out;
-    for (int i = 0; i < 15; ++i)
-        in.gpr[i] = UINT64_C(0x123400000000) + i * 8192;
     for (int i = 0; i < 15; ++i) {
+        /* Vary low bits too, so a stale frame or page-only sample cannot pass. */
+        for (int j = 0; j < 15; ++j)
+            in.gpr[j] = UINT64_C(0x123400000001) + j * 8193 + i * 16;
         bool dead = i & 1;
         app_pc pc = (app_pc)((ptr_uint_t)ENTRY_PC + (i + 1) * UINT64_C(0x100000010));
         instrlist_t *bb = instrlist_create(ctx);
@@ -3907,6 +3908,11 @@ static void check_activity_entries(void *ctx, byte *routine, byte *code) {
         assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
         assert(!memcmp(in.gpr, out.gpr, sizeof(in.gpr)) && out.rsp == (reg_t)(stack + sizeof(stack)));
         assert(!((out.flags ^ in.flags) & (dead ? 0x40400 : MACHINE_FLAGS))); /* DF, AC always live. */
+        /* The return target takes RCX in the private frame. Its application value lives in TLS. */
+        assert(slots[RAW_TLS_SPILL_RCX] == in.gpr[2]);
+        for (int j = 0; j < 15; ++j)
+            assert(sampled_reg(&d, regs[j] - DR_REG_RAX) == in.gpr[j]);
+        assert(sampled_reg(&d, DR_REG_RSP - DR_REG_RAX) == 0);
         assert(slots[RAW_TLS_BOUNDARY_COUNT] == ((uint64_t)expected_reads << 32 | desc));
         assert(slots[RAW_TLS_BOUNDARY_PC] == (reg_t)pc && d.activity.sum.pressure_x128 == 77);
         assert(d.instructions == 5 && d.activity.pending == pc && live_room(&d) < 0);
