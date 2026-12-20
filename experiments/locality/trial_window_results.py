@@ -94,7 +94,7 @@ def endpoint(ms, target, installed, actual):
     return "mixed" if actual is None else "confirmed" if expected == actual else "refuted"
 
 
-def examine(selection, specs, data, votes, controls, *, runs=1):
+def examine(selection, specs, data, votes, controls, *, runs=1, clients=CLIENTS):
     """All four builds share a grid. Mark only the selected limit for each target."""
     builds = defaultdict(list)
     for spec in specs:
@@ -102,13 +102,15 @@ def examine(selection, specs, data, votes, controls, *, runs=1):
         require(list(spec["fixed"]) == selection["grids"][problem], "different window grid")
         builds[problem + "/" + build].append(spec["case"])
     estimates = dict(data["readings"], **{k + "_adjusted": v for k, v in data["changed"].items()})
+    require(estimates.keys() == set(clients) and len(estimates) == len(clients) and "installed" in estimates,
+            "different window clients")
     verdicts = {k: [] for k in ("targeted", "others", "controls")}
     targets, rows = {}, []
     for program, names in sorted(builds.items()):
         problem = program.split("/", 1)[0]
         grid = selection["grids"][problem]
         target = selection["targets"].get(program)
-        peaks = {arm: list(map(max, zip(*(estimates[arm][n] for n in names), strict=True))) for arm in CLIENTS}
+        peaks = {arm: list(map(max, zip(*(estimates[arm][n] for n in names), strict=True))) for arm in clients}
         for ms in grid:
             cells = [votes[n, ms] for n in names]
             actual = trial_submissions.reference(cells)
