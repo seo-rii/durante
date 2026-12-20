@@ -1,4 +1,5 @@
 """Can one ordinary installed run predict native judging over the original limits?"""
+import argparse
 import json
 
 from . import (default_model as model, trial_candidate, trial_change_ratios, trial_client_comparison as comparison,
@@ -10,6 +11,7 @@ CLOCKS = ("raw", "worker")
 # Freeze the 71-problem comparison and its follow-up selection together.
 SCHEDULES = (worker.LATER, worker.PROSPECTIVE, worker.BRANCHES, worker.XOR,
              worker.CHANGES, worker.KEYSLOTS, worker.UPDATES, worker.OPERANDS)
+EXTENDED = (*SCHEDULES, worker.COMPUTE, worker.REUSE)
 
 
 def collect(groups):
@@ -66,11 +68,12 @@ def summarize(data, problems):
                 native_cpu_ns=native, installed_cpu_ns=cost, mean_over_native=cost / native)
 
 
-def score():
-    groups, cost, _ = trial_candidate.acquire(model.read_model(), SCHEDULES)
+def score(*, extended=False):
+    schedules = EXTENDED if extended else SCHEDULES
+    groups, cost, _ = trial_candidate.acquire(model.read_model(), schedules)
     data = collect(groups)
     all_problems = set(data["batches"])
-    later_batches = {name for _, name in SCHEDULES}
+    later_batches = {name for _, name in schedules}
     later = {p for p, batch in data["batches"].items() if batch in later_batches}
     calibration = all_problems - later
     full = summarize(data, all_problems)
@@ -85,4 +88,6 @@ def score():
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(), indent=2, allow_nan=False))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--extended", action="store_true", help="include all 75 problems at their original limits")
+    print(json.dumps(score(extended=parser.parse_args().extended), indent=2, allow_nan=False))
