@@ -4,7 +4,8 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from . import (branch_layout, default_model as model, keyslots, linehaul, revision, roomkeys, suffixorder,
+from . import (branch_layout, credits, default_model as model, keyslots, linehaul, rainfall, revision,
+               roomkeys, suffixorder,
                trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock, xornearest)
@@ -17,6 +18,7 @@ BRANCHES = ("branches-native", "branches")
 XOR = ("xornearest-native", "xornearest")
 CHANGES = ("changes-native", "changes")
 KEYSLOTS = ("keyslots-native", "keyslots")
+UPDATES = ("updates-native", "updates")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
@@ -29,13 +31,17 @@ CHANGE_SET = limits.Batch("changes", (linehaul, suffixorder, roomkeys),
                           "855eba61f276e92b273b9ca34f2fce3d52e83ab63cf1c53ab14ee25f4229ac22", {})
 SLOT_SET = limits.Batch("keyslots", (keyslots,), {"keyslots": keyslots.STUDY},
                         "235f7f72f56551966235c80e18de9038901f21b63e6b20e6b674d8cc814864f3", {})
+UPDATE_SET = limits.Batch("updates", (rainfall, credits), {"rainfall": rainfall.STUDY, "credits": credits.STUDY},
+                          "fef2151c11e5813c2fee02c426fdbc5ae561ad59aeffd579945648b3487216b2", {})
 PAIRS = ((LATER, package.BATCH), (PROSPECTIVE, FRESH), (BRANCHES, LAYOUTS),
-         (XOR, NEAREST), (CHANGES, CHANGE_SET), (KEYSLOTS, SLOT_SET))
+         (XOR, NEAREST), (CHANGES, CHANGE_SET), (KEYSLOTS, SLOT_SET), (UPDATES, UPDATE_SET))
 TRANSFERS = {key: batch for names, batch in PAIRS for key in names}
 NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
+    "updates-native": {},
+    "updates": {},
     "keyslots-native": {
         0: "8dab8552d2fe0c5935de8e9cf680ac92b2c5b920627dfe8b9fc47b4bfb93f626",
         2: "fc390ef5b0be39b33ca9c73ce103e27429e10a240f33fcd29882045a9a282ccd",

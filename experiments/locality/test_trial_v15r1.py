@@ -10,9 +10,24 @@ from collect import Invalid
 
 
 class WorkerCapture(TestCase):
-    def test_key_slots_keep_all_original_schedules_and_registration_counts(self):
+    def test_update_transfer_preserves_all_earlier_schedules(self):
         self.assertEqual(study.GROUPS, (*study.ORIGINAL, *study.PROSPECTIVE, *study.BRANCHES,
-                                       *study.XOR, *study.CHANGES, *study.KEYSLOTS))
+                                       *study.XOR, *study.CHANGES, *study.KEYSLOTS, *study.UPDATES))
+        native, metered = study.UPDATES
+        self.assertIn(native, study.NATIVE)
+        self.assertNotIn(metered, study.NATIVE)
+        rows = study.packets(native)
+        self.assertEqual(study.packets(metered), rows)
+        self.assertEqual(len(rows), 64)
+        self.assertEqual({r["problem"] for r in rows}, {"rainfall", "credits"})
+        self.assertEqual(len({r["binary_sha256"] for r in rows}), 8)
+        self.assertEqual(len({r["input_sha256"] for r in rows}), 16)
+        self.assertEqual(len({digest for r in rows for digest in r["fixed"]}), 512)
+        for cpu in (0, 2):
+            self.assertEqual(study.schedule(native, cpu), rows)
+            self.assertEqual(study.schedule(metered, cpu), installed.alternating(cpu, rows))
+
+    def test_key_slots_keep_all_original_schedules_and_registration_counts(self):
         native, metered = study.KEYSLOTS
         self.assertIn(native, study.NATIVE)
         self.assertNotIn(metered, study.NATIVE)
