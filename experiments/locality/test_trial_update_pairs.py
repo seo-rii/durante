@@ -7,6 +7,25 @@ from collect import Invalid
 
 
 class UpdatePairs(TestCase):
+    def test_registered_readings_preserve_launch_order_and_client_identity(self):
+        frozen = model.read_model()
+        hosts = set()
+        for key in (*study.DEVELOPMENT, "updates"):
+            specs, panel = study.cases(key), study.PANELS[key]
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+                runs = study.entry.checked(data, cpu, specs, frozen, panel)
+                self.assertEqual(len(data["rows"]), 12 * len(specs))
+                self.assertEqual(runs.keys(), {s["name"] for s in specs})
+                self.assertTrue(all(len(arms["native"]) == 8 for arms in runs.values()))
+        self.assertEqual(len(hosts), 1)
+        with self.assertRaisesRegex(Invalid, "protocol"):
+            study.entry.checked(study.read("motion", 0), 0, study.cases("address"), frozen, study.PANELS["address"])
+        for bad in (True, 2, 3.0):
+            with self.subTest(cpu=bad), self.assertRaises(Invalid):
+                study.read("updates", bad)
+
     def test_frozen_inputs_and_client_roles(self):
         self.assertEqual(study.registrations(), dict(previous_cases=2306, cases=64, binaries=8, inputs=16))
         sizes = dict(paired=1964, branches=24, xornearest=24, changes=72, address=40, motion=40, updates=64)
