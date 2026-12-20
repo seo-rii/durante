@@ -52,6 +52,7 @@ def decisions(items):
     """Compare the first run on each CPU and separately count unanimous four-run changes."""
     first = {k: [[], []] for k in ("native", *CLIENTS)}
     full = {k: [0] * 5 for k in CLIENTS}
+    errors = {k: defaultdict(lambda: dict(missed_timeouts=0, false_timeouts=0)) for k in CLIENTS}
     changes = {k: dict(corrected=[], regressed=[]) for k in ("installed", "base")}
     split = 0
     for ident, ms, cells, peaks in items:
@@ -70,12 +71,21 @@ def decisions(items):
                 first[arm][i].append((answer, values[2 * i]))
             counts[arm] = values.count(answer)
             full[arm][counts[arm]] += 1
+            if counts[arm] == 0:
+                problem = ident.split("/", 1)[0]
+                kind = "missed_timeouts" if answer == votes.TLE else "false_timeouts"
+                errors[arm][problem][kind] += 1
         for arm, outcomes in changes.items():
             if abs(counts[arm] - counts["plus"]) == 4:
                 key = "corrected" if counts["plus"] == 4 else "regressed"
                 outcomes[key].append(dict(case=ident, ms=ms, native=answer))
+    stable = {
+        arm: dict(problems=len(rows), missed_timeouts=sum(r["missed_timeouts"] for r in rows.values()),
+                  false_timeouts=sum(r["false_timeouts"] for r in rows.values()), by_problem=dict(sorted(rows.items())))
+        for arm, rows in errors.items()
+    }
     return dict(excluded=split, first={k: list(map(votes.tally, v)) for k, v in first.items()},
-                correct_out_of_four=full, changes_to_plus=changes)
+                correct_out_of_four=full, changes_to_plus=changes, stable_errors=stable)
 
 
 def summarize(names, targets, readings, native):

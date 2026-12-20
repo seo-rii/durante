@@ -43,6 +43,27 @@ class ClientComparison(TestCase):
         self.assertEqual(other["submissions"]["excluded"], 1)
         self.assertEqual(other["submissions"]["first"]["plus"][0]["n"], 0)
 
+    def test_stable_errors_need_four_misses_and_count_distinct_problems(self):
+        ms = 4
+        times = dict(installed=[3_000_000] * 4, base=[5_000_000] * 4, plus=[3_000_000, 5_000_000] * 2)
+        result = compare.decisions([
+            ("p/gcc", ms, [cell(votes.TLE)], times),
+            ("p/rust", ms, [cell(votes.TLE)], times),
+            ("q/gcc", ms, [cell(votes.TLE)], times),
+            ("p/other", ms, [cell(votes.AC)], times),
+            ("r/gcc", ms, [cell(votes.TLE, votes.AC)], times),
+        ])
+        self.assertEqual(result["excluded"], 1)
+        stable = result["stable_errors"]
+        self.assertEqual(stable["installed"], dict(
+            problems=2, missed_timeouts=3, false_timeouts=0,
+            by_problem=dict(p=dict(missed_timeouts=2, false_timeouts=0),
+                            q=dict(missed_timeouts=1, false_timeouts=0))))
+        self.assertEqual(stable["base"]["by_problem"], {"p": dict(missed_timeouts=0, false_timeouts=1)})
+        self.assertEqual(stable["plus"], dict(problems=0, missed_timeouts=0, false_timeouts=0, by_problem={}))
+        for arm, row in stable.items():
+            self.assertEqual(row["missed_timeouts"] + row["false_timeouts"], result["correct_out_of_four"][arm][0])
+
     def test_missing_measurements_and_wrong_denominators_fail_closed(self):
         name = "p/build/case"
         times = {name: 4_000_000}
