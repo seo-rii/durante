@@ -1883,6 +1883,94 @@ table:
             raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
 
 
+def check_record_rows(args, root):
+    # Start the first read at sample 4096. The second visit confirms
+    # the hop, before any other sample can contribute a delay. Both
+    # fields use the same selector. Payloads sum to ten only if the
+    # successor was visited, even in the equal-value negative controls.
+    for kind in ("copy", "stack", "reverse", "near", "wrong", "slot", "partial", "narrow",
+                 "reset", "extra", "base", "outside", "latch-read", "atomic"):
+        name = "record-row-" + kind
+        target = 3 if kind == "near" else (1 << 18) + 1
+        stack = kind in ("stack", "slot", "narrow", "latch-read")
+        selector = 2 if kind == "outside" else 1
+        source = "%r12d" if kind == "wrong" else "%r13d"
+        field = "%r13w" if kind == "partial" else "%r13d"
+        spill = "%r13w" if kind == "narrow" else "%r13d"
+        offset = 12 if kind == "slot" else 8
+        change = 16 if kind == "base" else 0
+        loads = [f"mov (%r8,%rcx,8), {field}", "mov 4(%r8,%rcx,8), %r9d"]
+        if kind == "reverse":
+            loads.reverse()
+        guard = f"""
+next:
+    mov {source}, %r8d
+    cmp $1, %ebp
+    jb fail
+"""
+        latch = f"""
+next:
+    mov {offset}(%rsp), %r8d
+    {"cmpl $0, (%r15)" if kind == "latch-read" else "cmp $1, %ebp"}
+    jae read
+"""
+        binary = assemble(root, name, f"""
+    .text
+    .global _start
+_start:
+    sub $16, %rsp
+    lea table(%rip), %r15
+    movl ${target}, {16 + 8 * selector}(%r15)
+    movl $3, {20 + 8 * selector}(%r15)
+    movl $7, {16 * target + change + 8 * selector + 4}(%r15)
+    mov ${target}, %r12d
+    mov ${target ^ 1}, %r13d
+    mov %r13d, 8(%rsp)
+    mov %r12d, 12(%rsp)
+    mov $1, %r8d
+    mov ${selector}, %ecx
+    xor %r10d, %r10d
+    mov $2, %ebp
+    mov $2040, %edx
+pad:
+    dec %edx
+    jnz pad
+    nop
+    jmp read
+    {"" if stack else guard}
+read:
+    shl $4, %r8
+    add %r15, %r8
+    {loads[0]}
+    {"mov 12(%rsp), %edx" if kind == "extra" else ""}
+    {loads[1]}
+    {f"mov {spill}, 8(%rsp)" if stack else ""}
+    {"lock incq 8(%rsp)" if kind == "atomic" else ""}
+    {"mov %r12d, %r13d" if kind == "reset" else ""}
+    {"add $16, %r15" if change else ""}
+    add %r9d, %r10d
+    dec %ebp
+    jnz next
+    cmp $10, %r10d
+    setne %dil
+    movzbl %dil, %edi
+    mov $60, %eax
+    syscall
+    {latch if stack else ""}
+fail:
+    ud2
+    .bss
+    .balign 4096
+table:
+    .skip {16 * target + change + 8 * (selector + 1)}
+""")
+        body = 7 + stack + (kind in ("extra", "reset", "base", "atomic"))
+        activity = check_modes(args, name, binary, 4096 + 2 * body + 3 + 5)["activity"]
+        expected = (16 * 128 + body // 2) // body if kind in ("copy", "stack", "reverse") else 0
+        if activity["load_delay_x4"] != expected:
+            raise ValueError(f"{name} expected {expected} units of load delay, got {activity}")
+
+
 def check_row_recurrence(args, root):
     # A multiply and a column offset lead to a single read. Split
     # the loop with a carry check, or close it with a direct edge.
@@ -4268,6 +4356,7 @@ def main():
         check_row_recurrence(args, Path(tmp))
         check_constant_rows(args, Path(tmp))
         check_copied_rows(args, Path(tmp))
+        check_record_rows(args, Path(tmp))
         check_scatter_delay(args, Path(tmp))
         check_layer_delay(args, Path(tmp))
         check_record_bases(args, Path(tmp))

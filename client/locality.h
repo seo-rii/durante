@@ -1227,6 +1227,194 @@ static uint32_t feedback_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t de
          (back << 8) | (address_reg(index) << 4) | __builtin_ctz(state);
 }
 
+/* A row can contain several records with two 32-bit fields. Retain
+ * the register names of both fields until the next block selects one.
+ * A stack spill instead selects one now and names its four-byte slot.
+ * At the boundary the selector must still be inside this row. */
+enum {
+  RECORD_PAIR = 0x73000000u, RECORD_RELOAD = 0x75000000u, RECORD_SPILL = 0x76000000u,
+  RECORD_KIND = 0xff000000u, RECORD_COPY = REDUCE_GUARD | (1u << 15),
+  RECORD_ROW = 8, RECORD_TABLE = 12, RECORD_SHIFT = 16, RECORD_AUX = 18
+};
+
+static bool record_slot(opnd_t a) {
+  return address_bits(a) == (1u << STREAM_NULL) && opnd_get_base(a) == DR_REG_RSP &&
+         opnd_get_index(a) == DR_REG_NULL && opnd_get_size(a) == OPSZ_4 &&
+         (unsigned)opnd_get_disp(a) <= 252 && !(opnd_get_disp(a) & 3);
+}
+
+/* A register guard must copy directly to the next row. A reload
+ * latch may first adjust counters. It cannot modify the stack.
+ * Keep the exact fallthrough or back edge in both cases. */
+static uint32_t record_latch(void *ctx, instrlist_t *bb, app_pc pc, unsigned n,
+                             uint32_t prior) {
+  instr_t *last = instrlist_last(bb), *test = instr_get_prev(last);
+  if (!test || !instr_is_app(test) || (instr_get_opcode(test) != OP_cmp &&
+      instr_get_opcode(test) != OP_test) || instr_num_dsts(test))
+    return prior;
+  instr_t *move = instr_get_prev(test);
+  if (!move || !instr_is_app(move))
+    return prior;
+  ptr_uint_t target = (ptr_uint_t)opnd_get_pc(instr_get_target(last));
+  if (prior == REDUCE_GUARD) {
+    unsigned copy = locality_copy(move);
+    if (n != 3 || move != instrlist_first(bb) || !copy || !instr_get_app_pc(last))
+      return prior;
+    ptr_uint_t next = (ptr_uint_t)instr_get_app_pc(last) + instr_length(ctx, last);
+    ptr_uint_t gap = next - (ptr_uint_t)pc;
+    if (gap && gap <= 127 && target > next)
+      return RECORD_COPY | (gap << 8) | copy;
+    return prior;
+  }
+  ptr_uint_t back = (ptr_uint_t)pc - target;
+  if (!back || back > 255 || instr_get_opcode(move) != OP_mov_ld ||
+      instr_num_srcs(move) != 1 || instr_num_dsts(move) != 1)
+    return 0;
+  for (int i = 0; i < instr_num_srcs(test); ++i) {
+    opnd_t input = instr_get_src(test, i);
+    if (opnd_is_memory_reference(input) && !record_slot(input) && !fixed_stack_reload(input))
+      return 0;
+  }
+  opnd_t src = instr_get_src(move, 0), dst = instr_get_dst(move, 0);
+  unsigned reg = gpr_bit(dst);
+  if (!reg || reg == (1u << STREAM_NULL) || opnd_get_size(dst) != OPSZ_4 || !record_slot(src))
+    return 0;
+  for (instr_t *in = instrlist_first(bb); in != move; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_reads_memory(in) || instr_writes_memory(in) ||
+        activity_fence(instr_get_opcode(in)))
+      return 0;
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      if (gpr_bit(instr_get_dst(in, j)) == (1u << STREAM_NULL))
+        return 0;
+  }
+  return RECORD_RELOAD | (back << 16) | (opnd_get_disp(src) << 8) | __builtin_ctz(reg);
+}
+
+static unsigned record_field(instr_t *in, reg_id_t *base, reg_id_t *index) {
+  if (!instr_is_app(in) || instr_get_opcode(in) != OP_mov_ld)
+    return 0;
+  reg_id_t reg = scalar_load(in, base, index);
+  if (reg == DR_REG_NULL || opnd_get_size(instr_get_dst(in, 0)) != OPSZ_4)
+    return 0;
+  opnd_t addr = instr_get_src(in, 0);
+  if (*base == *index || *base == DR_REG_NULL || *index == DR_REG_NULL ||
+      *base == DR_REG_RSP || *index == DR_REG_RSP || opnd_get_scale(addr) != 8 ||
+      (opnd_get_disp(addr) && opnd_get_disp(addr) != 4))
+    return 0;
+  return activity_reg_bit(reg);
+}
+
+static uint32_t record_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
+                            uint32_t word, uint32_t prior) {
+  unsigned n = desc & 255;
+  if ((prior && (prior != REDUCE_GUARD || n != 3)) || !pc || n < 3 || n > LOCALITY_MAX_BLOCK ||
+      (desc & (ACT_TAG | ACT_BRANCH)) != (ACT_TAG | ACT_BRANCH))
+    return prior;
+  unsigned kind = word & ~ACT_ADDRESS_MASK;
+  bool pair = n >= 5 && ((word >= 2 && word <= 5) || kind == (ACT_TARGET | 2u));
+  bool latch = n <= 6 && (prior || word == 1 || word == 2 ||
+                           kind == (ACT_TARGET | 1u) || kind == (ACT_TARGET | 2u));
+  if (!pair && !latch)
+    return prior;
+  instr_t *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !opnd_is_pc(instr_get_target(last)))
+    return prior;
+  if (latch) {
+    uint32_t mark = record_latch(ctx, bb, pc, n, prior);
+    if (mark || !pair)
+      return mark;
+  }
+  /* Locate an adjacent pair in either field order. Neither a fixed
+   * stack operand nor a byte comparison can supply an address link. */
+  instr_t *first = instrlist_first(bb), *a = first;
+  reg_id_t ptr = DR_REG_NULL, col = DR_REG_NULL;
+  unsigned x = 0;
+  for (; a != last; a = instr_get_next(a))
+    if ((x = record_field(a, &ptr, &col)))
+      break;
+  if (!x || (x & (activity_reg_bit(ptr) | activity_reg_bit(col))))
+    return 0;
+  instr_t *b = instr_get_next(a);
+  reg_id_t other, index;
+  unsigned y = record_field(b, &other, &index);
+  if (!y || y == x || other != ptr || index != col || y == activity_reg_bit(col) ||
+      opnd_get_disp(instr_get_src(a, 0)) == opnd_get_disp(instr_get_src(b, 0)))
+    return 0;
+  unsigned row = activity_reg_bit(ptr), selector = activity_reg_bit(col);
+  unsigned shift = 0, table = 0, written = 1u << STREAM_NULL;
+  for (instr_t *in = first; in != a; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    if (!instr_is_app(in) || activity_fence(op) || instr_writes_memory(in))
+      return 0;
+    if (instr_reads_memory(in)) {
+      bool known = false;
+      for (int j = 0; j < instr_num_srcs(in); ++j) {
+        opnd_t src = instr_get_src(in, j);
+        if (!opnd_is_memory_reference(src))
+          continue;
+        if (known || (!fixed_stack_reload(src) && !(op == OP_cmp && opnd_get_size(src) == OPSZ_1)))
+          return 0;
+        known = true;
+      }
+      if (!known)
+        return 0;
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j) {
+      opnd_t dst = instr_get_dst(in, j);
+      unsigned reg = gpr_bit(dst);
+      if (reg & (table | (1u << STREAM_NULL)))
+        return 0;
+      if (reg == row) {
+        if (opnd_get_size(dst) != OPSZ_8 || instr_num_srcs(in) != 2 ||
+            !opnd_same(dst, instr_get_src(in, 1)))
+          return 0;
+        opnd_t src = instr_get_src(in, 0);
+        if (op == OP_shl && !shift && opnd_is_immed_int(src)) {
+          shift = opnd_get_immed_int(src);
+          if (shift < 3 || shift > 6)
+            return 0;
+        } else if (op == OP_add && shift && !table) {
+          table = gpr_bit(src);
+          if (!table || (table & (written | selector | x | y)))
+            return 0;
+        } else
+          return 0;
+      }
+      written |= reg;
+    }
+  }
+  if (!table)
+    return 0;
+  unsigned payload = (address_reg(ptr) << RECORD_ROW) | (__builtin_ctz(table) << RECORD_TABLE) |
+                     ((shift - 3) << RECORD_SHIFT) | (address_reg(col) << 4);
+  unsigned fields = x | y, spill = 0;
+  for (instr_t *in = instr_get_next(b); in != last; in = instr_get_next(in)) {
+    int op = instr_get_opcode(in);
+    if (!instr_is_app(in) || activity_fence(op) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    if (instr_writes_memory(in)) {
+      if (spill || instr_num_dsts(in) != 1 || !instr_num_srcs(in))
+        return 0;
+      opnd_t dst = instr_get_dst(in, 0);
+      if ((op == OP_dec || op == OP_inc) && fixed_stack_reload(dst))
+        continue;
+      unsigned source = gpr_bit(instr_get_src(in, 0));
+      if (op != OP_mov_st || !record_slot(dst) || !(source & fields))
+        return 0;
+      spill = RECORD_SPILL | ((opnd_get_disp(dst) / 4) << RECORD_AUX) | __builtin_ctz(source);
+    } else if (instr_reads_memory(in)) {
+      return 0;
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      if (gpr_bit(instr_get_dst(in, j)) & (table | fields | selector | (1u << STREAM_NULL)))
+        return 0;
+  }
+  if (spill)
+    return payload | spill;
+  return payload | RECORD_PAIR | __builtin_ctz(x) | (__builtin_ctz(y) << RECORD_AUX);
+}
+
 static bool field_address(opnd_t a, unsigned modified) {
   unsigned bits = address_bits(a);
   return bits && !(bits & (modified | activity_reg_bit(DR_REG_RSP))) &&

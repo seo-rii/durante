@@ -4458,6 +4458,56 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
   add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
+SCALAR static inline bool record_read(uint32_t flow) {
+  return (flow & RECORD_KIND) == RECORD_PAIR || (flow & RECORD_KIND) == RECORD_SPILL;
+}
+
+/* The first successor selects a register by a whole-register copy or
+ * a reload of the exact four-byte spill. Equal values alone cannot
+ * establish this dependency. Require an immediate return to the two
+ * reads with that value as the row and the same full table base. */
+SCALAR static void follow_record(thread_data_t *d, const activity_site_t *site,
+                                  app_pc pc, uint32_t desc) {
+  activity_state_t *s = &d->activity;
+  link_probe_t *p = &s->link;
+  unsigned row = (p->copy >> RECORD_ROW) & 15;
+  if (sampled_reg(d, (p->copy >> RECORD_TABLE) & 15) != p->row_base)
+    return;
+  uint32_t flow = fp_boundary(d);
+  if (!p->gap) {
+    if (sampled_reg(d, (p->copy >> 4) & 15) >= p->row_bytes / 8 || !(desc & 255))
+      return;
+    unsigned reg = p->copy & 15;
+    if ((p->copy & RECORD_KIND) == RECORD_SPILL) {
+      ptr_uint_t back = (ptr_uint_t)pc - (ptr_uint_t)site->pc;
+      unsigned offset = ((p->copy >> RECORD_AUX) & 63) * 4;
+      if (!back || back > 255 ||
+          flow != (RECORD_RELOAD | (back << 16) | (offset << 8) | row))
+        return;
+    } else {
+      ptr_uint_t gap = (ptr_uint_t)site->pc - (ptr_uint_t)pc;
+      if (!gap || gap > 127 || (flow & ~15u) !=
+          (RECORD_COPY | (gap << 8) | ((row ^ STREAM_NULL) << 4)))
+        return;
+      unsigned from = (flow & 15) ^ STREAM_NULL;
+      if (from != reg && from != ((p->copy >> RECORD_AUX) & 15))
+        return;
+      reg = from;
+    }
+    p->target = sampled_reg(d, reg);
+    if (p->target > UINT32_MAX)
+      return;
+    p->gap = desc & 255;
+    p->site.pc = site->pc;
+    return;
+  }
+  if (flow != p->copy || !matching_site(site, pc, desc, boundary_reads(d)) ||
+      sampled_reg(d, row) != p->target)
+    return;
+  p->target *= p->row_bytes;
+  add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
+}
+
 SCALAR static inline bool feedback_read(uint32_t flow) {
   return (flow & FEEDBACK_KIND) == FEEDBACK_LOOP || (flow & FEEDBACK_KIND) == FEEDBACK_LOAD;
 }
@@ -4529,6 +4579,8 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
       return;
     if (feedback_read(p->copy))
       follow_feedback(d, &site, pc, desc);
+    else if (record_read(p->copy))
+      follow_record(d, &site, pc, desc);
     else
       follow_copied_row(d, &site, pc, desc);
     return;
@@ -5301,7 +5353,18 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     uint32_t flow = fp_boundary(d);
     if ((flow & ~INDEXED_MASK) == INDEXED_UPDATE)
       track_indexed_write(d, pc, flow, count);
-    else if (feedback_read(flow)) {
+    else if (record_read(flow)) {
+      uint64_t row = sampled_reg(d, (flow >> RECORD_ROW) & 15);
+      if (row <= UINT32_MAX) {
+        link_probe_t *p = &s->link;
+        p->site = (activity_site_t){pc, entry_desc, input};
+        p->copy = flow;
+        p->row_base = sampled_reg(d, (flow >> RECORD_TABLE) & 15);
+        p->row_bytes = 8u << ((flow >> RECORD_SHIFT) & 3);
+        p->origin = row * p->row_bytes;
+        p->gap = 0;
+      }
+    } else if (feedback_read(flow)) {
       bool split = (flow & FEEDBACK_KIND) == FEEDBACK_LOAD;
       uint64_t index = split ? sampled_reg(d, (flow >> 4) & 15) : 0;
       if (index <= UINT32_MAX && sampled_reg(d, flow & 15) <= UINT32_MAX) {
@@ -7704,6 +7767,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
   auxiliary = copied_row_flow(bb, desc, loads, auxiliary);
   instr_t *element = save;
   auxiliary = feedback_flow(ctx, bb, first_pc, desc, loads, auxiliary, &element);
+  if (!element)
+    auxiliary = record_flow(ctx, bb, first_pc, desc, loads, auxiliary);
   if (element && !save) {
     reg_id_t index = opnd_get_index(instr_get_src(element, 0));
     instrlist_meta_preinsert(bb, element, INSTR_CREATE_mov_st(
