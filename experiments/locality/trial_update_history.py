@@ -18,9 +18,9 @@ def check_selection(specs, direct):
             and [s for s in direct if s["name"] in names] == inputs, "different selected programs or streams")
 
 
-def selected_limits(groups, data):
+def selected_limits(groups, data, source):
     selection, specs = windows.replay.registered()
-    check_selection(specs, pairs.cases("paired"))
+    check_selection(specs, source.cases("paired"))
     windows.original(selection, groups, data)
     scores = {}
     observed = repeat.measurements(specs)
@@ -36,14 +36,14 @@ def selected_limits(groups, data):
                 native_launches=12 * len(observed[0][0]), **scores)
 
 
-def collect(frozen):
+def collect(frozen, *, source=pairs):
     batches, installed, _ = candidate.acquire(frozen, change.TRANSFER)
     cohorts, direct = defaultdict(set), {}
     merged = dict(votes={}, targets={}, native={}, readings={arm: {} for arm in comparison.CLIENTS},
                   times={arm: {} for arm in comparison.CLIENTS})
     extras = {key: {key: batches.pop(key)} for key in pairs.KNOWN if key != "paired"}
     for key, selected in {"paired": batches, **extras}.items():
-        names, data, direct[key] = study.collect(key, selected, frozen)
+        names, data, direct[key] = study.collect(key, selected, frozen, source=source)
         for group, cases in names.items():
             cohorts[group if group in worker.TRANSFERS else "history"].update(cases)
         require(merged["targets"].keys().isdisjoint(data["targets"]), "duplicate comparison case")
@@ -60,9 +60,9 @@ def collect(frozen):
     return cohorts, merged, direct
 
 
-def score():
+def score(*, source=pairs):
     frozen = model.read_model()
-    groups, data, direct = collect(frozen)
+    groups, data, direct = collect(frozen, source=source)
     paired = set().union(*(groups[key] for key in ("history", "unseen", "prospective")))
     results = {k: study.summarize(names, **data) for k, names in dict(groups, paired=paired).items()}
     totals = Counter()
@@ -72,11 +72,11 @@ def score():
                 launches=sum(panel["launches"] for panel in direct.values()), metered_cpu_ns=totals,
                 ratio=totals["plus"] / totals["base"])
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, model_sha256=model.FROZEN_SHA256,
-                clients=dict(installed=model.R1_CLIENT, **pairs.CLIENTS), clock=worker_clock.WORKER._asdict(),
+                clients=dict(installed=model.R1_CLIENT, **source.CLIENTS), clock=worker_clock.WORKER._asdict(),
                 server=worker.SERVER, worker_cpus=candidate.WORKER_CPUS, direct=direct, direct_cost=cost,
                 worker_receipts=4 * len(data["targets"]),
                 native_launches=sum(len(row) for cell in data["votes"].values() for row in cell.values()),
-                original=results, selected=selected_limits(groups, data))
+                original=results, selected=selected_limits(groups, data, source))
 
 
 if __name__ == "__main__":
