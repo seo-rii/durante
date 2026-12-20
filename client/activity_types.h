@@ -51,6 +51,16 @@ typedef struct {
   uint8_t count, occupied;
 } indexed_site_t;
 
+/* Only one sampled pair can be waiting for its branch successor.
+ * The previous completed pair is used for a distance comparison. */
+typedef struct {
+  app_pc pc;
+  uint64_t first, second, tick;
+  uint32_t pending, previous;
+  uint8_t count, far;
+  bool missing;
+} paired_update_t;
+
 /* A short loop can put the bounds check and update in separate
  * blocks. Keep its follow-up observations off the regular clock. */
 typedef struct {
@@ -210,6 +220,7 @@ typedef struct {
   node_history_t records[EXIT_SLOTS];
   app_pc edges[NODE_STEPS];
   uint64_t nodes[NODE_STEPS], node_lines[LINK_SETS][REGION_WAYS];
+  uint64_t paired_lines[LINK_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
   sparse_base_t distributed[LINK_SETS];
   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
@@ -311,7 +322,8 @@ typedef struct {
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
   uint64_t pending_base, first_compare;
-  uint32_t base_desc, paired_read;
+  paired_update_t paired;
+  uint32_t base_desc;
   bool base_cold;
   uint16_t successor_pressure;
   uint8_t deferred_count, deferred_excess, exit_divides;

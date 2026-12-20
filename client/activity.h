@@ -2603,7 +2603,9 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
 enum {
   INDEXED_UPDATE = 7u << 28, INDEXED_POINTER = 1u << 10,
   INDEXED_MASK = (ACT_ADDRESS_MASK >> ACT_BASE) | INDEXED_POINTER,
-  PAIRED_UPDATE = INDEXED_UPDATE | (1u << 11)
+  PAIRED_UPDATE = INDEXED_UPDATE | (1u << 11), PAIRED_SECOND = 12,
+  PAIRED_ADDRESS = ACT_ADDRESS_MASK >> ACT_BASE,
+  PAIRED_MASK = PAIRED_ADDRESS | (PAIRED_ADDRESS << PAIRED_SECOND)
 };
 
 /* The optimizer may form a pointer with LEA and reuse the index
@@ -2710,7 +2712,7 @@ static uint32_t indexed_write_flow(instrlist_t *bb, int count, app_pc first_pc) 
 
 /* An address computed inside the block may still be live at its
  * successor. Match both stores to earlier reads, including the
- * displacement, before reducing the first address to register bits.
+ * displacement, before reducing both addresses to register bits.
  * A write of any width from the read through the branch invalidates
  * the corresponding address. No application memory is read. */
 static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) {
@@ -2749,7 +2751,10 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) 
           matched |= 1u << i;
     }
   }
-  return matched == 3 ? PAIRED_UPDATE | (activity_address(stores[1]) >> ACT_BASE) : 0;
+  if (matched != 3)
+    return 0;
+  return PAIRED_UPDATE | (activity_address(stores[1]) >> ACT_BASE) |
+         ((activity_address(stores[0]) >> ACT_BASE) << PAIRED_SECOND);
 }
 
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,

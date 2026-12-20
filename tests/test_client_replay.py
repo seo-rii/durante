@@ -3932,8 +3932,9 @@ static void check_paired_regions(byte *routine) {
         activity_state_t *s = &d.activity;
         uint32_t addr = activity_address(opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 4, 0, OPSZ_8));
         uint32_t desc = ACT_TAG | ACT_BRANCH | 16 | (mode == PRESENT ? addr : ACT_NO_ADDRESS);
+        uint32_t code = addr >> ACT_BASE;
         uint32_t flow = mode == DISPATCH ? DISPATCH_TARGET : mode == SINGLE ? INDEXED_UPDATE
-                           : mode == ORDINARY ? 0 : PAIRED_UPDATE | (addr >> ACT_BASE);
+                           : mode == ORDINARY ? 0 : PAIRED_UPDATE | code | (code << PAIRED_SECOND);
         slots[RAW_TLS_FLOW] = (uint64_t)flow << 32;
         slots[RAW_TLS_BOUNDARY_COUNT] = (UINT64_C(2) << 32) | desc;
         reg_t *top = (reg_t *)d.boundary_stack_top;
@@ -3942,7 +3943,7 @@ static void check_paired_regions(byte *routine) {
         observe_activity(&d, desc, ENTRY_PC, true, 16);
         assert(s->pending == ENTRY_PC && s->sum.blocks == 1);
         assert(s->sum.addresses == (mode == PRESENT));
-        assert(s->paired_read == (mode < DISPATCH ? addr : 0));
+        assert(s->paired.pending == (mode < DISPATCH || mode == PRESENT ? flow : 0));
         if (mode == CUT)
             clear_pending_samples(&d);
         if (mode == RESTART)
@@ -3960,12 +3961,48 @@ static void check_paired_regions(byte *routine) {
             uint64_t region = ((top[-2] + 4 * slots[RAW_TLS_SPILL_RCX]) >> 12) + 1;
             assert(tables.tags[region % REGION_SETS][0] == region);
         }
-        assert(s->paired_read == (mode == AGAIN ? addr : 0));
+        assert(s->paired.pending == (mode == AGAIN ? flow : 0));
         d.restart_pc = NULL;
         observe_activity(&d, desc, ENTRY_PC, false, 16);
-        assert(!s->paired_read && s->sum.addresses <= s->sum.blocks);
+        assert(!s->paired.pending && s->sum.addresses <= s->sum.blocks);
         assert(s->sum.addresses == (mode <= AGAIN || mode == PRESENT) + (unsigned)(mode == AGAIN));
         assert(s->sum.regions == (mode <= AGAIN || mode == PRESENT));
+    }
+}
+
+static void check_paired_motion(byte *routine) {
+    enum { PACKED, SPLIT, CLOSE, HOT, ONCE, PC, GAP, CUT, CHANGED, ENTRY };
+    for (int mode = PACKED; mode <= ENTRY; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        activity_state_t *s = &d.activity;
+        uint32_t addr = activity_address(OPND_CREATE_MEM64(DR_REG_RAX, 0));
+        uint32_t other = activity_address(OPND_CREATE_MEM64(DR_REG_RBX, 0));
+        uint32_t desc = ACT_TAG | ACT_BRANCH | 16 | (mode == ENTRY ? addr : ACT_NO_ADDRESS);
+        slots[RAW_TLS_BOUNDARY_COUNT] = (UINT64_C(2) << 32) | desc;
+        for (unsigned i = 0; i < 3; ++i) {
+            uint32_t second = mode == PACKED || (mode == CHANGED && i == 2) ? addr : other;
+            uint32_t flow = PAIRED_UPDATE | (addr >> ACT_BASE) | ((second >> ACT_BASE) << PAIRED_SECOND);
+            slots[RAW_TLS_FLOW] = (uint64_t)flow << 32;
+            unsigned step = mode == HOT && i == 2 ? 0 : mode == ONCE && i == 1 ? 0 : i;
+            top[-2] = 0x100000 + step * 524288;
+            top[-11] = mode == CLOSE ? top[-2] + 63 : 0x2000000 + step * 4194304;
+            if (mode == GAP && i == 2)
+                s->sum.blocks += 8;
+            if (mode == CUT && i == 2)
+                clear_pending_samples(&d);
+            d.instructions += 4096;
+            app_pc pc = mode == PC && i == 2 ? ENTRY_PC + 16 : ENTRY_PC;
+            observe_activity(&d, desc, pc, true, 16);
+            assert(s->paired.pending == flow && !s->sum.load_delay_x4);
+            observe_activity(&d, desc, pc, false, 16);
+            assert(!s->paired.pending && s->sum.addresses == i + 1);
+        }
+        unsigned expected = mode == SPLIT || mode == ENTRY ? 48 : mode == PACKED || mode == CLOSE ? 16 : 0;
+        assert(s->sum.load_delay_x4 == expected && s->sum.regions <= s->sum.addresses);
     }
 }
 
@@ -4858,7 +4895,8 @@ static void check_paired_update_flow(void *ctx) {
         }
         opnd_t to = opnd_create_pc(mode == SPLIT ? ENTRY_PC + 32 : ENTRY_PC);
         instrlist_append(bb, mode == JUMP ? INSTR_CREATE_jmp(ctx, to) : INSTR_CREATE_jcc(ctx, OP_jne, to));
-        uint32_t expected = mode <= MAX_LENGTH ? PAIRED_UPDATE | (activity_address(first) >> ACT_BASE) : 0;
+        uint32_t expected = mode <= MAX_LENGTH ? PAIRED_UPDATE | (activity_address(first) >> ACT_BASE) |
+            ((activity_address(second) >> ACT_BASE) << PAIRED_SECOND) : 0;
         assert(paired_update_flow(bb, n, ENTRY_PC) == expected);
         assert(!paired_update_flow(bb, n, NULL) && !paired_update_flow(bb, 4, ENTRY_PC) &&
                !paired_update_flow(bb, 49, ENTRY_PC));
@@ -12978,6 +13016,7 @@ static void check_tls_live_entries(void *ctx) {
     check_paired_reads(ctx, routine);
     check_entry_copies(ctx, routine);
     check_paired_regions(routine);
+    check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);
     check_compact_reads(ctx);

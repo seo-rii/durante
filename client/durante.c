@@ -3347,6 +3347,35 @@ SCALAR static inline unsigned index_cycles(uint64_t delta) {
   return delta >= 4194304 ? 32 : delta >= 524288 ? 16 : delta >= 32768 ? 8 : 0;
 }
 
+/* Follow the same distance bands as an indexed pair at entry. Require
+ * two consecutive distant moves and a line absent from recent updates.
+ * For two fields of one record the motion and cost are shared. */
+SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, uint32_t flow) {
+  activity_state_t *s = &d->activity;
+  paired_update_t *p = &s->paired;
+  uint64_t a = read_base(d, flow << ACT_BASE);
+  uint64_t b = read_base(d, (flow >> PAIRED_SECOND) << ACT_BASE);
+  if (p->missing)
+    observe_region(s, a, false);
+  bool same = pc == p->pc && p->previous == flow && s->sum.blocks - p->tick <= 8;
+  unsigned first = same ? index_cycles(stream_distance(a, p->first)) : 0;
+  bool separate = stream_distance(a, b) >= 64;
+  unsigned second = same && separate ? index_cycles(stream_distance(b, p->second)) : 0;
+  uint64_t (*lines)[REGION_WAYS] = s->tables->paired_lines;
+  bool cold = touch_tag(lines, LINK_SETS, (a >> 6) + 1, false, NULL);
+  unsigned cycles = cold && (p->far & 1) ? first : 0;
+  if (separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL) && (p->far & 2))
+    cycles += second;
+  if (cycles)
+    add_load_delay(s, cycles, p->count);
+  p->pc = pc;
+  p->tick = s->sum.blocks;
+  p->previous = flow;
+  p->first = a;
+  p->second = b;
+  p->far = (first ? 1 : 0) | (second ? 2 : 0);
+}
+
 SCALAR static unsigned index_pressure(thread_data_t *d, app_pc pc, uint32_t desc, uint32_t raw,
                                       unsigned code, unsigned count) {
   activity_state_t *s = &d->activity;
@@ -5167,16 +5196,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   activity_state_t *s = &d->activity;
   app_pc last = s->pending;
   s->pending = NULL;
-  uint32_t paired_read = s->paired_read;
-  s->paired_read = 0;
+  uint32_t paired_flow = s->paired.pending;
+  s->paired.pending = 0;
   if (!pc || invalid_thread_work(d) || d->restart_pc) {
+    s->paired.pc = NULL;
     s->base_desc = 0;
     s->periodic_pending = false;
     stop_probe(&s->probe);
     return;
   }
-  if (last && paired_read && d->raw_tls_base)
-    observe_region(s, read_base(d, paired_read), false);
+  if (last && paired_flow && d->raw_tls_base)
+    finish_paired_update(d, last, paired_flow);
   if (last && s->base_desc) {
     uint64_t value = s->pending_base;
     unsigned slot = branch_slot(last) % LINK_SETS;
@@ -5997,6 +6027,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   s->sum.indirect += (desc >> ACT_INDIRECT) & 3;
   if (neighbor)
     return;
+  /* Borrow the existing branch callback. An entry read keeps its
+   * region observation. A stream or a recovered entry owns its sample. */
+  if (s->pending && entry_desc == desc && !s->stream_word && input >= 2 && input <= count &&
+      d->raw_tls_base) {
+    uint32_t flow = fp_boundary(d);
+    if ((flow & ~PAIRED_MASK) == PAIRED_UPDATE) {
+      s->paired.pending = flow;
+      s->paired.count = count;
+      s->paired.missing = no_address;
+    }
+  }
   if (no_address) {
     if (entry_desc != desc) {
       uint64_t base_value = sampled_reg(d, (entry_desc >> ACT_BASE) & 15);
@@ -6004,12 +6045,6 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       bool sign = recovered_index(boundary_reads(d), entry_desc) == ACT_ENTRY_SIGN;
       uint64_t index_value = sign ? (uint64_t)(int64_t)(int32_t)low : low;
       observe_region(s, base_value + (index_value << ((entry_desc >> ACT_SCALE) & 3)), false);
-    } else if (s->pending && !s->stream_word && input >= 2 && input <= count && d->raw_tls_base) {
-      /* Borrow the existing branch callback for just one missing read.
-       * A recovered entry or a stream already owns its sample. */
-      uint32_t flow = fp_boundary(d);
-      if ((flow & ~(ACT_ADDRESS_MASK >> ACT_BASE)) == PAIRED_UPDATE)
-        s->paired_read = (flow << ACT_BASE) & ACT_ADDRESS_MASK;
     }
     return;
   }
@@ -7894,8 +7929,7 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       }
     }
   }
-  if (!auxiliary && !element && (desc & ACT_BRANCH) && (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS &&
-      loads >= 2 && loads <= (unsigned)count)
+  if (!auxiliary && !element && (desc & ACT_BRANCH) && loads >= 2 && loads <= (unsigned)count)
     auxiliary = paired_update_flow(bb, count, first_pc);
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
@@ -8031,7 +8065,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.fill_tick = 0;
   d->activity.exit_word = 0;
   d->activity.base_desc = 0;
-  d->activity.paired_read = 0;
+  d->activity.paired.pending = 0;
+  d->activity.paired.pc = NULL;
   d->activity.traversal = false;
   d->activity.successor_pressure = 0;
   d->activity.exit_seen = d->activity.exit_near = d->activity.exit_far = 0;
