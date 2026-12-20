@@ -5,7 +5,8 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_compute_pairs, trial_counters as counters, trial_operands, trial_update_pairs as updates
+from . import (trial_compute_pairs, trial_counters as counters, trial_operands, trial_saved_update, trial_tested_reads,
+               trial_update_pairs as updates)
 from collect import Invalid
 
 
@@ -146,10 +147,17 @@ class Counters(TestCase):
         panels = ("paired", "branches", "xornearest", "changes", "updates", "keyslots", "operands", "compute")
         self.check_metered_passes("row-compute", trial_compute_pairs, panels, 18_528)
 
+    def test_saved_vectors_keep_both_orders_including_the_two_new_problems(self):
+        panels = ("paired", "branches", "xornearest", "changes", "updates", "keyslots", "operands", "compute", "reuse")
+        self.check_metered_passes("row-saved", trial_saved_update, panels, 19_040)
+
+    def test_read_diagnostic_keeps_each_metered_pass_on_cpus_zero_and_two(self):
+        self.check_metered_passes("row-tested", trial_tested_reads, ("reuse",), 512)
+
     def check_metered_passes(self, name, study, panels, count):
         expected = {(key, cpu, arm, spec["name"]): 2
                     for key in panels for spec in study.cases(key)
-                    for cpu in (("0", "2") if key in ("address", "motion") else ("1", "3"))
+                    for cpu in (("0", "2") if key in ("address", "motion") or name == "row-tested" else ("1", "3"))
                     for arm in ("base", "plus")}
         output = StringIO()
         self.assertEqual(counters.export(name, output), count)

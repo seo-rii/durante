@@ -23,6 +23,8 @@ ROW_STUDIES = {
     "row-updates": "trial_update_pairs",
     "row-operands": "trial_operands",
     "row-compute": "trial_compute_pairs",
+    "row-saved": "trial_saved_update",
+    "row-tested": "trial_tested_reads",
 }
 SINGLE_PANELS = {
     "row-xor-count": ("count", "trial_xor_count"),
