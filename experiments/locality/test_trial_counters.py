@@ -79,9 +79,10 @@ class Counters(TestCase):
         full = walks | {"transducer/1": 24, "transducer/2": 24}
         warm = full | controls | {"scales/1": 40, "scales/2": 40}
         total = warm | {"codebook/1": 24, "codebook/2": 24}
+        layouts = total | {"branches/1": 24, "branches/2": 24}
         for name, extra in (("origins", controls), ("cadence", controls), ("index-walk", walks),
                             ("record-walk", full), ("table-loop", full), ("warm-rows", warm),
-                            ("row-total", total)):
+                            ("row-total", total), ("tree-rows", layouts)):
             with self.subTest(name=name):
                 sizes = common | extra
                 batches = dict(counters.batches(name))
