@@ -208,6 +208,52 @@ at 5 ms agreed, 1,042 pairs of counters were identical and no
 estimate differed by as much as 0.047%. Inputs near other deadlines
 can still cross a limit.
 
+### Six inputs per executable with the signed-link client
+
+On this host, passing all six cases to one command saved more time
+than adding a second job. With one job, batching reduced total wall
+time by 54.4% and command CPU time by 54.5%. With two jobs the batch
+finished another 23.5% sooner and used 8.3% more CPU than the serial
+batch. Each input still ran in a fresh guest.
+
+| Invocation | Total wall seconds | Total command CPU seconds | Metered CPU seconds |
+| --- | ---: | ---: | ---: |
+| Six separate commands | 541.351 | 300.326 | 95.845 |
+| Six cases, one job | 247.044 | 136.712 | 94.557 |
+| Six cases, two jobs | 188.901 | 148.093 | 94.563 |
+
+The [wide tries](ROWS.md) and [three new problems](PROSPECTIVE.md)
+supplied 16 executables and 96 registered cases. We used both
+methods in C++ and Rust for `prefixes`, `districts`, `hullarea` and
+`runlength`. Each comparison ran the same six inputs in the same
+order. The launcher checked the binary, input and output hashes.
+All runs used the signed-link client with the backported runtime,
+the default direct launcher and Python 3.11 with `-B -S -P`.
+
+Each executable covered every ordering of the three modes twice.
+The first pass covered three distinct orders per executable. A second
+pass supplied the other three. Both serial modes ran six times each
+on CPUs 5 and 6 per executable. The two-job mode used both CPUs.
+The table totals 1,152 inputs per mode. Wall time covers the commands
+from launch to exit. Command CPU includes their descendants. The last
+column sums `metered.cpu_ns` from the guest measurements. Startup and
+verification account for much of the difference between launching
+six commands and launching one.
+
+All 192 serial batches finished sooner than six separate commands.
+Two jobs finished sooner than one in 161 of 192 batches. The median
+paired wall ratios were 0.458 and 0.762, respectively. Other work
+ran on this shared host. The timing ratios depend on available CPU
+and apply to this local command.
+
+For 30 of 96 inputs all 36 worker projections matched to the
+nanosecond. The largest spread, computed as the maximum divided by
+the minimum minus one, was 3.90%. Every prediction stayed on the
+same side of the 32 ms limit used in the command. Replaying the eight
+registered limits per input gave the same decision on all 768
+input and limit pairs across repetitions. Those decisions can still
+disagree with [native deadlines](PROSPECTIVE.md).
+
 ### Child timing
 
 The default command starts each guest directly. If the registered
