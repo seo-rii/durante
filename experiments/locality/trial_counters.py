@@ -1,5 +1,6 @@
 """Export diagnostic arithmetic vectors for Aonohako's Go tests."""
 import argparse
+from importlib import import_module
 import json
 import sys
 
@@ -9,7 +10,14 @@ from collect import require
 
 FIELDS = ("instructions", "locality", "activity", "rep_locality",
           "movs_bytes", "stos_bytes", "movs_entries", "stos_entries")
-ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk", "table-loop", "warm-rows")
+ROW_STUDIES = {
+    "index-walk": "trial_feedback",
+    "record-walk": "trial_record_walk",
+    "table-loop": "trial_table_loop",
+    "warm-rows": "trial_warm_rows",
+    "row-total": "trial_row_total",
+}
+ROW_TRIALS = ("entry", "origins", "cadence", *ROW_STUDIES)
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
@@ -78,10 +86,8 @@ def row_batches(name):
     from functools import partial
     from . import row_origins, trial_automaton, trial_entry, trial_origins
     cases = dict(paired=trial_entry.cases, controls=row_origins.cases, transfer=trial_automaton.cases)
-    if name in ("index-walk", "record-walk", "table-loop", "warm-rows"):
-        from . import trial_feedback, trial_record_walk, trial_table_loop, trial_warm_rows
-        study = {"index-walk": trial_feedback, "record-walk": trial_record_walk,
-                 "table-loop": trial_table_loop, "warm-rows": trial_warm_rows}[name]
+    if name in ROW_STUDIES:
+        study = import_module("." + ROW_STUDIES[name], __package__)
         panels = study.PANELS
         cases = {k: partial(study.cases, k) for k in panels}
         readers = {k: partial(study.read, k) for k in panels}
@@ -92,9 +98,11 @@ def row_batches(name):
     elif name == "origins":
         panels = trial_origins.PANELS
         readers = dict(paired=trial_origins.read, controls=row_origins.read, transfer=trial_automaton.read)
-    else:
+    elif name == "entry":
         panels = dict(paired=trial_entry.ENTRY)
         readers = dict(paired=trial_entry.read)
+    else:
+        raise ValueError("unknown row trial")
 
     frozen = model.read_model()
     for key, panel in panels.items():

@@ -41,15 +41,16 @@ class Counters(TestCase):
         self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
         self.assertTrue(set(counters.ROW_TRIALS).isdisjoint(counters.device_candidates.PINS))
-        for name in ("rows/test", "entry/test", "origins/test", "cadence/test", "index-walk/test",
-                     "record-walk/test", "table-loop/test", "warm-rows/test"):
+        for label in ("rows", *counters.ROW_TRIALS):
+            name = label + "/test"
             self.assertEqual(dict(result, case=name),
                              counters.vector(name, dict(row, cpu_ns=2, wall_ns=3), frozen))
-        for name in ("short/test", "entry-old/test", "other/entry/test", "other/origins/test", "origins-old/test",
-                     "cadence-old/test", "other/cadence/test", "feedback/test", "other/index-walk/test",
-                     "index-walk", "index-walk-old/test", "record-walk", "record-walk-old/test",
-                     "table-loop", "table-loop-old/test", "warm-rows", "warm-rows-old/test"):
+            for wrong in (label, label + "-old/test", "other/" + name):
+                self.assertNotIn("expected_worker_ns", counters.vector(wrong, row, frozen))
+        for name in ("short/test", "feedback/test"):
             self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
+        with self.assertRaisesRegex(ValueError, "unknown row trial"):
+            list(counters.row_batches("row-total-old"))
 
     def test_entry_export_prices_each_measurement_once(self):
         source = next(iter(counters.row_batches("entry")))[1][:4]
@@ -77,8 +78,10 @@ class Counters(TestCase):
         walks = {"walk/1": 12, "walk/2": 12, "roads/1": 12, "roads/2": 12}
         full = walks | {"transducer/1": 24, "transducer/2": 24}
         warm = full | controls | {"scales/1": 40, "scales/2": 40}
+        total = warm | {"codebook/1": 24, "codebook/2": 24}
         for name, extra in (("origins", controls), ("cadence", controls), ("index-walk", walks),
-                            ("record-walk", full), ("table-loop", full), ("warm-rows", warm)):
+                            ("record-walk", full), ("table-loop", full), ("warm-rows", warm),
+                            ("row-total", total)):
             with self.subTest(name=name):
                 sizes = common | extra
                 batches = dict(counters.batches(name))
