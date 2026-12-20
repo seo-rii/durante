@@ -530,6 +530,20 @@ register value. An unrelated copy with equal bits cannot qualify.
 Use the existing row delay with the recovered width (8 through 64
 bytes). No guest data, including the stack slot, is read by the client.
 
+Two fields can instead supply a new row in the same block. Follow
+the row number through whole-register copies and a full-width shift.
+Require both loads to use the same row and column. A mask or logical
+right shift must bound the column so every permitted value fits in
+the row. A narrow shift of that bounded column is allowed. Neither a
+truncated pointer nor a partial copy of a result is a valid link.
+
+The two fields can live in one record or in two separate arrays.
+Keep the bases stable and follow the field that defines the next
+row at the back edge. Check the return to the read block directly
+or after one or two read-only comparisons and branches. Include
+those comparisons in the loop period. This probe uses the same row
+history and cost as a verified copy. It adds no inline register saves.
+
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
