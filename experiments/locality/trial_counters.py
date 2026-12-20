@@ -19,7 +19,7 @@ def vector(name, row, frozen):
     ns = model.estimate_ns(work, frozen)
     require(row.get("estimate_ns", ns) == ns, "different direct estimate")
     result = dict(case=name, expected_ns=ns, **counts)
-    if name.startswith(("dispatch/", "rows/", "entry/", "origins/")):
+    if name.startswith(("dispatch/", "rows/", "entry/", "origins/", "cadence/")):
         result["expected_worker_ns"] = worker_clock.WORKER(ns, work, frozen)
     return result
 
@@ -67,32 +67,34 @@ def transfers(client, studies):
             yield f"transfer/{cpu}/{key}", rows
 
 
-def batches(name):
-    if name in ("entry", "origins"):
-        from . import trial_entry
-        panel, read = trial_entry.ENTRY, trial_entry.read
-        if name == "origins":
-            from . import trial_origins
-            panel, read = trial_origins.PANEL, trial_origins.read
-        frozen = model.read_model()
-        specs = trial_entry.cases()
+def row_batches(name):
+    from functools import partial
+    from . import row_origins, trial_automaton, trial_entry, trial_origins
+    cases = dict(paired=trial_entry.cases, controls=row_origins.cases, transfer=trial_automaton.cases)
+    if name == "cadence":
+        from . import trial_cadence
+        panels = trial_cadence.PANELS
+        readers = {k: partial(trial_cadence.read, k) for k in panels}
+    elif name == "origins":
+        panels = trial_origins.PANELS
+        readers = dict(paired=trial_origins.read, controls=row_origins.read, transfer=trial_automaton.read)
+    else:
+        panels = dict(paired=trial_entry.ENTRY)
+        readers = dict(paired=trial_entry.read)
+
+    frozen = model.read_model()
+    for key, panel in panels.items():
+        specs = cases[key]()
+        check = row_origins.checked if key == "controls" else trial_entry.checked
         for cpu in panel.cpus:
-            data = read(cpu)
-            trial_entry.checked(data, cpu, specs, frozen, panel)
-            yield f"paired/{cpu}", data["rows"]
-        if name == "entry":
-            return
-        from . import row_origins, trial_automaton
-        controls = row_origins.cases()
-        for cpu in row_origins.PANEL.cpus:
-            data = row_origins.read(cpu)
-            row_origins.checked(data, cpu, controls, frozen)
-            yield f"controls/{cpu}", [r for r in data["rows"] if r["arm"] != "native"]
-        transfer = trial_automaton.cases()
-        for cpu in trial_automaton.PANEL.cpus:
-            data = trial_automaton.read(cpu)
-            trial_entry.checked(data, cpu, transfer, frozen, trial_automaton.PANEL)
-            yield f"transfer/{cpu}", [r for r in data["rows"] if r["arm"] != "native"]
+            data = readers[key](cpu)
+            check(data, cpu, specs, frozen, panel)
+            yield f"{key}/{cpu}", [r for r in data["rows"] if r["arm"] != "native"]
+
+
+def batches(name):
+    if name in ("entry", "origins", "cadence"):
+        yield from row_batches(name)
         return
     if name == "rows":
         from . import copied_rows, trial_rows as study
@@ -173,7 +175,7 @@ def export(name, stream):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch",
-                                               "rows", "entry", "origins"))
+                                               "rows", "entry", "origins", "cadence"))
     args = parser.parse_args()
     print(f"{export(args.candidate, sys.stdout)} counter vectors", file=sys.stderr)
 

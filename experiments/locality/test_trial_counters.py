@@ -40,10 +40,11 @@ class Counters(TestCase):
         self.assertEqual(set(result), {"case", "expected_ns", "expected_worker_ns", *counters.FIELDS})
         self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
-        for name in ("rows/test", "entry/test", "origins/test"):
+        for name in ("rows/test", "entry/test", "origins/test", "cadence/test"):
             self.assertEqual(dict(result, case=name),
                              counters.vector(name, dict(row, cpu_ns=2, wall_ns=3), frozen))
-        for name in ("short/test", "entry-old/test", "other/entry/test", "other/origins/test", "origins-old/test"):
+        for name in ("short/test", "entry-old/test", "other/entry/test", "other/origins/test", "origins-old/test",
+                     "cadence-old/test", "other/cadence/test"):
             self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
 
     def test_entry_vectors_keep_every_run_in_capture_order(self):
@@ -58,13 +59,15 @@ class Counters(TestCase):
     def test_origin_vectors_keep_metered_repeats_only(self):
         sizes = {"paired/0": 1964, "paired/3": 1964, "controls/1": 46, "controls/2": 46,
                  "transfer/1": 24, "transfer/2": 24}
-        batches = dict(counters.batches("origins"))
-        self.assertEqual(batches.keys(), sizes.keys())
-        for label, records in batches.items():
-            self.assertEqual(len(records), 4 * sizes[label])
-            self.assertEqual({r["arm"] for r in records}, {"base", "plus"})
-            counts = Counter((r["case"], r["arm"]) for r in records)
-            self.assertEqual(set(counts.values()), {2})
+        for name in ("origins", "cadence"):
+            with self.subTest(name=name):
+                batches = dict(counters.batches(name))
+                self.assertEqual(batches.keys(), sizes.keys())
+                for label, records in batches.items():
+                    self.assertEqual(len(records), 4 * sizes[label])
+                    self.assertEqual({r["arm"] for r in records}, {"base", "plus"})
+                    counts = Counter((r["case"], r["arm"]) for r in records)
+                    self.assertEqual(set(counts.values()), {2})
 
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
