@@ -18,9 +18,11 @@ def installed(frozen):
     return groups, cost
 
 
-def acquire(frozen, pairs):
+def acquire(frozen, pairs, *, history=True):
     """Retain the original server's native votes for history and each later batch's own server."""
-    schedules = [k for pair in pairs for k in pair] + list(trial_installed.GROUPS)
+    schedules = [k for pair in pairs for k in pair]
+    if history:
+        schedules.extend(trial_installed.GROUPS)
     native = {key: [] for key, _ in pairs}
     archive = {cpu: [] for cpu in WORKER_CPUS}
     for key, cpu, data, rows in trial_v15r1.captures(schedules):
@@ -29,7 +31,8 @@ def acquire(frozen, pairs):
         else:
             archive[cpu].extend(rows)
     sources = {name: entry.server_group(trial_v15r1.TRANSFERS[key], native[key]) for key, name in pairs}
-    sources.update(entry.historical_groups())
+    if history:
+        sources.update(entry.historical_groups())
     trial_startup.disjoint(sources.values())
     # Only native durations enter the acquisition cost. Avoid replaying historical
     # direct clients whose estimates have no role in this comparison.
