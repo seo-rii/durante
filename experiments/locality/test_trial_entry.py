@@ -111,7 +111,12 @@ class Entry(TestCase):
 
     def test_all_native_targets_match_the_frozen_replay(self):
         with patch.object(entry.trial_prospective, "measurements", side_effect=AssertionError):
-            limits, times = entry.references(self.specs)
+            groups = list(entry.native_groups())
+        self.assertEqual(len(groups), 2 + len(entry.phase_summary.HISTORY))
+        for group in groups:
+            self.assertEqual(set(group["cells"]), {(i, limit) for i in range(len(group["specs"]))
+                                                  for limit in group["deadlines"]})
+        limits, times = entry.references(self.specs, groups=groups)
         self.assertEqual((len(times), len(limits)), (1804, 14432))
         self.assertEqual(sum(v is None for v in limits.values()), 418)
         payload = dict(limits=[[name, ms, value] for (name, ms), value in sorted(limits.items())], times=times)

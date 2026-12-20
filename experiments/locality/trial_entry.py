@@ -231,26 +231,34 @@ def summarize(groups, *, screen_problems=SCREEN):
                 between=differences(between), within=differences(within))
 
 
+def server_group(batch, captures):
+    """Consume native schedules already validated together by trial_v15r1.captures."""
+    specs = trial_limits.registered(batch)
+    return dict(specs=specs, panels=batch.studies, deadlines=batch.deadlines,
+                cells=trial_limits.collect_votes(captures),
+                finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+
+
+def historical_groups():
+    """Older votes use the original server and each batch's own grid."""
+    for key, batch in phase_summary.HISTORY.items():
+        specs = trial_limits.registered(batch)
+        captures = [trial_limits.read(cpu, batch) for cpu in trial_worker.CPUS]
+        cells = trial_limits.vote_cells(captures, specs, deadlines=batch.deadlines)
+        yield key, dict(specs=specs, panels=batch.studies, deadlines=batch.deadlines, cells=cells,
+                        finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+
+
 def native_groups():
     """Read only the worker receipts that supply native votes and times."""
-    # The two latest batches used the v15r1 server. Keep its exact
-    # packet checks and reject duplicate receipts across both batches.
     keys = trial_v15r1.PROSPECTIVE[0], trial_v15r1.LATER[0]
     runs = {k: [] for k in keys}
     for key, _, data, _ in trial_v15r1.captures(keys):
         runs[key].append(data)
     for key, captures in runs.items():
-        batch = trial_v15r1.TRANSFERS[key]
-        specs = trial_limits.registered(batch)
-        yield dict(specs=specs, panels=batch.studies, cells=trial_limits.collect_votes(captures),
-                   finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
-    # Older votes use the original server and each batch's own grid.
-    for batch in phase_summary.HISTORY.values():
-        specs = trial_limits.registered(batch)
-        captures = [trial_limits.read(cpu, batch) for cpu in trial_worker.CPUS]
-        cells = trial_limits.vote_cells(captures, specs, deadlines=batch.deadlines)
-        yield dict(specs=specs, panels=batch.studies, cells=cells,
-                   finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+        yield server_group(trial_v15r1.TRANSFERS[key], captures)
+    for _, group in historical_groups():
+        yield group
 
 
 def references(specs, *, groups=None):
