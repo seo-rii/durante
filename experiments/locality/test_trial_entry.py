@@ -49,6 +49,46 @@ class Entry(TestCase):
             with self.assertRaises(Invalid):
                 entry.checked(dict(data, rows=changed), 0, self.specs, self.frozen)
 
+    def test_native_brackets_and_case_identity(self):
+        data = entry.read(0)
+        spec, _ = next(entry.schedule(self.specs, 0))
+        sample = data["rows"][:4]
+        specs = [spec]
+        panel = entry.Panel(entry.CLIENTS, model.fingerprint(specs), cpus=(1, 2), native_each_side=2)
+        meta = dict(data["meta"], **entry.protocol(1, self.frozen, panel))
+        native = dict({k: v for k, v in sample[0].items() if k not in entry.trial_counters.FIELDS}, arm="native")
+        rows = [native, native, *sample, native, native]
+        self.assertEqual([r["arm"] for r in rows], list(next(entry.schedule(specs, 1, panel))[1]))
+        self.assertEqual(next(entry.schedule(specs, 2, panel))[1][2:6], ("plus", "base", "base", "plus"))
+        run = dict(meta=meta, rows=rows)
+        group = entry.checked(run, 1, specs, self.frozen, panel)[spec["name"]]
+        self.assertEqual(group["native"], [native["cpu_ns"]] * 4)
+        self.assertEqual([len(group[k]) for k in panel.clients], [2, 2])
+        for bad in (dict(native, instructions=1), dict(native, wall_ns=False), dict(native, arm="base")):
+            with self.assertRaises(Invalid):
+                entry.checked(dict(run, rows=[bad, *rows[1:]]), 1, specs, self.frozen, panel)
+        with self.assertRaises(Invalid):
+            entry.checked(run, 1, [dict(specs[0], binary="other")], self.frozen, panel)
+        with self.assertRaises(Invalid):
+            entry.checked(run, 1, specs, self.frozen)
+
+    def test_worker_times_require_the_same_registered_votes(self):
+        spec = dict(name="problem/case", binary="binary", stdin="input", stdout="answer")
+        request = dict(problem="problem", label="case", binary_sha256="binary",
+                       input_sha256="input", expected_sha256="answer")
+        group = dict(observed={("problem", "case"): [dict(target_x2=110), dict(target_x2=150)]},
+                     specs=[request], cells={(0, 8): {}})
+        with patch.object(entry.trial_prospective, "measurements", return_value=({"x": group}, {}, {})), \
+                patch.object(entry.trial_submissions, "reference", return_value=None):
+            limits, times = entry.references([spec])
+            self.assertEqual(limits, {("problem/case", 8): None})
+            self.assertEqual(times, {"problem/case": 260})
+            with self.assertRaises(Invalid):
+                entry.references([dict(spec, stdin="other")])
+            group["cells"].clear()
+            with self.assertRaises(Invalid):
+                entry.references([spec])
+
     def test_ratios_charge_both_runs_and_weight_quantiles_by_case(self):
         def group(a, b):
             return {arm: [dict(cpu_ns=(v + 1) * 1000, user_us=v, system_us=1) for v in values]

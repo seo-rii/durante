@@ -1,6 +1,8 @@
 """Compare the ordinary live counter before and after the register multiply change."""
 import argparse
 from collections import Counter, defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass
 from fractions import Fraction
 import json
 import os
@@ -55,29 +57,43 @@ def cases(root=None):
     return specs
 
 
-def schedule(specs, cpu):
+@dataclass(frozen=True)
+class Panel:
+    clients: dict
+    registration: str = REGISTRATION
+    prepare: Callable = cases
+    cpus: tuple = CPUS
+    native_each_side: int = 0
+
+
+ENTRY = Panel(CLIENTS)
+
+
+def schedule(specs, cpu, panel=ENTRY):
     """Opposite orders on the two CPUs, with both orders for every case."""
-    require(type(cpu) is int and cpu in CPUS, "unexpected entry CPU")
+    require(type(cpu) is int and cpu in panel.cpus, "unexpected entry CPU")
     sequence = sorted(specs, key=lambda r: benchmark.sha(r["name"].encode()))
     items = list(enumerate(sequence))
-    for i, spec in items if cpu == 0 else reversed(items):
-        a, b = ("base", "plus") if (i + cpu) % 2 == 0 else ("plus", "base")
-        yield spec, (a, b, b, a)
+    native = ("native",) * panel.native_each_side
+    reverse = cpu == panel.cpus[1]
+    for i, spec in reversed(items) if reverse else items:
+        a, b = ("base", "plus") if (i + reverse) % 2 == 0 else ("plus", "base")
+        yield spec, (*native, a, b, b, a, *native)
 
 
-def protocol(cpu, frozen):
+def protocol(cpu, frozen, panel=ENTRY):
     return dict(cpu=cpu, aslr_disabled=False, clock=True, options=benchmark.CLIENT,
                 engine_options=benchmark.ENGINE, child_env=benchmark.overhead.CHILD_ENV,
-                drrun=frozen["engine"]["drrun"], core=model.R1_CORE, registration=REGISTRATION,
-                clients=CLIENTS, model=model.FROZEN_SHA256, **trial_meter.timer_fields(60))
+                drrun=frozen["engine"]["drrun"], core=model.R1_CORE, registration=panel.registration,
+                clients=panel.clients, model=model.FROZEN_SHA256, **trial_meter.timer_fields(60))
 
 
-def capture(cpu, drrun, clients, out):
-    require(not out.exists() and os.sched_getaffinity(0) == {cpu}
+def capture(cpu, drrun, clients, out, panel=ENTRY):
+    require(type(cpu) is int and cpu in panel.cpus and not out.exists() and os.sched_getaffinity(0) == {cpu}
             and not int(Path("/proc/self/personality").read_text(), 16) & 0x40000,
             "use a new output, pin the CPU and enable ASLR")
     frozen = model.read_model()
-    require({k: trial_run.digest(v) for k, v in clients.items()} == CLIENTS
+    require({k: trial_run.digest(v) for k, v in clients.items()} == panel.clients
             and len({len(str(p)) for p in clients.values()}) == 1, "different clients or path lengths")
     root = drrun.parent.parent
     require(trial_run.digest(drrun) == frozen["engine"]["drrun"]
@@ -85,50 +101,65 @@ def capture(cpu, drrun, clients, out):
             and trial_run.digest(root / ".durante-runtime.json") == trial_run.BACKPORT_MANIFEST,
             "different entry runtime")
     host = benchmark.overhead.host_identity(cpu)
-    meta = dict(protocol(cpu, frozen), machine=host["cpu"]["model name"], kernel=host["kernel"])
+    meta = dict(protocol(cpu, frozen, panel), machine=host["cpu"]["model name"], kernel=host["kernel"])
     rows = []
     with TemporaryDirectory() as tmp, trial_meter.timer_owner():
         work = Path(tmp)
         timer = trial_meter.build_timer(work, seconds=60)
-        specs = cases(work)
-        for spec, order in schedule(specs, cpu):
-            case = benchmark.Case(work / spec["binary"], (work / spec["stdin"]).read_bytes(), spec["stdout"])
+        specs = panel.prepare(work)
+        require(model.fingerprint(specs) == panel.registration, "different paired inputs")
+        for spec, order in schedule(specs, cpu, panel):
+            case = benchmark.Case(work / spec["binary"], (work / spec["stdin"]).read_bytes(), spec["stdout"],
+                                  spec.get("instructions"))
             require(trial_run.digest(case.binary) == spec["binary"] and benchmark.sha(case.stdin) == spec["stdin"],
                     "different program or input")
             for arm in order:
-                row = benchmark.measure(spec["name"], case, "v15", drrun, {"v15": clients[arm]}, True,
-                                        timer=timer, timeout=60)
+                metered = arm != "native"
+                row = benchmark.measure(spec["name"], case, "v15" if metered else "native", drrun,
+                                        {"v15": clients.get(arm)}, metered, timer=timer, timeout=60)
                 rows.append(dict(row, arm=arm, stdout_sha256=case.stdout_sha256))
     data = dict(meta=meta, rows=rows)
-    checked(data, cpu, specs, frozen)
+    checked(data, cpu, specs, frozen, panel)
     revision.write(out, data)
     print(model.fingerprint(data))
 
 
-def checked(data, cpu, specs, frozen):
+def checked(data, cpu, specs, frozen, panel=ENTRY):
     """Validate identities, order and timers, then return both readings per client."""
     meta = data["meta"]
     require(set(data) == {"meta", "rows"}
             and all(isinstance(meta.get(k), str) and meta[k] for k in ("kernel", "machine"))
             and model.fingerprint(meta) == model.fingerprint(
-                dict(protocol(cpu, frozen), kernel=meta["kernel"], machine=meta["machine"])),
+                dict(protocol(cpu, frozen, panel), kernel=meta["kernel"], machine=meta["machine"])),
             "different entry protocol")
     rows = data["rows"]
-    require(len(rows) == 4 * len(specs), "incomplete entry schedule")
-    fields = {"case", "arm", "stdout_sha256", "cpu_ns", "wall_ns", "user_us", "system_us", "peak_kib",
-              *trial_counters.FIELDS}
+    width = 4 + 2 * panel.native_each_side
+    require(len(rows) == width * len(specs) and model.fingerprint(specs) == panel.registration,
+            "incomplete entry schedule")
+    fields = {"case", "arm", "stdout_sha256", "cpu_ns", "wall_ns", "user_us", "system_us", "peak_kib"}
+    metered = fields.union(trial_counters.FIELDS)
     result = {}
-    for i, (spec, order) in enumerate(schedule(specs, cpu)):
+    for i, (spec, order) in enumerate(schedule(specs, cpu, panel)):
         group = {"base": [], "plus": []}
-        for arm, row in zip(order, rows[4 * i:4 * i + 4], strict=True):
-            require(set(row) == fields and row["case"] == spec["name"] and row["arm"] == arm
-                    and row["stdout_sha256"] == spec["stdout"] and row["activity"]["version"] == 2
-                    and row["cpu_ns"] == 1000 * (uint(row["user_us"], "user") + uint(row["system_us"], "system")),
+        for arm, row in zip(order, rows[width * i:width * (i + 1)], strict=True):
+            require(set(row) == (fields if arm == "native" else metered)
+                    and row["case"] == spec["name"] and row["arm"] == arm
+                    and row["stdout_sha256"] == spec["stdout"] and uint(row["wall_ns"], "wall") > 0
+                    and uint(row["cpu_ns"], "CPU") > 0 and
+                    row["cpu_ns"] == 1000 * (uint(row["user_us"], "user") + uint(row["system_us"], "system")),
                     "different entry measurement")
             uint(row["peak_kib"], "peak")
+            if arm == "native":
+                group.setdefault("native", []).append(row["cpu_ns"])
+                continue
+            require(row["activity"]["version"] == 2, "different activity version")
+            if "instructions" in spec:
+                require(row["instructions"] == spec["instructions"] and row["movs_bytes"] == row["stos_bytes"] == 0,
+                        "different instruction or REP counts")
             work = model.features(dict(row, arm="v15"))
             ns = worker_clock.WORKER(model.estimate_ns(work, frozen), work, frozen)
             group[arm].append(dict(row, worker_ns=ns))
+        require(spec["name"] not in result, "duplicate paired case")
         result[spec["name"]] = group
     return result
 
@@ -176,14 +207,14 @@ def differences(pairs):
                 different_decisions=deadlines)
 
 
-def summarize(groups):
+def summarize(groups, *, screen_problems=SCREEN):
     by_problem = defaultdict(dict)
     other, screen = {}, {}
     between, within = [], []
     for name, arms in groups.items():
         problem = name.split("/", 1)[0]
         by_problem[problem][name] = arms
-        (screen if problem in SCREEN else other)[name] = arms
+        (screen if problem in screen_problems else other)[name] = arms
         # ABBA and BAAB give one adjacent pair in each order.
         between.extend(zip(arms["base"], arms["plus"], strict=True))
         within.extend(arms.values())
@@ -192,21 +223,26 @@ def summarize(groups):
                 between=differences(between), within=differences(within))
 
 
-def targets(specs):
+def references(specs):
     """Use the same four later native votes for every client, CPU and repetition."""
     index = {s["name"]: s for s in specs}
     groups, _, _ = trial_prospective.measurements(history=True)
-    result = {}
+    limits, times = {}, {}
     for group in groups.values():
+        for (problem, label), pair in group["observed"].items():
+            name = problem + "/" + label
+            require(name not in times and len(pair) == 2, "different native timings")
+            times[name] = sum(row["target_x2"] for row in pair)
         for (i, ms), cell in group["cells"].items():
             request = group["specs"][i]
             name = request["problem"] + "/" + request["label"]
             spec = index[name]
             require((spec["binary"], spec["stdin"], spec["stdout"]) ==
                     (request["binary_sha256"], request["input_sha256"], request["expected_sha256"])
-                    and (name, ms) not in result, "different or duplicate worker case")
-            result[name, ms] = trial_submissions.reference([cell])
-    return result
+                    and (name, ms) not in limits, "different or duplicate worker case")
+            limits[name, ms] = trial_submissions.reference([cell])
+    require({name for name, _ in limits} == times.keys(), "different native cases")
+    return limits, times
 
 
 def decisions(groups, limits):
@@ -228,7 +264,7 @@ def decisions(groups, limits):
 
 def score():
     frozen, specs = model.read_model(), cases()
-    limits = targets(specs)
+    limits, _ = references(specs)
     results, hosts = {}, set()
     for cpu in CPUS:
         data = read(cpu)
@@ -240,21 +276,31 @@ def score():
                 registration=REGISTRATION, launches=4 * len(CPUS) * len(specs), cpus=results)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def command_line(description, panel, report, *, register=False):
+    parser = argparse.ArgumentParser(description=description)
+    if register:
+        parser.add_argument("--register", type=Path)
     parser.add_argument("--capture", type=Path)
-    parser.add_argument("--cpu", type=int, choices=CPUS)
-    for name in ("drrun", *CLIENTS):
+    parser.add_argument("--cpu", type=int, choices=panel.cpus)
+    for name in ("drrun", *panel.clients):
         parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
-    if all(v is None for v in vars(args).values()):
-        print(json.dumps(score(), indent=2, allow_nan=False))
-    elif any(v is None for v in vars(args).values()):
+    capture_args = [v for k, v in vars(args).items() if k != "register"]
+    if register and args.register:
+        if any(v is not None for v in capture_args) or args.register.exists():
+            parser.error("register separately, using a new path")
+        with TemporaryDirectory() as tmp:
+            specs = panel.prepare(Path(tmp))
+        require(model.fingerprint(specs) == panel.registration, "different paired inputs")
+        revision.write(args.register, specs)
+    elif all(v is None for v in capture_args):
+        print(json.dumps(report(), indent=2, allow_nan=False))
+    elif any(v is None for v in capture_args):
         parser.error("capture requires a new file, CPU, drrun and both clients")
     else:
-        clients = {k: getattr(args, k).resolve() for k in CLIENTS}
-        capture(args.cpu, args.drrun.resolve(), clients, args.capture)
+        clients = {k: getattr(args, k).resolve() for k in panel.clients}
+        capture(args.cpu, args.drrun.resolve(), clients, args.capture, panel)
 
 
 if __name__ == "__main__":
-    main()
+    command_line(__doc__, ENTRY, score)
