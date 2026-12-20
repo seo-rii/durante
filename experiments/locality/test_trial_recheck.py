@@ -29,6 +29,25 @@ class Recheck(TestCase):
         estimate = study.model.predict(first, study.model.read_model())["worker_projection"]
         self.assertEqual(wide["projected_ns"][0], estimate["estimated_cpu_ns"])
 
+    def test_full_recheck_includes_all_new_cases_without_selecting_outliers(self):
+        with patch.object(study, "selected", side_effect=AssertionError("selecting outliers")):
+            result = study.score(prospective=True)
+        self.assertFalse(result["selected_after_measurement"])
+        self.assertEqual(result["cpus"], (1, 3))
+        self.assertEqual((result["within130"], result["clear"], result["correct"]), (60, 10, 10))
+        cases = result["cases"]
+        specs = study.trial_v15r1.packets("prospective")
+        self.assertEqual([r["case"] for r in cases], [s["case"] for s in specs])
+        self.assertEqual(len(cases), 72)
+        worst = max(cases, key=lambda r: r["factor"])
+        self.assertEqual(worst["case"], "districts/rust-kosaraju/65536/global")
+        self.assertEqual(worst["median_native_ns"], [31_320_500, 31_911_000])
+        self.assertEqual(worst["projected_ns"], [13_105_691, 13_106_578])
+        self.assertTrue(all(r["within130"] for r in cases if r["case"].endswith("/65536/grid")))
+        other = study.read()
+        with patch.object(study.revision, "read", return_value=other), self.assertRaisesRegex(Invalid, "archive"):
+            study.read(prospective=True)
+
     def test_wrong_cpu_substituted_requests_and_reused_responses_are_rejected(self):
         data, specs = study.read(), study.selected()
         for kind in ("cpu", "order", "native", "metered", "duplicate"):

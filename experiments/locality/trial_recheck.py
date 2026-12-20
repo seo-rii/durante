@@ -1,4 +1,5 @@
-"""Check v15r1 timing outliers on two other CPUs with fresh native and metered runs."""
+"""Check the v15r1 timings on two other CPUs with fresh native and metered runs."""
+import argparse
 from fractions import Fraction
 import json
 
@@ -8,6 +9,7 @@ from collect import require, uint
 
 CPUS = (1, 3)
 PIN = "05645ad0edbe8f8c773c11397b92465adc6f9c1c4df3b1432c4ad750ac665751"
+PROSPECTIVE_PIN = "8ff9769592d1c068c0ea988b06ec0c80699184c092718ff72a32185e1fcd4d57"
 # Four inputs covered the five largest held-out errors. Also measure
 # the narrow keys with exactly the same four prefix executables.
 INPUTS = ((limits.CHALLENGES, "prefixes", ("262144/narrow", "262144/wide")),
@@ -27,9 +29,10 @@ def selected():
     return result
 
 
-def read():
-    data = revision.read(model.HERE / "v15r1-recheck.json.gz")
-    require(model.fingerprint(data) == PIN, "different v15r1 recheck archive")
+def read(*, prospective=False):
+    name = "v15r1-prospective-recheck.json.gz" if prospective else "v15r1-recheck.json.gz"
+    data = revision.read(model.HERE / name)
+    require(model.fingerprint(data) == (PROSPECTIVE_PIN if prospective else PIN), "different v15r1 recheck archive")
     return data
 
 
@@ -66,9 +69,11 @@ def readings(data, specs):
     return result
 
 
-def score():
-    specs = selected()
-    runs = readings(read(), specs)
+def score(*, prospective=False):
+    # The original recheck selected five inputs after seeing the errors.
+    # For the new problems we repeat the entire registered schedule.
+    specs = trial_v15r1.packets("prospective") if prospective else selected()
+    runs = readings(read(prospective=prospective), specs)
     cases = []
     for i, spec in enumerate(specs):
         target = [sum(sorted(run[i]["native"])[1:3]) for run in runs]
@@ -83,9 +88,11 @@ def score():
         if winner:
             clear += 1
             correct += winner == trial_pages.direction(a["projected_ns"], b["projected_ns"])
-    return dict(authority="diagnostic_only", selected_after_measurement=True, cpus=CPUS, cases=cases,
+    return dict(authority="diagnostic_only", selected_after_measurement=not prospective, cpus=CPUS, cases=cases,
                 within130=sum(row["within130"] for row in cases), clear=clear, correct=correct)
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(), indent=2, allow_nan=False))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prospective", action="store_true", help="replay all 72 cases of the new problems")
+    print(json.dumps(score(prospective=parser.parse_args().prospective), indent=2, allow_nan=False))
