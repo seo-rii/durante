@@ -47,8 +47,14 @@ NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
-    "compute-native": {},
-    "compute": {},
+    "compute": {
+        0: "5a5192b590a70f923d106986ddd41e1f6453fa9c3c8bd3b17a9be842f87cfba1",
+        2: "572da47838f663afe44fe66e71e21e4ad368e447088e7ef9fc725b1f12d2d361",
+    },
+    "compute-native": {
+        0: "54c4be17203003f24d83d7129291f33358212cc8ac354699169bf5b4be3b45ce",
+        2: "ffdba03384a62864bd9ac568c7eaf38d6f3c7cc7edac81ad9b92e3b81bbace6a",
+    },
     "operands-native": {
         0: "62b5e5188edf01c0473690c4e366ec5df4c9ba9364906bf544de80453b35d968",
         2: "0087350a98afa797493f311ea018b4673d962727e9a5c729e76a34f717df54d2",
