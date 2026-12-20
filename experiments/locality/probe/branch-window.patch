@@ -1,0 +1,64 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -2026,16 +2026,18 @@
+   }
+   s->completed_stream = s->stream_word;
+   if (extra) {
+-    extra = (extra + s->stream_count / 2) / s->stream_count;
+     /* A new page has a cost even for a stream cycling through
+      * offsets within a line. Reserve half the available pressure
+      * if every cold stream has this pattern. A single other miss
+      * keeps the full cost. Always retain the ordinary warm bound. */
+-    unsigned due = extra > s->stream_room ? s->stream_room : extra;
+-    if (cold & ~shifted)
+-      due = s->stream_room;
+-    else if (cold && due < s->stream_room / 2)
+-      due = s->stream_room / 2;
++    unsigned due = s->stream_room;
++    if (!(cold & ~shifted)) {
++      extra = (extra + s->stream_count / 2) / s->stream_count;
++      if (due > extra)
++        due = extra;
++      if (cold && due < s->stream_room / 2)
++        due = s->stream_room / 2;
++    }
+     s->sum.pressure_x128 += due;
+     if (s->fill_entry)
+       s->sweep_pressure_x128 += due;
+@@ -5160,6 +5162,17 @@
+     return visible > count ? visible - count : 0;
+   }
+   return excess;
++}
++
++/* One issue window in units of 1/128 cycle, rounded by block length. */
++SCALAR static inline unsigned branch_window(unsigned n) {
++  _Static_assert(ACT_BRANCH_WINDOW == 12, "branch window");
++#define RATE(n) ((128 * 4 * ACT_BRANCH_WINDOW + (n) / 2) / (n))
++  static const uint16_t charges[ACT_BRANCH_WINDOW] = {
++    0, RATE(1), RATE(2), RATE(3), RATE(4), RATE(5), RATE(6), RATE(7), RATE(8), RATE(9), RATE(10), RATE(11)
++  };
++#undef RATE
++  return charges[n] - 128 * 4;
+ }
+
+ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due,
+@@ -5282,7 +5295,7 @@
+           if (pair) {
+             add_load_delay(s, ACT_BRANCH_WINDOW - n, n);
+           } else {
+-            unsigned extra = (128 * 4 * (ACT_BRANCH_WINDOW - n) + n / 2) / n;
++            unsigned extra = branch_window(n);
+             s->sum.pressure_x128 += s->successor_pressure < extra ? s->successor_pressure : extra;
+           }
+         } else if (!s->exit_word) {
+@@ -5839,8 +5852,7 @@
+   if (parity || variable || bare || chooses_pointer ||
+       ((desc & ACT_BRANCH) && !no_address && loads == 1 && !excess &&
+        count < ACT_BRANCH_WINDOW && !late && !update && single)) {
+-    unsigned cycles = parity ? 12 : ACT_BRANCH_WINDOW - count;
+-    unsigned extra = (128 * 4 * cycles + count / 2) / count;
++    unsigned extra = parity ? (128 * 4 * 12 + count / 2) / count : branch_window(count);
+     unsigned room = PRESSURE_LIMIT - pressure;
+     s->successor_pressure = extra < room ? extra : room;
+   }
