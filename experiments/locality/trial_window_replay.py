@@ -45,7 +45,9 @@ def selection():
 def panels(grids):
     """Preserve the original request order within each problem, including both methods."""
     source = {}
-    for batch in (*phase_summary.HISTORY.values(), *trial_prospective.BATCHES.values()):
+    later = [batch for (_, name), batch in trial_v15r1.PAIRS
+             if name not in trial_prospective.BATCHES and batch.studies.keys() & grids.keys()]
+    for batch in (*phase_summary.HISTORY.values(), *trial_prospective.BATCHES.values(), *later):
         ordered = limits.registered(batch)
         for panel in batch.panels:
             problem = panel.STUDY.inputs.name.removesuffix("-inputs.json.gz")
@@ -142,11 +144,14 @@ def validate(data, cpu, specs, seen):
     return count
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def arguments(description, *, register):
+    parser = argparse.ArgumentParser(description=description)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--prepare", type=Path)
-    action.add_argument("--register", type=Path)
+    if register:
+        action.add_argument("--register", type=Path)
+    else:
+        parser.set_defaults(register=None)
     action.add_argument("--check", type=Path)
     action.add_argument("--pack", type=Path)
     parser.add_argument("--cpu", type=int, choices=trial_worker.CPUS)
@@ -156,22 +161,16 @@ def main():
     if args.prepare or args.register:
         if (args.cpu is not None or args.requests or bool(args.register) != bool(args.archive)
                 or (args.archive and args.archive.exists())):
-            parser.error("use --prepare PATH or --register PATH --archive NEW_FILE")
-        selected = selection()
-        if args.prepare:
-            prepare(args.prepare, selected["grids"])
-        rows = requests(args.prepare or args.register, selected["grids"])
-        data = dict(selection=selected, requests=rows)
-        require(model.fingerprint(data) == REQUESTS_SHA256, "different rebuilt window registration")
-        if args.register:
-            revision.write(args.archive, data)
-        print(model.fingerprint(data))
-        return
+            parser.error("use --prepare PATH" + (" or --register PATH --archive NEW_FILE" if register else ""))
+        return args
     if args.check and (args.requests or args.archive):
         parser.error("use --requests and --archive with --pack only")
     if args.cpu is None or (args.pack and (not args.archive or not args.requests or args.archive.exists())):
         parser.error("supply --cpu, and --requests plus a new --archive when packing")
-    selected, specs = registered()
+    return args
+
+
+def check_capture(args, selected, specs):
     recorded = requests(args.check or args.requests, selected["grids"])
     require(recorded == [dict(case=s["case"], fixed=list(s["fixed"].values())) for s in specs],
             "different window requests")
@@ -182,6 +181,22 @@ def main():
         count = validate(data, args.cpu, specs, set())
         revision.write(args.archive, data)
         print(json.dumps(dict(cpu=args.cpu, trials=count, fingerprint=model.fingerprint(data))))
+
+
+def main():
+    args = arguments(__doc__, register=True)
+    if args.prepare or args.register:
+        selected = selection()
+        if args.prepare:
+            prepare(args.prepare, selected["grids"])
+        rows = requests(args.prepare or args.register, selected["grids"])
+        data = dict(selection=selected, requests=rows)
+        require(model.fingerprint(data) == REQUESTS_SHA256, "different rebuilt window registration")
+        if args.register:
+            revision.write(args.archive, data)
+        print(model.fingerprint(data))
+    else:
+        check_capture(args, *registered())
 
 
 if __name__ == "__main__":
