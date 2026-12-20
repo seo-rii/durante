@@ -112,6 +112,11 @@ The recheck placed 60 of 72 timings within 1.30× and preserved all ten
 clear orders. Across both schedules, 55 cases stayed within 1.30× and
 nine fell outside the band both times.
 
+In a [separate Rust control](SCC_LAYOUT.md), renumbering the same
+local graph while preserving both search orders raised the native
+median by 30% to 43% at 65,536 vertices. The estimate rose by at most
+3%. The gap persisted with a contiguous transpose.
+
 ## Replay
 
 Run from the Durante checkout. These commands read local archives.
