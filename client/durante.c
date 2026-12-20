@@ -4048,6 +4048,76 @@ SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site
   return dense;
 }
 
+/* A scan can alternate among tables and change the signed hop each
+ * time. For each 1 MiB band compare the observed row movement to the
+ * number of complete loop trips that fit since the previous visit.
+ * An exact, repeated number of trips per row suggests a dense scan.
+ * A less regular advance may still be local enough to keep its price. */
+enum { ROW_UNKNOWN, ROW_LOCAL, ROW_SCAN };
+SCALAR static unsigned band_progress(activity_state_t *s, const activity_site_t *site, uint64_t at) {
+  link_probe_t *p = &s->link;
+  uint64_t band = p->origin >> 20;
+  row_band_t *h = &s->tables->bands[band % (1 << ROW_BITS)];
+  uint64_t age = s->sum.blocks - h->tick;
+  unsigned loop = (site->desc & 255) + p->gap;
+  unsigned direction = 0, period = 0;
+  if (age && age <= HOP_AGE && at > h->at && loop && h->loop == loop &&
+      (h->origin >> 20) == band && p->row_bytes && h->width == p->row_bytes &&
+      matching_site(&h->site, site->pc, site->desc, site->word)) {
+    uint64_t step = stream_distance(p->origin, h->origin);
+    uint64_t elapsed = at - h->at;
+    /* Divide before comparing. The dynamic width can span 64 bits. */
+    if (step && !(step % p->row_bytes)) {
+      uint64_t rows = step / p->row_bytes, trips = elapsed / loop;
+      if (rows <= trips) {
+        direction = 1 + ((p->origin - h->origin) >> 63);
+        if (!(elapsed % loop) && !(trips % rows) && trips / rows <= HOP_AGE)
+          period = (unsigned)(trips / rows);
+      }
+    }
+  }
+  unsigned progress = ROW_UNKNOWN;
+  if (direction && direction == h->direction)
+    progress = period && period == h->period ? ROW_SCAN : ROW_LOCAL;
+  h->site = *site;
+  h->width = p->row_bytes;
+  h->origin = p->origin;
+  h->tick = s->sum.blocks;
+  h->at = at;
+  h->loop = loop;
+  h->period = period;
+  h->direction = direction;
+  return progress;
+}
+
+SCALAR static unsigned row_delay(activity_state_t *s, const activity_site_t *site, uint64_t at) {
+  link_probe_t *p = &s->link;
+  unsigned delay = link_cycles(s, false);
+  bool dense = row_progress(s, site);
+  unsigned progress = band_progress(s, site, at);
+
+  /* Require two previous rows on distinct lines at this site. Other
+   * pointer probes also use link_cycles and cannot establish a pair. */
+  row_pair_t *r = &s->tables->last_row;
+  uint64_t age = s->sum.blocks - r->tick;
+  bool same = age && age <= HOP_AGE && r->width == p->row_bytes &&
+              matching_site(&r->site, site->pc, site->desc, site->word);
+  bool pair = same && r->moved;
+  uint64_t line = p->origin >> 6;
+  r->moved = same && r->line != line;
+  r->site = *site;
+  r->width = p->row_bytes;
+  r->tick = s->sum.blocks;
+  r->line = line;
+
+  if ((dense || progress == ROW_SCAN) && delay > 4)
+    return 4;
+  /* Only cold, distant dependent reads reach these three tiers. */
+  if (!pair || progress == ROW_LOCAL || delay < 32)
+    return delay;
+  return delay * (delay >= 128 ? 4 : delay >= 64 ? 3 : 2);
+}
+
 SCALAR static inline bool fixed_row(uint32_t word) {
   return (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_FIXED_ROW;
 }
@@ -4385,8 +4455,7 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
   if (p->copy != flow || !matching_site(site, pc, desc, boundary_reads(d)))
     return;
   p->target *= p->row_bytes;
-  unsigned delay = link_cycles(s, false);
-  add_load_delay(s, row_progress(s, site) && delay > 4 ? 4 : delay, desc & 255);
+  add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
 /* A pointer test can reach the loaded node either directly or on the
@@ -4454,8 +4523,7 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
    * in the same four-wide model. Avoid stacking this on other reads. */
   unsigned cycles = row && !fixed_row(site.word) && p->gap && (site.word & 255) == 1 && loop < 36
                         ? (36 - loop + 2) / 4 : 0;
-  unsigned delay = link_cycles(s, false);
-  cycles += row && row_progress(s, &site) && delay > 4 ? 4 : delay;
+  cycles += row ? row_delay(s, &site, d->instructions) : link_cycles(s, false);
   if (cycles)
     add_load_delay(s, cycles, n);
 }

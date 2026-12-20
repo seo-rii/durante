@@ -103,6 +103,20 @@ typedef struct {
   uint8_t direction;
 } row_history_t;
 
+typedef struct {
+  activity_site_t site;
+  uint64_t width, origin, tick, at;
+  unsigned loop;
+  uint16_t period;
+  uint8_t direction;
+} row_band_t;
+
+typedef struct {
+  activity_site_t site;
+  uint64_t width, tick, line;
+  bool moved;
+} row_pair_t;
+
 /* A single bounded trace runs independently of the last complete
  * observations at other sites. Limit both callbacks and storage. */
 typedef enum { NODE_POINTER, NODE_EXACT, NODE_COMPARE, NODE_LOOKUP } node_kind_t;
@@ -191,6 +205,8 @@ typedef struct {
   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
   row_history_t rows[1 << ROW_BITS];
+  row_band_t bands[1 << ROW_BITS];
+  row_pair_t last_row;
   node_history_t records[EXIT_SLOTS];
   app_pc edges[NODE_STEPS];
   uint64_t nodes[NODE_STEPS], node_lines[LINK_SETS][REGION_WAYS];

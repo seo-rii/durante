@@ -9566,6 +9566,130 @@ static void check_row_progress(byte *routine) {
     }
 }
 
+static unsigned visit_row(activity_state_t *s, const activity_site_t *site, uint64_t origin,
+                          uint64_t distance, unsigned age) {
+    s->sum.blocks += age;
+    s->link.origin = origin;
+    s->link.target = origin + distance;
+    return row_delay(s, site, s->sum.blocks * 8192);
+}
+
+static void check_row_delay(void) {
+    const uint64_t mib = UINT64_C(1) << 20;
+    const activity_site_t site = {ENTRY_PC, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8,
+                                  ACT_ROW | (1u << ACT_INDEX) | 1};
+    /* The first two distant origins cost the original amount. A new
+     * line on the third page is still warm after a cold row read. */
+    const unsigned distances[] = {64, 4080, 4096, 32752, 32768, 524272, 524288, 4194288, 4194304};
+    const unsigned expected[] = {0, 8, 16, 16, 64, 64, 192, 192, 512};
+    for (unsigned i = 0; i < sizeof(distances) / sizeof(distances[0]); ++i) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
+        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
+        assert(visit_row(&s, &site, 4 * mib, 8 * mib, 1) == 128);
+        unsigned cost = visit_row(&s, &site, 10 * mib, distances[i], 1);
+        assert(cost == expected[i]);
+        if (cost) {
+            assert(visit_row(&s, &site, 10 * mib + 64, 8 * mib, 1) == 4);
+            assert(visit_row(&s, &site, 10 * mib + 80, 8 * mib, 1) == 0);
+        }
+    }
+    assert(load_charge(512, 3) == PRESSURE_LIMIT && load_charge(512, 8) == 1024);
+
+    /* Seed the shared link history independently. Neither that seed
+     * nor two offsets in the same line can supply the row pair. */
+    enum { LIMIT, OLD_FIRST, OLD_SECOND, SAME_TICK, SAME_LINE, PC_CHANGE, WORD_CHANGE,
+           DESC_CHANGE, WIDTH_CHANGE };
+    for (unsigned mode = LIMIT; mode <= WIDTH_CHANGE; ++mode) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t};
+        s.link.origin = 1;
+        s.link.target = 12 * mib;
+        assert(link_cycles(&s, false) == 128);
+        s.link.row_bytes = 16;
+        activity_site_t other = site;
+        if (mode == PC_CHANGE) ++other.pc;
+        if (mode == WORD_CHANGE) ++other.word;
+        if (mode == DESC_CHANGE) ++other.desc;
+        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
+        if (mode == WIDTH_CHANGE) s.link.row_bytes = 32;
+        unsigned age = mode == SAME_TICK ? 0 : HOP_AGE + (mode == OLD_FIRST);
+        uint64_t origin = mode == SAME_LINE ? 32 : 4 * mib;
+        assert(visit_row(&s, &other, origin, 8 * mib, age) == (mode == SAME_LINE ? 0 : 128));
+        s.link.row_bytes = 16;
+        unsigned cost = visit_row(&s, &site, 10 * mib, 8 * mib, HOP_AGE + (mode == OLD_SECOND));
+        assert(cost == (mode == LIMIT ? 512 : 128));
+    }
+
+    /* Alternate increasing and decreasing offsets, changing every
+     * signed hop. A slot collision cannot join the two streams. */
+    for (unsigned collide = 0; collide <= 1; ++collide) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
+        uint64_t high = (collide ? 1 << ROW_BITS : 8) * mib + 3 * 8192;
+        for (unsigned i = 0; i < 6; ++i) {
+            uint64_t step = (i / 2) * 8192;
+            unsigned cost = visit_row(&s, &site, i % 2 ? high - step : step, (8 + i) * mib, 1);
+            assert(cost == (i < 2 ? 128 : i < 4 || collide ? 512 : 4));
+        }
+    }
+    /* Within one band a repeated period can cross the signed hop
+     * ceiling. An offset between rows cannot continue a scan. */
+    for (unsigned fast = 0; fast <= 1; ++fast) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
+        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
+        assert(visit_row(&s, &site, 131072, 9 * mib, 32) == 128);
+        assert(visit_row(&s, &site, 262144 + fast, 10 * mib, 32) == (fast ? 192 : 4));
+    }
+}
+
+static void check_band_progress(void) {
+    /* A 14-instruction read and a two-instruction latch. The spacing
+     * of samples can change while the instructions per row stay fixed.
+     * A 60-byte row can move more than one page in either interval. */
+    enum { REGULAR, REVERSE_SCAN, EXACT_AGE, EXACT_PERIOD, DIFFERENT_PERIOD, REMAINDER,
+           ABOVE_LIMIT, FRACTIONAL, TOO_FAST, STOP, TURN, ZERO_TICK, TOO_OLD, BACK, GAP,
+           WIDTH, HUGE_WIDTH, ZERO_WIDTH, SITE, DESC, WORD, OTHER_BAND };
+    for (unsigned mode = REGULAR; mode <= OTHER_BAND; ++mode) {
+        activity_tables_t t = {0};
+        activity_state_t s = {.tables = &t, .link = {.row_bytes = 60, .gap = 2}};
+        activity_site_t site = {ENTRY_PC, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 14,
+                                ACT_ROW | (1u << ACT_INDEX) | 1};
+        uint64_t at = 1000, period = mode == EXACT_PERIOD ? HOP_AGE : 2;
+        if (mode == HUGE_WIDTH) s.link.row_bytes = UINT64_MAX;
+        if (mode == ZERO_WIDTH) s.link.row_bytes = 0;
+        s.link.origin = 60000;
+        s.sum.blocks = 1;
+        assert(band_progress(&s, &site, at) == ROW_UNKNOWN);
+        uint64_t delta = mode == REVERSE_SCAN ? -UINT64_C(60) : 60;
+        s.link.origin += 128 * delta;
+        s.sum.blocks += period;
+        at += 16 * period * 128;
+        assert(band_progress(&s, &site, at) == ROW_UNKNOWN);
+        uint64_t elapsed = 16 * period * 144;
+        if (mode == DIFFERENT_PERIOD) elapsed /= 2;
+        if (mode == REMAINDER) ++elapsed;
+        if (mode == ABOVE_LIMIT) elapsed = 16 * (HOP_AGE + 1) * 144;
+        if (mode == FRACTIONAL) elapsed += 16;
+        if (mode == TOO_FAST) elapsed = 16 * 143;
+        if (mode == STOP) delta = 0;
+        if (mode == TURN) delta = -delta;
+        if (mode == BACK) elapsed = UINT64_MAX;
+        if (mode == GAP) ++s.link.gap;
+        if (mode == WIDTH) s.link.row_bytes = 16;
+        if (mode == SITE) ++site.pc;
+        if (mode == DESC) site.desc ^= ACT_BRANCH;
+        if (mode == WORD) ++site.word;
+        if (mode == OTHER_BAND) s.link.origin += UINT64_C(1) << (20 + ROW_BITS);
+        s.link.origin += 144 * delta;
+        s.sum.blocks += mode == ZERO_TICK ? 0 : mode == TOO_OLD ? HOP_AGE + 1 :
+                        mode == EXACT_AGE ? HOP_AGE : period;
+        unsigned expected = mode <= EXACT_PERIOD ? ROW_SCAN : mode <= FRACTIONAL ? ROW_LOCAL : ROW_UNKNOWN;
+        assert(band_progress(&s, &site, at + elapsed) == expected);
+    }
+}
+
 static void check_path_deadlines(void *ctx, byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
     uint32_t jump = ACT_TAG | ACT_NO_ADDRESS | 2;
@@ -12292,6 +12416,8 @@ static void check_tls_live_entries(void *ctx) {
     check_fixed_rows(ctx);
     check_copied_rows(ctx, routine);
     check_row_progress(routine);
+    check_row_delay();
+    check_band_progress();
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();
