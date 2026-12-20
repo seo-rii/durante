@@ -32,6 +32,14 @@ Keep the original DynamoRIO directory layout. The four clients above
 require the runtime and core hashes in [model.json](model.json).
 The [rebuilt Dispatch pair](PR_RUNTIME.md) uses the same command with
 the newer core, its build manifest and its matching bare client.
+The [row history client](https://github.com/seo-rii/durante/commit/4ff813d70da5f2832d38174bbf9bc589759dabc8)
+also requires this newer runtime and manifest. Its bare release build
+has SHA-256 `cf10a6b0008b7e1ed6817dadcdc75ce68089e3ac9a852fffdc5a12e670463f68`.
+It follows a loaded index into the next iteration and uses the same
+prices on small and large tables. To test it, point `CLIENT` to this
+library for the entire run. There is no input-specific selection.
+The output is diagnostic only. Keep native decisions for grading.
+
 [trial_run.py](trial_run.py) and [trial_meter.py](trial_meter.py)
 check these combinations and the optional timer before starting the guest.
 Do not substitute a packaged worker client for a bare diagnostic build.
