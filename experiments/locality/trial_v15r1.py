@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from . import (branch_layout, default_model as model, linehaul, revision, roomkeys, suffixorder,
+from . import (branch_layout, default_model as model, keyslots, linehaul, revision, roomkeys, suffixorder,
                trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock, xornearest)
@@ -16,6 +16,7 @@ PROSPECTIVE = ("prospective-native", "prospective")
 BRANCHES = ("branches-native", "branches")
 XOR = ("xornearest-native", "xornearest")
 CHANGES = ("changes-native", "changes")
+KEYSLOTS = ("keyslots-native", "keyslots")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
@@ -26,12 +27,17 @@ NEAREST = limits.Batch("xornearest", (xornearest,), {"xornearest": xornearest.ST
 CHANGE_SET = limits.Batch("changes", (linehaul, suffixorder, roomkeys),
                           {"linehaul": linehaul.STUDY, "suffixorder": suffixorder.STUDY, "roomkeys": roomkeys.STUDY},
                           "855eba61f276e92b273b9ca34f2fce3d52e83ab63cf1c53ab14ee25f4229ac22", {})
-TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH),
-             **dict.fromkeys(BRANCHES, LAYOUTS), **dict.fromkeys(XOR, NEAREST), **dict.fromkeys(CHANGES, CHANGE_SET)}
-NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0], XOR[0], CHANGES[0])
+SLOT_SET = limits.Batch("keyslots", (keyslots,), {"keyslots": keyslots.STUDY},
+                        "235f7f72f56551966235c80e18de9038901f21b63e6b20e6b674d8cc814864f3", {})
+PAIRS = ((LATER, package.BATCH), (PROSPECTIVE, FRESH), (BRANCHES, LAYOUTS),
+         (XOR, NEAREST), (CHANGES, CHANGE_SET), (KEYSLOTS, SLOT_SET))
+TRANSFERS = {key: batch for names, batch in PAIRS for key in names}
+NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
-GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES, *XOR, *CHANGES)
+GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
+    "keyslots-native": {},
+    "keyslots": {},
     "changes-native": {
         0: "078ca058f420f144148774afdf2e5a7dcc697d749a06fa6cdbf3c3f5d1787a9b",
         2: "ea76b06d986d20728f7e8e0fa3d000a721251c1573527b3e368d3bf8392eba7d",

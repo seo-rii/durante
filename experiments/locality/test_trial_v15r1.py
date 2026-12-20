@@ -10,6 +10,22 @@ from collect import Invalid
 
 
 class WorkerCapture(TestCase):
+    def test_key_slots_keep_all_original_schedules_and_registration_counts(self):
+        self.assertEqual(study.GROUPS, (*study.ORIGINAL, *study.PROSPECTIVE, *study.BRANCHES,
+                                       *study.XOR, *study.CHANGES, *study.KEYSLOTS))
+        native, metered = study.KEYSLOTS
+        self.assertIn(native, study.NATIVE)
+        self.assertNotIn(metered, study.NATIVE)
+        rows = study.packets(native)
+        self.assertEqual(len(rows), 40)
+        self.assertEqual(len({r["binary_sha256"] for r in rows}), 4)
+        self.assertEqual(len({r["input_sha256"] for r in rows}), 10)
+        self.assertEqual(len({r["expected_sha256"] for r in rows}), 5)
+        self.assertEqual(len({digest for r in rows for digest in r["fixed"]}), 320)
+        for cpu in (0, 2):
+            self.assertEqual(study.schedule(native, cpu), rows)
+            self.assertEqual(study.schedule(metered, cpu), installed.alternating(cpu, rows))
+
     def test_new_change_panel_stays_out_of_the_original_comparison(self):
         native, metered = study.CHANGES
         self.assertTrue(set(study.CHANGES).isdisjoint(study.ORIGINAL))
