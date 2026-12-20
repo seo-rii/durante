@@ -107,26 +107,31 @@ class Counters(TestCase):
                 self.assertEqual(set(Counter((r["arm"], r["case"]) for r in rows).values()), {2})
 
     def test_new_panel_exports_unadjusted_clocks_for_each_direct_client(self):
+        self.check_direct_panel("changes", ("linehaul", "suffixorder", "roomkeys"), ("1", "2"), 72)
+        self.check_direct_panel("keyslots", ("keyslots",), ("1", "3"), 40)
+
+    def check_direct_panel(self, panel, problems, cpus, cases):
         frozen = counters.model.read_model()
-        captures = dict(counters.batches("row-changes"))
+        name = "row-" + panel
+        captures = dict(counters.batches(name))
         output = StringIO()
-        self.assertEqual(counters.export("row-changes", output), 576)
+        self.assertEqual(counters.export(name, output), 8 * cases)
         rows = list(map(json.loads, output.getvalue().splitlines()))
-        self.assertEqual(len({r["case"] for r in rows}), 576)
+        self.assertEqual(len({r["case"] for r in rows}), 8 * cases)
         groups = Counter()
         for row in rows:
             family, key, cpu, index, arm, problem, label = row["case"].split("/", 6)
-            self.assertEqual((family, key), ("row-changes", "changes"))
-            self.assertIn(cpu, ("1", "2"))
-            self.assertLess(int(index), 288)
+            self.assertEqual((family, key), (name, panel))
+            self.assertIn(cpu, cpus)
+            self.assertIn(int(index), range(4 * cases))
             self.assertIn(arm, ("base", "plus"))
-            self.assertIn(problem, ("linehaul", "suffixorder", "roomkeys"))
+            self.assertIn(problem, problems)
             groups[cpu, arm, problem, label] += 1
             self.assertEqual(set(row), {*counters.FIELDS, "case", "expected_ns", "expected_worker_ns"})
             original = captures[f"{key}/{cpu}"][int(index)]
             self.assertEqual((original["case"], original["arm"]), (problem + "/" + label, arm))
             self.assertEqual(counters.vector(row["case"], original, frozen), row)
-        self.assertEqual(len(groups), 288)
+        self.assertEqual(len(groups), 4 * cases)
         self.assertEqual(set(groups.values()), {2})
 
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):

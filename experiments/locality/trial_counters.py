@@ -21,7 +21,11 @@ ROW_STUDIES = {
     "final-rows": "trial_final_rows",
     "row-holdout": "trial_xornearest",
 }
-SINGLE_PANELS = {"row-xor-count": ("count", "trial_xor_count"), "row-changes": ("changes", "trial_change_panel")}
+SINGLE_PANELS = {
+    "row-xor-count": ("count", "trial_xor_count"),
+    "row-changes": ("changes", "trial_change_panel"),
+    "row-keyslots": ("keyslots", "trial_keyslots"),
+}
 ROW_TRIALS = ("entry", "origins", "cadence", *SINGLE_PANELS, *ROW_STUDIES)
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
