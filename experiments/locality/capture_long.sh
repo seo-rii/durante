@@ -19,6 +19,7 @@ ACTION is one of
   --device[-long|-clang|-window|-memory] --device-limits[-long|-clang|-window|-memory]
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
+  --window-limits
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
@@ -58,6 +59,9 @@ if [[ $# == 7 ]]; then
         --package-native|--package-metered)
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
+        --window-limits)
+            study=window-limits; checker=trial_window_replay; flags=(--cpu "$cpu")
+            worker_tag=durante_v15r1; capture=--capture-windows ;;
         --v15r1-*)
             if [[ ! $6 =~ ^--v15r1-(native|unseen|(prospective|branches|xornearest|changes)(-native)?|$installed)$ ]]; then usage; fi
             worker_tag=durante_v15r1
@@ -209,7 +213,7 @@ if [[ $# == 7 ]]; then
         worker|nonzero|oracle) registration=() ;;
         languages) registration=(--requests "$requests" --order "${6##*-}") ;;
         close|crossover|device) registration=(--requests "$requests") ;;
-        device-limits|trial-limits|trial-installed|package-*|v15r1-*|solver-pairs|solver-matrix)
+        device-limits|window-limits|trial-limits|trial-installed|package-*|v15r1-*|solver-pairs|solver-matrix)
             registration=(--requests "$requests")
             packer=$checker ;;
         recombined) packer=cutoff_replay ;;

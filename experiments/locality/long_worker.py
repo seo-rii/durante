@@ -356,16 +356,73 @@ def fixed_bodies(lines, deadlines=FIXED_LIMITS):
     return packets
 
 
+def replay_pair(pair, lines, deadlines, schedule):
+    packets = fixed_bodies(lines, deadlines)
+    request_digest = cache(digest)
+    trials = []
+    for index, ms in schedule:
+        row, elapsed = timed_request(packets[index % 2, ms], request_digest=request_digest)
+        trials.append(dict(index=index, limit_ms=ms, receipt=row, elapsed_ns=elapsed))
+    print(canonical(dict(pair=pair, trials=trials)).decode(), flush=True)
+
+
 def replay_fixed(bodies, deadlines=FIXED_LIMITS):
     for pair, line in enumerate(bodies):
-        packets = fixed_bodies((line, next(bodies)), deadlines)
-        request_digest = cache(digest)
-        trials = []
-        for index, ms in fixed_schedule(pair, deadlines):
-            row, elapsed = timed_request(packets[index % 2, ms], request_digest=request_digest)
-            trials.append(dict(index=index, limit_ms=ms, receipt=row, elapsed_ns=elapsed))
-        print(canonical(dict(pair=pair, trials=trials)).decode(), flush=True)
-        del packets, request_digest
+        replay_pair(pair, (line, next(bodies)), deadlines, fixed_schedule(pair, deadlines))
+
+
+def check_window_deadlines(deadlines):
+    check(isinstance(deadlines, list) and 2 <= len(deadlines) <= 5
+          and all(type(ms) is int and 0 < ms <= LIMIT for ms in deadlines)
+          and deadlines == sorted(set(deadlines)), "invalid window deadlines")
+
+
+def window_schedule(pair, deadlines, cpu):
+    """Three votes per method and deadline. Reverse both leads on the other CPU."""
+    check(type(cpu) is int and cpu in (0, 2) and type(pair) is int and pair >= 0,
+          "invalid window pair or CPU")
+    check_window_deadlines(deadlines)
+    for turn in range(3):
+        for j in range(len(deadlines)):
+            pos = (pair + turn + j) % len(deadlines)
+            if cpu == 2:
+                pos = len(deadlines) - 1 - pos
+            first = (pair + turn + pos + cpu // 2) % 2
+            for side in (first, 1 - first):
+                yield 2 * pair + side, deadlines[pos]
+
+
+def window_pairs(bodies):
+    """Rebuild the original meter packets, storing the four binaries once per problem."""
+    for header in bodies:
+        panel = json.loads(header)
+        check(isinstance(panel, dict) and header == canonical(panel) + b"\n" and set(panel) == {"deadlines", "binaries"}
+              and isinstance(panel["binaries"], dict) and len(panel["binaries"]) == 4, "invalid window panel")
+        check_window_deadlines(panel["deadlines"])
+        used = set()
+        for line in bodies:
+            if line == b"\n":
+                break
+            pair = json.loads(line)
+            check(isinstance(pair, list) and len(pair) == 2 and line == canonical(pair) + b"\n",
+                  "invalid window pair")
+            lines = []
+            for key, case in pair:
+                check(key in panel["binaries"] and set(case) == {"language", "stdin", "expected_stdout"},
+                      "invalid window request")
+                used.add(key)
+                body = request(case, panel["binaries"][key], True, LIMIT,
+                               output_bytes=max(4096, len(case["expected_stdout"].encode())))
+                lines.append(body + b"\n")
+            yield panel["deadlines"], lines
+        else:
+            raise ValueError("truncated window panel")
+        check(used == panel["binaries"].keys(), "incomplete window builds")
+
+
+def replay_windows(bodies, cpu):
+    for pair, (deadlines, lines) in enumerate(window_pairs(bodies)):
+        replay_pair(pair, lines, deadlines, window_schedule(pair, deadlines, cpu))
 
 
 def replay_native_clocks(bodies):
@@ -386,11 +443,11 @@ def replay_native_clocks(bodies):
 
 
 def capture(*, toolchains=False, registered=False, crossover=False, native_clocks=False, solver_pairs=False,
-            nonzero=False, close=False, languages=None, fixed=None, alternating=False):
+            nonzero=False, close=False, languages=None, fixed=None, alternating=False, windows=False):
     # No service address, credentials or worker settings are taken from user input.
     root = Path("/check")
     check(HERE == root and len(os.sched_getaffinity(0)) == 1, "run in the dedicated pinned container")
-    registered = (registered or alternating or crossover or native_clocks or solver_pairs or nonzero or close
+    registered = (registered or alternating or crossover or native_clocks or solver_pairs or nonzero or close or windows
                   or languages is not None or fixed is not None)
     panel = [] if registered else cases(toolchains=toolchains)
     sources = {} if registered else (TOOLCHAINS if toolchains else LANGUAGES)
@@ -445,6 +502,8 @@ def capture(*, toolchains=False, registered=False, crossover=False, native_clock
                         replay_languages(bodies, languages == "reverse")
                     elif fixed:
                         replay_fixed(bodies, fixed)
+                    elif windows:
+                        replay_windows(bodies, meta["cpu"])
                     elif native_clocks:
                         replay_native_clocks(bodies)
                     elif crossover or solver_pairs:
@@ -640,6 +699,7 @@ def main():
     operations.add_argument("--capture-languages", choices=("forward", "reverse"))
     operations.add_argument("--capture-native-clocks", action="store_true")
     operations.add_argument("--capture-fixed", action="store_const", const=FIXED_LIMITS)
+    operations.add_argument("--capture-windows", action="store_true")
     operations.add_argument("--capture-sustained", action="store_const", const=SUSTAINED_LIMITS, dest="capture_fixed")
     operations.add_argument("--pack", type=Path, help="validate a complete worker stream and save it")
     parser.add_argument("--binaries", type=Path)
@@ -647,11 +707,13 @@ def main():
     args = parser.parse_args()
     if (args.capture or args.capture_languages or args.capture_toolchains or args.capture_registered or
             args.capture_nonzero or args.capture_crossover or args.capture_native_clocks or
-            args.capture_solver_pairs or args.capture_close or args.capture_fixed or args.capture_alternating):
+            args.capture_solver_pairs or args.capture_close or args.capture_fixed or args.capture_alternating or
+            args.capture_windows):
         capture(toolchains=args.capture_toolchains, registered=args.capture_registered,
                 crossover=args.capture_crossover, native_clocks=args.capture_native_clocks,
                 solver_pairs=args.capture_solver_pairs, nonzero=args.capture_nonzero, close=args.capture_close,
-                languages=args.capture_languages, fixed=args.capture_fixed, alternating=args.capture_alternating)
+                languages=args.capture_languages, fixed=args.capture_fixed, alternating=args.capture_alternating,
+                windows=args.capture_windows)
         return
     from . import revision
 
