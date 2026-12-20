@@ -63,6 +63,11 @@ def read(cpu):
 
 def checked(data, cpu, specs, frozen, panel=PANEL):
     groups = entry.checked(data, cpu, specs, frozen, panel)
+    check_counters(groups)
+    return groups
+
+
+def check_counters(groups):
     for arms in groups.values():
         counts = set()
         for arm in CLIENTS:
@@ -71,7 +76,6 @@ def checked(data, cpu, specs, frozen, panel=PANEL):
                 counters["activity"] = {k: v for k, v in row["activity"].items() if k != "load_delay_x4"}
                 counts.add(model.fingerprint(counters))
         require(len(counts) == 1, "non-delay control counters changed")
-    return groups
 
 
 def timings(groups):

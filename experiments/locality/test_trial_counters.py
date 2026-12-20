@@ -50,6 +50,17 @@ class Counters(TestCase):
                      "index-walk", "index-walk-old/test", "record-walk", "record-walk-old/test"):
             self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
 
+    def test_entry_export_prices_each_measurement_once(self):
+        source = next(iter(counters.row_batches("entry")))[1][:4]
+        frozen = counters.model.read_model()
+        expected = [counters.vector(f"entry/paired/0/{i}/{r['arm']}/{r['case']}", r, frozen)
+                    for i, r in enumerate(source)]
+        buf = StringIO()
+        with patch.object(counters, "batches", return_value=[("paired/0", source)]), \
+                patch.object(counters.model, "features", side_effect=AssertionError("priced again")):
+            self.assertEqual(counters.export("entry", buf), 4)
+        self.assertEqual(list(map(json.loads, buf.getvalue().splitlines())), expected)
+
     def test_entry_vectors_keep_every_run_in_capture_order(self):
         batches = list(counters.batches("entry"))
         self.assertEqual([key for key, _ in batches], ["paired/0", "paired/3"])

@@ -13,17 +13,22 @@ ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk")
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
-def vector(name, row, frozen):
+def quantities(name, row, ns, worker_ns=None):
     # Only quantities used in the shared calculation. A direct run has
     # neither a worker installation identity nor a measurement contract.
     counts = {k: row[k] for k in FIELDS}
+    result = dict(case=name, expected_ns=ns, **counts)
+    if worker_ns is not None:
+        result["expected_worker_ns"] = worker_ns
+    return result
+
+
+def vector(name, row, frozen):
     work = model.features(dict(row, arm="v15"))
     ns = model.estimate_ns(work, frozen)
     require(row.get("estimate_ns", ns) == ns, "different direct estimate")
-    result = dict(case=name, expected_ns=ns, **counts)
-    if name.startswith(WORKER_PREFIXES):
-        result["expected_worker_ns"] = worker_clock.WORKER(ns, work, frozen)
-    return result
+    worker = worker_clock.WORKER(ns, work, frozen) if name.startswith(WORKER_PREFIXES) else None
+    return quantities(name, row, ns, worker)
 
 
 def pinned(filename, expected):
@@ -93,11 +98,12 @@ def row_batches(name):
     frozen = model.read_model()
     for key, panel in panels.items():
         specs = cases[key]()
-        check = row_origins.checked if key in ("controls", "walk") else trial_entry.checked
         for cpu in panel.cpus:
             data = readers[key](cpu)
-            check(data, cpu, specs, frozen, panel)
-            yield f"{key}/{cpu}", [r for r in data["rows"] if r["arm"] != "native"]
+            groups, ordered = trial_entry.checked_run(data, cpu, specs, frozen, panel)
+            if key in ("controls", "walk"):
+                row_origins.check_counters(groups)
+            yield f"{key}/{cpu}", ordered
 
 
 def batches(name):
@@ -174,7 +180,12 @@ def export(name, stream):
     for source, rows in batches(name):
         for i, row in enumerate(rows):
             label = f"{name}/{source}/{i}/{row['arm']}/{row['case']}"
-            data = vector(label, row, frozen)
+            if name in ROW_TRIALS:
+                # checked_run rejects clock fields on disk and computes both
+                # values for every reading before yielding a single batch.
+                data = quantities(label, row, row["estimate_ns"], row["worker_ns"])
+            else:
+                data = vector(label, row, frozen)
             print(json.dumps(data, separators=(",", ":"), allow_nan=False), file=stream)
             count += 1
     return count

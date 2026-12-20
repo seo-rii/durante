@@ -126,6 +126,11 @@ def capture(cpu, drrun, clients, out, panel=ENTRY):
 
 def checked(data, cpu, specs, frozen, panel=ENTRY):
     """Validate identities, order and timers, then return both readings per client."""
+    return checked_run(data, cpu, specs, frozen, panel)[0]
+
+
+def checked_run(data, cpu, specs, frozen, panel):
+    """Return the same priced measurements by case and in capture order."""
     meta = data["meta"]
     require(set(data) == {"meta", "rows"}
             and all(isinstance(meta.get(k), str) and meta[k] for k in ("kernel", "machine"))
@@ -139,6 +144,7 @@ def checked(data, cpu, specs, frozen, panel=ENTRY):
     fields = {"case", "arm", "stdout_sha256", "cpu_ns", "wall_ns", "user_us", "system_us", "peak_kib"}
     metered = fields.union(trial_counters.FIELDS)
     result = {}
+    ordered = []
     for i, (spec, order) in enumerate(schedule(specs, cpu, panel)):
         group = {"base": [], "plus": []}
         for arm, row in zip(order, rows[width * i:width * (i + 1)], strict=True):
@@ -157,11 +163,13 @@ def checked(data, cpu, specs, frozen, panel=ENTRY):
                 require(row["instructions"] == spec["instructions"] and row["movs_bytes"] == row["stos_bytes"] == 0,
                         "different instruction or REP counts")
             work = model.features(dict(row, arm="v15"))
-            ns = worker_clock.WORKER(model.estimate_ns(work, frozen), work, frozen)
-            group[arm].append(dict(row, worker_ns=ns))
+            ns = model.estimate_ns(work, frozen)
+            sample = dict(row, estimate_ns=ns, worker_ns=worker_clock.WORKER(ns, work, frozen))
+            group[arm].append(sample)
+            ordered.append(sample)
         require(spec["name"] not in result, "duplicate paired case")
         result[spec["name"]] = group
-    return result
+    return result, ordered
 
 
 def read(cpu):

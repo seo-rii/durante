@@ -64,6 +64,19 @@ class Entry(TestCase):
         group = entry.checked(run, 1, specs, self.frozen, panel)[spec["name"]]
         self.assertEqual(group["native"], [native["cpu_ns"]] * 4)
         self.assertEqual([len(group[k]) for k in panel.clients], [2, 2])
+        for cpu, sequence in ((1, sample), (2, [sample[i] for i in (1, 0, 3, 2)])):
+            capture = dict(meta=dict(meta, cpu=cpu), rows=[native, native, *sequence, native, native])
+            groups, ordered = entry.checked_run(capture, cpu, specs, self.frozen, panel)
+            self.assertEqual(len(ordered), len(sequence))
+            for raw, priced in zip(sequence, ordered, strict=True):
+                self.assertEqual(priced.keys() - raw.keys(), {"estimate_ns", "worker_ns"})
+                self.assertEqual({k: priced[k] for k in raw}, raw)
+                self.assertIn(priced, groups[spec["name"]][raw["arm"]])
+            for key in ("estimate_ns", "worker_ns"):
+                injected = [*capture["rows"]]
+                injected[2] = dict(injected[2], **{key: ordered[0][key]})
+                with self.assertRaises(Invalid):
+                    entry.checked_run(dict(capture, rows=injected), cpu, specs, self.frozen, panel)
         for bad in (dict(native, instructions=1), dict(native, wall_ns=False), dict(native, arm="base")):
             with self.assertRaises(Invalid):
                 entry.checked(dict(run, rows=[bad, *rows[1:]]), 1, specs, self.frozen, panel)
