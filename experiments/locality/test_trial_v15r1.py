@@ -58,7 +58,7 @@ class WorkerCapture(TestCase):
             self.assertEqual(study.schedule(metered, cpu), installed.alternating(cpu, rows))
 
     def test_new_panel_receipts_cover_every_request_in_both_orders(self):
-        for groups, cases in ((study.CHANGES, 72), (study.KEYSLOTS, 40), (study.UPDATES, 64)):
+        for groups, cases in ((study.CHANGES, 72), (study.KEYSLOTS, 40), (study.UPDATES, 64), (study.OPERANDS, 64)):
             with self.subTest(groups=groups):
                 records = list(study.captures(groups))
                 self.assertEqual([(group, cpu) for group, cpu, _, _ in records],
