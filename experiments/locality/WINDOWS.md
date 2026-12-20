@@ -72,3 +72,25 @@ do
         "$cpu" "window-cpu$cpu" --window-limits windows.jsonl.gz
 done
 ```
+
+## Repeating the schedule
+
+We decided to repeat the experiment **after** seeing the first
+results. That run confirmed 76 of the 110 suspected errors. The
+median ratio of the new to the old native CPU times at the maximum
+limit was 1.069. To check how much the result depends on the time
+of the run, repeat all 26,568 launches, including refuted cases,
+mixed votes, other builds and controls. Use the same request bytes,
+server, CPUs, order, limits and original predictions. Leave the
+first result intact.
+
+Compare the independent classifications in the two runs. For a
+stricter pooled test, exclude the first vote of each CPU in each
+run as before. A timeout requires **one and the same input** to
+time out eight times. A pass requires every input to pass eight
+times. Keep all other submissions as mixed, including any where
+different inputs caused the two timeouts and none timed out in
+both runs consistently. Use the original denominator of 110 for
+the primary comparison. Keep the other 310 and the 192 controls
+separate. Repeat the comparison of actual times at the controls.
+The two runs share one machine and do not test portability.
