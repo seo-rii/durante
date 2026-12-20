@@ -4463,14 +4463,19 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
   add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
-SCALAR static inline bool record_read(uint32_t flow) {
+SCALAR static inline bool tree_read(uint32_t flow) {
   unsigned kind = flow & RECORD_KIND;
-  return kind == RECORD_PAIR || kind == RECORD_SPILL || kind == RECORD_DIRECT || kind == TREE_READ;
+  return kind == TREE_READ || kind == TREE_LOOP;
 }
 
-/* A signed link only continues on the fallthrough. The next two
- * blocks must preserve both full registers, even when a partial
- * write would leave their observed values unchanged. */
+SCALAR static inline bool record_read(uint32_t flow) {
+  unsigned kind = flow & RECORD_KIND;
+  return kind == RECORD_PAIR || kind == RECORD_SPILL || kind == RECORD_DIRECT || tree_read(flow);
+}
+
+/* Keep only returns with the same base and the full nonnegative
+ * link. A direct back edge may first zero-extend the row into itself.
+ * On fallthrough, both range checks must preserve the registers. */
 SCALAR static void follow_tree(thread_data_t *d, const activity_site_t *site,
                                app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
@@ -4483,18 +4488,31 @@ SCALAR static void follow_tree(thread_data_t *d, const activity_site_t *site,
   uint32_t flow = fp_boundary(d);
   unsigned writes = flow & ((1u << row) | (1u << table) | (1u << STREAM_NULL));
   unsigned length = (p->copy >> 16) & 255, distance = (flow >> 16) & 255;
-  if (!p->gap) {
+  unsigned column = (p->copy >> 4) & 15;
+  if (!p->gap && column != row && sampled_reg(d, column) >= 2)
+    return;
+  if ((p->copy & RECORD_KIND) == TREE_LOOP) {
+    if (length && !p->gap) {
+      unsigned self = row ^ STREAM_NULL;
+      if ((ptr_uint_t)site->pc - (ptr_uint_t)pc != length ||
+          flow != (RECORD_COPY | (length << 8) | (self << 4) | self) ||
+          desc != (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 3))
+        return;
+      p->target = value;
+      p->gap = 3;
+      p->site.pc = site->pc;
+      return;
+    }
+  } else if (!p->gap) {
     if ((flow & RECORD_KIND) != TREE_LATCH || writes || distance <= length ||
-        (ptr_uint_t)pc - (ptr_uint_t)site->pc != length ||
-        sampled_reg(d, (p->copy >> 4) & 15) >= 2)
+        (ptr_uint_t)pc - (ptr_uint_t)site->pc != length)
       return;
     p->target = value;
     /* Save the required guard PC offset until the back edge lands. */
     p->gap = ((distance - length) << 8) | (desc & 255);
     p->site.pc = site->pc;
     return;
-  }
-  if (p->gap >> 8) {
+  } else if (p->gap >> 8) {
     if ((flow & RECORD_KIND) != TREE_GUARD || writes || distance != p->gap >> 8 ||
         (ptr_uint_t)site->pc - (ptr_uint_t)pc != distance)
       return;
@@ -4504,7 +4522,7 @@ SCALAR static void follow_tree(thread_data_t *d, const activity_site_t *site,
   }
   if (flow != p->copy || !matching_site(site, pc, desc, boundary_reads(d)))
     return;
-  p->target *= p->row_bytes;
+  p->target = value * p->row_bytes;
   add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
@@ -4651,7 +4669,7 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
       return;
     if (feedback_read(p->copy))
       follow_feedback(d, &site, pc, desc);
-    else if ((p->copy & RECORD_KIND) == TREE_READ)
+    else if (tree_read(p->copy))
       follow_tree(d, &site, pc, desc);
     else if (record_read(p->copy))
       follow_record(d, &site, pc, desc);
@@ -5429,12 +5447,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       track_indexed_write(d, pc, flow, count);
     else if (record_read(flow)) {
       uint64_t row = sampled_reg(d, (flow >> RECORD_ROW) & 15);
-      if (row <= UINT32_MAX) {
+      bool tree = tree_read(flow);
+      if (row <= (tree ? INT32_MAX : UINT32_MAX)) {
         link_probe_t *p = &s->link;
         p->site = (activity_site_t){pc, entry_desc, input};
         p->copy = flow;
         p->row_base = sampled_reg(d, (flow >> RECORD_TABLE) & 15);
-        p->row_bytes = (flow & RECORD_KIND) == TREE_READ ? 8 : 8u << ((flow >> RECORD_SHIFT) & 3);
+        p->row_bytes = tree ? 8 : 8u << ((flow >> RECORD_SHIFT) & 3);
         p->origin = row * p->row_bytes;
         p->gap = 0;
       }

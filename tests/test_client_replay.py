@@ -10052,20 +10052,25 @@ static tree_block_t decode_tree(void *ctx, byte *start, byte *end) {
 }
 
 static void check_tree_returns(byte *routine, tree_block_t body, tree_block_t latch, tree_block_t guard) {
-    enum { LEFT, RIGHT, LEAF, COLUMN, HIGH_COLUMN, EXIT, LATCH_WRITE, BAD_BACK, BAD_GUARD,
+    enum { HIGH_START, MAX_START, LEFT, RIGHT, LEAF, COLUMN, HIGH_COLUMN, EXIT, LATCH_WRITE, BAD_BACK, BAD_GUARD,
            GUARD_WRITE, LOST_ROW, LOST_BASE, WRONG_PC, OTHER_LOAD, EXTRA, SAMPLE, RETRY };
-    for (int mode = LEFT; mode <= RETRY; ++mode) {
+    for (int mode = HIGH_START; mode <= RETRY; ++mode) {
         activity_tables_t tables = {0};
         thread_data_t d = {.activity.tables = &tables};
         reg_t slots[RAW_TLS_LIVE_SLOTS];
         tls_slots_for(slots, &d, -1, routine);
         reg_t *top = (reg_t *)d.boundary_stack_top;
-        top[-2] = 1;    /* RAX, row */
+        top[-2] = mode == HIGH_START ? UINT32_C(0x80000000) : mode == MAX_START ? INT32_MAX : 1;
         top[-6] = 4096; /* RDI, table */
         slots[RAW_TLS_FLOW] = (uint64_t)body.flow << 32;
         slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)body.word << 32 | body.desc;
         tls_callback(&d, (int)body.desc, 11, ENTRY_PC);
+        if (mode == HIGH_START) {
+            assert(!d.activity.link.site.pc && !d.activity.sum.load_delay_x4 && !d.replay_error);
+            continue;
+        }
         assert(d.activity.link.site.pc && !d.activity.sum.load_delay_x4);
+        if (mode == MAX_START) continue;
         top[-2] = mode == LEAF ? UINT64_MAX : (1u << 19) + 1; /* 4 MiB from row one */
         top[-4] = mode == LEFT ? 0 : mode == COLUMN ? 2 : 1;  /* RDX, after SETB DL */
         if (mode == HIGH_COLUMN) top[-4] |= UINT64_C(1) << 32;
@@ -10140,6 +10145,99 @@ static void check_tree_shapes(void *ctx, byte *routine) {
         *at = changes[i].replacement;
         assert(!decode_tree(ctx, at < body ? code : at < latch ? body : latch,
                             at < body ? body : at < latch ? latch : end).flow);
+        *at = saved;
+    }
+}
+
+static void check_tree_loop_returns(byte *routine, tree_block_t body, uint32_t copy) {
+    enum { HIGH_START, MAX_START, MATCH, LEAF, BASE, EXIT, HIGH_COLUMN, SOURCE, DEST, LENGTH, EDGE, WIDTH, CHANGED_ROW };
+    unsigned n = body.desc & 255;
+    for (int mode = HIGH_START; mode <= (copy ? CHANGED_ROW : EXIT); ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        reg_t *row = top - (copy ? 6 : 2);   /* RDI or RAX */
+        reg_t *base = top - (copy ? 13 : 4); /* R12 or RDX */
+        *row = mode == HIGH_START ? UINT32_C(0x80000000) : mode == MAX_START ? INT32_MAX : 1;
+        *base = 4096;
+        slots[RAW_TLS_FLOW] = (uint64_t)body.flow << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)body.word << 32 | body.desc;
+        tls_callback(&d, (int)body.desc, n, ENTRY_PC);
+        if (mode == HIGH_START) {
+            assert(!d.activity.link.site.pc && !d.activity.sum.load_delay_x4 && !d.replay_error);
+            continue;
+        }
+        assert(d.activity.link.site.pc && d.activity.link.row_bytes == 8);
+        if (mode == MAX_START) continue;
+        *row = mode == LEAF ? UINT32_C(0x80000000) : (1u << 19) + 1;
+        if (mode == BASE) *base += UINT64_C(1) << 32;
+        if (copy) {
+            top[-10] = 1; /* R11 survives the load */
+            if (mode == HIGH_COLUMN) top[-10] |= UINT64_C(1) << 32;
+            uint32_t guard = copy ^ (mode == SOURCE ? 1 : mode == DEST ? 16 : mode == LENGTH ? 256 : 0);
+            slots[RAW_TLS_FLOW] = (uint64_t)guard << 32;
+            uint32_t desc = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (mode == WIDTH ? 4 : 3);
+            slots[RAW_TLS_BOUNDARY_COUNT] = desc;
+            follow_link(&d, ENTRY_PC - 11 + (mode == EDGE), desc, false);
+            assert(!d.activity.sum.load_delay_x4);
+            if (mode == MATCH) assert(d.activity.link.site.pc && d.activity.link.gap == 3);
+            if (mode == CHANGED_ROW) ++*row;
+            slots[RAW_TLS_FLOW] = (uint64_t)body.flow << 32;
+            slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)body.word << 32 | body.desc;
+        }
+        if (d.activity.link.site.pc) follow_link(&d, ENTRY_PC + (mode == EXIT), body.desc, false);
+        assert(!d.activity.link.site.pc && !d.replay_error && d.activity.sum.blocks == 1);
+        assert(d.activity.sum.load_delay_x4 == (mode == MATCH ? load_charge(128, n) : 0));
+    }
+}
+
+static void check_tree_loops(void *ctx, byte *routine) {
+    /* RAX supplies the row, then the masked column, then the next row. */
+    byte direct[] = {
+        0x4c, 0x8d, 0x14, 0xc2, 0x83, 0xe9, 1, 0x44, 0x89, 0xc8, 0xd3, 0xe8,
+        0x83, 0xe0, 1, 0x49, 0x63, 4, 0x82, 0x85, 0xc0, 0x79, 0xe9
+    };
+    /* The extra prefix makes MOV DI,DI for the partial-copy control. */
+    byte checked[] = {
+        0x66, 0x89, 0xff, 0x48, 0x39, 0xfd, 0x0f, 0x86, 0xac, 0, 0, 0,
+        0x47, 0x8d, 0x14, 6, 0x45, 0x31, 0xdb, 0x45, 0x0f, 0xa3, 0xd1, 0x41, 0x0f, 0x92, 0xc3,
+        0x49, 0x8d, 0x3c, 0xfc, 0x42, 0x8b, 0x3c, 0x9f, /* RDI = [R12 + RDI*8 + R11*4] */
+        0x41, 0xff, 0xc8, 0x85, 0xff, 0x79, 0xd7
+    };
+    byte offset[] = {
+        0x89, 0xff, 0x48, 0x39, 0xfe, 0x0f, 0x86, 0xb4, 0, 0, 0,
+        0x47, 0x8d, 0x1c, 0x0e, 0x45, 0x31, 0xe4, 0x45, 0x0f, 0xa3, 0xda, 0x41, 0x0f, 0x92, 0xc4,
+        0x48, 0x8d, 0x3c, 0xfd, 0, 0, 0, 0, 0x48, 1, 0xef, /* lea rdi,[rdi*8]; add rdi,rbp */
+        0x42, 0x8b, 0x3c, 0xa7, 0x41, 0xff, 0xc9, 0x85, 0xff, 0x79, 0xd0
+    };
+    byte *starts[] = {direct, checked + 12, offset + 11};
+    byte *ends[] = {direct + sizeof(direct), checked + sizeof(checked), offset + sizeof(offset)};
+    uint32_t copy = decode_record(ctx, checked + 1, starts[1]);
+    assert(copy == (RECORD_COPY | (11u << 8) | 0x33));
+    assert(decode_record(ctx, offset, starts[2]) == copy);
+    assert(decode_record(ctx, checked, starts[1]) == REDUCE_GUARD);
+    tree_block_t a = decode_tree(ctx, starts[0], ends[0]), b = decode_tree(ctx, starts[1], ends[1]);
+    uint32_t guarded = TREE_LOOP | (11u << 16) | (7u << RECORD_ROW);
+    assert(a.flow == (TREE_LOOP | (2u << RECORD_TABLE)));
+    assert(b.flow == (guarded | (12u << RECORD_TABLE) | (11u << 4)));
+    assert(decode_tree(ctx, starts[2], ends[2]).flow == (guarded | (5u << RECORD_TABLE) | (12u << 4)));
+    check_tree_loop_returns(routine, a, 0);
+    check_tree_loop_returns(routine, b, copy);
+    const struct { unsigned block, at; byte value; } bad[] = {
+        {0, 0, 0x44}, {0, 3, 0xca}, {0, 5, 0xea}, /* narrow pointer, wrong row, clobbered table */
+        {0, 12, 0x80}, {0, 13, 0xc0}, {0, 13, 0xe1}, {0, 14, 3}, /* AL, ADD, ECX, two bits */
+        {0, 18, 0x83}, {0, 19, 0x84}, {0, 22, 1}, /* wrong base, test AL, forward edge */
+        {1, 21, 0x34}, {1, 22, 0xa7}, {1, 25, 0xcb}, /* load ESI, alias R12, overwrite R11 */
+        {2, 15, 0x40}, {2, 19, 4}, {2, 23, 0x40}, {2, 25, 0xff} /* narrow or displaced offset, bad ADD */
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+        unsigned bno = bad[i].block;
+        byte *at = starts[bno] + bad[i].at;
+        byte saved = *at;
+        *at = bad[i].value;
+        assert(!decode_tree(ctx, starts[bno], ends[bno]).flow);
         *at = saved;
     }
 }
@@ -12880,6 +12978,7 @@ static void check_tls_live_entries(void *ctx) {
     check_table_loop_shapes(ctx);
     check_table_loop_returns(routine);
     check_tree_shapes(ctx, routine);
+    check_tree_loops(ctx, routine);
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();
