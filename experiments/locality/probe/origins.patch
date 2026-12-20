@@ -1,0 +1,262 @@
+diff --git a/client/README.md b/client/README.md
+index b486684..0334794 100644
+--- a/client/README.md
++++ b/client/README.md
+@@ -470,6 +470,19 @@ Compare register values on return to the same site and
+ track recent lines and pages to distinguish dispersed loads from a
+ small ring. A series of long row jumps can also move like a scan.
+-Compare origins for the same signed hop, site and width. Two local
+-advances in one direction can limit the distance charge to four cycles.
++Track the originating byte offset both by signed hop and by 1 MiB
++band. This lets two interleaved scans advance independently even if
++the hop changes on every read. Both histories check the full key,
++site and row width. Allow up to 256 samples between visits and 4 KiB
++of motion per sample, with a further 64 KiB ceiling for a signed hop.
++Two local advances in one direction in either history limit the
++distance charge to four cycles. The split loop keeps its arithmetic
++charge.
++
++For a cold row outside a confirmed scan, require two previous row
++reads at the same site and width on distinct lines, with each gap
++within 256 samples. Raise the 32, 64 and 128 cycle distance charges
++to 64, 192 and 512 cycles respectively. The per-sample cap still
++applies. Page hits, hops below 32 KiB and ordinary pointers cannot
++receive the extra charge.
+ These checks can add to the same delay counter. They
+ cannot identify actual cache contents or confirm arbitrary aliasing.
+@@ -539,6 +552,7 @@ many sets. Each thread also keeps
+ sources, 2,048 fragment tags and 64 pages for dependent comparisons
+ in those traversals. Another 64 sites track isolated reads through a
+-base register. The tables take 149,144 bytes on Linux x86-64 in addition to the
+-16 KiB private callback stack.
++base register. Row traversal keeps 64 signed hop histories, 64 origin
++bands and one recent pair. The tables take 165,576 bytes on Linux
++x86-64 in addition to the 16 KiB private callback stack.
+ Each of the 1,024 region sets keeps four tags in most-recent-first
+ order. A hit promotes its tag. A miss counts one insertion and evicts
+diff --git a/client/activity_types.h b/client/activity_types.h
+index e6245b9..32c5865 100644
+--- a/client/activity_types.h
++++ b/client/activity_types.h
+@@ -100,8 +100,14 @@ typedef struct {
+ typedef struct {
+   activity_site_t site;
+-  uint64_t width, hop, origin, tick;
++  uint64_t width, key, origin, tick;
+   uint8_t direction;
+ } row_history_t;
+
++typedef struct {
++  activity_site_t site;
++  uint64_t width, tick, line;
++  bool moved;
++} row_pair_t;
++
+ /* A single bounded trace runs independently of the last complete
+  * observations at other sites. Limit both callbacks and storage. */
+@@ -191,5 +197,6 @@ typedef struct {
+   uint64_t traversal[FRAGMENT_SETS][REGION_WAYS];
+   uint64_t pointers[LINK_SETS][REGION_WAYS], nearby[NEAR_SETS][REGION_WAYS];
+-  row_history_t rows[1 << ROW_BITS];
++  row_history_t rows[1 << ROW_BITS], bands[1 << ROW_BITS];
++  row_pair_t last_row;
+   node_history_t records[EXIT_SLOTS];
+   app_pc edges[NODE_STEPS];
+diff --git a/client/durante.c b/client/durante.c
+index 51ed085..71d3263 100644
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -4018,29 +4018,22 @@ SCALAR static unsigned link_cycles(activity_state_t *s, bool line_history) {
+ }
+
+-/* A succession of long jumps can visit the same columns of
+- * adjacent rows. Group by signed byte hop. Two short advances
+- * of the origin in the same direction suggest a dense traversal.
+- * A collision can discard evidence but cannot supply a match. */
+-SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site) {
++/* A succession of long jumps can visit the same columns of adjacent
++ * rows. Check the full key even when two histories share a slot.
++ * Two local advances in one direction suggest a dense traversal. */
++SCALAR static bool row_advances(activity_state_t *s, const activity_site_t *site,
++                                row_history_t *h, uint64_t key, bool band) {
+   link_probe_t *p = &s->link;
+-  uint64_t hop = p->origin - p->target;
+-  unsigned slot = hop * UINT64_C(0x9e3779b97f4a7c15) >> (64 - ROW_BITS);
+-  row_history_t *h = &s->tables->rows[slot];
+   uint64_t age = s->sum.blocks - h->tick;
++  bool same = age && age <= HOP_AGE && h->key == key && h->width == p->row_bytes &&
++              matching_site(&h->site, site->pc, site->desc, site->word);
+   uint64_t motion = stream_distance(p->origin, h->origin);
+   unsigned direction = 0;
+-  if (age && age <= 256 && motion && motion <= 65536 && motion <= age * 4096 &&
+-      h->hop == hop && h->width == p->row_bytes &&
+-      matching_site(&h->site, site->pc, site->desc, site->word))
++  if (same && motion && motion <= age * 4096 && (band || motion <= 65536))
+     direction = 1 + ((p->origin - h->origin) >> 63);
+-  /* A record chain may also alternate among a small set of
+-   * fixed links. Require a recent identical signed displacement
+-   * at the same instruction. A row needs two short advances. */
+-  bool dense = p->row_bytes ? direction && direction == h->direction :
+-               age && age <= HOP_AGE && !h->width && h->hop == hop &&
+-               matching_site(&h->site, site->pc, site->desc, site->word);
++  /* For a pointer chain a repeated signed displacement is enough. */
++  bool dense = p->row_bytes ? direction && direction == h->direction : same;
+   h->site = *site;
+   h->width = p->row_bytes;
+-  h->hop = hop;
++  h->key = key;
+   h->origin = p->origin;
+   h->tick = s->sum.blocks;
+@@ -4049,4 +4042,43 @@ SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site
+ }
+
++SCALAR static bool row_progress(activity_state_t *s, const activity_site_t *site) {
++  uint64_t hop = s->link.origin - s->link.target;
++  unsigned slot = hop * UINT64_C(0x9e3779b97f4a7c15) >> (64 - ROW_BITS);
++  return row_advances(s, site, &s->tables->rows[slot], hop, false);
++}
++
++/* Interleaved scans can change the signed hop on every visit. Follow
++ * each 1 MiB band of origins independently and also keep the signed
++ * history for scans crossing bands. Update both even on a page hit. */
++SCALAR static unsigned row_delay(activity_state_t *s, const activity_site_t *site) {
++  link_probe_t *p = &s->link;
++  unsigned delay = link_cycles(s, false);
++  bool dense = row_progress(s, site);
++  uint64_t band = p->origin >> 20;
++  unsigned slot = band % (1 << ROW_BITS);
++  dense |= row_advances(s, site, &s->tables->bands[slot], band, true);
++
++  /* Require two previous rows on distinct lines at this site. Other
++   * pointer probes also use link_cycles and cannot establish a pair. */
++  row_pair_t *r = &s->tables->last_row;
++  uint64_t age = s->sum.blocks - r->tick;
++  bool same = age && age <= HOP_AGE && r->width == p->row_bytes &&
++              matching_site(&r->site, site->pc, site->desc, site->word);
++  bool pair = same && r->moved;
++  uint64_t line = p->origin >> 6;
++  r->moved = same && r->line != line;
++  r->site = *site;
++  r->width = p->row_bytes;
++  r->tick = s->sum.blocks;
++  r->line = line;
++
++  if (dense && delay > 4)
++    return 4;
++  /* Only cold, distant dependent reads reach these three tiers. */
++  if (!pair || delay < 32)
++    return delay;
++  return delay * (delay >= 128 ? 4 : delay >= 64 ? 3 : 2);
++}
++
+ SCALAR static inline bool fixed_row(uint32_t word) {
+   return (word & (ACT_TABLE | ACT_FIRST_STREAM)) == ACT_FIXED_ROW;
+@@ -4386,6 +4418,5 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
+     return;
+   p->target *= p->row_bytes;
+-  unsigned delay = link_cycles(s, false);
+-  add_load_delay(s, row_progress(s, site) && delay > 4 ? 4 : delay, desc & 255);
++  add_load_delay(s, row_delay(s, site), desc & 255);
+ }
+
+@@ -4455,6 +4486,5 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool
+   unsigned cycles = row && !fixed_row(site.word) && p->gap && (site.word & 255) == 1 && loop < 36
+                         ? (36 - loop + 2) / 4 : 0;
+-  unsigned delay = link_cycles(s, false);
+-  cycles += row && row_progress(s, &site) && delay > 4 ? 4 : delay;
++  cycles += row ? row_delay(s, &site) : link_cycles(s, false);
+   if (cycles)
+     add_load_delay(s, cycles, n);
+diff --git a/tests/test_client_replay.py b/tests/test_client_replay.py
+index 3de5cd3..aae02f9 100644
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -9567,4 +9567,82 @@ static void check_row_progress(byte *routine) {
+ }
+
++static unsigned visit_row(activity_state_t *s, const activity_site_t *site, uint64_t origin,
++                          uint64_t distance, unsigned age) {
++    s->sum.blocks += age;
++    s->link.origin = origin;
++    s->link.target = origin + distance;
++    return row_delay(s, site);
++}
++
++static void check_row_delay(void) {
++    const uint64_t mib = UINT64_C(1) << 20;
++    const activity_site_t site = {ENTRY_PC, ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 8,
++                                  ACT_ROW | (1u << ACT_INDEX) | 1};
++    /* The first two distant origins cost the original amount. A new
++     * line on the third page is still warm after a cold row read. */
++    const unsigned distances[] = {64, 4080, 4096, 32752, 32768, 524272, 524288, 4194288, 4194304};
++    const unsigned expected[] = {0, 8, 16, 16, 64, 64, 192, 192, 512};
++    for (unsigned i = 0; i < sizeof(distances) / sizeof(distances[0]); ++i) {
++        activity_tables_t t = {0};
++        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
++        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
++        assert(visit_row(&s, &site, 4 * mib, 8 * mib, 1) == 128);
++        unsigned cost = visit_row(&s, &site, 10 * mib, distances[i], 1);
++        assert(cost == expected[i]);
++        if (cost) {
++            assert(visit_row(&s, &site, 10 * mib + 64, 8 * mib, 1) == 4);
++            assert(visit_row(&s, &site, 10 * mib + 80, 8 * mib, 1) == 0);
++        }
++    }
++    assert(load_charge(512, 3) == PRESSURE_LIMIT && load_charge(512, 8) == 1024);
++
++    /* Seed the shared link history independently. Neither that seed
++     * nor two offsets in the same line can supply the row pair. */
++    enum { LIMIT, OLD_FIRST, OLD_SECOND, SAME_TICK, SAME_LINE, PC_CHANGE, WORD_CHANGE,
++           DESC_CHANGE, WIDTH_CHANGE };
++    for (unsigned mode = LIMIT; mode <= WIDTH_CHANGE; ++mode) {
++        activity_tables_t t = {0};
++        activity_state_t s = {.tables = &t};
++        s.link.origin = 1;
++        s.link.target = 12 * mib;
++        assert(link_cycles(&s, false) == 128);
++        s.link.row_bytes = 16;
++        activity_site_t other = site;
++        if (mode == PC_CHANGE) ++other.pc;
++        if (mode == WORD_CHANGE) ++other.word;
++        if (mode == DESC_CHANGE) ++other.desc;
++        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
++        if (mode == WIDTH_CHANGE) s.link.row_bytes = 32;
++        unsigned age = mode == SAME_TICK ? 0 : HOP_AGE + (mode == OLD_FIRST);
++        uint64_t origin = mode == SAME_LINE ? 32 : 4 * mib;
++        assert(visit_row(&s, &other, origin, 8 * mib, age) == (mode == SAME_LINE ? 0 : 128));
++        s.link.row_bytes = 16;
++        unsigned cost = visit_row(&s, &site, 10 * mib, 8 * mib, HOP_AGE + (mode == OLD_SECOND));
++        assert(cost == (mode == LIMIT ? 512 : 128));
++    }
++
++    /* Alternate increasing and decreasing offsets, changing every
++     * signed hop. A slot collision cannot join the two streams. */
++    for (unsigned collide = 0; collide <= 1; ++collide) {
++        activity_tables_t t = {0};
++        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
++        uint64_t high = (collide ? 1 << ROW_BITS : 8) * mib + 3 * 8192;
++        for (unsigned i = 0; i < 6; ++i) {
++            uint64_t step = (i / 2) * 8192;
++            unsigned cost = visit_row(&s, &site, i % 2 ? high - step : step, (8 + i) * mib, 1);
++            assert(cost == (i < 2 ? 128 : i < 4 || collide ? 512 : 4));
++        }
++    }
++    /* Within one band the per-sample bound can exceed the signed
++     * hop ceiling. One byte beyond that bound breaks the sequence. */
++    for (unsigned fast = 0; fast <= 1; ++fast) {
++        activity_tables_t t = {0};
++        activity_state_t s = {.tables = &t, .link.row_bytes = 16};
++        assert(visit_row(&s, &site, 0, 8 * mib, 1) == 128);
++        assert(visit_row(&s, &site, 131072, 9 * mib, 32) == 128);
++        assert(visit_row(&s, &site, 262144 + fast, 10 * mib, 32) == (fast ? 192 : 4));
++    }
++}
++
+ static void check_path_deadlines(void *ctx, byte *routine) {
+     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
+@@ -12293,4 +12371,5 @@ static void check_tls_live_entries(void *ctx) {
+     check_copied_rows(ctx, routine);
+     check_row_progress(routine);
++    check_row_delay();
+     check_guarded_branches(routine);
+     check_observed_guards();
