@@ -6,11 +6,11 @@ from . import (default_model as model, trial_package, trial_projection, trial_v1
                trial_worker, worker_clock)
 
 
-def measurements():
+def measurements(groups=installed.BRANCHES):
     """Keep both CPU orders and validate the full schedule before exposing a report."""
     native, reports = [], []
     measured = {cpu: [] for cpu in trial_worker.CPUS}
-    for key, cpu, data, rows in installed.captures(installed.BRANCHES):
+    for key, cpu, data, rows in installed.captures(groups):
         if key in installed.NATIVE:
             native.append(data)
         else:
@@ -19,13 +19,14 @@ def measurements():
     return native, measured, reports
 
 
-def paired():
-    native, measured, _ = measurements()
+def paired(groups=installed.BRANCHES):
+    native, measured, _ = measurements(groups)
+    batch = installed.TRANSFERS[groups[0]]
     frozen = model.read_model()
-    source = trial_package.direct_group(native, frozen, batch=installed.LAYOUTS)
-    groups, cost = trial_projection.installed_groups(
-        {"branches": source}, measured, frozen, client=model.R1_CLIENT)
-    return groups["branches"], cost
+    source = trial_package.direct_group(native, frozen, batch=batch)
+    results, cost = trial_projection.installed_groups(
+        {batch.prefix: source}, measured, frozen, client=model.R1_CLIENT)
+    return results[batch.prefix], cost
 
 
 def score():

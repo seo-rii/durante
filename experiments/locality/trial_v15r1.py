@@ -6,24 +6,35 @@ from pathlib import Path
 
 from . import (branch_layout, default_model as model, revision, trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
-               trial_submissions, trial_worker as worker, worker_clock)
+               trial_submissions, trial_worker as worker, worker_clock, xornearest)
 from collect import require
 
 SERVER = "e93b228c2c2bbec42c89474f95bb3cb0d4ad080cea0c10dc6c255322a86c529f"
 LATER = ("native", "unseen")
 PROSPECTIVE = ("prospective-native", "prospective")
 BRANCHES = ("branches-native", "branches")
+XOR = ("xornearest-native", "xornearest")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
 LAYOUTS = limits.Batch("branch-layout", (branch_layout,), {"branch-layout": branch_layout.STUDY},
                        "918404d3648bfbf2455c1ddeff69a5bfd8191a53cd06c9576b79c2454420c697", {})
+NEAREST = limits.Batch("xornearest", (xornearest,), {"xornearest": xornearest.STUDY},
+                       "7515e1b23b4f78e8ec5d6fab04e2c27bf16ea7190b1d339f07c0209a043d57e7", {})
 TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH),
-             **dict.fromkeys(BRANCHES, LAYOUTS)}
-NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0])
+             **dict.fromkeys(BRANCHES, LAYOUTS), **dict.fromkeys(XOR, NEAREST)}
+NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0], XOR[0])
 ORIGINAL = (*LATER, *installed.GROUPS)
-GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES)
+GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES, *XOR)
 PINS = {
+    "xornearest-native": {
+        0: "bf3e51d210ff6610bd63fdf90330b40b30eb1c044e1669ce70edc16a4a8e8063",
+        2: "4491344757b2353eed108e4a81fed0590db73969774c0ab5c10a2458ba5426be",
+    },
+    "xornearest": {
+        0: "babd4d8d85bc8586a7f394048cf6fc8d35e5c58dbc4788110d0401f18559ba74",
+        2: "41a2ce6a2b4299ed04fd0aec273d5988ddd5dc98748c4868f6b0ca1520491999",
+    },
     "branches-native": {
         0: "e9a41ff233a64459a45a025b1678d05db1ae9602f6aec3cd7bbbfcc4e1ca3195",
         2: "8257d7e782695ab40a758104d227fc757ecb1efcca5b8a8843631dad2957ea97",
