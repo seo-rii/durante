@@ -126,13 +126,15 @@ export PYTHONPATH="$PWD:$PWD/tests"
 python3 -B -m experiments.locality.trial_xornearest
 python3 -B -m experiments.locality.trial_xor_count
 python3 -B -m experiments.locality.trial_counters row-holdout > holdout.jsonl
+python3 -B -m experiments.locality.trial_counters row-xor-count > query-count.jsonl
 python3 -B -m unittest experiments.locality.test_xornearest \
   experiments.locality.test_trial_xornearest experiments.locality.test_trial_xor_count \
   experiments.locality.test_trial_client_comparison
 ```
 
-The vector export contains both predictions for all 192 direct
-measurements on the registered inputs. The two [worker capture](capture_long.sh)
+Each file contains both predictions for 192 direct measurements.
+Keep the registered inputs in `holdout.jsonl` separate from the later
+query-count comparison. The two [worker capture](capture_long.sh)
 groups are `--v15r1-xornearest-native` and `--v15r1-xornearest`.
 The direct comparisons take `--capture`, `--cpu`, `--drrun`, `--base`
 and `--plus` with the same [runtime](PR_RUNTIME.md) and bare clients

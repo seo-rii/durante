@@ -94,12 +94,16 @@ class Counters(TestCase):
                     self.assertEqual(set(counts.values()), {2})
 
     def test_holdout_keeps_both_metered_passes_and_no_native_times(self):
-        batches = dict(counters.batches("row-holdout"))
-        self.assertEqual(batches.keys(), {"xornearest/1", "xornearest/2"})
-        for rows in batches.values():
-            self.assertEqual(len(rows), 24 * 4)
-            self.assertEqual({r["arm"] for r in rows}, {"base", "plus"})
-            self.assertEqual(set(Counter((r["arm"], r["case"]) for r in rows).values()), {2})
+        for name, key, family, endings in (("row-holdout", "xornearest", "xornearest", {"local", "global"}),
+                                           ("row-xor-count", "count", "xor-count", {"one", "all"})):
+            batches = dict(counters.batches(name))
+            self.assertEqual(batches.keys(), {f"{key}/1", f"{key}/2"})
+            for rows in batches.values():
+                self.assertEqual(len(rows), 24 * 4)
+                self.assertEqual({r["arm"] for r in rows}, {"base", "plus"})
+                self.assertEqual({r["case"].split("/")[0] for r in rows}, {family})
+                self.assertEqual({r["case"].split("/")[-1] for r in rows}, endings)
+                self.assertEqual(set(Counter((r["arm"], r["case"]) for r in rows).values()), {2})
 
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
