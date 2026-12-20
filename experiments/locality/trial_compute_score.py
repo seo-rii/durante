@@ -45,9 +45,10 @@ def recheck(earlier, data):
                 outcomes=outcomes, targets=[r for r in rows if r["role"] == "targeted"])
 
 
-def score():
-    groups, data, direct = history.collect(model.read_model(), source=study, schedules=(*grid.SCHEDULES, worker.COMPUTE))
-    result = history.report(groups, data, direct, study)
+def score(*, source=study):
+    """Keep the same 73 problem groups and votes when comparing a later direct client."""
+    groups, data, direct = history.collect(model.read_model(), source=source, schedules=(*grid.SCHEDULES, worker.COMPUTE))
+    result = history.report(groups, data, direct, source)
     fresh = groups["compute"]
     earlier = set().union(groups["history"], *(groups[name] for _, name in grid.SCHEDULES))
     require(fresh == {r["name"] for r in study.cases("compute")}

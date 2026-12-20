@@ -20,19 +20,21 @@ def read(cpu):
     return trial_counters.pinned(f"compute-repeat-cpu{cpu}.json.gz", PINS[cpu])
 
 
-def repeated():
+def repeated(*, pair=worker.COMPUTE, reader=None):
     """Check the original and new receipts together, including both streams of the original worker."""
-    native, metered = worker.COMPUTE
+    native, metered = pair
+    require(native in worker.NATIVE and metered not in worker.NATIVE
+            and worker.TRANSFERS[native] is worker.TRANSFERS.get(metered), "different worker schedules")
     seen = set()
     for kind in (native, metered):
         for cpu in comparison.WORKER_CPUS:
             worker.checked(worker.read(kind, cpu), kind, cpu, seen)
     captures = []
     for cpu in comparison.WORKER_CPUS:
-        data = read(cpu)
+        data = (read if reader is None else reader)(cpu)
         worker.checked(data, native, cpu, seen)
         captures.append(data)
-    group = trial_entry.server_group(worker.COMPUTE_SET, captures)
+    group = trial_entry.server_group(worker.TRANSFERS[native], captures)
     votes = {(group["specs"][i]["case"], ms): cell for (i, ms), cell in group["cells"].items()}
     controls = {p + "/" + label: [t for runs in pair for t in runs[1:]]
                 for (p, label), pair in group["finishes"].items()}
@@ -69,14 +71,14 @@ def evaluate(readings, first, second):
     return dict(rows=list(rows.values()), results=reports)
 
 
-def score():
+def score(*, source=study, pair=worker.COMPUTE, reader=None):
     frozen = model.read_model()
-    groups, _, _ = trial_candidate.acquire(frozen, [worker.COMPUTE], history=False)
-    _, data, _ = trial_update_score.collect("compute", groups, frozen, source=study)
+    second = repeated(pair=pair, reader=reader)
+    groups, _, _ = trial_candidate.acquire(frozen, [pair], history=False)
+    _, data, _ = trial_update_score.collect(pair[1], groups, frozen, source=source)
     first = data["votes"], data["native"]
-    second = repeated()
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, requests=worker.COMPUTE_SET.registration,
-                clients=dict(installed=model.R1_CLIENT, **study.CLIENTS), native_launches=12 * len(first[0]),
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, requests=worker.TRANSFERS[pair[1]].registration,
+                clients=dict(installed=model.R1_CLIENT, **source.CLIENTS), native_launches=12 * len(first[0]),
                 control_change=windows.drift(first[1].keys(), first[1], second[1]),
                 **evaluate(data["readings"], first, second))
 

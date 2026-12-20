@@ -8,6 +8,17 @@ from collect import Invalid
 
 
 class ComputeRepeat(TestCase):
+    def test_neither_archives_nor_cpu_orders_can_cross_problem_groups(self):
+        worker = study.worker
+        for bad in (worker.COMPUTE[::-1], (worker.COMPUTE[0], worker.OPERANDS[1]),
+                    (worker.COMPUTE[0], worker.COMPUTE[0])):
+            with self.subTest(pair=bad), self.assertRaisesRegex(Invalid, "different worker schedules"):
+                study.repeated(pair=bad)
+        with self.assertRaises(Invalid):
+            study.repeated(reader=lambda cpu: study.read(2 - cpu))
+        with self.assertRaisesRegex(ValueError, "wrong accepted result"):
+            study.repeated(reader=lambda cpu: worker.read(worker.OPERANDS[0], cpu))
+
     def test_different_failing_inputs_do_not_count_as_eight_agreeing_votes(self):
         left, right = names = ("q/gcc-method/1/a", "q/gcc-method/1/b")
         times = {n: [10] * 4 for n in names}
