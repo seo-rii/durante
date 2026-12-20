@@ -1,13 +1,13 @@
-# Can compilation or fewer block scans reduce child CPU time?
+# Can compilation, fewer block scans or shorter callbacks reduce child CPU time?
 
-None of the five alternatives met the threshold for a larger test.
+None of the six alternatives met the threshold for a larger test.
 The [scan patch](probe/translation-scan.patch) won on 55 of the 72
 inputs, but reduced total CPU time by only 0.39%. An optimization
 for binary size increased CPU time by 4.40%.
 
 ## Measurement
 
-Both comparisons used the 72 [change cases](CHANGE_PRESSURE.md)
+All three comparisons used the 72 [change cases](CHANGE_PRESSURE.md)
 and the v15r1 runtime. We kept ASLR, normal dispatch and the public
 time conversion. The timer measures child user and system CPU time,
 including startup and reporting. All programs had to produce the
@@ -21,6 +21,7 @@ host. Compare each candidate to its own control within a row.
 | Less inlining | −0.68% | +0.44% | −0.13% | −0.13% | 37 | −3.57 to +2.55% |
 | Less alignment | −1.63% | +3.43% | +0.88% | +0.48% | 30 | −2.88 to +4.60% |
 | Skip inapplicable scans | −0.32% | −0.46% | −0.39% | −0.78% | 55 | −0.93 to +0.17% |
+| Skip six register restores | +1.38% | −0.91% | +0.23% | +0.45% | 29 | −1.00 to +1.72% |
 
 Sum all repetitions for each case before comparing costs. Resample
 72 cases with replacement 10,000 times, keeping the measurements for
@@ -68,10 +69,29 @@ and the patch consumed 169.178 over 3,456 launches in total.
 No paired run crossed a decision boundary at any of the eight
 registered deadlines, including comparisons within one client.
 
+### TLS callback
+
+The [integer operand client](INTEGER_OPERANDS.md) saves all 15
+general registers other than RSP for sampling on the private stack.
+RCX holds the return target there. The sample reads its application
+value from TLS. The [restore patch](probe/callback-restore.patch)
+keeps that layout and replaces the last six register restores with
+one stack adjustment. The C callback already preserves RBX, RBP
+and R12 through R15 on this target.
+
+Apply the patch at [7c92406](https://github.com/seo-rii/durante/commit/7c92406bb1c9aa8019787ff93aebad2e8637b06e).
+The tests compare all 15 sampled values with the original registers,
+check the flags and stack pointer on return and inspect the callback's
+compiled instructions. Both builds passed. Use the scan comparison's
+order, CPUs and repetitions. The control used 168.886 CPU seconds
+and the patch used 169.271. No paired predictions changed sides at
+any of the eight limits. We kept the original callback.
+
 ## Replay
 
-The [timing archive](translation-times.json.gz) contains the client
-digests, order and raw child CPU times for both comparisons. The
+The [first two comparisons](translation-times.json.gz) and the
+[callback comparison](restore-times.json.gz) contain the client
+digests, order and raw child CPU times. The
 [replay](trial_translation_cost.py) checks the registration and
 every position before computing the paired intervals.
 

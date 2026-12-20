@@ -1,0 +1,18 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7499,7 +7499,14 @@
+   APPEND(INSTR_CREATE_mov_imm(ctx, opnd_create_reg(DR_REG_RAX),
+                               OPND_CREATE_INTPTR((ptr_int_t)(void *)charge_boundary_state)));
+   APPEND(INSTR_CREATE_call_ind(ctx, opnd_create_reg(DR_REG_RAX)));
+-  for (int i = SAVED - 1; i >= 0; --i)
++  /* The six trailing slots supply sample values. The SysV callee
++   * already preserves those registers across the call. */
++  enum { VOLATILE_REGS = 9 };
++  _Static_assert(SAVED == VOLATILE_REGS + 6, "unexpected TLS sample frame");
++  APPEND(INSTR_CREATE_lea(ctx, opnd_create_reg(DR_REG_RSP),
++                          opnd_create_base_disp(DR_REG_RSP, DR_REG_NULL, 0,
++                                                (SAVED - VOLATILE_REGS) * sizeof(reg_t), OPSZ_lea)));
++  for (int i = VOLATILE_REGS - 1; i >= 0; --i)
+     APPEND(INSTR_CREATE_pop(ctx, opnd_create_reg(saved[i])));
+   APPEND(INSTR_CREATE_popf(ctx));
+   APPEND(INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_RSP), raw_slot(RAW_TLS_SAVED_RSP)));

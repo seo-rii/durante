@@ -1,19 +1,21 @@
-"""Replay two exploratory cost comparisons on 72 fixed programs and inputs."""
+"""Replay compiler, translation and callback costs on 72 fixed programs and inputs."""
 import json
 
 import numpy as np
 
-from . import benchmark, trial_change_panel as changes, trial_counters, trial_update_pairs
+from . import benchmark, trial_change_panel as changes, trial_counters, trial_operands, trial_update_pairs
 from collect import require
 
 PIN = "2a3333ef63feefe463dd14523effb83633567e84250aba876c9338826d9aba5e"
-PANELS = {"compiler": (("loop", "opt2", "size", "part", "cold"), ("1", "3")),
-          "scan": (("move", "scan"), ("0", "2"))}
+RESTORE_PIN = "cd321a9088bf92a61484841a815bf3e23be3a52c38b8afdb0adcdb9813422d8f"
+PANELS = {"compiler": (("loop", "opt2", "size", "part", "cold"), ("1", "3"), trial_update_pairs.CLIENTS["base"]),
+          "scan": (("move", "scan"), ("0", "2"), trial_update_pairs.MOTION),
+          "restore": (("aluf", "pops"), ("0", "2"), trial_operands.CLIENTS["plus"])}
 
 
 def order(study, j, reverse):
     """j is the position in the local schedule, after reversing the case order."""
-    labels, _ = PANELS[study]
+    labels, _, _ = PANELS[study]
     if study == "compiler":
         offsets = (0, 1, 4, 2, 3)
         return [labels[(j + i + k) % 5] for i in range(5) for k in (offsets[::-1] if reverse else offsets)]
@@ -25,10 +27,10 @@ def summarize(data):
     study = data["study"]
     require(study in PANELS and data["registration"] == changes.PANEL.registration,
             "different translation inputs")
-    labels, cpus = PANELS[study]
+    labels, cpus, control = PANELS[study]
     clients = data["clients"]
     require(set(clients) == set(labels) and set(data["observations"]) == set(cpus)
-            and clients[labels[0]] == trial_update_pairs.CLIENTS["base" if study == "compiler" else "plus"],
+            and clients[labels[0]] == control,
             "different translation clients or CPUs")
     names = sorted((s["name"] for s in changes.cases()), key=lambda n: benchmark.sha(n.encode()))
     totals = []
@@ -68,8 +70,13 @@ def summarize(data):
                 comparisons=result)
 
 
+def inputs():
+    return [*trial_counters.pinned("translation-times.json.gz", PIN),
+            trial_counters.pinned("restore-times.json.gz", RESTORE_PIN)]
+
+
 def score():
-    data = trial_counters.pinned("translation-times.json.gz", PIN)
+    data = inputs()
     require([r["study"] for r in data] == list(PANELS), "missing translation study")
     return {r["study"]: summarize(r) for r in data}
 
