@@ -34,14 +34,15 @@ def plan(rows):
     return dict(targets=targets, grids={k: sorted(v | {highest[k]}) for k, v in sorted(grids.items())})
 
 
-def initial():
+def original():
     groups, _, _ = grid.trial_candidate.acquire(model.read_model(), tuple(pair for pair, _ in worker.PAIRS))
-    data = grid.collect(groups)
-    return conflicts.initial(set(data["native"]), dict(data, changed={}))
+    return grid.collect(groups)
 
 
-def selection():
-    selected = plan(initial())
+def selection(data=None):
+    if data is None:
+        data = original()
+    selected = plan(conflicts.initial(set(data["native"]), dict(data, changed={})))
     require(model.fingerprint(selected) == PLAN_SHA256, "different severe error selection")
     return selected
 
