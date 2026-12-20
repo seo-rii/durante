@@ -1,0 +1,73 @@
+diff --git a/client/durante.c b/client/durante.c
+index 51ed085..24d0ba7 100644
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7427,4 +7427,10 @@ static bool entry_window_instruction(instr_t *in) {
+     case OP_not: case OP_xchg: case OP_nop: case OP_bswap: case OP_cwde: case OP_cdq:
+       return !instr_reads_memory(in) && !instr_writes_memory(in);
++    /* Register multiplies cannot fault or read the incoming flags.
++     * They leave some flags undefined, so keep looking for a full
++     * writer. A LOCK prefix is invalid on both forms. */
++    case OP_imul: case OP_mul:
++      return !instr_get_prefix_flag(in, PREFIX_LOCK) &&
++             !instr_reads_memory(in) && !instr_writes_memory(in);
+     default:
+       return false;
+diff --git a/tests/test_client_replay.py b/tests/test_client_replay.py
+index 3de5cd3..b34ea9b 100644
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -2439,4 +2439,53 @@ static void check_tls_dead_entries(void *ctx, byte *routine, byte *copy) {
+         assert(!flags_dead_for(ctx, l, 2));
+     }
++    {
++        /* A register multiply may precede a full writer. It cannot
++         * establish that all six arithmetic flags are dead by itself. */
++        opnd_t ebx = opnd_create_reg(DR_REG_EBX), bl = opnd_create_reg(DR_REG_BL);
++        instr_t *mul[] = {
++            INSTR_CREATE_mul_1(ctx, bl), INSTR_CREATE_imul_1(ctx, bl),
++            INSTR_CREATE_mul_4(ctx, ebx), INSTR_CREATE_imul_4(ctx, ebx),
++            INSTR_CREATE_imul(ctx, RAX, RBX),
++            INSTR_CREATE_imul_imm(ctx, RAX, RBX, OPND_CREATE_INT8(7)),
++        };
++        for (size_t i = 0; i < sizeof(mul) / sizeof(mul[0]); ++i) {
++            instr_t *alone = instr_clone(ctx, mul[i]);
++            assert(!flags_dead_for(ctx, &alone, 1));
++            instr_t *ok[] = {mul[i], INSTR_CREATE_sub(ctx, RCX, OPND_CREATE_INT8(1)), JNE(ctx)};
++            assert(flags_dead_for(ctx, ok, 3));
++        }
++        instr_t *blocked[] = {
++            INSTR_CREATE_imul(ctx, RAX, OPND_CREATE_MEMPTR(DR_REG_RBX, 0)),
++            INSTR_CREATE_mul_4(ctx, OPND_CREATE_MEM32(DR_REG_RBX, 0)),
++            instr_set_prefix_flag(INSTR_CREATE_imul(ctx, RAX, RBX), PREFIX_LOCK),
++            instr_set_prefix_flag(INSTR_CREATE_mul_4(ctx, ebx), PREFIX_LOCK),
++            INSTR_CREATE_adc(ctx, RAX, RBX), JNE(ctx),
++        };
++        for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); ++i) {
++            instr_t *bad[] = {INSTR_CREATE_imul(ctx, RAX, RBX), blocked[i], INSTR_CREATE_test(ctx, RCX, RCX)};
++            assert(!flags_dead_for(ctx, bad, 3));
++        }
++        instr_t *partial[] = {INSTR_CREATE_mul_4(ctx, ebx), INSTR_CREATE_inc(ctx, RBX)};
++        assert(!flags_dead_for(ctx, partial, 2));
++        /* Exercise real decoding of implicit outputs and the immediate
++         * form with a potentially faulting source. */
++        byte words[][4] = {
++            {0x66, 0xf7, 0xe3},       /* mul bx */
++            {0x48, 0xf7, 0xeb},       /* imul rbx */
++            {0x48, 0x6b, 0x03, 7},    /* imul rax, [rbx], 7 */
++        };
++        for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
++            instr_t *code[] = {instr_create(ctx), INSTR_CREATE_cmp(ctx, RAX, RBX)};
++            assert(decode(ctx, words[i], code[0]));
++            assert(flags_dead_for(ctx, code, 2) == (i != 2));
++        }
++        for (int n = 3; n <= 4; ++n) {
++            instr_t *code[5];
++            for (int i = 0; i < n; ++i)
++                code[i] = INSTR_CREATE_imul(ctx, RAX, RBX);
++            code[n] = INSTR_CREATE_cmp(ctx, RAX, RBX);
++            assert(flags_dead_for(ctx, code, n + 1) == (n == 3));
++        }
++    }
+ #undef JNE
+ #undef RAX
