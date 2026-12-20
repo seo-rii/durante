@@ -4,7 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from . import (default_model as model, operand_view as view, phase_summary, trial_compute_pairs,
-               trial_judge_grid, trial_limits, trial_operand_score, trial_v15r1 as worker)
+               trial_judge_grid, trial_limits, trial_operand_score, trial_saved_update, trial_v15r1 as worker)
 from .device_votes import AC, TLE
 from collect import Invalid
 
@@ -34,6 +34,37 @@ class OperandView(TestCase):
                                      votes=["100001"] * 2 + ["100000"] * 6, actual=[None] * 2 + [AC] * 6))
         self.assertEqual(random["votes"][0], "011111")
         self.assertEqual(random["actual"], [TLE] + [AC] * 7)
+
+    def test_pool_each_input_before_deciding_the_submission(self):
+        a, b = self.names
+        votes = dict(self.data["votes"])
+        # Only b timed out in the original. This time only a times out.
+        votes[a, 2], votes[b, 2] = votes[b, 2], votes[b, 8]
+        votes[a, 4] = votes[a, 8]
+        controls = {a: [7, 8, 9, 10], b: [17, 18, 19, 20]}
+        p, = view.programs("reuse", set(self.names), self.data, repeat=(votes, controls))
+        self.assertEqual(p["actual"], [TLE, None] + [AC] * 6)
+        self.assertEqual(p["repeat"]["actual"], [TLE] + [AC] * 7)
+        self.assertEqual(p["repeat"]["pooled"], [None, None] + [AC] * 6)
+        left, right = p["inputs"]
+        self.assertEqual(left["repeat"]["native"], controls[a])
+        self.assertEqual(left["repeat"]["votes"][0], "011111")
+        self.assertEqual(right["repeat"]["actual"], [AC] * 8)
+        self.assertIsNone(right["repeat"]["pooled"][0])
+        votes[b, 2] = self.data["votes"][b, 2]
+        p, = view.programs("reuse", set(self.names), self.data, repeat=(votes, controls))
+        self.assertEqual(p["repeat"]["pooled"][0], TLE)
+        self.assertEqual(p["inputs"][1]["repeat"]["pooled"][0], TLE)
+
+    def test_repeat_must_cover_the_same_inputs_and_keep_exact_times(self):
+        names = set(self.names)
+        bad = dict(self.data["native"])
+        bad[self.names[0]] = [2**53, 1, 2, 3]
+        for repeat in ((self.data["votes"], bad), ({}, self.data["native"]), (self.data["votes"], {})):
+            with self.subTest(repeat=repeat), self.assertRaises(Invalid):
+                list(view.programs("reuse", names, self.data, repeat=repeat))
+        with self.assertRaisesRegex(Invalid, "one comparison"):
+            view.html(compute=True, saved=True)
 
     def test_reject_inexact_cost_partial_readings_and_bad_votes(self):
         name = self.names[0]
@@ -126,3 +157,60 @@ class ComputeView(TestCase):
         earlier = [p for p in self.programs if p["group"] == "earlier"]
         self.assertEqual(sum(p["actual"].count(None) for p in earlier), 86)
         self.assertEqual(sum(r["actual"].count(None) for p in earlier for r in p["inputs"]), 489)
+
+
+class SavedView(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.payload = view.compute_payload(saved=True)
+
+    def test_overall_uses_each_original_limit_once_even_on_repeated_problems(self):
+        errors = Counter()
+        mixed = settled = 0
+        for program in self.payload["programs"]:
+            for limit, actual in zip(program["limits"], program["actual"], strict=True):
+                if actual is None:
+                    mixed += 1
+                    continue
+                settled += 1
+                for arm in view.CLIENTS:
+                    values = zip(*(r[arm] for r in program["inputs"]), strict=True)
+                    timeouts = sum(max(row) > limit * 1_000_000 for row in values)
+                    self.assertIn(timeouts, (0, 4))
+                    errors[arm] += (timeouts == 4) != (actual == TLE)
+        self.assertEqual((settled, mixed), (2312, 88))
+        self.assertEqual(errors, dict(installed=106, base=84, plus=79))
+
+    def test_only_the_two_repeated_groups_have_a_second_native_grid(self):
+        payload = self.payload
+        self.assertEqual(payload["authority"], "diagnostic_only")
+        self.assertIs(payload["trusted_verdict_eligible"], False)
+        self.assertEqual(payload["clients"], dict(installed=model.R1_CLIENT, **trial_saved_update.CLIENTS))
+        self.assertEqual(payload["fresh"], "reuse")
+        programs = payload["programs"]
+        self.assertEqual(Counter(p["group"] for p in programs), dict(earlier=284, compute=8, reuse=8))
+        self.assertEqual(len({(p["problem"], p["build"]) for p in programs}), 300)
+        self.assertEqual(sum(len(p["inputs"]) for p in programs), 2220)
+        for group in ("compute", "reuse"):
+            seen = {f"{p['problem']}/{p['build']}/{r['sample']}" for p in programs if p["group"] == group
+                    for r in p["inputs"]}
+            self.assertEqual(seen, {s["name"] for s in trial_saved_update.cases(group)})
+        for p in programs:
+            repeated = p["group"] != "earlier"
+            self.assertEqual("repeat" in p, repeated)
+            self.assertTrue(all(("repeat" in r) == repeated for r in p["inputs"]))
+            if not repeated:
+                continue
+            self.assertEqual(p["limits"], list(view.LIMITS))
+            for r in p["inputs"]:
+                other = r["repeat"]
+                self.assertEqual(len(other["native"]), 4)
+                self.assertEqual(len(other["votes"]), 8)
+                pooled = []
+                for a, b in zip(r["votes"], other["votes"], strict=True):
+                    votes = a[1:3] + a[4:] + b[1:3] + b[4:]
+                    pooled.append({"0" * 8: AC, "1" * 8: TLE}.get(votes))
+                self.assertEqual(other["pooled"], pooled)
+            for key in ("actual", "pooled"):
+                columns = zip(*(r["repeat"][key] for r in p["inputs"]), strict=True)
+                self.assertEqual(p["repeat"][key], [TLE if TLE in c else None if None in c else AC for c in columns])
