@@ -59,8 +59,8 @@ def collect(key, batches, frozen):
     return compare_panel(batches, panel, study.cases(key), captures, frozen)
 
 
-def compare_panel(batches, panel, specs, captures, frozen):
-    require(panel.clients == study.CLIENTS and tuple(captures) == panel.cpus, "different direct clients or CPU order")
+def compare_panel(batches, panel, specs, captures, frozen, *, clients=study.CLIENTS):
+    require(panel.clients == clients and tuple(captures) == panel.cpus, "different direct clients or CPU order")
     values = comparison.collect(batches, panel, specs, captures.__getitem__, frozen)
     times = {arm: Counter() for arm in CLIENTS}
     for group in batches.values():
