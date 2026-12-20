@@ -10,6 +10,63 @@ def cell(a, b=None, first=votes.AC):
 
 
 class ClientComparison(TestCase):
+    def test_two_clocks_and_four_clients_match_the_original_comparison(self):
+        a, b, c = "p/gcc/a", "p/gcc/b", "q/rust/c"
+        names = {a, b, c}
+        targets = dict.fromkeys(names, 32_000_000)
+        native = {(a, 8): cell(votes.TLE, votes.AC), (b, 8): cell(votes.TLE), (c, 8): cell(votes.AC)}
+        low, high = [8_000_000] * 4, [8_000_001] * 4
+        public = {a: low, b: low, c: low}
+        adjusted = {a: [7_000_000, 8_000_001] * 2, b: high, c: high}
+        original = dict(installed=adjusted, base=public, plus=adjusted)
+        expected = compare.summarize(names, targets, original, native)
+        for readings, mapping in (
+                (dict(public=public, adjusted=adjusted), {"public": "base", "adjusted": "plus"}),
+                (dict(adjusted=adjusted, **original),
+                 {"adjusted": "plus", "installed": "installed", "base": "base", "plus": "plus"})):
+            clients = tuple(readings)
+            result = compare.summarize(names, targets, readings, native, clients=clients, reference="adjusted")
+            self.assertEqual(result["cases"], expected["cases"])
+            self.assertEqual(result["timings"], {k: expected["timings"][v] for k, v in mapping.items()})
+            for kind in ("input_limits", "submissions"):
+                actual, old = result[kind], expected[kind]
+                self.assertEqual(actual["excluded"], old["excluded"])
+                for field in ("first", "correct_out_of_four", "stable_errors"):
+                    keys = dict(mapping, native="native") if field == "first" else mapping
+                    self.assertEqual(actual[field], {k: old[field][v] for k, v in keys.items()})
+                self.assertNotIn("changes_to_plus", actual)
+                changes = actual["changes_to_adjusted"]
+                self.assertEqual(set(changes), set(clients) - {"adjusted"})
+                self.assertEqual(len(old["changes_to_plus"]["base"]["corrected"]), 1)
+                self.assertEqual(len(old["changes_to_plus"]["base"]["regressed"]), 1)
+                for k, change in changes.items():
+                    previous = old["changes_to_plus"].get(mapping[k], dict(corrected=[], regressed=[]))
+                    self.assertEqual(change, previous)
+
+    def test_client_names_reference_and_measurements_must_agree(self):
+        name = "p/gcc/a"
+        targets = {name: 4_000_000}
+        split = cell(votes.TLE, votes.AC)
+        native = {(name, 1): split}
+        row = [1_000_000] * 4
+        clients = ("public", "adjusted")
+        peaks = dict.fromkeys(clients, row)
+        for labels, reference, data in (
+                (("public", "public", "adjusted"), "adjusted", peaks),
+                (("adjusted",), "adjusted", {"adjusted": row}),
+                (("native", "adjusted"), "adjusted", dict(native=row, adjusted=row)),
+                (("", "adjusted"), "adjusted", {"": row, "adjusted": row}),
+                (clients, "plus", peaks),
+                (clients, "adjusted", {"public": row}),
+                (clients, "adjusted", dict(peaks, other=row)),
+                (clients, "adjusted", dict(peaks, public=row[:-1]))):
+            with self.subTest(labels=labels, reference=reference, data=data):
+                with self.assertRaises(Invalid):
+                    compare.decisions([(name, 1, [split], data)], clients=labels, reference=reference)
+                with self.assertRaises(Invalid):
+                    readings = {k: {name: v} for k, v in data.items()}
+                    compare.summarize({name}, targets, readings, native, clients=labels, reference=reference)
+
     def test_first_estimates_are_independent_and_only_strict_excess_times_out(self):
         limit = 8_000_000
         times = dict(installed=[limit] * 4, base=[limit, limit + 1, limit + 1, limit], plus=[limit + 1] * 4)

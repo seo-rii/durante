@@ -1,5 +1,6 @@
-"""Match the same input and submission limits across the installed and two direct clients."""
+"""Match the same input and submission limits across clients or clock projections."""
 from collections import defaultdict
+from collections.abc import Collection
 from fractions import Fraction
 
 from . import (default_model as model, device_metrics, device_votes as votes, trial_entry as entry,
@@ -48,14 +49,24 @@ def collect(batches, panel, specs, reader, frozen):
     return names, targets, readings, native
 
 
-def decisions(items):
+def _check_clients(clients, reference):
+    require(isinstance(clients, Collection) and not isinstance(clients, str) and len(clients) >= 2
+            and all(isinstance(k, str) and k.strip() and k != "native" for k in clients)
+            and len(set(clients)) == len(clients), "invalid or duplicate comparison clients")
+    require(isinstance(reference, str) and reference in clients, "unknown comparison reference")
+
+
+def decisions(items, *, clients=CLIENTS, reference="plus"):
     """Compare the first run on each CPU and separately count unanimous four-run changes."""
-    first = {k: [[], []] for k in ("native", *CLIENTS)}
-    full = {k: [0] * 5 for k in CLIENTS}
-    errors = {k: defaultdict(lambda: dict(missed_timeouts=0, false_timeouts=0)) for k in CLIENTS}
-    changes = {k: dict(corrected=[], regressed=[]) for k in ("installed", "base")}
+    _check_clients(clients, reference)
+    first = {k: [[], []] for k in ("native", *clients)}
+    full = {k: [0] * 5 for k in clients}
+    errors = {k: defaultdict(lambda: dict(missed_timeouts=0, false_timeouts=0)) for k in clients}
+    changes = {k: dict(corrected=[], regressed=[]) for k in clients if k != reference}
     split = 0
     for ident, ms, cells, peaks in items:
+        require(peaks.keys() == full.keys() and all(len(row) == 4 for row in peaks.values()),
+                "missing prediction or unexpected client")
         answer = trial_submissions.reference(cells)
         if answer is None:
             split += 1
@@ -64,8 +75,7 @@ def decisions(items):
             timeout = any(cell[f"cpu{cpu}"][0] == votes.TLE for cell in cells)
             first["native"][i].append((answer, votes.TLE if timeout else votes.AC))
         counts = {}
-        for arm in CLIENTS:
-            require(len(peaks[arm]) == 4, "missing prediction")
+        for arm in clients:
             values = [votes.TLE if ns > ms * 1_000_000 else votes.AC for ns in peaks[arm]]
             for i in range(2):
                 first[arm][i].append((answer, values[2 * i]))
@@ -76,21 +86,22 @@ def decisions(items):
                 kind = "missed_timeouts" if answer == votes.TLE else "false_timeouts"
                 errors[arm][problem][kind] += 1
         for arm, outcomes in changes.items():
-            if abs(counts[arm] - counts["plus"]) == 4:
-                key = "corrected" if counts["plus"] == 4 else "regressed"
+            if abs(counts[arm] - counts[reference]) == 4:
+                key = "corrected" if counts[reference] == 4 else "regressed"
                 outcomes[key].append(dict(case=ident, ms=ms, native=answer))
     stable = {
         arm: dict(problems=len(rows), missed_timeouts=sum(r["missed_timeouts"] for r in rows.values()),
                   false_timeouts=sum(r["false_timeouts"] for r in rows.values()), by_problem=dict(sorted(rows.items())))
         for arm, rows in errors.items()
     }
-    return dict(excluded=split, first={k: list(map(votes.tally, v)) for k, v in first.items()},
-                correct_out_of_four=full, changes_to_plus=changes, stable_errors=stable)
+    return {"excluded": split, "first": {k: list(map(votes.tally, v)) for k, v in first.items()},
+            "correct_out_of_four": full, f"changes_to_{reference}": changes, "stable_errors": stable}
 
 
-def summarize(names, targets, readings, native):
+def summarize(names, targets, readings, native, *, clients=CLIENTS, reference="plus"):
     """Pool four held-out native times. Score the larger error of the two first estimates."""
-    require(names and names <= targets.keys() and readings.keys() == set(CLIENTS)
+    _check_clients(clients, reference)
+    require(names and names <= targets.keys() and readings.keys() == set(clients)
             and names <= {name for name, _ in native}, "missing aligned inputs")
     require(all(type(targets[n]) is int and targets[n] > 0 for n in names), "invalid native duration")
     deadlines = defaultdict(set)
@@ -127,6 +138,8 @@ def summarize(names, targets, readings, native):
     submissions = []
     for (program, ms), runs in programs.items():
         # Each independent submission uses the same pass index across its inputs.
-        peaks = {arm: list(map(max, zip(*(e[arm] for _, e in runs), strict=True))) for arm in CLIENTS}
+        peaks = {arm: list(map(max, zip(*(e[arm] for _, e in runs), strict=True))) for arm in clients}
         submissions.append((program, ms, [cell for cell, _ in runs], peaks))
-    return dict(cases=len(names), timings=times, input_limits=decisions(cases), submissions=decisions(submissions))
+    return dict(cases=len(names), timings=times,
+                input_limits=decisions(cases, clients=clients, reference=reference),
+                submissions=decisions(submissions, clients=clients, reference=reference))
