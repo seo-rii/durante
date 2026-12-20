@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from . import (default_model as model, revision, trial_installed as installed, trial_limits as limits,
+from . import (branch_layout, default_model as model, revision, trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock)
 from collect import require
@@ -12,14 +12,26 @@ from collect import require
 SERVER = "e93b228c2c2bbec42c89474f95bb3cb0d4ad080cea0c10dc6c255322a86c529f"
 LATER = ("native", "unseen")
 PROSPECTIVE = ("prospective-native", "prospective")
+BRANCHES = ("branches-native", "branches")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
-TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH)}
-NATIVE = (LATER[0], PROSPECTIVE[0])
+LAYOUTS = limits.Batch("branch-layout", (branch_layout,), {"branch-layout": branch_layout.STUDY},
+                       "918404d3648bfbf2455c1ddeff69a5bfd8191a53cd06c9576b79c2454420c697", {})
+TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH),
+             **dict.fromkeys(BRANCHES, LAYOUTS)}
+NATIVE = (LATER[0], PROSPECTIVE[0], BRANCHES[0])
 ORIGINAL = (*LATER, *installed.GROUPS)
-GROUPS = (*ORIGINAL, *PROSPECTIVE)
+GROUPS = (*ORIGINAL, *PROSPECTIVE, *BRANCHES)
 PINS = {
+    "branches-native": {
+        0: "e9a41ff233a64459a45a025b1678d05db1ae9602f6aec3cd7bbbfcc4e1ca3195",
+        2: "8257d7e782695ab40a758104d227fc757ecb1efcca5b8a8843631dad2957ea97",
+    },
+    "branches": {
+        0: "cbd59cbd85e172019b5d88bb27179d6d379155b639660a3fe2843dc11f4de2ea",
+        2: "81a441db8c452f2955abdc38b2c438051b0e1615045e3b71ab419daed9f4aab5",
+    },
     "prospective-native": {
         0: "9540df4e4f87417edf589cab43770278771ed49926f3ff9f239cb85cc08228ca",
         2: "d26c15bebb60c562a18bf812e0c13bbf916c8d8fa8ce99778390f871caeced52",

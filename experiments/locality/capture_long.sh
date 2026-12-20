@@ -19,7 +19,7 @@ ACTION is one of
   --device[-long|-clang|-window|-memory] --device-limits[-long|-clang|-window|-memory]
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
-  --v15r1-GROUP                GROUP = native|unseen|prospective-native|prospective|$installed
+  --v15r1-GROUP                GROUP = native|unseen|prospective-native|prospective|branches-native|branches|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
 EOF
@@ -59,7 +59,7 @@ if [[ $# == 7 ]]; then
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
         --v15r1-*)
-            if [[ ! $6 =~ ^--v15r1-(native|unseen|prospective-native|prospective|$installed)$ ]]; then usage; fi
+            if [[ ! $6 =~ ^--v15r1-(native|unseen|prospective-native|prospective|branches-native|branches|$installed)$ ]]; then usage; fi
             worker_tag=durante_v15r1
             study=${6#--}; checker=trial_v15r1; flags=(--cpu "$cpu" --group "${6#--v15r1-}")
             if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;
