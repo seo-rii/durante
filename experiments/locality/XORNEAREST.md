@@ -48,3 +48,94 @@ with four native executions on either side. For that comparison use
 the native median on the same CPU. Keep all raw measurements separate
 from earlier results. No result from this problem selects a client,
 price, clock or deadline. All predictions are diagnostic only.
+
+## Results on the registered problem
+
+The [registration](https://github.com/seo-rii/durante/commit/fe4e4643e12da667b2207a298273058dc0defe36)
+preceded the first capture. The [Python oracle](xornearest.py)
+checks increasing distances against a set of keys. On smaller
+dictionaries the [test](test_xornearest.py) also enumerates all
+candidate keys separately for each query. Each of the four binaries
+and six inputs is new relative to the earlier 2,170 cases.
+
+The [comparison](trial_xornearest.py) uses 1,152 native launches and
+96 installed measurements. Eight of 192 input decisions split, as
+did two of 32 executable decisions. The two orders gave the same
+first-pass decision counts. A deadline is inclusive.
+
+| First reading on either CPU | Input decisions correct | Missed timeouts | False timeouts | Executable decisions correct |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 184/184 | 0 | 0 | 30/30 |
+| Installed v15r1 | 180/184 | 4 | 0 | 29/30 |
+| Original direct | 179/184 | 5 | 0 | 29/30 |
+| Signed links | 179/184 | 5 | 0 | 29/30 |
+
+All five misses were on the Rust trie. The installed client got
+the 4 ms limit on the local 9-bit input right on all four runs.
+The signed-link client missed all four times, estimating 3.973–3.996 ms.
+The original direct readings straddled 4 ms. Changing only the bare
+client produced no unanimous improvement or regression.
+
+| Estimate against the common worker mean | Median factor | 95th percentile | Largest factor | Within 1.30× |
+| --- | ---: | ---: | ---: | ---: |
+| Installed v15r1 | 1.103 | 2.053 | 2.630 | 19/24 |
+| Original direct | 1.105 | 2.080 | 2.597 | 19/24 |
+| Signed links | 1.105 | 2.080 | 2.595 | 19/24 |
+
+The broadest Rust trie queries took 71.670 ms on the pooled worker
+reference. The signed-link estimates ranged from 27.586 to 27.635 ms.
+Both the installed and direct clients missed the 32 ms limit on both
+19-bit query distributions. Metering on the installed worker cost
+8.949 CPU seconds against 1.348 seconds for the same number of later
+native executions, or 6.64×.
+
+On the separate 576-launch comparison against each direct CPU's own
+eight-run median, both clients placed 11 of 24 cases within 1.30×.
+For the ratios between broad and local query times, both placed 21
+of 24 CPU-specific ratios within 1.30×. Shared-host variation can
+affect the native reference. These denominators stay separate from
+the worker result.
+
+## Follow-up with one query
+
+After seeing the misses, we [changed only the query count](trial_xor_count.py)
+for global queries. The binary, seed and initial dictionary are the
+same on each pair. A separate capture repeated the full query stream
+alongside the single query. These 576 launches do not enter the
+registered result. Each cell gives CPU 1 and CPU 2 in milliseconds.
+
+| 19-bit build | Native, one | Signed links, one | Native, 65,536 | Signed links, 65,536 |
+| --- | ---: | ---: | ---: | ---: |
+| GCC trie | 42.25 / 43.28 | 30.66 / 30.66 | 52.05 / 72.19 | 35.91 / 35.91 |
+| Rust trie | 50.688 / 51.815 | 22.498 / 22.455 | 76.90 / 59.17 | 27.61 / 27.62 |
+| GCC array | 11.94 / 12.52 | 13.82 / 13.82 | 12.77 / 12.62 | 14.07 / 14.07 |
+| Rust array | 8.62 / 8.11 | 9.71 / 9.72 | 9.07 / 8.57 | 10.02 / 10.03 |
+
+The Rust trie already costs more than twice its estimate with one
+query. That run includes startup, dictionary construction, the first
+lookup and shutdown. It does not isolate insertion cost. Estimating
+only the remaining queries more accurately would leave a large gap.
+Keep native decisions for grading.
+
+## Replay
+
+Run from the Durante root with the repository and tests on the Python path.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m experiments.locality.trial_xornearest
+python3 -B -m experiments.locality.trial_xor_count
+python3 -B -m experiments.locality.trial_counters row-holdout > holdout.jsonl
+python3 -B -m unittest experiments.locality.test_xornearest \
+  experiments.locality.test_trial_xornearest experiments.locality.test_trial_xor_count \
+  experiments.locality.test_trial_client_comparison
+```
+
+The vector export contains both predictions for all 192 direct
+measurements on the registered inputs. The two [worker capture](capture_long.sh)
+groups are `--v15r1-xornearest-native` and `--v15r1-xornearest`.
+The direct comparisons take `--capture`, `--cpu`, `--drrun`, `--base`
+and `--plus` with the same [runtime](PR_RUNTIME.md) and bare clients
+listed above. The old direct archive used by the worker replay is
+only for pairing the registered methods. None of its times supplies a
+worker vote or prediction.
