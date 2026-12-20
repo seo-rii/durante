@@ -4,8 +4,8 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 
-from . import (branch_layout, coverage, credits, default_model as model, drift, keyslots, linehaul,
-               rainfall, revision, roomkeys, suffixorder,
+from . import (ballots, branch_layout, coverage, credits, default_model as model, drift, keyslots, linehaul,
+               rainfall, rectsum, revision, roomkeys, suffixorder,
                trial_installed as installed, trial_limits as limits,
                trial_package as package, trial_projection as projection, trial_startup as startup,
                trial_submissions, trial_worker as worker, worker_clock, xornearest)
@@ -20,6 +20,7 @@ CHANGES = ("changes-native", "changes")
 KEYSLOTS = ("keyslots-native", "keyslots")
 UPDATES = ("updates-native", "updates")
 OPERANDS = ("operands-native", "operands")
+COMPUTE = ("compute-native", "compute")
 FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
                      limits.replay.PROSPECTIVE,
                      "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
@@ -36,14 +37,18 @@ UPDATE_SET = limits.Batch("updates", (rainfall, credits), {"rainfall": rainfall.
                           "fef2151c11e5813c2fee02c426fdbc5ae561ad59aeffd579945648b3487216b2", {})
 OPERAND_SET = limits.Batch("operands", (drift, coverage), {"drift": drift.STUDY, "coverage": coverage.STUDY},
                            "ec0df9725ba79cfff5f0e8d64ada4fc5946b73a1ef682623d4f5e22bed0ca32b", {})
+COMPUTE_SET = limits.Batch("compute", (ballots, rectsum), {"ballots": ballots.STUDY, "rectsum": rectsum.STUDY},
+                           "c54e4d126ccba39f3e77381e27ff84b1969bd2f79c5e66866e010a12377e601d", {})
 PAIRS = ((LATER, package.BATCH), (PROSPECTIVE, FRESH), (BRANCHES, LAYOUTS),
          (XOR, NEAREST), (CHANGES, CHANGE_SET), (KEYSLOTS, SLOT_SET), (UPDATES, UPDATE_SET),
-         (OPERANDS, OPERAND_SET))
+         (OPERANDS, OPERAND_SET), (COMPUTE, COMPUTE_SET))
 TRANSFERS = {key: batch for names, batch in PAIRS for key in names}
 NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
+    "compute-native": {},
+    "compute": {},
     "operands-native": {
         0: "62b5e5188edf01c0473690c4e366ec5df4c9ba9364906bf544de80453b35d968",
         2: "0087350a98afa797493f311ea018b4673d962727e9a5c729e76a34f717df54d2",

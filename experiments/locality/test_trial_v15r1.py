@@ -13,9 +13,10 @@ class WorkerCapture(TestCase):
     def test_update_transfer_preserves_all_earlier_schedules(self):
         self.assertEqual(study.GROUPS, (*study.ORIGINAL, *study.PROSPECTIVE, *study.BRANCHES,
                                        *study.XOR, *study.CHANGES, *study.KEYSLOTS, *study.UPDATES,
-                                       *study.OPERANDS))
+                                       *study.OPERANDS, *study.COMPUTE))
         for (native, metered), problems in ((study.UPDATES, {"rainfall", "credits"}),
-                                            (study.OPERANDS, {"drift", "coverage"})):
+                                            (study.OPERANDS, {"drift", "coverage"}),
+                                            (study.COMPUTE, {"ballots", "rectsum"})):
             self.assertIn(native, study.NATIVE)
             self.assertNotIn(metered, study.NATIVE)
             rows = study.packets(native)
