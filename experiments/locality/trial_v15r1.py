@@ -36,8 +36,14 @@ NATIVE = tuple(names[0] for names, _ in PAIRS)
 ORIGINAL = (*LATER, *installed.GROUPS)
 GROUPS = (*ORIGINAL, *(key for names, _ in PAIRS[1:] for key in names))
 PINS = {
-    "keyslots-native": {},
-    "keyslots": {},
+    "keyslots-native": {
+        0: "8dab8552d2fe0c5935de8e9cf680ac92b2c5b920627dfe8b9fc47b4bfb93f626",
+        2: "fc390ef5b0be39b33ca9c73ce103e27429e10a240f33fcd29882045a9a282ccd",
+    },
+    "keyslots": {
+        0: "ada4947edd4b47011d23f7fc0b1506bc9973ae6966f546bdc2275fd9bce70164",
+        2: "84aab332aa79182502db4ed77f5cb90b1b7bcc6c6196a8b644ccc5944699011e",
+    },
     "changes-native": {
         0: "078ca058f420f144148774afdf2e5a7dcc697d749a06fa6cdbf3c3f5d1787a9b",
         2: "ea76b06d986d20728f7e8e0fa3d000a721251c1573527b3e368d3bf8392eba7d",

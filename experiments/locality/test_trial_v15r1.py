@@ -41,12 +41,16 @@ class WorkerCapture(TestCase):
             self.assertEqual(study.schedule(metered, cpu), installed.alternating(cpu, rows))
 
     def test_new_panel_receipts_cover_every_request_in_both_orders(self):
-        records = list(study.captures(study.CHANGES))
-        self.assertEqual([(group, cpu) for group, cpu, _, _ in records],
-                         [(group, cpu) for group in study.CHANGES for cpu in (0, 2)])
-        self.assertEqual(sum(len(pair["trials"]) for _, _, data, _ in records[:2] for pair in data["rows"]), 3456)
-        for key, cpu, _, rows in records[2:]:
-            self.assertEqual([r["packet"] for r in rows], [s["packet"] for s in study.schedule(key, cpu)])
+        for groups, cases in ((study.CHANGES, 72), (study.KEYSLOTS, 40)):
+            with self.subTest(groups=groups):
+                records = list(study.captures(groups))
+                self.assertEqual([(group, cpu) for group, cpu, _, _ in records],
+                                 [(group, cpu) for group in groups for cpu in (0, 2)])
+                trials = sum(len(pair["trials"]) for _, _, data, _ in records[:2] for pair in data["rows"])
+                self.assertEqual(trials, cases * 8 * 6)
+                for key, cpu, _, rows in records[2:]:
+                    self.assertEqual(len(rows), cases * 2)
+                    self.assertEqual([r["packet"] for r in rows], [s["packet"] for s in study.schedule(key, cpu)])
 
     def test_registered_methods_match_the_historical_and_later_schedules(self):
         for cpu in (0, 2):
