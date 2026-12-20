@@ -54,3 +54,37 @@ class ClientComparison(TestCase):
             compare.summarize({name}, times, dict.fromkeys(compare.CLIENTS, {}), {})
         with self.assertRaisesRegex(Invalid, "prediction"):
             compare.summarize({name}, times, dict.fromkeys(compare.CLIENTS, {}), native)
+        data = dict.fromkeys(compare.CLIENTS, {name: [1_000_000] * 4})
+        for target in (False, True, 0, -1, 4.0):
+            with self.subTest(target=target), self.assertRaisesRegex(Invalid, "duration"):
+                compare.summarize({name}, {name: target}, data, native)
+
+    def test_every_limit_needs_three_valid_votes_from_each_worker_cpu(self):
+        name = "p/build/case"
+        data = dict.fromkeys(compare.CLIENTS, {name: [1_000_000] * 4})
+        good = cell(votes.AC)
+        for bad in ({"cpu0": good["cpu0"]}, dict(good, cpu3=good["cpu2"]),
+                    dict(good, cpu0=good["cpu0"][:-1]), dict(good, cpu2=good["cpu2"] * 2),
+                    cell("unknown"), cell(votes.TLE, first=None)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(Invalid, "votes"):
+                compare.summarize({name}, {name: 4_000_000}, data, {(name, 1): bad})
+
+    def test_deadlines_must_match_across_inputs_and_builds_of_one_problem(self):
+        a, b, c, other = "p/gcc/a", "p/gcc/b", "p/rust/a", "q/gcc/a"
+        names = {a, b, c, other}
+        targets = dict.fromkeys(names, 4_000_000)
+        data = dict.fromkeys(compare.CLIENTS, dict.fromkeys(names, [1_000_000] * 4))
+        native = {(n, ms): cell(votes.AC) for n in names for ms in (1, 2)}
+        del native[other, 2]
+        self.assertEqual(compare.summarize(names, targets, data, native)["input_limits"]["first"]["plus"][0]["n"], 7)
+        for name in (b, c):
+            partial = native.copy()
+            del partial[name, 2]
+            with self.assertRaisesRegex(Invalid, "deadline grid"):
+                compare.summarize(names, targets, data, partial)
+            partial[name, 3] = cell(votes.AC)
+            with self.assertRaisesRegex(Invalid, "deadline grid"):
+                compare.summarize(names, targets, data, partial)
+        for ms in (False, 0, -1, 1.5):
+            with self.subTest(ms=ms), self.assertRaisesRegex(Invalid, "deadline"):
+                compare.summarize(names, targets, data, {**native, (other, ms): cell(votes.AC)})

@@ -8,6 +8,7 @@ from collect import require
 
 CLIENTS = ("installed", "base", "plus")
 WORKER_CPUS = trial_worker.CPUS
+VOTERS = {f"cpu{cpu}" for cpu in WORKER_CPUS}
 
 
 def collect(batches, panel, specs, reader, frozen):
@@ -81,6 +82,21 @@ def summarize(names, targets, readings, native):
     """Pool four held-out native times. Score the larger error of the two first estimates."""
     require(names and names <= targets.keys() and readings.keys() == set(CLIENTS)
             and names <= {name for name, _ in native}, "missing aligned inputs")
+    require(all(type(targets[n]) is int and targets[n] > 0 for n in names), "invalid native duration")
+    deadlines = defaultdict(set)
+    for (name, ms), cell in native.items():
+        if name not in names:
+            continue
+        require(type(ms) is int and ms > 0, "invalid deadline")
+        require(cell.keys() == VOTERS and all(
+            isinstance(row, (list, tuple)) and len(row) == 3 and all(v in (votes.AC, votes.TLE) for v in row)
+            for row in cell.values()), "invalid native votes")
+        deadlines[name].add(ms)
+    # Different campaigns use different limits. Every build and input of one
+    # problem must still be present at every limit used for that problem.
+    grids = {}
+    for name, limits in deadlines.items():
+        require(grids.setdefault(name.split("/", 1)[0], limits) == limits, "different deadline grid")
     times = {}
     for arm, predictions in readings.items():
         factors = {}
