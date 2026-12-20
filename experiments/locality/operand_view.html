@@ -70,7 +70,7 @@ tbody tr:hover{background:#f3f8fc}
 #name{overflow-wrap:anywhere;letter-spacing:0}
 #sampleInfo{margin-top:5px}
 .bars{margin:18px 0 12px;padding-bottom:14px;border-bottom:1px solid var(--edge)}
-.bar{display:grid;grid-template-columns:83px 1fr 70px;gap:9px;align-items:center;padding:5px 0;font-size:12px}
+.bar{display:grid;grid-template-columns:83px 1fr 80px;gap:9px;align-items:center;padding:5px 0;font-size:12px}
 .bar strong{text-align:right}
 .bar .track{height:12px;background:#f2f4f7}
 .mark{position:absolute;top:0;bottom:0;width:2px;background:repeating-linear-gradient(#b63b1c 0 3px,#fff 3px 5px)}
@@ -82,9 +82,11 @@ tbody tr:hover{background:#f3f8fc}
 .runs{border-block:1px solid var(--edge);margin:13px 0 10px;padding:6px 0}
 .run.heading{color:var(--dim)}
 #paired{margin:12px 0 0;padding:10px 12px;background:#f3f7fa;border-radius:7px;font-size:13px;overflow-wrap:anywhere}
-.run{display:grid;grid-template-columns:84px repeat(4,1fr);gap:5px;text-align:right;align-items:center;padding:4px 0;font-size:12px}
+.run{display:grid;grid-template-columns:78px repeat(4,minmax(0,1fr));gap:4px;text-align:right;align-items:center;padding:4px 0;font-size:12px}
 .run :first-child{text-align:left}
-.run span{border-radius:4px;padding:1px 3px}
+.run span{border-radius:4px;padding:1px 2px}
+.run .used{box-shadow:inset 0 -2px var(--brand);font-weight:700}
+.breakdown{font-size:12px;color:var(--dim);margin-bottom:8px}
 details{padding:13px 17px;margin:16px 0}
 summary{cursor:pointer;font-weight:650}
 details p{margin:10px 0}
@@ -96,7 +98,7 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
   nav{height:52px}.metrics{grid-template-columns:1fr;gap:8px}
   .card{padding:10px 12px;display:grid;grid-template-columns:auto auto;align-items:center}
   .card .counts{justify-content:end;margin:0}
-  .card .track,.card .split:last-child{grid-column:1/-1}.card .split:last-child{margin-top:5px}
+  .card .track,.card .breakdown,.card .split:last-child{grid-column:1/-1}.card .split:last-child{margin-top:5px}
   .card .track{margin-top:4px}.card h2{font-size:14px}.big{font-size:21px}
   .filters label{flex:1 0 41%}select{min-width:0;width:100%}
   .head{align-items:baseline}.head select{width:auto;max-width:100%}
@@ -112,7 +114,7 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
   tbody td,tbody td:first-child{width:100%;padding:0;border:0}
   td:first-child{grid-column:1/4}td:nth-child(2){text-align:right;font-weight:650}
   td:nth-child(n+3)::before{content:attr(data-caption);font-size:11px;color:var(--dim);display:block;margin-bottom:3px}
-  .bar{grid-template-columns:75px 1fr 60px;gap:5px}.run{grid-template-columns:70px repeat(4,1fr);gap:2px;font-size:11px}
+  .bar{grid-template-columns:75px 1fr 75px;gap:5px}.run{grid-template-columns:62px repeat(4,minmax(0,1fr));gap:2px;font-size:11px}
   .run span{padding:1px}.votes{gap:4px}.vote{padding:4px 6px}
   #summary{padding:0 12px 10px}.actions{gap:6px}
 }
@@ -133,9 +135,11 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 </header>
 <div class="filters">
   <label>문제<select id="problem"></select></label>
-  <label>컴파일러<select id="compiler"><option value="">전체</option><option value="gcc">GCC · C++</option><option value="rust">Rust</option></select></label>
+  <label>컴파일러<select id="compiler"><option value="">전체</option></select></label>
   <label>판정 단위<select id="unit"><option value="program">제출 전체</option><option value="input">개별 입력</option></select></label>
   <label>제한 시간<select id="limit"><option value="">전체</option></select></label>
+  <label>예측 기준<select id="run"><option value="all">4회 모두 일치</option><option value="0">첫 실행 · CPU 0과 1</option><option value="2">첫 실행 · CPU 2와 3</option></select></label>
+  <label>개선 비교 기준<select id="baseline"><option value="base">주소 이동</option><option value="installed">설치판</option></select></label>
   <button id="reset">필터 초기화</button>
 </div>
 <div id="metrics" class="metrics" aria-live="polite"></div>
@@ -146,14 +150,14 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
       <h2>판정 목록</h2>
       <select aria-label="목록에 표시할 결과" id="filter">
         <option value="wrong">하나라도 오판</option><option value="any">전체 보기</option>
-        <option value="fixed">산술 확장으로 정정</option><option value="lost">산술 확장으로 오판</option>
+        <option value="fixed">새로 맞힌 판정</option><option value="lost">새로 틀린 판정</option>
         <option value="miss">시간 초과를 놓침</option><option value="false">통과를 시간 초과로 예측</option>
         <option value="mixed">네이티브 표가 갈림</option>
       </select>
     </div>
     <p class="note" id="summary" aria-live="polite"></p>
     <table aria-label="네이티브와 세 계측 방식의 결과">
-      <thead><tr><th>문제 · 빌드</th><th>제한</th><th>실제</th><th>설치판</th><th>주소 이동</th><th>산술 확장</th></tr></thead>
+      <thead><tr><th>문제 · 빌드</th><th>제한</th><th>실제</th><th>설치판</th><th id="baseTitle"></th><th id="plusTitle"></th></tr></thead>
       <tbody id="list"></tbody>
     </table>
     <div class="actions">
@@ -169,16 +173,16 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
     <div class="split"><h3>네이티브 측정</h3><span id="inputVerdict"></span></div>
     <div id="votes"></div>
     <div id="runs" class="runs"></div>
-    <p class="note">실행 시간은 256ms 제한에서 측정했습니다. 워커 판정은 선택한 제한에서 별도로 확인했습니다.</p>
+    <p class="note">실행 시간은 <span id="maxLimit"></span>ms 제한에서 측정했습니다. 워커 판정은 선택한 제한에서 별도로 확인했습니다.</p>
     <p id="paired"></p>
   </section>
 </div>
 <details class="panel">
   <summary>판정 규칙과 측정 방식</summary>
   <p>네이티브 워커는 각 입력을 CPU 0과 2에서 세 번씩 실행했습니다. 첫 실행을 빼고 남은 네 표가 모두 같아야 입력 판정이 확정됩니다. 제출 전체는 한 입력에서 네 표 모두 시간 초과이면 초과, 모든 입력의 네 표가 전부 통과이면 통과입니다.</p>
-  <p>각 방식은 한 입력을 네 번 계측했습니다. 각 반복에서 예측 시간이 제한을 초과하면 시간 초과로 봅니다. 제출은 모든 입력 중 가장 긴 예측 시간을 사용합니다. 판정이 확정된 경우 중 네 예측이 모두 틀린 건만 오판으로 셉니다.</p>
+  <p>각 방식은 한 입력을 네 번 계측했습니다. 각 반복에서 예측 시간이 제한을 초과하면 시간 초과로 봅니다. 제출은 모든 입력 중 가장 긴 예측 시간을 사용합니다. ‘4회 모두 일치’에서는 네 예측이 모두 틀린 경우를 오판으로 셉니다. ‘첫 실행’에서는 지정한 CPU의 첫 예측만으로 판정합니다.</p>
   <p>시간 오차는 각 CPU의 첫 예측과 네이티브 평균 중 큰 값을 작은 값으로 나눈 비율입니다. 두 CPU 모두 1.30배 이내인 입력을 셉니다. 계측 CPU 시간은 수집에 실제 사용한 비용이며 예측 시간과 다릅니다. 설치판은 워커에서 CPU 0·2로, 두 실험판은 직접 실행으로 CPU 1·3에서 비교했습니다.</p>
-  <p>설치판은 v15r1입니다. 주소 이동은 두 저장 대상의 움직임을 관찰합니다. 산술 확장은 연산 중에 메모리에서 직접 읽거나 쓰는 경우도 찾습니다. 세 방식은 모든 문제에 같은 계수와 시간 환산식을 사용합니다.</p>
+  <p>설치판은 v15r1입니다. <span id="versionsNote"></span> 세 방식은 모든 문제에 같은 계수와 시간 환산식을 사용합니다.</p>
   <div id="versions"></div>
 </details>
 <footer><span>Aonohako × Durante · 오프라인 실험 보고서</span><span>공식 판정에는 네이티브 채점을 유지합니다.</span></footer>
@@ -189,7 +193,16 @@ footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("payload").textContent);
 const arms = ["installed","base","plus"];
-const titles = {installed:"설치판",base:"주소 이동",plus:"산술 확장",native:"네이티브"};
+const compute = data.fresh==="compute";
+const titles = {installed:"설치판",base:compute?"산술 확장":"주소 이동",
+                plus:compute?"읽기 수 분리":"산술 확장",native:"네이티브"};
+const keys = compute?["installed","integer","compute"]:["installed","motion","integer"];
+$("baseTitle").textContent=$("baseline").options[0].textContent=titles.base;
+$("plusTitle").textContent=titles.plus;
+$("versionsNote").textContent=compute
+  ? "산술 확장은 정수 연산이 읽고 쓰는 주소의 움직임을 추적합니다. 새 실험판은 연산 비용과 읽기 횟수가 함께 기록된 경우에도 두 값을 분리해 주소를 추적합니다."
+  : "주소 이동은 두 저장 대상의 움직임을 관찰합니다. 산술 확장은 연산 중에 메모리에서 직접 읽거나 쓰는 경우도 찾습니다.";
+if(compute) $("training").textContent="이전 문제 71개";
 const colors = {installed:"#61788f",base:"#117567",plus:"#475eae",native:"#243947"};
 const AC = "Accepted", TLE = "Time Limit Exceeded";
 const ms = ns => (ns/1e6).toFixed(2);
@@ -218,41 +231,55 @@ function validTime(s,arm) {
   });
 }
 function decision(p,inputs,idx,submission) {
-  const actual = (submission?p:inputs[0]).actual[idx], limit = data.limits[idx];
+  const actual = (submission?p:inputs[0]).actual[idx], limit = p.limits[idx];
   const timed={}, wrong={}, estimates={};
   for(const arm of arms){
-    estimates[arm]=peak(inputs,arm);
+    const values=peak(inputs,arm);
+    estimates[arm]=run==="all"?values:[values[Number(run)]];
     timed[arm]=estimates[arm].filter(t=>t>limit*1e6).length;
-    wrong[arm]=actual===AC ? timed[arm]===4 : actual===TLE && timed[arm]===0;
+    wrong[arm]=actual===AC ? timed[arm]===estimates[arm].length : actual===TLE && timed[arm]===0;
   }
-  const unanimous = arm => [0,4].includes(timed[arm]);
-  const changed = actual!==null && unanimous("base") && unanimous("plus") && timed.base!==timed.plus;
+  const unanimous = arm => [0,estimates[arm].length].includes(timed[arm]);
+  const changed = actual!==null && unanimous(baseline) && unanimous("plus") && timed[baseline]!==timed.plus;
   return {p,actual,inputs,submission,idx,limit,timed,wrong,estimates,
-          fixed:changed && wrong.base, lost:changed && wrong.plus};
+          fixed:changed && wrong[baseline], lost:changed && wrong.plus};
 }
 
-let fresh=true, rows=[], visible=[], page=0, current=null;
+let fresh=true, rows=[], visible=[], page=0, current=null, run="all", baseline="base";
 const perPage=8;
-function inGroup(p) { return (p.group==="operands")===fresh; }
+function inGroup(p) { return (p.group===(data.fresh||"operands"))===fresh; }
+function choices(id,entries){
+  const previous=$(id).value;
+  $(id).replaceChildren();
+  option(id,"전체","");
+  for(const [key,text] of entries) option(id,text,key);
+  if([...$(id).options].some(o=>o.value===previous)) $(id).value=previous;
+}
 function chooseGroup(value) {
   fresh=value;
   $("fresh").setAttribute("aria-pressed", String(fresh));
   $("training").setAttribute("aria-pressed", String(!fresh));
-  $("problem").replaceChildren();
-  option("problem","전체","");
-  for(const name of new Set(data.programs.filter(inGroup).map(p=>p.problem))) option("problem",name,name);
+  const names=new Set(data.programs.filter(inGroup).map(p=>p.problem));
+  choices("problem",Array.from(names,name=>[name,name]));
+  $("problem").value="";
   $("filter").value="wrong";
   refresh();
 }
 function refresh() {
-  const ps=data.programs.filter(p=>inGroup(p) && (!$("problem").value || p.problem===$("problem").value)
-    && (!$("compiler").value || p.build.startsWith($("compiler").value+"-")));
+  run=$("run").value;
+  baseline=$("baseline").value;
+  let ps=data.programs.filter(p=>inGroup(p) && (!$("problem").value || p.problem===$("problem").value));
+  const compilers={gcc:"GCC · C++",clang:"Clang · C++",rust:"Rust"};
+  choices("compiler",Object.entries(compilers).filter(([k])=>ps.some(p=>p.build.startsWith(k+"-"))));
+  ps=ps.filter(p=>!$("compiler").value || p.build.startsWith($("compiler").value+"-"));
+  choices("limit",data.limits.filter(ms=>ps.some(p=>p.limits.includes(ms))).map(ms=>[ms,ms+"ms"]));
+  ps=ps.filter(p=>!$("limit").value || p.limits.includes(Number($("limit").value)));
   const inputs=ps.flatMap(p=>p.inputs), all=$("unit").value==="program";
   rows=[];
   for(const p of ps){
     const groups=all?[p.inputs]:p.inputs.map(s=>[s]);
     for(const group of groups){
-      data.limits.forEach((limit,i)=>{
+      p.limits.forEach((limit,i)=>{
         if(!$("limit").value || String(limit)===$("limit").value) rows.push(decision(p,group,i,all));
       });
     }
@@ -272,6 +299,7 @@ function refresh() {
     add(count,"span","오판");
     add(count,"strong",String(missed+extra),"big");
     add(count,"span","/ "+settled.length,"note");
+    add(card,"p","놓친 초과 "+missed+"건 · 잘못 예측한 초과 "+extra+"건","breakdown");
     const accurate=inputs.filter(s=>validTime(s,arm)).length;
     const line=add(card,"div",null,"track");
     add(line,"div",null,"fill").style.width=(100*accurate/inputs.length)+"%";
@@ -279,7 +307,6 @@ function refresh() {
     const info=add(card,"div",null,"split");
     add(info,"small","1.30배 이내 "+accurate+" / "+inputs.length);
     add(info,"small","계측 "+ms(mean(inputs.map(s=>s.cost[arm]))/4)+"ms / 회");
-    card.title="놓친 초과 "+missed+"건 · 잘못 예측한 초과 "+extra+"건";
   }
   $("scope").textContent="빌드 "+ps.length+"개 · 입력 "+inputs.length+"개 · "+(all?"제출":"입력")+" 판정 "+rows.length+
     "건 중 혼재 "+(rows.length-settled.length)+"건 제외. 시간 오차와 계측 비용은 선택한 모든 입력 기준입니다.";
@@ -296,9 +323,7 @@ function filterList() {
     return key==="any" || r[key]===true;
   });
   const fixed=rows.filter(r=>r.fixed).length,lost=rows.filter(r=>r.lost).length;
-  const change=fixed+lost
-    ? "주소 이동에서 산술 확장으로 바꾸면 정정 "+fixed+"건, 새 오판 "+lost+"건입니다."
-    : "주소 이동과 산술 확장 사이에 정정되거나 새로 틀린 판정이 없습니다.";
+  const change=titles[baseline]+" → "+titles.plus+" · 정정 "+fixed+"건, 새 오판 "+lost+"건";
   $("summary").textContent="표시 "+visible.length+"건 · "+change;
   showPage(0);
 }
@@ -318,10 +343,10 @@ function showPage(number) {
     for(const arm of arms){
       const cell=add(tr,"td"), t=r.timed[arm];
       cell.dataset.caption=titles[arm];
-      const mixed=t>0 && t<4;
+      const count=r.estimates[arm].length, mixed=t>0 && t<count;
       const color=mixed?"mixed":r.actual===null?"":r.wrong[arm]?"bad":"good";
-      const pill=add(cell,"span",mixed?"혼재":label(t===4?TLE:AC),"verdict "+color);
-      pill.title="예측 4회 중 초과 "+t+"회";
+      const pill=add(cell,"span",mixed?"혼재":label(t===count?TLE:AC),"verdict "+color);
+      pill.title="예측 "+count+"회 중 초과 "+t+"회";
     }
     tr.onclick=()=>{
       choose(r,tr);
@@ -346,6 +371,7 @@ function choose(r,tr) {
     node.querySelector("button").setAttribute("aria-pressed",String(node===tr));
   }
   $("name").textContent=r.p.problem+" · "+r.p.build;
+  $("maxLimit").textContent=r.p.limits.at(-1);
   $("actual").replaceChildren();
   verdict($("actual"),r.actual);
   $("sampleInfo").textContent=(r.submission?"제출 전체":"입력 "+r.inputs[0].sample)+" · "+r.limit+"ms 제한";
@@ -362,7 +388,9 @@ function choose(r,tr) {
     add(line,"span",null,"mark").style.left=(100*r.limit*1e6/max)+"%";
     add(bar,"strong",ms(value)+"ms");
   }
-  add($("bars"),"p",r.submission?"점선은 제한입니다. 실제 시간은 입력별 평균 중 최댓값, 예측은 반복별 최대 시간의 평균입니다.":"점선은 제한, 막대는 네 번의 평균입니다.","note");
+  const note=run!=="all"?"점선은 제한입니다. 네이티브는 4회 평균, 예측은 선택한 첫 실행입니다. 제출은 가장 긴 입력을 사용합니다."
+    : r.submission?"점선은 제한입니다. 실제 시간은 입력별 평균 중 최댓값, 예측은 반복별 최대 시간의 평균입니다.":"점선은 제한, 막대는 네 번의 평균입니다.";
+  add($("bars"),"p",note,"note");
   $("samples").replaceChildren();
   for(const [i,s] of r.inputs.entries()) option("samples",s.sample+" · "+label(s.actual[r.idx]),i);
   const decisive=r.inputs.filter(s=>s.actual[r.idx]===r.actual);
@@ -392,33 +420,38 @@ function showSample(){
   for(const arm of ["native",...arms]){
     const line=add($("runs"),"div",null,"run");
     add(line,"strong",titles[arm]);
-    for(const t of s[arm]) add(line,"span",ms(t),arm==="native"?"":t>r.limit*1e6?"tle":"ac");
+    for(const [i,t] of s[arm].entries()){
+      const cell=add(line,"span",ms(t),arm==="native"?"":t>r.limit*1e6?"tle":"ac");
+      if(arm!=="native" && String(i)===run) cell.classList.add("used");
+    }
   }
   const size=s.sample.split("/")[0];
-  const other=r.p.inputs.find(x=>x!==s && x.sample.split("/")[0]===size);
+  const other=(!compute || fresh) && r.p.inputs.find(x=>x!==s && x.sample.split("/")[0]===size);
   $("paired").hidden=!other;
   if(other){
     const ratio=arm=>(mean(s[arm])/mean(other[arm])).toFixed(3);
     $("paired").textContent="같은 크기의 "+other.sample.split("/")[1]+" 입력과 비교하면 선택한 입력의 평균 시간은 "+
-      "네이티브에서 "+ratio("native")+"배, 산술 확장 예측에서 "+ratio("plus")+"배입니다.";
+      "네이티브에서 "+ratio("native")+"배, "+titles.plus+" 예측에서 "+ratio("plus")+"배입니다.";
   }
 }
 function csv(){
-  const columns=["problem","build","sample","limit_ms","native","installed_tle_count","motion_tle_count","integer_tle_count",
-    "fixed","regressed","input_count","input_votes_cpu0_cpu2","native_inputs_ns","installed_inputs_ns","motion_inputs_ns","integer_inputs_ns"];
+  const context=compute || run!=="all" || baseline!=="base";
+  const columns=["problem","build","sample","limit_ms","native",...keys.map(k=>k+"_tle_count"),
+    "fixed","regressed","input_count","input_votes_cpu0_cpu2","native_inputs_ns",...keys.map(k=>k+"_inputs_ns"),
+    ...(context?["prediction_run","baseline","native_timing_limit_ms"]:[])];
   const values=visible.map(r=>[r.p.problem,r.p.build,r.submission?"ALL":r.inputs[0].sample,r.limit,r.actual||"mixed",
     ...arms.map(a=>r.timed[a]),Number(r.fixed),Number(r.lost),r.inputs.length,
     r.inputs.map(s=>s.sample+"="+s.votes[r.idx]).join("|"),
-    ...["native",...arms].map(a=>r.inputs.map(s=>s.sample+"="+s[a].join("/")).join("|"))]);
+    ...["native",...arms].map(a=>r.inputs.map(s=>s.sample+"="+s[a].join("/")).join("|")),
+    ...(context?[run==="all"?"all":Number(run)+1,keys[arms.indexOf(baseline)],r.p.limits.at(-1)]:[])]);
   const lines=[columns,...values].map(row=>row.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(","));
   const url=URL.createObjectURL(new Blob(["\ufeff",lines.join("\r\n"),"\r\n"],{type:"text/csv;charset=utf-8"}));
   const link=document.createElement("a");
   link.href=url;
-  link.download="durante-"+(fresh?"transfer":"development")+"-"+$("unit").value+".csv";
+  link.download="durante-"+(compute?"compute-":"")+(fresh?"transfer":compute?"earlier":"development")+"-"+$("unit").value+".csv";
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-for(const value of data.limits) option("limit",value+"ms",value);
 for(const [key,hash] of Object.entries({...data.clients,model:data.model_sha256})){
   const p=add($("versions"),"p");
   add(p,"strong",(titles[key]||"시간 모델")+" · SHA-256 ");
@@ -429,9 +462,11 @@ $("training").onclick=()=>chooseGroup(false);
 $("reset").onclick=()=>{
   $("compiler").value=$("limit").value="";
   $("unit").value="program";
+  $("run").value="all";
+  $("baseline").value="base";
   chooseGroup(true);
 };
-for(const id of ["problem","compiler","unit","limit"]) $(id).onchange=refresh;
+for(const id of ["problem","compiler","unit","limit","run","baseline"]) $(id).onchange=refresh;
 $("filter").onchange=filterList;
 $("prev").onclick=()=>showPage(page-1);
 $("next").onclick=()=>showPage(page+1);

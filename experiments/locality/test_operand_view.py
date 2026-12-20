@@ -1,8 +1,10 @@
 """Check that the offline operand view preserves the evidence in each direct study."""
+from collections import Counter
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import operand_view as view, trial_operand_score
+from . import (default_model as model, operand_view as view, phase_summary, trial_compute_pairs,
+               trial_judge_grid, trial_limits, trial_operand_score, trial_v15r1 as worker)
 from .device_votes import AC, TLE
 from collect import Invalid
 
@@ -76,3 +78,51 @@ class OperandView(TestCase):
             self.assertEqual(costs, panel["summary"]["cost"]["metered_cpu_ns"])
             for unit, rows in (("submissions", programs), ("input_limits", cases.values())):
                 self.assertEqual(sum(r["actual"].count(None) for r in rows), panel["summary"][unit]["excluded"])
+
+
+class ComputeView(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.payload = view.compute_payload()
+        cls.programs = cls.payload["programs"]
+
+    def test_clients_and_separate_transfer_cases(self):
+        self.assertEqual(self.payload["authority"], "diagnostic_only")
+        self.assertIs(self.payload["trusted_verdict_eligible"], False)
+        self.assertEqual(self.payload["model_sha256"], model.FROZEN_SHA256)
+        self.assertEqual(self.payload["clients"], dict(installed=model.R1_CLIENT, **trial_compute_pairs.CLIENTS))
+        self.assertEqual(self.payload["fresh"], "compute")
+        self.assertEqual(Counter(p["group"] for p in self.programs), {"earlier": 284, "compute": 8})
+        self.assertEqual({p["build"].split("-", 1)[0] for p in self.programs}, {"clang", "gcc", "rust"})
+        fresh = [p for p in self.programs if p["group"] == "compute"]
+        self.assertEqual({p["problem"] for p in fresh}, {"ballots", "rectsum"})
+        names = {f"{p['problem']}/{p['build']}/{r['sample']}" for p in fresh for r in p["inputs"]}
+        self.assertEqual(len(names), 64)
+        self.assertEqual(names, {s["name"] for s in trial_compute_pairs.cases("compute")})
+
+    def test_only_registered_inputs_at_their_own_eight_deadlines(self):
+        limits = [2**i for i in range(1, 12)]
+        self.assertEqual(self.payload["limits"], limits)
+        schedules = (*trial_judge_grid.SCHEDULES, worker.COMPUTE)
+        batches = [*phase_summary.HISTORY.values(), *(worker.TRANSFERS[key] for _, key in schedules)]
+        expected = {s["case"]: tuple(batch.deadlines) for batch in batches for s in trial_limits.registered(batch)}
+        cases = {f"{p['problem']}/{p['build']}/{r['sample']}": tuple(p["limits"])
+                 for p in self.programs for r in p["inputs"]}
+        self.assertEqual(len({(p["problem"], p["build"]) for p in self.programs}), 292)
+        self.assertEqual(sum(len(p["inputs"]) for p in self.programs), 2156)
+        self.assertEqual(Counter(cases.values()), {tuple(limits[:8]): 1468, tuple(limits[-8:]): 688})
+        self.assertEqual(cases, expected)
+
+    def test_held_out_votes_and_original_exclusions(self):
+        verdicts = {"0000": AC, "1111": TLE}
+        for program in self.programs:
+            for row in program["inputs"]:
+                self.assertEqual(len(row["votes"]), 8)
+                self.assertTrue(all(len(v) == 6 and set(v) <= {"0", "1"} for v in row["votes"]))
+                self.assertEqual(row["actual"], [verdicts.get(v[1:3] + v[4:]) for v in row["votes"]])
+            columns = zip(*(row["actual"] for row in program["inputs"]), strict=True)
+            actual = [TLE if TLE in c else None if None in c else AC for c in columns]
+            self.assertEqual(program["actual"], actual)
+        earlier = [p for p in self.programs if p["group"] == "earlier"]
+        self.assertEqual(sum(p["actual"].count(None) for p in earlier), 86)
+        self.assertEqual(sum(r["actual"].count(None) for p in earlier for r in p["inputs"]), 489)
