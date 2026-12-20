@@ -1,0 +1,115 @@
+# Can a single installed report replace the native worker?
+
+**Keep native judging enabled.** The installed v15r1 client and the
+public worker clock missed 85 timeouts and predicted nine extra
+ones across 2,186 settled submission limits. All four predictions
+made the same mistakes. They affected 43 of 71 problems. The first
+native run on each CPU made 18 and 21 errors respectively.
+
+The [replay](trial_judge_grid.py) uses 8,368 installed reports and
+100,416 native launches. Each problem has four builds and its original
+eight deadlines. The [selected limits](WINDOWS.md) stay out of these
+totals. All estimates come from ordinary installed runs. Each report
+gets the same price table and worker conversion. Neither uses the
+problem, build, input size or deadline to choose a price.
+
+## Original limits
+
+Vote on each input using the last two of three runs on CPU 0 and
+the last two on CPU 2. An input with four timeouts decides the
+submission. Acceptance requires all four votes to pass on every
+eligible input. Exclude the other submissions as mixed. Preserve the
+first run on each CPU as a native baseline. For each measurement
+pass use the largest prediction across the build's inputs. A value
+equal to the deadline passes.
+
+| Problems | Inputs with a build | Settled submissions | Mixed | Missed timeouts | False timeouts | First native errors on CPUs 0 and 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 55 used to fit the worker clock | 1,660 | 1,698 | 62 | 38 | 7 | 9 and 16 |
+| 16 added later | 432 | 488 | 24 | 47 | 2 | 9 and 5 |
+| All 71 | 2,092 | 2,186 | 86 | 85 | 9 | 18 and 21 |
+
+The two CPUs' first estimates agreed on every submission.
+At individual input limits they made 344 and 343 errors out of
+16,247 settled cases. Another 489 had mixed votes. The first native
+runs made 84 and 97 errors. The raw time before worker conversion
+missed 152 settled submission decisions. In this comparison the
+worker conversion reduced that count to 94.
+
+For each input compare each CPU's first estimate to the mean of the
+four later native times at the largest deadline. Use the larger
+factor, counting underestimates and overestimates symmetrically.
+The cost column divides total metered CPU time by total native CPU
+time for the same number of completed runs.
+
+| Problems | Within 1.30× | Median factor | 95th percentile | Correct method orders | Measurement cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 55 | 1,244 / 1,660 | 1.153 | 1.697 | 441 / 446 | 5.77× |
+| Later 16 | 293 / 432 | 1.152 | 3.220 | 77 / 80 | 7.89× |
+| All 71 | 1,537 / 2,092 | 1.153 | 1.888 | 518 / 526 | 6.04× |
+
+A method order requires a native gap of at least 1.25× in the same
+direction on both CPUs for the same compiler and input. The first
+estimates must rank both methods correctly on both CPUs. The worst
+time error was 7.735× on the largest random GCC Cartesian drift case.
+
+These are tests of specific programs on a shared host. They include
+development inputs and later problems designed to exercise known
+weaknesses. The rates describe this suite. They cannot estimate a
+production failure rate. Historical batches use the native server
+on which their deadlines were recorded. Every installed estimate
+uses the same v15r1 client. Across the full set, metered runs used
+897.735 CPU seconds and native runs used 148.705.
+
+## Limits of changing the time conversion
+
+The [conflict check](WINDOWS.md#can-one-conversion-fix-the-errors)
+can choose a common conversion after seeing every native answer.
+Give the conversion credit if even one of the four measurements
+lands on the right side of a deadline. A single multiplier still
+leaves at least 74 errors. Any nondecreasing conversion of the
+worker estimate leaves at least 59. The corresponding lower bounds
+for the raw estimate are 86 and 60. These bounds apply to a single
+scalar. New observations can change the ordering.
+
+Even with a factor of two around each first worker estimate, 11 of
+1,718 settled submissions outside that interval still timed out when
+the prediction said they would pass. Both CPUs had these errors.
+
+## Plan for the repeated run
+
+Freeze [the selection](trial_grid_recheck.py) before launching a
+second worker run. Take every settled timeout where twice the largest
+of four predicted peaks is at most the limit. Also take every settled
+pass where the smallest prediction exceeds twice the limit. This
+selects 11 missed timeouts on six problems. Keep the original
+prediction and repeat the native measurement. Include **all four
+builds** at each chosen limit and the original maximum as a control.
+
+| Problem | Selected ms | Control ms |
+| --- | ---: | ---: |
+| Branch layout | 32 | 256 |
+| Credits | 32 | 256 |
+| Drift | 16, 32 | 256 |
+| Keyslots | 16 | 256 |
+| Prefixes | 64 | 2,048 |
+| Rainfall | 16, 32 | 256 |
+
+Use the original request digests for all 184 inputs with a build.
+The plan requires 2,592 fresh native launches. Report 11 selected
+decisions, 21 others and 24 controls separately. Count a repeat
+as a confirmed error if its held-out verdict agrees with the original
+one. Count a settled reversal and a mixed vote separately. Also
+require the same input to decide a timeout in both runs for the
+stricter eight-vote comparison. Retain all control outcomes. This
+selection tests reproducibility of known errors.
+
+## Replay
+
+From the repository root the following commands only read archives.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m unittest experiments.locality.test_trial_judge_grid experiments.locality.test_trial_grid_recheck
+python3 -B -m experiments.locality.trial_judge_grid > judge-grid.json
+```
