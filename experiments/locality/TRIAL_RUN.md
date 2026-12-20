@@ -71,6 +71,38 @@ python3 -B -m experiments.locality.trial_run \
 Use `--case - case.out` once to read a pipe. Both files may contain
 arbitrary bytes. Trailing newlines count. Keep ASLR enabled.
 
+### Try two inputs with the signed-link client
+
+The [nearest XOR solver](xornearest.cpp) generates a
+dictionary and queries from four integers. These two registered cases use
+the same dictionary. The varying bits in each query change from
+six to nine. The example needs a C++20 compiler with static
+libraries, the backported runtime and the signed-link library
+identified above. Run from the Durante root.
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -f "$tmp"/Main "$tmp"/*.in "$tmp"/*.out && rmdir "$tmp"' EXIT
+  g++ -std=c++20 -O2 -static -Wall -Wextra -Werror \
+    experiments/locality/xornearest.cpp -o "$tmp/Main"
+  printf '9 65536 6 608135816\n' > "$tmp/local.in"
+  printf '4002109463 21522\n' > "$tmp/local.out"
+  printf '9 65536 9 608135816\n' > "$tmp/global.in"
+  printf '3332026907 24830\n' > "$tmp/global.out"
+  PYTHONPATH="$PWD:$PWD/tests" python3 -B -m experiments.locality.trial_run \
+    --drrun "$DR" --client "$CLIENT" --elf "$tmp/Main" --jobs 2 --limit-ms 32 \
+    --case "$tmp/local.in" "$tmp/local.out" --case "$tmp/global.in" "$tmp/global.out"
+)
+```
+
+The two JSON lines follow the order of the inputs. Read
+`worker_projection.estimated_cpu_ns` for the estimate and
+`metered.cpu_ns` for the CPU time used to collect it. On a different
+toolchain the binary and its estimates can change. See the
+[worker comparison](XORNEAREST.md) for the larger dictionaries.
+
 ### Independent inputs
 
 By default the CLI runs one case at a time on the lowest logical CPU
