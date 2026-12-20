@@ -36,6 +36,13 @@ copy restores the order of the Rust trie's narrow and wide inputs.
 Both clients still miss the 64 ms timeout. The worker installation
 remains unchanged.
 
+The [row scan experiments](CADENCE.md) compare two ways to detect
+sequential scans across interleaved memory regions. The second rule
+corrected two timeout predictions on the wide tries, with no other
+settled deadline changes on either CPU. The remaining errors include
+the Rust trie's 64 ms limit and a compiled state machine where the
+client missed the dependency between reads.
+
 The [block entry comparison](ENTRY.md) tested a shorter counter
 sequence on 64 problems. Both direct clients produced the same first
 decisions on 14,014 settled worker deadlines per CPU. Total CPU time
