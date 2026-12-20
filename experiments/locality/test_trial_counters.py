@@ -92,6 +92,14 @@ class Counters(TestCase):
                     counts = Counter((r["case"], r["arm"]) for r in records)
                     self.assertEqual(set(counts.values()), {2})
 
+    def test_holdout_keeps_both_metered_passes_and_no_native_times(self):
+        batches = dict(counters.batches("row-holdout"))
+        self.assertEqual(batches.keys(), {"xornearest/1", "xornearest/2"})
+        for rows in batches.values():
+            self.assertEqual(len(rows), 24 * 4)
+            self.assertEqual({r["arm"] for r in rows}, {"base", "plus"})
+            self.assertEqual(set(Counter((r["arm"], r["case"]) for r in rows).values()), {2})
+
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
         self.assertEqual(len(panels), 2 * (61 + 1))
