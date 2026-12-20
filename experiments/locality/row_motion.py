@@ -147,13 +147,18 @@ def cases():
         yield _spec(*key).copy()
 
 
-def build(work):
+def build_binary(work):
     check_source()
     binary = work / "row-motion"
     obj = binary.with_suffix(".o")
     subprocess.run(["gcc", "-c", f"-DROWS={ROWS}", f"-DVISITS={VISITS}", SOURCE, "-o", obj], check=True)
     subprocess.run(["ld", "-static", "--build-id=none", "-o", binary, obj], check=True)
     require(benchmark.sha(binary.read_bytes()) == BINARY_SHA256, "different row motion binary")
+    return binary
+
+
+def build(work):
+    binary = build_binary(work)
     return {s["case"]: benchmark.Case(binary, stdin(s["form"], s["width"], s["order"]),
                                       s["expected_sha256"], INSTRUCTIONS) for s in cases()}
 
