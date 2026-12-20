@@ -13,8 +13,13 @@ WORKER_CPUS = trial_worker.CPUS
 
 
 def installed(frozen):
-    """Retain the original server's native votes for history and each later batch's own server."""
     pairs = trial_v15r1.PROSPECTIVE, trial_v15r1.LATER, trial_v15r1.BRANCHES
+    groups, cost, _ = acquire(frozen, pairs)
+    return groups, cost
+
+
+def acquire(frozen, pairs):
+    """Retain the original server's native votes for history and each later batch's own server."""
     schedules = [k for pair in pairs for k in pair] + list(trial_installed.GROUPS)
     native = {key: [] for key, _ in pairs}
     archive = {cpu: [] for cpu in WORKER_CPUS}
@@ -42,13 +47,18 @@ def installed(frozen):
             charged[row["packet"]] += row["cpu_ns"]
     for batch in groups.values():
         batch["metered_ns"] = {s["case"]: charged[s["packet"]] for s in batch["specs"]}
-    return groups, cost
+    return groups, cost, archive
 
 
 def collect(key, batches, frozen):
     panel = study.PANELS[key]
     captures = {cpu: study.read(key, cpu) for cpu in panel.cpus}
-    values = comparison.collect(batches, panel, study.cases(key), captures.__getitem__, frozen)
+    return compare_panel(batches, panel, study.cases(key), captures, frozen)
+
+
+def compare_panel(batches, panel, specs, captures, frozen):
+    require(panel.clients == study.CLIENTS and tuple(captures) == panel.cpus, "different direct clients or CPU order")
+    values = comparison.collect(batches, panel, specs, captures.__getitem__, frozen)
     times = {arm: Counter() for arm in CLIENTS}
     for group in batches.values():
         times["installed"].update(group["metered_ns"])
