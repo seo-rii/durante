@@ -231,6 +231,27 @@ computed from it. The sampler checks that the read and write
 bases agree and that the key repeats on the next iteration. Six
 consecutive confirmations at one loop can raise pressure. The first
 moving stream, both read costs and the indirect count remain intact.
+
+A conditional block of 5 to 48 instructions can instead carry two
+scalar read and write pairs in the spare auxiliary word. Each of
+the two stores must have a matching earlier 32- or 64-bit load.
+Match the width and full address expression, including displacement.
+Require a zero displacement on the first store. Reject stack addresses,
+locked operations and even partial changes to address registers from
+the matching load through the branch. The sampler uses saved registers
+at the existing branch successor. It reads no application memory.
+
+If a regular observation lacked an address, the first pair can supply
+one. A read already observed at entry still counts once. Each pair
+can incur a delay after two consecutive moves of at least 32 KiB at
+the same site, no more than eight regular samples apart. Apply the
+indexed distance bands of 8, 16 and 32 cycles at 32 KiB, 512 KiB and
+4 MiB only on a miss in a separate 64-set, four-way line history.
+Motion uses the register expressions without constant displacements.
+Expressions less than 64 bytes apart share one cost. A restart or
+interrupted sample breaks the comparison. This uses the ordinary
+`load_delay_x4` counter and leaves the report format unchanged.
+
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
 `overlapped_divides` separately and retains the full `divides` count.
