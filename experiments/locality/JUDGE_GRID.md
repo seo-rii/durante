@@ -104,6 +104,34 @@ require the same input to decide a timeout in both runs for the
 stricter eight-vote comparison. Retain all control outcomes. This
 selection tests reproducibility of known errors.
 
+## Did the errors recur?
+
+**Nine of the eleven original misses recurred.** Two became mixed
+and none became a settled pass. Each confirmed timeout had at
+least one individual input that timed out in all eight later votes.
+The [registered selection](https://github.com/seo-rii/durante/commit/4ffac1d287015dee4c06d5beec72c01f03d944e3)
+preceded all 2,592 additional runs. The [comparison](trial_grid_results.py)
+kept the same four estimates throughout.
+
+| Group | Original correct / wrong / mixed | Repeat correct / wrong / mixed | Eight votes correct / wrong / mixed |
+| --- | ---: | ---: | ---: |
+| Selected | 0 / 11 / 0 | 0 / 9 / 2 | 0 / 9 / 2 |
+| Other builds and limits | 4 / 7 / 10 | 3 / 11 / 7 | 2 / 7 / 12 |
+| Maximum limit controls | 24 / 0 / 0 | 24 / 0 / 0 | 24 / 0 / 0 |
+
+The two mixed targets were the Rust diagonal build on drift and the
+Rust split build on rainfall, both at 32 ms. The largest deadline
+allowed all 184 inputs to finish on both CPUs. Reclassifying those
+completion times at 32 ms gave a unanimous timeout on the drift
+case but mixed evidence on the Rust weighted credits build. At the
+actual 32 ms deadline the latter timed out on all eight held-out
+votes for one input. This is why the deadline comparison uses
+native verdicts collected at the tested limit.
+
+The median ratio of new to original mean completion times was
+0.987. Across the 184 cases, 137 means agreed within 1.30× in
+either direction. The largest factor was 1.779.
+
 ## Replay
 
 From the repository root the following commands only read archives.
@@ -112,4 +140,20 @@ From the repository root the following commands only read archives.
 export PYTHONPATH="$PWD:$PWD/tests"
 python3 -B -m unittest experiments.locality.test_trial_judge_grid experiments.locality.test_trial_grid_recheck
 python3 -B -m experiments.locality.trial_judge_grid > judge-grid.json
+python3 -B -m unittest experiments.locality.test_trial_grid_results
+python3 -B -m experiments.locality.trial_grid_results > grid-results.json
+```
+
+To collect an independent recording, use the
+[worker setup](V15R1.md#reproduce-the-installation-and-schedules)
+and fresh output paths. The request builder checks the original
+executable, streams and every selected deadline.
+
+```sh
+python3 -B -m experiments.locality.trial_grid_recheck --prepare recheck.jsonl.gz
+for cpu in 0 2
+do
+  bash experiments/locality/capture_long.sh "$AONOHAKO" "$INSTALL" "$IMAGE" "$cpu" \
+    "recheck-cpu$cpu" --grid-recheck recheck.jsonl.gz
+done
 ```
