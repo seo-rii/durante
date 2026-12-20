@@ -71,23 +71,23 @@ def measurements():
     return native, measured, reports
 
 
-def native_group(native, panels):
+def native_group(native, panels, *, batch=BATCH):
     """Use already verified server votes and times for these direct clients."""
-    require(panels.keys() == BATCH.studies.keys(), "different package panel")
-    specs = limits.registered(BATCH)
+    require(panels.keys() == batch.studies.keys(), "different package panel")
+    specs = limits.registered(batch)
     cells = limits.collect_votes(native)
-    finishes = worker.finish_times(native, specs, max(BATCH.deadlines))
+    finishes = worker.finish_times(native, specs, max(batch.deadlines))
     return dict(specs=specs, cells=cells, finishes=finishes, panels=panels,
-                observed=worker.observations(panels, finishes), deadlines=BATCH.deadlines)
+                observed=worker.observations(panels, finishes), deadlines=batch.deadlines)
 
 
-def direct_group(native, frozen):
+def direct_group(native, frozen, *, batch=BATCH):
     """Compare the two bare clients against the new server's native responses."""
     # Score both direct clients with the new worker targets, without using the
     # earlier worker's votes or times and without fitting to the new targets.
-    runs = projection.originals(BATCH)
-    panels = {name: study.score([r[name] for r in runs]) for name, study in BATCH.studies.items()}
-    group = native_group(native, panels)
+    runs = projection.originals(batch)
+    panels = {name: study.score([r[name] for r in runs]) for name, study in batch.studies.items()}
+    group = native_group(native, panels, batch=batch)
     group["samples"] = projection.samples(group, runs, "plus", frozen)
     return group
 
@@ -98,7 +98,7 @@ def viewer_groups():
     native, measured, _ = measurements()
     sources = projection.history(frozen)
     groups, _ = projection.historical_receipts(sources, frozen)
-    sources["unseen"] = direct_group(native, frozen)
+    sources["unseen"] = direct_group(native, frozen, batch=BATCH)
     startup.disjoint(sources.values())
     fresh, _ = projection.installed_groups(dict(unseen=sources["unseen"]), measured, frozen)
     groups.update(fresh)

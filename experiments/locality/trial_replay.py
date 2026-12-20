@@ -8,7 +8,7 @@ import json
 import os
 
 from . import (affine, ancestors, bilinear, border, brackets, bundles, canvas, cargoes, choices, closure, common, connectivity,
-               colors, default_model as model,
+               colors, default_model as model, districts, hullarea, runlength,
                device_metrics as metrics, digits, divisor, echo, edits, epochs, fraction_pairs, frontier, guard_walk,
                inverses, islands, junctions, lanes, lead, ledger, lookup, merges, midrank, mirrors, neighbors, newton, opcodes, orbit,
                packs, paircounts, paths, pitch, plots, prefilled, prefixes, primes, products, pursuit,
@@ -41,6 +41,7 @@ STRUCTURES = dict(merges=merges.STUDY, plots=plots.STUDY)
 ARRANGEMENTS = dict(brackets=brackets.STUDY, lanes=lanes.STUDY)
 DENSITY = dict(colors=colors.STUDY, spans=spans.STUDY)
 UNSEEN = dict(midrank=midrank.STUDY, routecost=routecost.STUDY, windowmax=windowmax.STUDY)
+PROSPECTIVE = dict(districts=districts.STUDY, hullarea=hullarea.STUDY, runlength=runlength.STUDY)
 GRIDS = dict(canvas=canvas.STUDY, packs=packs.STUDY)
 CHALLENGES = dict(inverses=inverses.STUDY, mirrors=mirrors.STUDY, opcodes=opcodes.STUDY, prefixes=prefixes.STUDY)
 WORKLOADS = dict(choices=choices.STUDY, bilinear=bilinear.STUDY)
@@ -173,6 +174,9 @@ AXES = {
     "midrank": ("methods", "orders", "sizes"),
     "routecost": ("methods", "orders", "sizes"),
     "windowmax": ("methods", "orders", "sizes"),
+    "districts": ("methods", "orders", "sizes"),
+    "hullarea": ("methods", "orders", "sizes"),
+    "runlength": ("methods", "orders", "sizes"),
     "choices": ("methods", "orders", "sizes"),
     "bilinear": ("methods", "orders", "sizes"),
     "junctions": ("methods", "orders", "sizes"),
@@ -302,7 +306,7 @@ def transfer_score(studies=None):
                (SEARCHES, trial.TRAVERSAL), (WORKLOADS, trial.TRAVERSAL),
                (SCANS, trial.LAYOUT), (STRUCTURES, trial.ADDRESS), (GRIDS, trial.BRANCHES),
                (CHALLENGES, trial.BRANCHES), (ARRANGEMENTS, trial.WRITEBACK), (DENSITY, trial.WRITEBACK),
-               (UNSEEN, trial.DISPATCH))
+               (UNSEEN, trial.DISPATCH), (PROSPECTIVE, trial.DISPATCH))
     candidate = next((client for group, client in batches if group is studies), None)
     require(candidate is not None, "unregistered trial group")
     names = [*STUDIES, *(name for group, _ in batches for name in group)]
@@ -343,6 +347,7 @@ def main():
         ("--arrangements", ARRANGEMENTS, "compare parenthesis counting and travel through gates"),
         ("--density", DENSITY, "compare dense and spaced color codes and interval endpoints"),
         ("--unseen", UNSEEN, "compare order statistics, shortest paths and sliding windows"),
+        ("--prospective", PROSPECTIVE, "compare directed components, hull area and run-length encoding"),
         ("--grids", GRIDS, "compare rectangle updates and knapsack solvers"),
         ("--challenges", CHALLENGES, "compare inverse, palindrome, interpreter and trie solvers"),
         ("--scans", SCANS, "compare image filters and ticket queries"),

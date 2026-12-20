@@ -94,12 +94,18 @@ class Replay(TestCase):
         with self.assertRaises(ValueError):
             replay.join(study, fresh, original, study.clients["plus"])
 
-    def test_unseen_runs_use_one_candidate_and_eight_fresh_native_references(self):
-        result = replay.transfer_score(replay.UNSEEN)
+    def test_transfer_runs_use_one_candidate_and_eight_fresh_native_references(self):
+        for studies, names in ((replay.UNSEEN, {"midrank", "routecost", "windowmax"}),
+                               (replay.PROSPECTIVE, {"districts", "hullarea", "runlength"})):
+            with self.subTest(problems=names):
+                self.check_direct_runs(studies, names)
+
+    def check_direct_runs(self, studies, names):
+        result = replay.transfer_score(studies)
         self.assertEqual(result["candidate"], replay.trial.DISPATCH)
         self.assertEqual(result["authority"], "diagnostic_only")
         self.assertEqual(result["launches"], 1728)
-        self.assertEqual(set(result["panels"]), {"midrank", "routecost", "windowmax"})
+        self.assertEqual(set(result["panels"]), names)
         self.assertEqual(len(result["alternative_rounds"]), 7)
         for panel in result["panels"].values():
             base = panel["arms"]["base"]["timings"]
@@ -123,7 +129,7 @@ class Replay(TestCase):
                       replay.AFFINE, replay.ACCESS, replay.TRANSFERS, replay.ARRAYS, replay.RECORDS, replay.ROUTES, replay.QUERIES,
                       replay.LINEAGE, replay.STRINGS, replay.SEARCHES, replay.WORKLOADS, replay.SCANS,
                       replay.STRUCTURES, replay.GRIDS, replay.CHALLENGES, replay.ARRANGEMENTS, replay.DENSITY,
-                      replay.UNSEEN):
+                      replay.UNSEEN, replay.PROSPECTIVE):
             self.assertTrue(batch.keys().isdisjoint(studies))
             studies |= batch
         self.assertEqual(studies.keys(), replay.AXES.keys())

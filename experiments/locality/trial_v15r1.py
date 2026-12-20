@@ -11,8 +11,23 @@ from collect import require
 
 SERVER = "e93b228c2c2bbec42c89474f95bb3cb0d4ad080cea0c10dc6c255322a86c529f"
 LATER = ("native", "unseen")
-GROUPS = (*LATER, *installed.GROUPS)
+PROSPECTIVE = ("prospective-native", "prospective")
+FRESH = limits.Batch("prospective", (limits.replay.districts, limits.replay.hullarea, limits.replay.runlength),
+                     limits.replay.PROSPECTIVE,
+                     "e5c741768c70dd686f098892ca474a0fc3826871ea9e240f7c2226ce8143d372", {})
+TRANSFERS = {**dict.fromkeys(LATER, package.BATCH), **dict.fromkeys(PROSPECTIVE, FRESH)}
+NATIVE = (LATER[0], PROSPECTIVE[0])
+ORIGINAL = (*LATER, *installed.GROUPS)
+GROUPS = (*ORIGINAL, *PROSPECTIVE)
 PINS = {
+    "prospective-native": {
+        0: "9540df4e4f87417edf589cab43770278771ed49926f3ff9f239cb85cc08228ca",
+        2: "d26c15bebb60c562a18bf812e0c13bbf916c8d8fa8ce99778390f871caeced52",
+    },
+    "prospective": {
+        0: "f23477812beeb123b13a516dca351b09c9c38609b41f89e92651249702c1a0b3",
+        2: "b57a3075c136816db268c107ec9446bb018d4be5ad06f790bbb33b8021932f1d",
+    },
     "native": {
         0: "05b3bd74ed937bd6f1184a75fd9d3d367f60692dccec1f73a21267914e7fa5e6",
         2: "f1b355ceb2efd172432cd5c8c94d2b04e92af0e57bc2d8816c4611b7145b8c03",
@@ -105,15 +120,15 @@ PINS = {
 
 
 def packets(group):
-    if group in LATER:
-        return limits.registered(package.BATCH)
+    if group in TRANSFERS:
+        return limits.registered(TRANSFERS[group])
     return installed.enrolled(installed.selected(group, False))
 
 
 def prepare(path, group):
     """Store each request once, including for groups with multiple registered batches."""
     specs = packets(group)
-    batches = (package.BATCH,) if group in LATER else installed.GROUPS[group]
+    batches = (TRANSFERS[group],) if group in TRANSFERS else installed.GROUPS[group]
     with path.open("xb") as output:
         for batch in batches:
             rows = limits.generate(output, batch)
@@ -124,12 +139,12 @@ def prepare(path, group):
 def schedule(group, cpu):
     require(type(cpu) is int and cpu in worker.CPUS, "unexpected receipt CPU")
     specs = packets(group)
-    return specs if group == "native" else installed.alternating(cpu, specs)
+    return specs if group in NATIVE else installed.alternating(cpu, specs)
 
 
 def checked(data, group, cpu, seen):
     return package.validate_capture(data, schedule(group, cpu), cpu, seen, server=SERVER,
-                                    client=model.R1_CLIENT, native=group == "native")
+                                    client=model.R1_CLIENT, native=group in NATIVE)
 
 
 def read(group, cpu):
@@ -140,25 +155,30 @@ def read(group, cpu):
     return data
 
 
-def measurements(*, unseen_only=False):
-    """Validate all selected streams, including second passes on both CPUs."""
-    groups = LATER if unseen_only else GROUPS
-    require((unseen_only or PINS.keys() == set(GROUPS))
+def captures(groups):
+    """Check the order, all repeats and response uniqueness across the requested archives."""
+    require(PINS.keys() == set(GROUPS)
             and all(set(PINS.get(group, {})) == set(worker.CPUS) for group in groups),
             "incomplete v15r1 registration")
-    native, reports, seen = [], [], set()
-    history = {cpu: [] for cpu in worker.CPUS}
-    unseen = {cpu: [] for cpu in worker.CPUS}
+    seen = set()
     for group in groups:
         for cpu in worker.CPUS:
             data = read(group, cpu)
-            work = checked(data, group, cpu, seen)
-            if group == "native":
-                native.append(data)
-            else:
-                rows = unseen if group == "unseen" else history
-                rows[cpu].extend(work)
-                reports.extend(row["result"]["work_measurement"] for row in data["rows"])
+            yield group, cpu, data, checked(data, group, cpu, seen)
+
+
+def measurements(*, unseen_only=False):
+    """Reproduce the original installed comparison without adding later validation cases."""
+    native, reports = [], []
+    history = {cpu: [] for cpu in worker.CPUS}
+    unseen = {cpu: [] for cpu in worker.CPUS}
+    for group, cpu, data, work in captures(LATER if unseen_only else ORIGINAL):
+        if group == "native":
+            native.append(data)
+        else:
+            rows = unseen if group == "unseen" else history
+            rows[cpu].extend(work)
+            reports.extend(row["result"]["work_measurement"] for row in data["rows"])
     return native, history, unseen, reports
 
 
