@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:">
+<title>Durante · 제한시간 판정 비교</title>
+<style>
+:root{--ink:#152e30;--dim:#506667;--line:#d7e0df;--mint:#006c57;--amber:#a13e15;--violet:#63529d}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f5;color:var(--ink);font:14px/1.55 system-ui,"Noto Sans CJK KR",sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}
+main{max-width:1500px;margin:auto;padding:24px clamp(15px,3.7vw,56px) 40px}
+header,.row,.spread,.counts,.pager,.choices,.info,.legend,.mast{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.spread,.mast,.pager{justify-content:space-between}
+.mast{padding-bottom:17px;border-bottom:1px solid var(--line)}
+.brand{font:700 17px ui-monospace,monospace;letter-spacing:.09em}
+.brand svg{vertical-align:-4px}
+.mast small{font-size:13px;padding:3px 10px;background:#e3efeb;color:#13604e;border:1px solid #c5ded4;border-radius:20px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3.5vw,35px);letter-spacing:-.05em;margin:21px 0 5px;line-height:1.32}
+h2{font-size:18px;letter-spacing:-.03em;overflow-wrap:anywhere}
+p,.hint,.muted,small{color:var(--dim)}
+small,.hint{font-size:12.5px}
+button,select,input{color:var(--ink);font:inherit;padding:8px 10px;border-radius:7px;border:1px solid #b8c9c6;background:white;max-width:100%;min-width:0}
+button,select,summary{cursor:pointer}
+button:hover,select:hover{border-color:var(--mint);background:#edf6f2}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #128574;outline-offset:3px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+label>select,label>input{font-size:14px;font-weight:400;width:100%}
+.filters{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr auto;gap:12px;margin:22px 0 10px;align-items:end}
+#download{color:white;background:var(--ink);border-color:var(--ink)}
+#download:hover{background:#28524e}
+.explain{min-height:24px}
+.counts{margin:16px 0;align-items:stretch}
+.kpi,.sheet{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px}
+.kpi{flex:1 1 115px;display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:13px 16px}
+.kpi strong{font-size:26px;font-weight:680;line-height:1.3}
+.kpi[aria-pressed=true]{outline:2px solid var(--mint);outline-offset:-2px;background:#eff8f4}
+.ok{color:var(--mint)}
+.bad{color:var(--amber)}
+.split{color:var(--violet)}
+.columns{display:grid;grid-template-columns:minmax(400px,.91fr) minmax(0,1.15fr);gap:16px;align-items:start}
+.sheet{overflow:hidden}
+.pad{padding:18px 20px}
+.head{padding:14px 18px}
+#sort{font-size:13px;padding:6px}
+table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+th{background:#f1f5f4;color:#475f60;font-size:12px;font-weight:600}
+td,th{padding:10px 12px;border-block:1px solid #e4eae9;vertical-align:middle}
+td:first-child,th:first-child{padding-left:18px}
+td:last-child,th:last-child{padding-right:18px}
+.num{text-align:right;white-space:nowrap}
+#rows tr{cursor:pointer}
+#rows tr:hover,#rows tr[data-active]{background:#ecf6f2}
+#rows tr[data-active]{box-shadow:inset 4px 0 var(--mint)}
+.name{background:none;border:0;padding:0;text-align:left;font-weight:650;overflow-wrap:anywhere;letter-spacing:.01em}
+.name:hover{text-decoration:underline}
+.name span{display:block;color:var(--dim);font-weight:400;font-size:12px;line-height:1.4}
+.badge{background:#e4f4ed;color:var(--mint);padding:4px 7px;border-radius:6px;font-weight:650;font-size:12px;white-space:nowrap}
+.badge.bad{background:#faeadf;color:var(--amber)}
+.badge.split{background:#f0ecfa;color:var(--violet)}
+.pager{padding:13px 18px}
+.pager button{padding:5px 11px}
+.big{font-size:23px;margin:5px 0;letter-spacing:-.02em}
+#detail{scroll-margin-top:12px}
+#back{display:none}
+#detail .pad{padding:19px 21px}
+#verdict{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 5px}
+#verdict div{background:#f3f6f5;border-radius:8px;padding:10px 14px;flex:1 1 128px}
+#verdict strong{font-size:17px;display:block}
+#why{margin-top:10px;font-size:13px}
+#conflict{font-size:13px;padding:11px 14px;overflow-wrap:anywhere}
+#conflict button{margin-top:10px;white-space:normal;text-align:left;max-width:100%}
+.bound{margin:21px 0 14px}
+.bound b{font-size:15px}
+.plot{display:grid;grid-template-columns:118px 1fr 113px;gap:9px 12px;align-items:center;font-size:13px}
+.plot>.sel{font-weight:700;color:var(--mint)}
+.track{height:18px;position:relative;background:#f2f5f4;border-radius:4px}
+.threshold{position:absolute;left:var(--limit);border-left:2px dashed #a3451e;top:-5px;bottom:-5px}
+.segment{position:absolute;top:7px;height:4px;border-radius:4px;background:#54817c}
+.dot{position:absolute;width:9px;height:9px;border:1px solid #fff;border-radius:50%;top:4.5px;transform:translateX(-50%);background:#345c58}
+.track.chosen .dot,.track.chosen .segment{background:var(--mint)}
+.track.real .dot,.track.real .segment{background:#655497}
+.range{font:12px ui-monospace,monospace;text-align:right}
+#inputhead{margin-top:25px}
+.legend{margin:7px 0 12px;gap:5px 14px;font-size:12px;color:var(--dim)}
+.mark{display:inline-block;height:19px;width:19px;line-height:19px;text-align:center;border-radius:4px;background:#d7efe6;color:#015844;font-size:12px;font-weight:600;margin:1px}
+.mark.limit{background:#fbe6d9;color:#963c16}
+.mark.baseline{background:white;outline:1px solid currentColor;outline-offset:-1px;margin-right:4px}
+.scroller{max-width:100%;overflow-x:auto}
+#inputs td{vertical-align:top}
+#inputs td:first-child{overflow-wrap:anywhere;min-width:100px}
+#inputs td:nth-child(2),#inputs td:nth-child(3){white-space:nowrap}
+#inputs td small{font-size:11.5px}
+#inputs .pred{font-size:12px}
+#inputs .pred span{display:block}
+.pair{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.pair button{font-size:12.5px;padding:5px 9px}
+.pair button[aria-pressed=true]{background:var(--ink);color:white}
+.empty{padding:32px 18px;text-align:center}
+details{margin-top:20px;padding:14px 16px;background:#e7edeb;border-radius:9px}
+details p{margin-top:10px;max-width:94ch}
+summary{font-weight:650}
+footer{margin-top:19px;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:1060px){.columns{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}#back{display:inline-block}.kpi{padding:11px 12px}#download{justify-self:start}}
+@media(max-width:600px){
+ main{padding:14px 12px 30px}
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ label:first-child,label:nth-child(2){grid-column:span 2}
+ .counts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+ .kpi{padding:8px 10px;font-size:12px}.kpi strong{font-size:21px}
+ .head,.pager,#detail .pad{padding:12px}
+ .plot{grid-template-columns:85px 1fr 90px;gap:9px 6px;font-size:11.5px}
+ .range{font-size:10.5px}
+ td,th{padding:8px 5px}
+ td:first-child,th:first-child{padding-left:11px}
+ td:last-child,th:last-child{padding-right:11px}
+ #list td:nth-child(3),#list th:nth-child(3){display:none}
+ .name{font-size:12.5px}
+ .badge{font-size:11.5px}
+ .pair{gap:4px}
+ .mast small{font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="mast">
+  <div class="brand"><svg width="32" height="21" viewBox="0 0 32 21" aria-hidden="true"><path d="M1 16H8L12 5L17 18L22 9H31" fill="none" stroke="#006c57" stroke-width="3" stroke-linejoin="round"/></svg> DURANTE</div>
+  <small>Aonohako · 오프라인 검증용</small>
+</div>
+<h1>제한시간 판정 비교</h1>
+<p>한 풀이가 모든 입력을 통과하는지 실제 네이티브 채점과 Durante 추정값으로 비교합니다.</p>
+<div class="filters">
+  <label>검사 묶음<select id="group"></select></label>
+  <label>예측 방식<select id="clock"></select></label>
+  <label>문제<select id="problem"><option value="">전체 문제</option></select></label>
+  <label>풀이 검색<input id="search" placeholder="예시  rust-list" type="search" autocomplete="off"></label>
+  <button id="download" type="button">CSV 저장 ↓</button>
+</div>
+<p id="context" class="explain"></p>
+<div class="counts" id="counts" aria-label="판정 결과별로 필터"></div>
+<div class="columns">
+  <section id="results" class="sheet" aria-label="제출 목록">
+    <div class="spread head"><h2 id="found" aria-live="polite"></h2>
+      <select aria-label="정렬" id="sort"><option value="errors">오판 우선</option><option value="title">문제 이름순</option><option value="ms">제한시간순</option></select>
+    </div>
+    <table id="list">
+      <thead><tr><th>문제와 풀이</th><th class="num">제한</th><th class="num">추정 범위</th><th>결과</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="empty" id="empty" hidden>일치하는 제출이 없습니다. 검색어나 필터를 바꿔 보세요.</p>
+    <div class="pager"><small id="page"></small><div class="row"><button id="prev">이전</button><button id="next">다음</button></div></div>
+  </section>
+  <section class="sheet" id="detail" tabindex="-1" aria-label="선택한 제출"></section>
+</div>
+<details><summary>판정 방법과 자료 범위</summary>
+  <p>모든 제한시간은 입력 하나에 적용합니다. 입력 하나에서라도 네 번 모두 시간 초과가 나면 그 풀이의 제출은 시간 초과입니다. 모든 입력이 네 번 모두 통과하면 제출도 통과입니다. 이외에는 실제 판정이 엇갈린 것으로 표시합니다.</p>
+  <p>추정에는 같은 순번끼리 입력별 최댓값을 사용합니다. 예측 네 번이 모두 같은 판정일 때만 일치 또는 오판으로 집계합니다. 추정값이 정확히 제한시간과 같으면 통과입니다. 표시는 소수점 아래에서 반올림하며 판정은 나노초 단위로 합니다.</p>
+  <p>초과 누락은 실제 시간 초과를 통과로 예측한 경우입니다. 초과 오인은 실제 통과를 시간 초과로 예측한 경우입니다.</p>
+  <p>설치본은 v15r1 워커에서 수집한 보고서를 사용합니다. 직측은 워커 외부에서 원본과 행 의존성을 추적하는 실험 클라이언트를 번갈아 실행한 기록입니다. 보정식은 분기 변화와 메모리 관측 횟수에 따라 같은 보고서에 추가 시간을 더합니다. 보정 전후 모두 문제별 설정이 없습니다.</p>
+  <p>기존 61문제, 추가 제한, 새 문제 3개의 반례는 따로 계산합니다. 실제 통과와 시간 초과가 한 쌍을 이루고 각 판정은 한 번만 사용합니다. 필터를 바꿔도 각 자료 전체의 반례 수는 유지됩니다. 상대 제출로 이동하면 검색과 필터가 초기화됩니다.</p>
+  <p>추가 검사는 오판이 의심되는 제출을 의도적으로 골랐습니다. 각 묶음은 선별 방식이 다르므로 합산해 실제 서비스의 오판율로 해석할 수 없습니다. CSV는 현재 필터의 모든 페이지에 있는 제출을 담습니다.</p>
+</details>
+<footer id="stamp"></footer>
+</main>
+<script type="application/json" id="data">__PAYLOAD__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el("data").textContent);
+const scopes={
+ targeted:["오판 의심 제출","설치본에서 추가 오판이 예상된 제출을 골라 새 제한시간으로 재채점했습니다. 문제당 여러 풀이가 포함될 수 있습니다."],
+ changes:["새 문제 3개","보정식을 고정한 뒤 처음 측정한 세 문제입니다. 정렬과 계수, 순환 문자열 순서, 열쇠 반납 순서를 비교합니다."],
+ others:["같은 제한의 다른 풀이","새로 고른 제한시간을 같은 문제의 다른 풀이에도 적용했습니다. 오판 의심 제출은 따로 집계합니다."],
+ controls:["최대 제한 재검사","기존 측정에서 모두 통과한 최대 제한시간을 다시 적용했습니다. 실행 환경에 따른 변화도 포함됩니다."],
+ history:["기존 문제 55개","보정식을 설계할 때 사용한 문제입니다. 이 결과에는 보정식 선택의 영향이 있습니다."],
+ unseen:["이전 검증 3개","초기 가격 계산에서 제외했던 문제입니다. 보정식을 만들기 전에 결과를 확인한 자료입니다."],
+ prospective:["후속 검증 3개","거리 구역, 볼록 껍질, 반복 길이를 다룬 세 문제입니다. 기존 측정 결과를 재사용합니다."],
+ branches:["결정 트리","같은 결정 트리를 두 가지 방식으로 저장한 결과입니다."],
+ xornearest:["최소 XOR 거리","XOR 거리를 계산하는 두 가지 구현의 이전 측정 결과입니다."]
+};
+const clocks={installed:"설치본",installed_adjusted:"설치본 + 보정",base:"원본 직측",plus:"행 추적 직측",plus_adjusted:"행 추적 직측 + 보정"};
+const labels={all:"전체",ok:"일치",miss:"초과 누락",false:"초과 오인",mixed:"실측 혼합",unstable:"예측 혼합"};
+const meanings={all:"필터에 맞는 모든 제출",ok:"예측이 네 번 모두 실제 판정과 일치",miss:"실제 시간 초과를 통과로 예측",false:"실제 통과를 시간 초과로 예측",mixed:"실제 채점 결과가 엇갈림",unstable:"네 번의 추정으로 얻은 판정이 엇갈림"};
+const titleOf=v=>v==="Accepted"?"통과":v==="Time Limit Exceeded"?"시간 초과":"혼합";
+const fmt=v=>(v/1e6).toFixed(2), avg=values=>values.reduce((a,b)=>a+b,0)/values.length;
+const span=v=>fmt(Math.min(...v))===fmt(Math.max(...v))?fmt(Math.min(...v)):fmt(Math.min(...v))+"–"+fmt(Math.max(...v));
+const styleFor=k=>k==="ok"?"ok":k==="miss"||k==="false"?"bad":k==="all"?"":"split";
+function box(tag,value,cls){
+ const n=document.createElement(tag);
+ if(value!=null)n.textContent=value;
+ if(cls)n.className=cls;
+ return n;
+}
+const choices=(node,options)=>node.replaceChildren(...Object.entries(options).map(([key,name])=>new Option(name,key)));
+const all=[];
+for(const p of data.programs){
+ const peaks={};
+ for(const k in clocks)peaks[k]=[0,1,2,3].map(i=>Math.max(...p.cases.map(c=>c.predictions[k][i])));
+ for(const r of p.runs)all.push({p,r,peaks,name:p.problem+"/"+p.build,key:p.problem+"/"+p.build+"/"+r.role+"/"+r.ms});
+}
+const byGroup=Object.fromEntries(Object.keys(scopes).map(k=>[k,all.filter(x=>x.r.role===k)]));
+choices(el("group"),Object.fromEntries(Object.entries(scopes).filter(([k])=>byGroup[k].length)
+ .map(([k,v])=>[k,v[0]+" · "+byGroup[k].length+"건"])));
+choices(el("clock"),clocks);
+const pageSize=10;
+let filter="all", page=0, chosen=null, shown=[];
+const mode=()=>el("clock").value;
+function forecast(peaks,ms){
+ const count=peaks.filter(x=>x>ms*1e6).length;
+ return count===4?"Time Limit Exceeded":count===0?"Accepted":null;
+}
+function status(item){
+ const predicted=forecast(item.peaks[mode()],item.r.ms);
+ if(!item.r.actual)return "mixed";
+ if(!predicted)return "unstable";
+ if(predicted===item.r.actual)return "ok";
+ return predicted==="Accepted"?"miss":"false";
+}
+function group(reset){
+ const key=el("group").value;
+ const problems=Array.from(new Set(byGroup[key].map(v=>v.p.problem))).sort();
+ choices(el("problem"),{"":"전체 문제",...Object.fromEntries(problems.map(k=>[k,k]))});
+ el("context").textContent=scopes[key][1];
+ if(reset)el("search").value="";
+ filter="all";
+ refresh();
+}
+function refresh(keep=false){
+ const source=byGroup[el("group").value], problem=el("problem").value, q=el("search").value.toLowerCase().trim();
+ const matches=source.filter(x=>(!problem||x.p.problem===problem)&&x.name.toLowerCase().includes(q));
+ const counts={all:matches.length};
+ for(const x of matches){const k=status(x);counts[k]=(counts[k]||0)+1}
+ for(const [key,b] of cards){
+    b.querySelector("strong").textContent=(counts[key]||0).toLocaleString("ko-KR");
+    b.setAttribute("aria-pressed",String(key===filter));
+ }
+ const byName=(a,b)=>a.name.localeCompare(b.name)||a.r.ms-b.r.ms;
+ const rank={miss:0,false:1,unstable:2,mixed:3,ok:4};
+ const order=el("sort").value;
+ shown=matches.filter(x=>filter==="all"||status(x)===filter);
+ shown.sort((a,b)=>order==="title"?byName(a,b):order==="ms"?a.r.ms-b.r.ms||byName(a,b):rank[status(a)]-rank[status(b)]||byName(a,b));
+ if(!keep||!shown.includes(chosen))chosen=shown[0];
+ page=chosen?Math.floor(shown.indexOf(chosen)/pageSize):0;
+ render();
+}
+const cards=new Map();
+for(const [k,title]of Object.entries(labels)){
+ const b=box("button",null,"kpi");
+ b.title=meanings[k];
+ b.append(box("span",title),box("strong","0",styleFor(k)));
+ b.addEventListener("click",()=>{filter=filter===k?"all":k;refresh()});
+ el("counts").append(b); cards.set(k,b);
+}
+function selectIt(x,focus){
+ chosen=x;page=Math.max(0,Math.floor(shown.indexOf(x)/pageSize));
+ render();
+ if(focus&&matchMedia("(max-width:1060px)").matches){
+    el("detail").focus({preventScroll:true});
+    el("detail").scrollIntoView({block:"start"});
+ }else if(focus)el("rows").querySelector("[aria-current]")?.focus({preventScroll:true});
+}
+function render(){
+ const start=page*pageSize;
+ el("found").textContent=labels[filter]+" "+shown.length.toLocaleString("ko-KR")+"건";
+ el("empty").hidden=!!shown.length; el("detail").hidden=!chosen;
+ el("prev").disabled=!page;el("next").disabled=start+pageSize>=shown.length;
+ el("download").disabled=!shown.length;
+ el("page").textContent=shown.length?(page+1)+" / "+Math.ceil(shown.length/pageSize)+" 페이지":"";
+ el("rows").replaceChildren();
+ for(const x of shown.slice(start,start+pageSize)){
+   const tr=box("tr"), cell=box("td"), name=box("button",x.p.problem,"name");
+   name.append(box("span",x.p.build));
+   if(x===chosen){tr.dataset.active="true";name.setAttribute("aria-current","true")}
+   name.setAttribute("aria-label",x.name+" "+x.r.ms+"ms 상세");
+   cell.append(name);
+   const badge=box("td"), k=status(x);
+   badge.append(box("span",labels[k],"badge "+styleFor(k)));
+   tr.append(cell,box("td",x.r.ms+" ms","num"),box("td",span(x.peaks[mode()]),"num"),badge);
+   tr.onclick=()=>selectIt(x,true);
+   el("rows").append(tr);
+ }
+ if(chosen)details(chosen);
+}
+function chart(x){
+ const wrap=box("div",null,"plot"), p=x.p;
+ const plotted=Object.entries(clocks).map(([k,n])=>[k,n,x.peaks[k]]);
+ for(const [k,n] of [["old","최초 실측"],["control","재검사 실측"]]){
+   if(p.cases.every(c=>c[k]&&c[k].every(t=>t!=null))){
+     plotted.push([k,n,[0,1,2,3].map(i=>Math.max(...p.cases.map(c=>c[k][i])))]);
+   }
+ }
+ const cap=x.r.ms*1e6, upper=1.05*Math.max(cap,...plotted.flatMap(r=>r[2]));
+ const percent=v=>100*v/upper+"%";
+ wrap.style.setProperty("--limit",percent(cap));
+ for(const [k,n,values]of plotted){
+   const t=box("div",null,"track"+(k===mode()?" chosen":k in clocks?"":" real"));
+   t.title=values.map(z=>z.toLocaleString("ko-KR")+" ns").join(" / ");
+   t.setAttribute("aria-hidden","true");
+   const s=box("div",null,"segment");
+   s.style.left=percent(Math.min(...values));
+   s.style.width=percent(Math.max(...values)-Math.min(...values));
+   t.append(s,box("div",null,"threshold"));
+   for(const v of values){
+     const d=box("span",null,"dot");d.style.left=percent(v);t.append(d);
+   }
+   const amount=box("div",span(values),"range");
+   amount.title=t.title;
+   wrap.append(box("div",n,k===mode()?"sel":""),t,amount);
+ }
+ return wrap;
+}
+function marks(code){
+ const td=box("td");
+ for(let i=0;i<code.length;i++){
+    const a=code[i]==="0", first=i===0;
+    const m=box("span",a?"통":"초","mark"+(a?"":" limit")+(first?" baseline":""));
+    m.title=(first?"첫 실행":i+"차 판정")+" · "+(a?"통과":"시간 초과");
+    td.append(m);
+ }
+ return td;
+}
+function inputs(x){
+ const scroller=box("div",null,"scroller"), table=box("table"), head=table.createTHead().insertRow();
+ table.id="inputs";
+ for(const h of ["입력","CPU 0","CPU 2","추정값 4회 (ms)"])head.append(box("th",h));
+ const body=table.createTBody();
+ x.p.cases.forEach((c,i)=>{
+   const tr=body.insertRow(), td=box("td",c.name), r=x.r.votes[i];
+   const other=c.control&&["targeted","others","controls"].includes(x.r.role);
+   const high=other?c.control:c.old;
+   td.append(box("br"),box("small",high.includes(null)?"완주 기록 부족":"평균 "+fmt(avg(high))+" ms"));
+   const pred=box("td",null,"pred num"), v=c.predictions[mode()];
+   pred.title=v.join(" / ")+" ns";
+   for(const pair of [v.slice(0,2),v.slice(2)])pred.append(box("span",pair.map(fmt).join(" · ")));
+   tr.append(td,marks(r.slice(0,3)),marks(r.slice(3)),pred);
+ });
+ scroller.append(table);
+ return scroller;
+}
+function contradiction(x){
+ const sets={targeted:"new_limits",others:"new_limits",changes:"new_problems",
+             history:"original",prospective:"original",unseen:"original"};
+ const names={original:"기존 61문제",new_limits:"추가 제한",new_problems:"새 문제 3개"};
+ const key=sets[x.r.role], study=data.bounds[key]?.[mode()];
+ if(!study)return;
+ const matches=(row,s)=>row.name===s.program&&row.r.ms===s.limit_ms;
+ const pair=study.conflicts.find(c=>matches(x,c.pass)||matches(x,c.timeout));
+ if(!pair)return;
+ const a=pair.pass, b=pair.timeout, partner=matches(x,a)?b:a;
+ const target=all.find(r=>sets[r.r.role]===key&&matches(r,partner));
+ const note=box("details");note.id="conflict";
+ note.append(box("summary","시간 순서를 유지하면 두 판정을 함께 맞출 수 없는 이유"));
+ for(const [s,caption] of [[a,"실제 통과 · 최소 추정"],[b,"실제 초과 · 최대 추정"]]){
+    const line=box("p",s.program+" · "+s.limit_ms+" ms 제한");
+    line.append(box("br"),box("b",caption+" "+s.peak_ns.toLocaleString("ko-KR")+" ns"));
+    note.append(line);
+ }
+ note.append(box("p","통과한 제출이 더 짧거나 같은 제한을 받았는데도 추정값 네 개가 모두 초과한 제출의 최대 추정값 이상입니다. 시간의 순서를 유지하는 한 적어도 한쪽은 네 번 모두 틀립니다."));
+ note.append(box("p",names[key]+" 전체에서 실제 판정이 확정된 "+study.settled.toLocaleString("ko-KR")+"건 중 이런 쌍은 "+study.monotone_errors+"개입니다. 모든 추정에 같은 배율을 곱하면 최소 "+study.rate_errors+"건이 틀립니다."));
+ const link=box("button",partner.program+" · "+partner.limit_ms+" ms 판정 보기 →");
+ link.onclick=()=>{el("group").value=target.r.role;group(true);selectIt(target,true);el("conflict").open=true};
+ note.append(link);
+ return note;
+}
+function details(x){
+ const p=x.p, r=x.r, outer=el("detail"), top=box("div",null,"pad"), h=box("div",null,"spread");
+ const position=box("button","목록으로");position.id="back";
+ position.onclick=()=>{el("rows").querySelector("[aria-current]")?.focus();el("results").scrollIntoView()};
+ h.append(box("h2",p.problem+" / "+p.build),position);
+ const result=box("div");result.id="verdict";
+ const pairs=[["실제 판정",titleOf(r.actual)],["선택한 추정",titleOf(forecast(x.peaks[mode()],r.ms))],["비교 결과",labels[status(x)]]];
+ for(const [caption,value]of pairs){
+    const card=box("div");card.append(box("small",caption),box("strong",value,caption==="비교 결과"?styleFor(status(x)):""));result.append(card);
+ }
+ const other=box("div",null,"pair");
+ for(const v of shown.filter(v=>v.p===p).sort((a,b)=>a.r.ms-b.r.ms)){
+    const b=box("button",v.r.ms+" ms");
+    b.setAttribute("aria-pressed",String(v===x));
+    b.onclick=()=>{selectIt(v,false);el("detail").querySelector(".pair button[aria-pressed=true]")?.focus({preventScroll:true})};
+    other.append(b);
+ }
+ top.append(h,box("div",r.ms+" ms 제한","big"),box("p",p.cases.length+"개 입력 · "+clocks[mode()]),result);
+ if(r.role==="targeted"){
+    const t=p.target, word=!r.actual?"실측 혼합":(r.actual==="Time Limit Exceeded")===t.miss?"오판 재현":"오판 미재현";
+    const note=box("p","설치본 최초 선별 구간 "+t.window[0]+"–"+t.window[1]+" ms · "+(t.miss?"초과 누락":"초과 오인")+" 의심 · "+word);
+    note.id="why";top.append(note);
+ }
+ if(other.children.length>1)top.append(other);
+ const sub=box("div",null,"spread bound");
+ sub.append(box("b","가장 느린 입력의 시간 (ms)"),box("small","점선은 "+r.ms+" ms 제한"));
+ const hd=box("h2","입력별 채점 기록");hd.id="inputhead";
+ const help=box("div",null,"legend");
+ help.append(box("span","통 · 통과"),box("span","초 · 시간 초과"),box("span","외곽선만 있는 첫 실행은 판정에서 제외"));
+ top.append(sub,chart(x),box("p","실측 시간은 "+p.control_ms+" ms 제한에서 완주한 기록입니다. 이번 제한의 실제 판정은 아래 각 입력의 결과를 사용합니다.","hint"));
+ const notePair=contradiction(x);
+ if(notePair)top.append(notePair);
+ top.append(hd,help);
+ const cpu=x.r.role==="changes"||["branches","xornearest"].includes(x.r.role)?"1과 2":"0과 3";
+ const text=mode().startsWith("installed")?"추정값은 CPU 0과 2의 두 번씩입니다.":"직측 추정값은 CPU "+cpu+"의 두 번씩입니다.";
+ const note=box("p",text+" 입력별 평균은 최대 제한시간에서 첫 실행을 뺀 네 번의 CPU 시간입니다.","hint pad");
+ outer.replaceChildren(top,inputs(x),note);
+}
+el("prev").onclick=()=>selectIt(shown[(page-1)*pageSize],false);
+el("next").onclick=()=>selectIt(shown[(page+1)*pageSize],false);
+el("problem").onchange=()=>{filter="all";refresh()};
+el("search").oninput=()=>{filter="all";refresh()};
+el("group").onchange=()=>group(true);
+el("sort").onchange=()=>refresh();
+el("clock").onchange=()=>{filter="all";refresh(true)};
+el("download").onclick=()=>{
+ const rows=[["묶음","문제","풀이","제한시간_ms","실제 판정","예측 방식","예측 판정","결과","예측1_ns","예측2_ns","예측3_ns","예측4_ns","입력 수"]];
+ for(const x of shown)rows.push([scopes[x.r.role][0],x.p.problem,x.p.build,x.r.ms,titleOf(x.r.actual),
+    clocks[mode()],titleOf(forecast(x.peaks[mode()],x.r.ms)),labels[status(x)],...x.peaks[mode()],x.r.votes.length]);
+ const field=v=>{
+   const text=String(v);
+   return '"'+(/^\s*[-@=+]/.test(text)?"'":"")+text.replaceAll('"','""')+'"';
+ };
+ const csv=rows.map(row=>row.map(field).join(",")).join("\r\n");
+ const url=URL.createObjectURL(new Blob(["\ufeff"+csv+"\r\n"],{type:"text/csv;charset=utf-8"}));
+ const a=box("a");
+ a.download="durante-"+el("group").value+"-"+mode()+".csv";a.href=url;
+ document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+};
+el("stamp").textContent="요청 "+data.request_sha256.slice(0,12)+" · 모델 "+data.model_sha256.slice(0,12)+" · 실험 자료이며 서비스 채점에 쓰이지 않습니다.";
+group(false);
+</script>
+</body>
+</html>
