@@ -36,12 +36,13 @@ def selected_limits(groups, data, source):
                 native_launches=12 * len(observed[0][0]), **scores)
 
 
-def collect(frozen, *, source=pairs):
-    batches, installed, _ = candidate.acquire(frozen, change.TRANSFER)
+def collect(frozen, *, source=pairs, schedules=change.TRANSFER):
+    batches, installed, _ = candidate.acquire(frozen, schedules)
     cohorts, direct = defaultdict(set), {}
     merged = dict(votes={}, targets={}, native={}, readings={arm: {} for arm in comparison.CLIENTS},
                   times={arm: {} for arm in comparison.CLIENTS})
-    extras = {key: {key: batches.pop(key)} for key in pairs.KNOWN if key != "paired"}
+    # Only the first two transfers share the paired archive with history.
+    extras = {key: {key: batches.pop(key)} for _, key in schedules if key not in ("unseen", "prospective")}
     for key, selected in {"paired": batches, **extras}.items():
         names, data, direct[key] = study.collect(key, selected, frozen, source=source)
         for group, cases in names.items():
@@ -52,7 +53,7 @@ def collect(frozen, *, source=pairs):
         for field in ("readings", "times"):
             for arm in comparison.CLIENTS:
                 merged[field][arm].update(data[field][arm])
-    require(set(cohorts) == {"history", *(name for _, name in change.TRANSFER)}
+    require(set(cohorts) == {"history", *(name for _, name in schedules)}
             and sum(map(len, cohorts.values())) == len(merged["targets"])
             and sum(merged["times"]["installed"].values()) == installed["metered_cpu_ns"]
             and sum(merged["targets"].values()) == installed["acquisition"]["native_total_x2_ns"],
@@ -60,9 +61,7 @@ def collect(frozen, *, source=pairs):
     return cohorts, merged, direct
 
 
-def score(*, source=pairs):
-    frozen = model.read_model()
-    groups, data, direct = collect(frozen, source=source)
+def report(groups, data, direct, source):
     paired = set().union(*(groups[key] for key in ("history", "unseen", "prospective")))
     results = {k: study.summarize(names, **data) for k, names in dict(groups, paired=paired).items()}
     totals = Counter()
@@ -77,6 +76,10 @@ def score(*, source=pairs):
                 worker_receipts=4 * len(data["targets"]),
                 native_launches=sum(len(row) for cell in data["votes"].values() for row in cell.values()),
                 original=results, selected=selected_limits(groups, data, source))
+
+
+def score(*, source=pairs):
+    return report(*collect(model.read_model(), source=source), source)
 
 
 if __name__ == "__main__":
