@@ -8,10 +8,10 @@ from . import (default_model as model, row_origins, trial_counters, trial_entry 
 from collect import require
 
 
-def prepare(root):
+def prepare(root, *, batch=worker.CHANGE_SET):
     """Use the binary, input and output bytes from the worker registration."""
     cases = []
-    for name, study in worker.CHANGE_SET.studies.items():
+    for name, study in batch.studies.items():
         with TemporaryDirectory(dir=root) as tmp:
             plan, programs = study.prepare(Path(tmp))
             require(model.fingerprint(plan) == study.registration and set(programs) == set(study.labels()),
@@ -28,12 +28,16 @@ PINS = {
 }
 
 
-def cases():
+def worker_cases(group, registration):
     items = [dict(name=r["case"], binary=r["binary_sha256"], stdin=r["input_sha256"],
-                  stdout=r["expected_sha256"]) for r in worker.packets("changes")]
+                  stdout=r["expected_sha256"]) for r in worker.packets(group)]
     items.sort(key=lambda s: s["name"])
-    require(model.fingerprint(items) == PANEL.registration, "different change panel cases")
+    require(model.fingerprint(items) == registration, "different change panel cases")
     return items
+
+
+def cases():
+    return worker_cases("changes", PANEL.registration)
 
 
 def distinct(new, old):
