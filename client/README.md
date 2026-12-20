@@ -492,6 +492,29 @@ charge. The usual per-sample cap still applies. Page hits, hops below
 These checks can add to the same delay counter. They
 cannot identify actual cache contents or confirm arbitrary aliasing.
 
+A table with 32-bit elements can feed the next iteration through a
+computed index. The client follows two forms of this dependency.
+Both require a stable table base, a scale of four at the read, and
+full register definitions. Neither form reads guest memory.
+
+* In a self-loop, LEA or ADD combines a carried register with a
+  second offset. A zero-extending load immediately copies its result
+  back to that register. One TLS store saves the actual element index
+  before the load overwrites it. Use two consecutive completed trips,
+  each returning to the same site, to compare the saved indices.
+* A separate block can form the index and compare it to an unsigned
+  bound. Match the load's back edge to that guard and the guard's
+  fallthrough to the start of the load block. Check the state register
+  at both boundaries. Only fixed stack spills may accompany the load.
+  The two element indices are already visible at entry.
+
+The observation uses the ordinary row charge with a four-byte element
+width, including any column motion. Normalize it by the size of the
+sampled read block. The guard contributes to the loop period. A new
+sample, restart, different edge or register mismatch drops the observation.
+Multiple data reads, other element widths and longer paths remain outside
+this check.
+
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
