@@ -82,7 +82,7 @@ class Counters(TestCase):
         layouts = total | {"branches/1": 24, "branches/2": 24}
         for name, extra in (("origins", controls), ("cadence", controls), ("index-walk", walks),
                             ("record-walk", full), ("table-loop", full), ("warm-rows", warm),
-                            ("row-total", total), ("tree-rows", layouts)):
+                            ("row-total", total), ("tree-rows", layouts), ("loop-rows", layouts)):
             with self.subTest(name=name):
                 sizes = common | extra
                 batches = dict(counters.batches(name))
