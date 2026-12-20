@@ -5,7 +5,7 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_counters as counters, trial_operands, trial_update_pairs as updates
+from . import trial_compute_pairs, trial_counters as counters, trial_operands, trial_update_pairs as updates
 from collect import Invalid
 
 
@@ -141,6 +141,10 @@ class Counters(TestCase):
     def test_operand_vectors_keep_both_metered_passes_per_panel_cpu_and_arm(self):
         panels = ("paired", "branches", "xornearest", "changes", "updates", "keyslots", "operands")
         self.check_metered_passes("row-operands", trial_operands, panels, 18_016)
+
+    def test_compute_vectors_include_both_repetitions_and_the_read_only_control(self):
+        panels = ("paired", "branches", "xornearest", "changes", "updates", "keyslots", "operands", "compute")
+        self.check_metered_passes("row-compute", trial_compute_pairs, panels, 18_528)
 
     def check_metered_passes(self, name, study, panels, count):
         expected = {(key, cpu, arm, spec["name"]): 2
