@@ -481,6 +481,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dispatch", action="store_true", help="compare Milan and worker clocks from one Dispatch run")
     group.add_argument("--rows", action="store_true", help="compare both direct row clients on one worker clock")
+    group.add_argument("--row-history", action="store_true", help="compare row sampling changes and repeated deadlines")
     group.add_argument("--installed", action="store_true", help="compare both clocks from one installed v15 worker report")
     group.add_argument("--v15r1", action="store_true", help="compare both clocks from one installed v15r1 worker report")
     group.add_argument("--sparse", action="store_true", help="compare frozen clocks on prospective and prior v15r1 inputs")
@@ -506,6 +507,9 @@ def main():
         text = dispatch_html()
     elif args.rows:
         text = rows_html()
+    elif args.row_history:
+        from . import row_view
+        text = row_view.html()
     elif args.sparse:
         text = sparse_html()
     elif args.installed or args.v15r1:

@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:">
+<title>Durante · 시간 예측 비교</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f4;color:#172926;font:15px/1.55 system-ui,"Noto Sans CJK KR",sans-serif;word-break:keep-all}
+main{max-width:1310px;margin:auto;padding:28px 42px 40px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,3.5vw,36px);letter-spacing:-.05em;margin:19px 0 6px}
+h2{font-size:19px;letter-spacing:-.025em}
+small,.soft{color:#536762}
+small{font-size:13px}
+nav,.bar,.picked{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{font-size:13px}
+nav b{font:700 16px ui-monospace,monospace;letter-spacing:.02em}
+.tag{font-size:12px;color:#13544e;border:1px solid #b5d6cf;background:#edf7f4;border-radius:20px;padding:4px 11px}
+.studies{margin:20px 0 14px}
+.studies label{font-size:13px}
+.studies select{margin-left:7px;font-size:14px}
+.studies .compact{display:none}
+.tabs{display:flex;flex:1 1 680px;gap:8px;flex-wrap:wrap;max-width:100%;font-size:14px}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cad3d0;border-radius:7px;padding:8px 13px;min-width:0}
+button,select{cursor:pointer}
+button:hover,button:focus-visible,select:hover{background:#e6f3ef}
+button[aria-pressed=true]{background:#133e39;color:#fff;border-color:#133e39}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,.detail h2:focus-visible{outline:3px solid #148475;outline-offset:2px}
+#scope{margin-bottom:8px;font-size:13px}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+article,.box{background:#fff;border:1px solid #dce3df;border-radius:12px;min-width:0}
+article{padding:16px 19px}
+article div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:6px 0 1px}
+article strong{font-size:25px;letter-spacing:-.04em}
+.num,td,article{font-variant-numeric:tabular-nums}
+article .num{font-size:17px}
+article small{display:block}
+.good{color:#006b5f}
+.bad{color:#ae471d}
+.soft b{color:#182b28}
+#note{margin:12px 0 23px;font-size:14px}
+.box{overflow:hidden}
+.top{padding:17px 19px 14px}
+.top .bar{margin-top:12px}
+.inputs,.downloads{display:flex;gap:8px;flex-wrap:wrap;font-size:14px}
+#search{min-width:240px;flex:1}
+.legend{display:flex;align-items:center;gap:13px;font-size:13px}
+.legend i{display:inline-block;background:#83918e;width:10px;height:10px;border-radius:50%;margin-right:4px}
+.legend .new{background:#007567}
+.legend .range{background:#d8ede6;border-radius:1px;width:14px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{text-align:right;font-size:14px;padding:10px 14px}
+th{font-size:12px;background:#eef2ef;color:#4c5e59;font-weight:600}
+th:first-child,td:first-child{text-align:left;padding-left:19px;width:32%}
+th:last-child,td:last-child{padding-right:19px}
+th:nth-child(5){width:24%;text-align:center}
+td{border-top:1px solid #e7ece9}
+td button{margin:0;padding:0;text-align:left;border:0;background:transparent;color:#125c55;font-weight:600;overflow-wrap:anywhere;word-break:break-word}
+td small{overflow-wrap:anywhere;word-break:break-word;display:block;font-size:12px}
+tr[data-id]{cursor:pointer}
+tr[data-id]:hover, tr.active{background:#f0f8f5}
+tr.active{box-shadow:inset 3px 0 #088576}
+.ruler{position:relative;height:23px;background:linear-gradient(90deg,transparent 43.7%,#d8ede6 43.7% 56.3%,transparent 56.3%);isolation:isolate}
+.ruler:before,.ruler:after{content:"";position:absolute;background:#cdd7d3}
+.ruler:before{top:11px;left:0;right:0;height:1px}
+.ruler:after{width:1px;left:50%;top:1px;bottom:1px}
+.ruler b{position:absolute;width:10px;height:10px;top:3px;border-radius:50%;margin-left:-5px;background:#83918e;z-index:1}
+.ruler b+b{background:#007567;top:10px}
+.pager{padding:10px 19px;border-top:1px solid #e7ece9;display:flex;gap:12px;align-items:center}
+.pager small{margin-right:auto}
+.pager button{padding:6px 12px;font-size:13px}
+.detail{padding:19px;margin-top:14px;border-top:3px solid #136f62}
+.detail h2{overflow-wrap:anywhere;word-break:break-word;font:600 16px ui-monospace,monospace}
+.detail .picked{flex-wrap:nowrap}
+.detail .picked button{flex-shrink:0;font-size:13px;padding:5px 9px}
+.values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.values section{background:#f5f8f6;border-radius:8px;padding:12px 15px;font-size:14px}
+.values b{display:block;margin-bottom:5px}
+.values section>span{display:block}
+.limits{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+.limits section{padding:6px 9px;border-radius:6px;background:#eef3f0;font-size:13px}
+.limits section.warn{background:#fcf0e8}
+.limits small{display:block}
+details{margin-top:18px;color:#536762;font-size:13px}
+details p{margin-top:8px}
+summary{cursor:pointer;font-weight:600;color:#243d39}
+#no{padding:25px;text-align:center}
+code{overflow-wrap:anywhere}
+@media(max-width:1020px){main{padding:20px}
+#cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+td,th{padding:9px 6px}
+th:first-child,td:first-child{width:28%;padding-left:14px}
+th:last-child,td:last-child{padding-right:14px}
+article strong{font-size:23px}
+}
+@media(max-width:760px){main{padding:15px 12px}
+.tabs{display:none}
+.studies label,.studies .compact{display:flex;align-items:center;width:100%}
+.studies select{flex:1;min-width:0}
+nav{gap:5px}
+.tag{font-size:11px}
+article{padding:12px}
+#cards{gap:7px}
+article small{font-size:12px}
+article div{gap:4px}
+article strong{font-size:20px}
+article .num{font-size:14px}
+.soft{font-size:14px}
+.values{grid-template-columns:1fr}
+.top,.detail{padding:13px}
+.inputs{display:grid;width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#search,#decision{min-width:0;grid-column:1/-1}
+.inputs select,.inputs input{font-size:13px;padding:9px 6px}
+.legend{font-size:12px}
+.pager{padding:10px 12px;gap:5px}
+.pager button{padding:5px 8px}
+table,tbody{display:block}
+thead{display:none}
+tr[data-id]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;border-top:1px solid #e7ece9;padding:12px 13px}
+td,td:first-child,td:last-child{display:block;border:0;text-align:left;width:100%;padding:0;min-width:0}
+td:first-child,td:nth-child(5){grid-column:1/-1}
+td:nth-child(5){grid-row:3}
+td[data-k]:before{content:attr(data-k);display:block;color:#60726e;font-size:11px;margin-bottom:1px}
+td{font-size:13px}
+td button{font-size:14px}
+.ruler{margin-inline:5px}
+.values section{font-size:13px}
+#note{font-size:13px}
+}
+tr.active button[aria-pressed=true]{color:#125c55;background:transparent}
+[hidden]{display:none!important}
+@media(max-width:360px){
+tr[data-id]{padding:10px 8px;gap:5px}
+td{font-size:12px}
+.legend{gap:8px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav><b>Durante</b><span class="tag">실험용 · 실제 판정은 네이티브 기준</span></nav>
+<h1>행 접근 보정 전후의 시간 예측</h1>
+<p class="soft">모든 풀이에 같은 계산식을 적용해 예측한 시간과 실제 CPU 시간을 비교합니다. 입력을 누르면 반복 측정과 시간 제한별 판정을 볼 수 있습니다.</p>
+<div class="bar studies">
+<label class="soft">후보 선택 <select id="version" aria-label="비교 후보"></select></label>
+<label class="soft compact">입력 묶음 <select id="dataset"></select></label>
+<div id="tabs" role="group" class="tabs" aria-label="비교 데이터"></div></div>
+<p id="scope" class="soft">묶음 전체 · 입력마다 두 CPU의 첫 예측 중 오차가 큰 쪽을 집계합니다.</p>
+<div id="cards"></div><p id="note" class="soft"></p>
+<div class="box">
+<div class="top"><div class="bar" style="margin:0"><h2>입력별 비교 <small>밀리초</small></h2>
+<div class="legend"><span><i></i>보정 전</span><span><i class="new"></i>보정 후</span><span><i class="range"></i>1.30배 이내</span></div></div>
+<div class="bar"><div class="inputs"><input id="search" type="search" placeholder="문제, 언어, 입력 검색" aria-label="검색">
+<select id="decision" aria-label="제한별 판정으로 입력 찾기">
+<option value="any">모든 판정</option><option value="corrected">네 번 모두 개선</option><option value="regressed">네 번 모두 악화</option>
+<option value="missed">시간 초과 누락</option><option value="false">시간 초과 오판</option>
+<option value="uncertain">보정 후 예측 혼재</option><option value="split">네이티브 판정 혼재</option></select>
+<select id="cpu" aria-label="첫 예측의 CPU"></select><select id="order" aria-label="정렬">
+<option value="after">보정 후 오차순</option><option value="gain">개선 폭 큰 순</option><option value="loss">악화 폭 큰 순</option><option value="native">실제 시간순</option><option value="name">이름순</option></select></div>
+<div class="downloads"><button id="csv" type="button">시간 CSV</button>
+<button id="limits-csv" type="button">판정 CSV</button></div></div></div>
+<table><thead><tr><th>문제와 입력</th><th>네이티브</th><th>보정 전</th><th>보정 후</th><th>실제보다 짧음　│　김</th><th>최종 오차</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="no" hidden>조건에 맞는 입력이 없습니다.</div>
+<div class="pager"><small id="page" aria-live="polite"></small><button id="prev">이전</button><button id="next">다음</button></div>
+</div><div class="box detail" id="detail"></div>
+<details><summary>측정 범위와 해석</summary>
+<p>상단 요약은 검색과 무관하게 선택한 데이터 전체에서 계산합니다. CSV에는 검색 결과의 모든 페이지를 표와 같은 순서로 담습니다. 시간 CSV는 두 CPU의 시간과 네이티브 기준을 모두 저장합니다.</p>
+<p>판정 CSV에는 검색에 걸린 입력의 모든 시간 제한을 담습니다. 실제 판정은 해당 제한에서 관측한 네이티브 결과입니다. 반복 결과가 모두 같으면 AC(통과) 또는 TLE(시간 초과), 다르면 split(혼재)로 표시합니다. 예측은 CPU별 첫 결과와 두 번째 결과도 따로 저장합니다.</p>
+<p>판정 필터는 조건에 맞는 제한이 하나 이상인 입력을 보여 줍니다. 개선·악화는 실제 판정이 일치하고 네 번의 예측이 모두 바뀐 경우입니다. 누락·오판은 보정 후 네 번의 예측이 모두 같은 오판을 한 경우입니다. 행을 선택한 뒤 Esc를 누르면 표로 돌아갑니다.</p>
+<p>CPU별 첫 예측과 실제 시간 중 큰 수를 작은 수로 나누면 오차 배수가 됩니다. 상단 요약은 입력마다 두 CPU 중 더 큰 오차를 씁니다. 표시는 반올림하며 판정과 오차 구간은 원래 나노초 값으로 계산합니다. 점의 위치는 예측과 실제의 비율을 로그 눈금으로 나타냅니다. 좌우 끝은 각각 1/8배 이하와 8배 이상입니다.</p>
+<p>기존 풀이와 워커 비교의 시간 기준은 워커 CPU 0·2에서 가장 긴 제한으로 실행한 후반 네 번의 평균입니다. 제한별 판정은 각 제한에서 후반 네 번의 네이티브 판정이 모두 같아야 집계합니다. 실험 클라이언트는 기존 풀이에서는 CPU 0·3, 트리와 XOR에서는 CPU 1·2에서 두 번씩 실행했습니다. 반복 결과가 모두 일치하는 경우에만 세부 표에 통과 또는 시간 초과를 표시합니다.</p>
+<p>그 밖의 묶음은 CPU 1·2에서 각 클라이언트의 두 측정 앞뒤에 네이티브를 네 번씩 실행했습니다. CPU별 기준은 그 여덟 번의 중앙값입니다. 이 측정에는 워커의 제한별 판정이 없습니다. 공유 호스트여서 다른 작업에 따라 시간에 편차가 생길 수 있습니다.</p>
+<p id="cost"></p><p id="build"></p></details>
+</main>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+(function () {
+"use strict";
+const el = id => document.getElementById(id);
+const payload = JSON.parse(el("payload").textContent);
+const esc = s => String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = n => n.toLocaleString("ko-KR");
+const ms = x=> (x/1e6).toFixed(x>=1e8?1:2);
+const precise = x=> '<span title="'+num(x)+' ns">'+ms(x)+'</span>';
+const factor = (x,y)=> Math.max(x/y, y/x);
+const fmt = n=>n.toFixed(2)+"×";
+const cls = n=>n>1.3?"bad":"good";
+const median = data => {const a=[...data].sort((x,y)=>x-y); return (a[(a.length-1)>>1]+a[a.length>>1])/2;};
+const fields = {
+  all:"기존 풀이", branchWorker:"트리 워커", branches:"트리 배치", xorWorker:"XOR 워커", xorLocal:"XOR 로컬", xorCount:"XOR 질의 수",
+  codebook:"부호 해독", transfer:"상태 전이", transducer:"가중 전이",
+  roads:"도로망", walk:"동일 주소", scales:"표 크기", screen:"기존 대조군", interleave:"교차 순회"
+};
+const limit=8;
+let cohort="all", version=payload.versions.length-1, rows=[], page=0;
+const report = ()=>payload.versions[version];
+const group = ()=>report().sets[cohort];
+const cpu = ()=>+el("cpu").value;
+function metrics() {
+  const items=group().data;
+  const errors=[1,3].map(i=>items.map(x=>Math.max(...x[1].map(a=>factor(a[0],a[i])))));
+  const cards=[
+    ["1.30배 이내", errors.map(a=>a.filter(x=>x<=1.30).length), num, "두 CPU 모두 기준 충족", true],
+    ["오차 중앙값",errors.map(median), fmt, "1.00배에 가까울수록 정확"],
+    ["상위 5% 경계",errors.map(a=>[...a].sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1]),fmt,"오차 배수의 95백분위"],
+    ["가장 큰 오차",errors.map(a=>Math.max(...a)), fmt, "전체 "+num(items.length)+"건 중 최댓값"]
+  ];
+  el("cards").innerHTML = cards.map(([title,[prev,now],format,help,up])=>{
+    const mood=format(prev)===format(now)?"":(now>prev)===!!up?"good":"bad";
+    return '<article><small>'+title+'</small><div><span class="num soft">'+format(prev)+' →</span><strong class="'+mood+'">'+format(now)+'</strong></div><small>'+help+'</small></article>';
+  }).join("");
+  el("note").textContent = group().note;
+  el("cost").textContent=report().cost;
+  el("build").innerHTML = "비교한 라이브러리의 SHA-256<br>보정 전 <code>"+esc(report().base)+"</code><br>보정 후 <code>"+esc(report().plus)+"</code>";
+}
+function verdict(readings, ms, offset) {
+  const n=readings.flatMap(a=>a.slice(offset,offset+2)).filter(a=>a>ms*1e6).length;
+  return n===4?true:n===0?false:null;
+}
+function matchesDecision(filter, [name,readings,votes]) {
+  if(filter==="any")return true;
+  return Object.entries(votes).some(([ms,v])=>{
+    const b=verdict(readings,ms,1), a=verdict(readings,ms,3);
+    if(filter==="split")return v===null;
+    if(filter==="uncertain")return a===null;
+    if(v===null||a===null)return false;
+    if(filter==="missed")return v&&!a;
+    if(filter==="false")return !v&&a;
+    if(b===null||b===a)return false;
+    return filter==="corrected"?a===v:a!==v;
+  });
+}
+function filterRows() {
+  const query=el("search").value.trim().toLowerCase().replaceAll("c++","gcc").split(/\s+/);
+  const decision=el("decision").value;
+  rows=group().data.filter(x=>query.every(q=>x[0].toLowerCase().includes(q))&&matchesDecision(decision,x)).map(item=>{
+    const [native,b,,a]=item[1][cpu()];
+    const base=factor(native,b), after=factor(native,a);
+    return {item, after, gain:base/after, loss:after/base, native};
+  });
+  const by=el("order").value;
+  rows.sort((x,y)=>(by==="name"?0:y[by]-x[by])||x.item[0].localeCompare(y.item[0],"en"));
+  page=0;
+  render();
+}
+function point(r) {
+  const pos=Math.max(0,Math.min(100,50+Math.log2(r)*100/6));
+  return '<b style="left:'+pos+'%" title="실제의 '+fmt(r)+'"></b>';
+}
+function render() {
+  const visible=rows.slice(page*limit, (page+1)*limit);
+  el("rows").innerHTML=visible.map(({item:[name,readings],after},i)=>{
+    const [t,b,,a]=readings[cpu()];
+    const [problem, ...rest]=name.split("/");
+    return '<tr data-id="'+i+'"><td><button type="button" aria-label="'+esc(name)+'">'+esc(problem)+'</button><small>'+esc(rest.join(" / "))+'</small></td>'+
+      '<td data-k="네이티브">'+precise(t)+'</td><td data-k="보정 전">'+precise(b)+'</td><td data-k="보정 후">'+precise(a)+'</td>'+
+      '<td><div class="ruler">'+point(b/t)+point(a/t)+'</div></td><td data-k="최종 오차" class="'+cls(after)+'">'+fmt(after)+'</td></tr>';
+  }).join("");
+  el("page").textContent=(rows.length?num(1+page*limit)+"–"+num(page*limit+visible.length)+" / ":"")+num(rows.length)+"건";
+  el("prev").disabled = page===0;
+  el("next").disabled = (page+1)*limit>=rows.length;
+  el("csv").disabled = !rows.length;
+  el("limits-csv").disabled = !rows.length;
+  el("no").hidden=!!rows.length;
+  el("detail").hidden=!rows.length;
+  choose(0);
+}
+function choose(i) {
+  if(!rows.length)return;
+  const [name,readings,votes]=rows[page*limit+i].item;
+  document.querySelectorAll("tr[data-id]").forEach(t=>{
+    const active=+t.dataset.id===i;
+    t.classList.toggle("active",active);
+    t.querySelector("button").setAttribute("aria-pressed",active);
+  });
+  const actual=x=>x===null?"혼재":x?"시간 초과":"통과";
+  const reference=votes?"네이티브 CPU 0·2 평균":"네이티브 8회 중앙값";
+  let html='<div class="picked"><h2 tabindex="-1">'+esc(name)+'</h2><button type="button" id="back">표로 돌아가기</button></div>'+
+    '<div class="values">'+readings.map(([t,b,b2,a,a2],j)=>
+    '<section><b>예측 CPU '+group().cpus[j]+' · '+reference+' '+precise(t)+' ms</b><span>보정 전　'+precise(b)+' / '+precise(b2)+' ms</span><span>보정 후　'+precise(a)+' / '+precise(a2)+' ms</span></section>').join("")+'</div>';
+  if(votes) {
+    html+='<small>제한별 판정 · 네 번의 결과가 다르면 혼재로 표시합니다.</small><div class="limits">';
+    for(const [m,v] of Object.entries(votes)){
+      const b=verdict(readings,m,1), a=verdict(readings,m,3);
+      html+='<section class="'+(v!==null&&v!==a?"warn":"")+'"><b>'+m+' ms</b><small>실제 '+actual(v)+'</small><small>전 '+actual(b)+'</small><small>후 '+actual(a)+'</small></section>';
+    }
+    html+='</div>';
+  }
+  el("detail").innerHTML=html;
+}
+function openSet(key) {
+  cohort=key;
+  const options=Object.keys(fields).filter(k=>report().sets[k]).map(k=>[k,fields[k]+" "+num(report().sets[k].data.length)]);
+  el("tabs").innerHTML=options.map(([k,n])=>'<button data-key="'+k+'" aria-pressed="'+(k===key)+'">'+n+'</button>').join("");
+  el("dataset").innerHTML=options.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join("");
+  el("dataset").value=key;
+  el("cpu").innerHTML=group().cpus.map((n,i)=>'<option value="'+i+'">CPU '+n+'</option>').join("");
+  el("decision").hidden=!group().data[0]?.[2];
+  el("limits-csv").hidden=el("decision").hidden;
+  el("decision").value="any";
+  el("search").value="";
+  metrics();
+  filterRows();
+}
+el("dataset").addEventListener("change",e=>openSet(e.target.value));
+el("tabs").addEventListener("click", e => {
+  if(!e.target.dataset.key)return;
+  openSet(e.target.dataset.key);
+  el("tabs").querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+});
+el("version").innerHTML=payload.versions.map((v,i)=>'<option value="'+i+'">'+esc(v.title)+'</option>').join("");
+el("version").value=version;
+el("version").addEventListener("change",()=>{
+  version=+el("version").value;
+  const search=el("search").value, c=cpu(), decision=el("decision").value;
+  if(!report().sets[cohort])return openSet("all");
+  openSet(cohort);
+  el("search").value=search;
+  el("cpu").value=c;
+  el("decision").value=decision;
+  filterRows();
+});
+el("search").addEventListener("input",filterRows);
+el("order").addEventListener("change",filterRows);
+el("cpu").addEventListener("change",filterRows);
+el("decision").addEventListener("change",filterRows);
+function focusRow() {
+  el("rows").querySelector("tr.active button")?.focus();
+}
+for(const [name,delta] of [["prev",-1],["next",1]]){
+  el(name).addEventListener("click",e=>{
+    page+=delta;
+    render();
+    if(e.detail===0||el(name).disabled)focusRow();
+  });
+}
+el("detail").addEventListener("keydown",e=>{if(e.key==="Escape")focusRow()});
+el("detail").addEventListener("click",e=>{if(e.target.id==="back")focusRow()});
+el("rows").addEventListener("click",e=>{
+  const row=e.target.closest("tr[data-id]");
+  if(row){
+    choose(+row.dataset.id);
+    el("detail").querySelector("h2").focus({preventScroll:true});
+    el("detail").scrollIntoView({block:"nearest"});
+  }
+});
+function saveCSV(out, suffix) {
+  const body=out.map(line=>line.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n";
+  const url=URL.createObjectURL(new Blob([body],{type:"text/csv;charset=utf-8;"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="durante-"+report().id+"-"+cohort+suffix+".csv";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+el("csv").addEventListener("click",()=>{
+  const out=[["case","cpu","native_ns","before_ns","before_repeat_ns","after_ns","after_repeat_ns","before_factor","after_factor","before_sha256","after_sha256","native_cpus","native_statistic"]];
+  for (const {item:[name,samples,votes]} of rows) {
+    samples.forEach((a,j)=>out.push([name,group().cpus[j],...a,factor(a[0],a[1]),factor(a[0],a[3]),report().base,report().plus,
+      votes?"0,2":group().cpus[j],votes?"mean_of_4":"median_of_8"]));
+  }
+  saveCSV(out,"");
+});
+el("limits-csv").addEventListener("click",()=>{
+  const label=v=>v===null?"split":v?"TLE":"AC";
+  const columns=group().cpus.flatMap(cpu=>["before","before_repeat","after","after_repeat"].map(k=>k+"_cpu"+cpu));
+  const out=[["case","limit_ms","native_cpus","native_consensus","before_consensus","after_consensus",
+    ...columns,"before_sha256","after_sha256"]];
+  for(const {item:[name,readings,votes]} of rows) {
+    for(const [ms,actual] of Object.entries(votes)) {
+      const predictions=readings.flatMap(a=>a.slice(1).map(t=>label(t>ms*1e6)));
+      out.push([name,ms,"0,2",label(actual),label(verdict(readings,ms,1)),label(verdict(readings,ms,3)),
+        ...predictions,report().base,report().plus]);
+    }
+  }
+  saveCSV(out,"-limits");
+});
+openSet("all");
+})();
+</script>
+</body>
+</html>
