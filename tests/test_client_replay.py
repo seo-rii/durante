@@ -4844,9 +4844,10 @@ static void check_indexed_write_flow(void *ctx) {
 }
 
 static void check_paired_update_flow(void *ctx) {
-    enum { PACKED, SPLIT, COMPUTED, EXTRA_LOAD, MAX_LENGTH, DUPLICATE, OFFSET, STACK, NO_BASE,
-           NARROW, WRONG_WIDTH, WRONG_DISP, LATE_LOAD, LOST_BASE, PARTIAL, LOCKED, THIRD, JUMP };
-    for (int mode = PACKED; mode <= JUMP; ++mode) {
+    enum { PACKED, SPLIT, COMPUTED, EXTRA_LOAD, SUB_READ, ADD_WRITE, BOTH, LOGIC, CARRY, MAX_LENGTH,
+           DUPLICATE, OFFSET, STACK, NO_BASE, NARROW, WRONG_WIDTH, WRONG_DISP, LATE_LOAD, LOST_BASE,
+           PARTIAL, LOCKED, THIRD, JUMP, RMW_ONLY, RMW_LOCK, RMW_IMM, RMW_LOST, RMW_PARTIAL, RMW_ALIAS };
+    for (int mode = PACKED; mode <= RMW_ALIAS; ++mode) {
         instrlist_t *bb = instrlist_create(ctx);
         opnd_size_t width = mode == NARROW ? OPSZ_2 : mode == SPLIT ? OPSZ_4 : OPSZ_8;
         opnd_t a = opnd_create_reg(reg_resize_to_opsz(DR_REG_RAX, width));
@@ -4866,20 +4867,45 @@ static void check_paired_update_flow(void *ctx) {
             instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, a, OPND_CREATE_MEM64(DR_REG_RSI, 0)));
         /* Reverse the loads so the first store must select the reported address. */
         opnd_t dst = mode == LOST_BASE ? opnd_create_reg(DR_REG_R14) : b;
-        if (mode != LATE_LOAD)
+        if (mode == LOGIC)
+            instrlist_append(bb, INSTR_CREATE_xor(ctx, dst, second));
+        else if (mode != LATE_LOAD)
             instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, dst, second));
-        opnd_t src = first;
+        opnd_t src = mode == RMW_ALIAS ? second : first;
         if (mode == WRONG_WIDTH)
             opnd_set_size(&src, OPSZ_4);
         if (mode == WRONG_DISP)
             opnd_set_disp(&src, 8);
-        dst = mode == WRONG_WIDTH ? opnd_create_reg(DR_REG_EAX) : a;
-        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, dst, src));
-        instr_t *store = INSTR_CREATE_mov_st(ctx, first, a);
-        if (mode == LOCKED)
+        dst = mode == WRONG_WIDTH ? opnd_create_reg(DR_REG_EAX) :
+              mode == RMW_LOST ? opnd_create_reg(base) : a;
+        /* A read-modify-write cannot supply its own preceding read.
+         * Keep the block at five instructions even when omitting it. */
+        if (mode == RMW_ONLY)
+            instrlist_append(bb, INSTR_CREATE_nop(ctx));
+        else if (mode == SUB_READ || mode == BOTH || mode >= RMW_LOCK)
+            instrlist_append(bb, INSTR_CREATE_sub(ctx, dst, src));
+        else if (mode == LOGIC)
+            instrlist_append(bb, INSTR_CREATE_and(ctx, dst, src));
+        else if (mode == CARRY)
+            instrlist_append(bb, INSTR_CREATE_adc(ctx, dst, src));
+        else
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, dst, src));
+        if (mode == RMW_PARTIAL)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_R13W)));
+        instr_t *store;
+        if (mode == ADD_WRITE || mode == BOTH || mode >= RMW_ONLY)
+            store = INSTR_CREATE_add(ctx, first, mode == RMW_IMM ? OPND_CREATE_INT8(1) : a);
+        else if (mode == LOGIC)
+            store = INSTR_CREATE_or(ctx, first, a);
+        else if (mode == CARRY)
+            store = INSTR_CREATE_sbb(ctx, first, a);
+        else
+            store = INSTR_CREATE_mov_st(ctx, first, a);
+        if (mode == LOCKED || mode == RMW_LOCK)
             instr_set_prefix_flag(store, PREFIX_LOCK);
         instrlist_append(bb, store);
-        instrlist_append(bb, INSTR_CREATE_mov_st(ctx, second, b));
+        instrlist_append(bb, mode == BOTH ? INSTR_CREATE_sub(ctx, second, b) :
+                                           INSTR_CREATE_mov_st(ctx, second, b));
         if (mode == LATE_LOAD)
             instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, b, second));
         if (mode == PARTIAL)

@@ -2710,6 +2710,17 @@ static uint32_t indexed_write_flow(instrlist_t *bb, int count, app_pc first_pc) 
   return stored ? INDEXED_UPDATE | code : 0;
 }
 
+/* In the two-operand integer form DynamoRIO repeats the destination
+ * as the second source. Keep the memory operand in either position,
+ * but require a register on the other side. */
+static bool paired_integer_op(instr_t *in) {
+  int op = instr_get_opcode(in);
+  return (op == OP_add || op == OP_adc || op == OP_sub || op == OP_sbb ||
+          op == OP_and || op == OP_or || op == OP_xor) &&
+         instr_num_dsts(in) == 1 && instr_num_srcs(in) == 2 &&
+         opnd_same(instr_get_dst(in, 0), instr_get_src(in, 1));
+}
+
 /* An address computed inside the block may still be live at its
  * successor. Match both stores to earlier reads, including the
  * displacement, before reducing both addresses to register bits.
@@ -2729,8 +2740,11 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) 
     for (int i = 0; i < instr_num_dsts(in); ++i)
       modified |= gpr_bit(instr_get_dst(in, i));
     if (instr_writes_memory(in)) {
-      if (n == 2 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1 ||
-          instr_num_srcs(in) != 1 || !gpr_bit(instr_get_src(in, 0)))
+      /* A read-modify-write is a store here. It cannot serve as its
+       * own earlier read, even when it has exactly the right width. */
+      if (n == 2 || instr_num_dsts(in) != 1 ||
+          (!(instr_get_opcode(in) == OP_mov_st && instr_num_srcs(in) == 1) && !paired_integer_op(in)) ||
+          !gpr_bit(instr_get_src(in, 0)))
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
       unsigned bits = address_bits(dst);
@@ -2740,8 +2754,8 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) 
           (n && (opnd_get_disp(dst) || opnd_same_address(stores[0], dst))))
         return 0;
       stores[n++] = dst;
-    } else if (instr_get_opcode(in) == OP_mov_ld && instr_num_srcs(in) == 1 &&
-               instr_num_dsts(in) == 1 && gpr_bit(instr_get_dst(in, 0))) {
+    } else if (n && instr_num_dsts(in) == 1 && gpr_bit(instr_get_dst(in, 0)) &&
+               ((instr_get_opcode(in) == OP_mov_ld && instr_num_srcs(in) == 1) || paired_integer_op(in))) {
       opnd_t src = instr_get_src(in, 0);
       unsigned bits = address_bits(src);
       if (!bits || (bits & modified))
