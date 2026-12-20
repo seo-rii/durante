@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from . import (default_model as model, trial_deadline_conflicts as conflicts, trial_judge_grid as grid,
-               trial_v15r1 as worker, trial_window_replay as replay)
+               trial_window_replay as replay)
 from .device_votes import AC, TLE
 from collect import require
 
@@ -35,7 +35,7 @@ def plan(rows):
 
 
 def original():
-    groups, _, _ = grid.trial_candidate.acquire(model.read_model(), tuple(pair for pair, _ in worker.PAIRS))
+    groups, _, _ = grid.trial_candidate.acquire(model.read_model(), grid.SCHEDULES)
     return grid.collect(groups)
 
 

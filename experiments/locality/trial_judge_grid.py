@@ -7,6 +7,9 @@ from collect import require
 
 
 CLOCKS = ("raw", "worker")
+# Freeze the 71-problem comparison and its follow-up selection together.
+SCHEDULES = (worker.LATER, worker.PROSPECTIVE, worker.BRANCHES, worker.XOR,
+             worker.CHANGES, worker.KEYSLOTS, worker.UPDATES, worker.OPERANDS)
 
 
 def collect(groups):
@@ -64,11 +67,10 @@ def summarize(data, problems):
 
 
 def score():
-    schedules = tuple(pair for pair, _ in worker.PAIRS)
-    groups, cost, _ = trial_candidate.acquire(model.read_model(), schedules)
+    groups, cost, _ = trial_candidate.acquire(model.read_model(), SCHEDULES)
     data = collect(groups)
     all_problems = set(data["batches"])
-    later_batches = {name for _, name in schedules}
+    later_batches = {name for _, name in SCHEDULES}
     later = {p for p, batch in data["batches"].items() if batch in later_batches}
     calibration = all_problems - later
     full = summarize(data, all_problems)
