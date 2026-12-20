@@ -19,7 +19,7 @@ def vector(name, row, frozen):
     ns = model.estimate_ns(work, frozen)
     require(row.get("estimate_ns", ns) == ns, "different direct estimate")
     result = dict(case=name, expected_ns=ns, **counts)
-    if name.startswith(("dispatch/", "rows/")):
+    if name.startswith(("dispatch/", "rows/", "entry/")):
         result["expected_worker_ns"] = worker_clock.WORKER(ns, work, frozen)
     return result
 
@@ -68,6 +68,14 @@ def transfers(client, studies):
 
 
 def batches(name):
+    if name == "entry":
+        from . import trial_entry as study
+        specs, frozen = study.cases(), model.read_model()
+        for cpu in study.CPUS:
+            data = study.read(cpu)
+            study.checked(data, cpu, specs, frozen)
+            yield f"paired/{cpu}", data["rows"]
+        return
     if name == "rows":
         from . import copied_rows, trial_rows as study
         frozen = model.read_model()
@@ -146,7 +154,7 @@ def export(name, stream):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch", "rows"))
+    parser.add_argument("candidate", choices=(*device_candidates.PINS, "indexed", "short", "dispatch", "rows", "entry"))
     args = parser.parse_args()
     print(f"{export(args.candidate, sys.stdout)} counter vectors", file=sys.stderr)
 

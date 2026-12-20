@@ -40,9 +40,20 @@ class Counters(TestCase):
         self.assertEqual(set(result), {"case", "expected_ns", "expected_worker_ns", *counters.FIELDS})
         self.assertNotEqual(result["expected_ns"], result["expected_worker_ns"])
         self.assertEqual(result, counters.vector("dispatch/test", dict(row, cpu_ns=1, wall_ns=2), frozen))
-        self.assertEqual(dict(result, case="rows/test"),
-                         counters.vector("rows/test", dict(row, cpu_ns=2, wall_ns=3), frozen))
-        self.assertNotIn("expected_worker_ns", counters.vector("short/test", row, frozen))
+        for name in ("rows/test", "entry/test"):
+            self.assertEqual(dict(result, case=name),
+                             counters.vector(name, dict(row, cpu_ns=2, wall_ns=3), frozen))
+        for name in ("short/test", "entry-old/test", "other/entry/test"):
+            self.assertNotIn("expected_worker_ns", counters.vector(name, row, frozen))
+
+    def test_entry_vectors_keep_every_run_in_capture_order(self):
+        batches = list(counters.batches("entry"))
+        self.assertEqual([key for key, _ in batches], ["paired/0", "paired/3"])
+        for _, rows in batches:
+            self.assertEqual(len(rows), 4 * 1964)
+            self.assertEqual(Counter(r["arm"] for r in rows), {"base": 3928, "plus": 3928})
+            self.assertEqual(rows[0]["arm"], rows[3]["arm"])
+            self.assertNotEqual(rows[0]["arm"], rows[1]["arm"])
 
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
