@@ -47,6 +47,8 @@ def contrasts(rows):
 
 def compare_pairs(rows, pairs):
     """Compare the second time to the first on each CPU separately."""
+    require(2 * len(pairs) == len(rows) and {x for pair in pairs.values() for x in pair} == rows.keys(),
+            "incomplete transfer contrasts")
     ratios, errors = {}, {arm: [] for arm in PANEL.clients}
     for name, (first, second) in pairs.items():
         ratios[name] = {}
@@ -62,16 +64,20 @@ def compare_pairs(rows, pairs):
     return dict(ratios=ratios, relative={arm: device_metrics.spread(v) for arm, v in errors.items()})
 
 
-def score(*, panel=PANEL, reader=read):
-    specs, frozen = cases(), model.read_model()
+def evaluate(panel, reader, specs, contrasts, *, check=entry.checked):
+    frozen = model.read_model()
     runs = {cpu: reader(cpu) for cpu in panel.cpus}
-    groups = {cpu: entry.checked(data, cpu, specs, frozen, panel) for cpu, data in runs.items()}
+    groups = {cpu: check(data, cpu, specs, frozen, panel) for cpu, data in runs.items()}
     require(len({(run["meta"]["machine"], run["meta"]["kernel"]) for run in runs.values()}) == 1,
             "different transfer hosts")
     rows = controls.timings(groups)
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=panel.clients,
-                registration=REGISTRATION, launches=sum(len(run["rows"]) for run in runs.values()),
+                registration=panel.registration, launches=sum(len(run["rows"]) for run in runs.values()),
                 cases=rows, absolute=controls.summary(rows.values()), **contrasts(rows))
+
+
+def score(*, panel=PANEL, reader=read):
+    return evaluate(panel, reader, cases(), contrasts)
 
 
 if __name__ == "__main__":

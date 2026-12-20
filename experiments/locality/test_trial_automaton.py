@@ -53,3 +53,10 @@ class AutomatonTransfer(TestCase):
         for arm in study.PANEL.clients:
             self.assertEqual(report["absolute"][arm]["n"], 24)
             self.assertEqual(report["relative"][arm]["n"], 24)
+
+    def test_contrasts_account_for_each_label_exactly_once(self):
+        labels = dict.fromkeys("abcd")
+        for pairs in ({"one": ("a", "b")}, {"one": ("a", "b"), "two": ("b", "d")},
+                      {"one": ("a", "b"), "two": ("c", "e")}):
+            with self.assertRaisesRegex(Invalid, "incomplete"):
+                study.compare_pairs(labels, pairs)
