@@ -65,6 +65,39 @@ class FeedbackWalk(TestCase):
                 self.assertEqual(unpack("<II", data), (mode, active // 16))
 
     @skipUnless(which("gcc") and which("ld"), "GCC and ld required")
+    def test_additional_scales_keep_one_binary_and_the_same_addresses(self):
+        sizes = {f"{1 << k}KiB": (1 << k) * 1024 // 16 for k in range(3, 14) if k != 9}
+        self.assertEqual(study.SCALES, sizes)
+        original = study.plan()
+        with TemporaryDirectory() as tmp:
+            plan, programs = study.prepare_scales(Path(tmp))
+            self.assertEqual(study.model.fingerprint(plan), study.SCALE_REGISTRATION)
+            self.assertEqual(plan["binary_sha256"], original["binary_sha256"])
+            binary, = {case.binary for case in programs.values()}
+            self.assertEqual(study.benchmark.sha(binary.read_bytes()), original["binary_sha256"])
+            specs = plan["cases"]
+            self.assertCountEqual((s["case"] for s in specs), programs.keys())
+            self.assertEqual(len(specs), 40)
+            inputs = {s["input_sha256"] for s in specs}
+            self.assertEqual(len(inputs), 40)
+            self.assertTrue(inputs.isdisjoint(s["input_sha256"] for s in original["cases"]))
+            self.assertTrue(programs.keys().isdisjoint(s["case"] for s in original["cases"]))
+            modes = ("copy-loaded", "copy-independent", "checked-loaded", "checked-independent")
+            for s in specs:
+                case = programs[s["case"]]
+                rows = sizes[s["size"]]
+                mode = modes.index(f"{s['form']}-{s['source']}")
+                self.assertEqual(case.stdin, pack("<II", mode, rows))
+                self.assertEqual(study.benchmark.sha(case.stdin), s["input_sha256"])
+                self.assertEqual((s["active_bytes"], s["visits"]), (16 * rows, study.VISITS))
+                self.assertEqual((s["instructions"], case.instructions), (study.INSTRUCTIONS,) * 2)
+                # The last two words cover the sum and prefix sum of actual element indices.
+                expected = study.answer(rows)
+                self.assertEqual((s["expected_sha256"], case.stdout_sha256), (study.benchmark.sha(expected),) * 2)
+                run = subprocess.run([case.binary], input=case.stdin, capture_output=True, check=True, timeout=20)
+                self.assertEqual((run.stdout, run.stderr), (expected, b""), s["case"])
+
+    @skipUnless(which("gcc") and which("ld"), "GCC and ld required")
     def test_native_output_and_invalid_inputs(self):
         with TemporaryDirectory() as tmp:
             plan, programs = study.prepare(Path(tmp))
