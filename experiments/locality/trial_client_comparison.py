@@ -1,0 +1,106 @@
+"""Match the same input and submission limits across the installed and two direct clients."""
+from collections import defaultdict
+from fractions import Fraction
+
+from . import (default_model as model, device_metrics, device_votes as votes, trial_entry as entry,
+               trial_ranking, trial_submissions, trial_worker, worker_clock)
+from collect import require
+
+CLIENTS = ("installed", "base", "plus")
+WORKER_CPUS = trial_worker.CPUS
+
+
+def collect(batches, panel, specs, reader, frozen):
+    """Align by problem, label, executable, input and expected stdout before using either report."""
+    require(set(panel.clients) == {"base", "plus"} and len(panel.cpus) == len(set(panel.cpus)) == 2,
+            "different comparison protocol")
+    limits, targets = entry.references(specs, groups=batches.values())
+    readings = {arm: {} for arm in CLIENTS}
+    native, names = {}, defaultdict(set)
+    for label, batch in batches.items():
+        trial_ranking.build_grid(batch["specs"])
+        for index, spec in enumerate(batch["specs"]):
+            problem, case = spec["problem"], spec["label"]
+            name = problem + "/" + case
+            require(name in targets and name not in readings["installed"], "unmatched worker case")
+            names[label].add(name)
+            pair = []
+            for cpu in WORKER_CPUS:
+                samples = batch["samples"][problem, case, cpu]
+                require(len(samples) == 2, "missing installed repeat")
+                pair.extend(worker_clock.WORKER.project(*s, ticks=model.TICKS) for s in samples)
+            readings["installed"][name] = pair
+            for ms in batch["deadlines"]:
+                cell = batch["cells"][index, ms]
+                native[name, ms] = cell
+    require(native.keys() == limits.keys() and readings["installed"].keys() == targets.keys(),
+            "incomplete deadline grid")
+    hosts = set()
+    for cpu in panel.cpus:
+        capture = reader(cpu)
+        hosts.add((capture["meta"]["machine"], capture["meta"]["kernel"]))
+        runs = entry.checked(capture, cpu, specs, frozen, panel)
+        for arm in panel.clients:
+            for name in targets:
+                readings[arm].setdefault(name, []).extend(r["worker_ns"] for r in runs[name][arm])
+    require(len(hosts) == 1, "different capture hosts")
+    return names, targets, readings, native
+
+
+def decisions(items):
+    """Compare the first run on each CPU and separately count unanimous four-run changes."""
+    first = {k: [[], []] for k in ("native", *CLIENTS)}
+    full = {k: [0] * 5 for k in CLIENTS}
+    changes = {k: dict(corrected=[], regressed=[]) for k in ("installed", "base")}
+    split = 0
+    for ident, ms, cells, peaks in items:
+        answer = trial_submissions.reference(cells)
+        if answer is None:
+            split += 1
+            continue
+        for i, cpu in enumerate(WORKER_CPUS):
+            timeout = any(cell[f"cpu{cpu}"][0] == votes.TLE for cell in cells)
+            first["native"][i].append((answer, votes.TLE if timeout else votes.AC))
+        counts = {}
+        for arm in CLIENTS:
+            require(len(peaks[arm]) == 4, "missing prediction")
+            values = [votes.TLE if ns > ms * 1_000_000 else votes.AC for ns in peaks[arm]]
+            for i in range(2):
+                first[arm][i].append((answer, values[2 * i]))
+            counts[arm] = values.count(answer)
+            full[arm][counts[arm]] += 1
+        for arm, outcomes in changes.items():
+            if abs(counts[arm] - counts["plus"]) == 4:
+                key = "corrected" if counts["plus"] == 4 else "regressed"
+                outcomes[key].append(dict(case=ident, ms=ms, native=answer))
+    return dict(excluded=split, first={k: list(map(votes.tally, v)) for k, v in first.items()},
+                correct_out_of_four=full, changes_to_plus=changes)
+
+
+def summarize(names, targets, readings, native):
+    """Pool four held-out native times. Score the larger error of the two first estimates."""
+    require(names and names <= targets.keys() and readings.keys() == set(CLIENTS)
+            and names <= {name for name, _ in native}, "missing aligned inputs")
+    times = {}
+    for arm, predictions in readings.items():
+        factors = {}
+        for name in sorted(names):
+            require(name in predictions, "missing prediction")
+            row = predictions[name]
+            require(len(row) == 4 and all(type(n) is int and n > 0 for n in row), "invalid reading")
+            factors[name] = max(device_metrics.factor(Fraction(4 * t, targets[name]), 1) for t in row[::2])
+        times[arm] = dict(**device_metrics.spread(factors.values()), worst_case=max(factors, key=factors.get))
+    cases, programs = [], defaultdict(list)
+    for (name, ms), cell in sorted(native.items()):
+        if name not in names:
+            continue
+        estimates = {arm: rows[name] for arm, rows in readings.items()}
+        cases.append((name, ms, [cell], estimates))
+        problem, build, _ = name.split("/", 2)
+        programs[problem + "/" + build, ms].append((cell, estimates))
+    submissions = []
+    for (program, ms), runs in programs.items():
+        # Each independent submission uses the same pass index across its inputs.
+        peaks = {arm: list(map(max, zip(*(e[arm] for _, e in runs), strict=True))) for arm in CLIENTS}
+        submissions.append((program, ms, [cell for cell, _ in runs], peaks))
+    return dict(cases=len(names), timings=times, input_limits=decisions(cases), submissions=decisions(submissions))
