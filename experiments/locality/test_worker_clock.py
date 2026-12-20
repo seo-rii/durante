@@ -1,4 +1,5 @@
 """Exact arithmetic at the boundary between counter prices and worker time."""
+from collections import Counter, defaultdict
 from fractions import Fraction
 import json
 from math import ceil
@@ -65,6 +66,33 @@ class Reference(TestCase):
         self.assertEqual((len(previous), len(current)), (288, 288))
         mixed = [r for pair in zip(previous, current, strict=True) for r in pair]
         self.check_stream(mixed, (None, *trial_prospective.installed.FRESH.deadlines, 2**64 - 1))
+
+    def test_installed_reports_at_registered_submission_limits(self):
+        from . import trial_v15r1 as worker, trial_window_replay as replay
+
+        # Reuse the original reports for the selected limits. None of
+        # the new native launches in this study ran with instrumentation.
+        _, specs = replay.registered()
+        limits = {s["case"]: s["fixed"] for s in specs}
+        seen, streams, fresh = Counter(), defaultdict(list), []
+        groups = (*worker.installed.GROUPS, "unseen", "prospective", "changes")
+        for group, _, capture, rows in worker.captures(groups):
+            for receipt, item in zip(capture["rows"], rows, strict=True):
+                report = receipt["result"]["work_measurement"]
+                name = item["case"]
+                if group == "changes":
+                    fresh.append(report)
+                elif name in limits:
+                    seen[name] += 1
+                    for ms in limits[name]:
+                        streams[ms].append(report)
+        self.assertEqual(seen, dict.fromkeys(limits, 4))
+        self.assertEqual(sum(map(len, streams.values())), 4 * 4_428)
+        self.assertEqual(len(fresh), 4 * 72)
+        for ms, reports in sorted(streams.items()):
+            with self.subTest(ms=ms):
+                self.check_stream(reports, (ms,))
+        self.check_stream(fresh, (None, *worker.CHANGE_SET.deadlines, 2**64 - 1))
 
     def check_stream(self, reports, limits):
         from . import default_model as model
