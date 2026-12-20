@@ -26,9 +26,11 @@ of the installed estimate on the original 61 problems.
 In the [key layout experiment](KEYSLOTS.md#same-report-different-verdict),
 two inputs produced eight identical full reports but opposite native
 verdicts at 16 ms. Even a new formula using every reported field
-would have to give both inputs the same verdict. The
-[speed comparison](WINDOW_SPEED.md) checks the cost of a shorter
-branch calculation in 11,264 launches.
+would have to give both inputs the same verdict. A [motion sample
+at the next branch](PAIRED_UPDATES.md#results) distinguished these
+inputs. It missed all nine of the same submission timeouts on
+two further problems. See also the [branch cost](WINDOW_SPEED.md)
+and [compiler and block scan comparisons](TRANSLATION_SPEED.md).
 
 For **local Aonohako grading**, start with the
 [installed v15r1 comparison](V15R1.md). It uses the Dispatch sampler

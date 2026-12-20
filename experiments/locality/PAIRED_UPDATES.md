@@ -80,3 +80,111 @@ native controls. Keep the original worker references for the eligible
 inputs and retain all the direct runs for the cost comparison. Check
 both the original deadline grid and the [two runs at selected limits](WINDOWS.md).
 Do not add the deliberately selected limits to the ordinary grid.
+
+## Results
+
+**Keep native judging enabled.** The motion experiment recovered all
+seven missed submission timeouts on keyslots. On rainfall and credits
+all three clients missed the same nine. The [original plan](https://github.com/seo-rii/durante/commit/08b49e960ddf2621c2cac28e40e88c3d26d7dc3e)
+was recorded before running those problems. None of these measurements
+changed the installed worker.
+
+### Development
+
+On the gcc-split build at 32,768 keys the installed estimates for
+dense and spread visits were both 5.995 ms. With motion they were
+8.070 and 17.202 ms. All four predictions then agreed with the
+native verdict at 16 ms for both inputs.
+
+| Keyslots, 40 cases | Median factor | p95 | Within 1.30× | Input errors / 310 | Submission errors / 31 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Installed | 2.399 | 4.807 | 5 | 43 | 7 |
+| Signed loop | 2.401 | 4.814 | 5 | 43 | 7 |
+| Address | 1.807 | 3.501 | 7 | 27 | 4 |
+| Motion | 1.343 | 2.007 | 18 | 9 | 0 |
+
+Ten input decisions and one submission had split native votes.
+The motion sample corrected 36 input errors and introduced two false
+timeouts at 16 ms. Both involved spread visits with packed fields,
+at 32,768 keys in C++ and 4,096 in Rust. Seven method comparisons
+had a native gap of at least 1.25× on each CPU. Address recovered the
+order in only two of them. Signed loop and motion got all seven right.
+
+Count an error here only if all four predictions disagree with the
+settled verdict. Each timing factor takes the larger of the two
+first-reading errors relative to the four-run native mean, counting
+underestimates and overestimates symmetrically. The two comparisons
+shared 1,920 native and 160 installed runs. Each used its own signed
+loop measurements, with the same counts and rounded factors above.
+The address comparison consumed 14.880 versus 14.243 CPU seconds
+and the motion comparison 14.720 versus 14.419.
+
+### Transfer
+
+The two independent problems contributed 3,072 native worker runs,
+256 installed measurements and 1,536 direct runs including the native
+controls. The three clients had the same counts in this table.
+
+| Problem | Within 1.30× | Input errors | Split inputs | Submission errors | Split submissions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rainfall | 22 / 32 | 11 / 250 | 6 | 6 / 30 | 2 |
+| Credits | 11 / 32 | 17 / 243 | 13 | 3 / 28 | 4 |
+
+All 28 input errors were missed timeouts. The motion client used
+23.218 CPU seconds against 23.134 for signed loop. Its median error
+factor was 1.169 on rainfall and 1.522 on credits. The respective
+95th percentiles were 3.220 and 4.056.
+
+One failure on rainfall illustrates what the sample misses. With
+1,048,576 stations the Rust split arrays took 15.07 ms for cyclic
+visits and 47.23 ms for random visits. Motion predicted 10.40 and
+10.39 ms. The compiled loop subtracts a memory operand directly.
+The credits builds use an addition to a memory destination. The
+matcher required separate move instructions for both reads and both
+stores. These observations come **after** the transfer test.
+
+### Earlier inputs
+
+The [earlier comparison](trial_update_history.py) uses 92,352 original
+native runs and 7,696 installed receipts on 1,924 cases. CPU cost
+also includes all 160 direct-only cases. In 18,592 direct launches,
+including the surrounding native controls, the metered runs consumed
+882.533 seconds for signed loop and 883.196 for motion, up 0.08%.
+
+| Original submission limits | Settled | Split | Installed errors | Signed loop errors | Motion errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 61 problems | 1,886 | 66 | 57 | 55 | 55 |
+| Branch layout | 29 | 3 | 5 | 2 | 2 |
+| Nearest XOR | 30 | 2 | 1 | 1 | 1 |
+| Linehaul, suffix order and room keys | 93 | 3 | 7 | 7 | 7 |
+
+The original 61 problems included 14,014 settled input limits.
+Signed loop missed all four votes on 217 and got two of four right
+on two others. Motion missed 218 and got all four right on the rest.
+No original input or submission went from four right to four wrong,
+or vice versa, between these two direct clients.
+
+The [selected limits](WINDOWS.md) add two native recordings with
+53,136 launches. Require the same input to time out on all eight
+held-out runs to confirm a timeout. Among the 110 selected submissions,
+the installed worker was wrong on 69, right on 14 and had 27 mixed
+native references. Signed loop and motion were each wrong on 67 and
+right on 15, with one further case right on three of four predictions.
+Both also missed 43 of 275 settled decisions among the other builds
+and passed all 192 controls. These limits were selected for suspected
+errors and stay separate from the original grid.
+
+## Replay
+
+Run from the repository root. Both reports include the direct library
+digests and exact CPU totals. The first also lists all four estimates
+and all four native times for each case.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m unittest experiments.locality.test_trial_update_pairs \
+    experiments.locality.test_trial_update_score experiments.locality.test_trial_update_history
+python3 -B -m experiments.locality.trial_update_score > update-score.json
+python3 -B -m experiments.locality.trial_update_history > update-history.json
+python3 -B -m experiments.locality.trial_counters row-updates > update-counters.jsonl
+```
