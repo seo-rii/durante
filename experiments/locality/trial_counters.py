@@ -9,7 +9,7 @@ from collect import require
 
 FIELDS = ("instructions", "locality", "activity", "rep_locality",
           "movs_bytes", "stos_bytes", "movs_entries", "stos_entries")
-ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk", "table-loop")
+ROW_TRIALS = ("entry", "origins", "cadence", "index-walk", "record-walk", "table-loop", "warm-rows")
 WORKER_PREFIXES = tuple(f"{key}/" for key in ("dispatch", "rows", *ROW_TRIALS))
 
 
@@ -78,10 +78,10 @@ def row_batches(name):
     from functools import partial
     from . import row_origins, trial_automaton, trial_entry, trial_origins
     cases = dict(paired=trial_entry.cases, controls=row_origins.cases, transfer=trial_automaton.cases)
-    if name in ("index-walk", "record-walk", "table-loop"):
-        from . import trial_feedback, trial_record_walk, trial_table_loop
+    if name in ("index-walk", "record-walk", "table-loop", "warm-rows"):
+        from . import trial_feedback, trial_record_walk, trial_table_loop, trial_warm_rows
         study = {"index-walk": trial_feedback, "record-walk": trial_record_walk,
-                 "table-loop": trial_table_loop}[name]
+                 "table-loop": trial_table_loop, "warm-rows": trial_warm_rows}[name]
         panels = study.PANELS
         cases = {k: partial(study.cases, k) for k in panels}
         readers = {k: partial(study.read, k) for k in panels}
@@ -102,7 +102,7 @@ def row_batches(name):
         for cpu in panel.cpus:
             data = readers[key](cpu)
             groups, ordered = trial_entry.checked_run(data, cpu, specs, frozen, panel)
-            if key in ("controls", "walk"):
+            if key in ("controls", "walk", "scales"):
                 row_origins.check_counters(groups)
             yield f"{key}/{cpu}", ordered
 
