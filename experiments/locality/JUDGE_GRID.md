@@ -38,6 +38,11 @@ leaves at least 66. Both CPUs still missed 14 timeouts in the
 1,812 settled submissions outside a factor of two. These numbers
 describe this suite on a shared machine.
 
+A [separate check](REPORT_LIMITS.md#which-disagreements-repeated)
+found two inputs with identical complete work measurements and
+opposite verdicts in both native recordings. A new conversion
+alone cannot distinguish those inputs.
+
 ## Original 71 problems
 
 The installed v15r1 client and the
