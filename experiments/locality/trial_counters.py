@@ -18,6 +18,7 @@ ROW_STUDIES = {
     "row-total": "trial_row_total",
     "tree-rows": "trial_tree_rows",
     "loop-rows": "trial_loop_rows",
+    "final-rows": "trial_final_rows",
     "row-holdout": "trial_xornearest",
 }
 ROW_TRIALS = ("entry", "origins", "cadence", "row-xor-count", *ROW_STUDIES)
