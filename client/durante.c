@@ -4465,7 +4465,47 @@ SCALAR static void follow_copied_row(thread_data_t *d, const activity_site_t *si
 
 SCALAR static inline bool record_read(uint32_t flow) {
   unsigned kind = flow & RECORD_KIND;
-  return kind == RECORD_PAIR || kind == RECORD_SPILL || kind == RECORD_DIRECT;
+  return kind == RECORD_PAIR || kind == RECORD_SPILL || kind == RECORD_DIRECT || kind == TREE_READ;
+}
+
+/* A signed link only continues on the fallthrough. The next two
+ * blocks must preserve both full registers, even when a partial
+ * write would leave their observed values unchanged. */
+SCALAR static void follow_tree(thread_data_t *d, const activity_site_t *site,
+                               app_pc pc, uint32_t desc) {
+  activity_state_t *s = &d->activity;
+  link_probe_t *p = &s->link;
+  unsigned row = (p->copy >> RECORD_ROW) & 15, table = (p->copy >> RECORD_TABLE) & 15;
+  uint64_t value = sampled_reg(d, row);
+  if (value > INT32_MAX || sampled_reg(d, table) != p->row_base || !(desc & 255) ||
+      (p->gap && value != p->target))
+    return;
+  uint32_t flow = fp_boundary(d);
+  unsigned writes = flow & ((1u << row) | (1u << table) | (1u << STREAM_NULL));
+  unsigned length = (p->copy >> 16) & 255, distance = (flow >> 16) & 255;
+  if (!p->gap) {
+    if ((flow & RECORD_KIND) != TREE_LATCH || writes || distance <= length ||
+        (ptr_uint_t)pc - (ptr_uint_t)site->pc != length ||
+        sampled_reg(d, (p->copy >> 4) & 15) >= 2)
+      return;
+    p->target = value;
+    /* Save the required guard PC offset until the back edge lands. */
+    p->gap = ((distance - length) << 8) | (desc & 255);
+    p->site.pc = site->pc;
+    return;
+  }
+  if (p->gap >> 8) {
+    if ((flow & RECORD_KIND) != TREE_GUARD || writes || distance != p->gap >> 8 ||
+        (ptr_uint_t)site->pc - (ptr_uint_t)pc != distance)
+      return;
+    p->gap = (p->gap & 255) + (desc & 255);
+    p->site.pc = site->pc;
+    return;
+  }
+  if (flow != p->copy || !matching_site(site, pc, desc, boundary_reads(d)))
+    return;
+  p->target *= p->row_bytes;
+  add_load_delay(s, row_delay(s, site, d->instructions), desc & 255);
 }
 
 /* The first successor selects a register by a whole-register copy or
@@ -4611,6 +4651,8 @@ SCALAR static void follow_link(thread_data_t *d, app_pc pc, uint32_t desc, bool 
       return;
     if (feedback_read(p->copy))
       follow_feedback(d, &site, pc, desc);
+    else if ((p->copy & RECORD_KIND) == TREE_READ)
+      follow_tree(d, &site, pc, desc);
     else if (record_read(p->copy))
       follow_record(d, &site, pc, desc);
     else
@@ -5392,7 +5434,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
         p->site = (activity_site_t){pc, entry_desc, input};
         p->copy = flow;
         p->row_base = sampled_reg(d, (flow >> RECORD_TABLE) & 15);
-        p->row_bytes = 8u << ((flow >> RECORD_SHIFT) & 3);
+        p->row_bytes = (flow & RECORD_KIND) == TREE_READ ? 8 : 8u << ((flow >> RECORD_SHIFT) & 3);
         p->origin = row * p->row_bytes;
         p->gap = 0;
       }
@@ -7803,6 +7845,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
     auxiliary = record_flow(ctx, bb, first_pc, desc, loads, auxiliary);
   if (!auxiliary && !element)
     auxiliary = table_loop(bb, first_pc, desc, loads);
+  if (!auxiliary && !element)
+    auxiliary = tree_flow(ctx, bb, first_pc, desc, loads);
   if (element && !save) {
     reg_id_t index = opnd_get_index(instr_get_src(element, 0));
     instrlist_meta_preinsert(bb, element, INSTR_CREATE_mov_st(

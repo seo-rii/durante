@@ -1571,6 +1571,99 @@ static uint32_t table_loop(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t w
          ((a.shift - 3u) << RECORD_SHIFT) | (back << RECORD_AUX);
 }
 
+/* A binary table can use a signed link. Only a nonnegative value
+ * continues through the two range checks to the next read. Keep the
+ * exact branch distances and every register written along that path. */
+enum { TREE_READ = 0x79000000u, TREE_LATCH = 0x7a000000u, TREE_GUARD = 0x7b000000u };
+
+static uint32_t tree_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t word) {
+  unsigned n = desc & 255;
+  if (!pc || n < 2 || n > LOCALITY_MAX_BLOCK || (word & 255) > 1 ||
+      (desc & ~(255u | ACT_ADDRESS_MASK | (127u << ACT_EXCESS))) != (ACT_TAG | ACT_BRANCH))
+    return 0;
+  instr_t *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !opnd_is_pc(instr_get_target(last)) || !instr_get_app_pc(last))
+    return 0;
+  int op = instr_get_opcode(last);
+  bool read = op == OP_js || op == OP_js_short;
+  bool latch = op == OP_jb || op == OP_jb_short;
+  if (!read && !latch && op != OP_jnb && op != OP_jnb_short)
+    return 0;
+  instr_t *test = instr_get_prev(last);
+  if (!test || !instr_is_app(test) || instr_get_opcode(test) != (read ? OP_test : OP_cmp) ||
+      instr_num_srcs(test) != 2 || !gpr_bit(instr_get_src(test, 0)) || !gpr_bit(instr_get_src(test, 1)))
+    return 0;
+  ptr_uint_t target = (ptr_uint_t)opnd_get_pc(instr_get_target(last));
+  ptr_uint_t next = (ptr_uint_t)instr_get_app_pc(last) + instr_length(ctx, last);
+  ptr_uint_t distance = latch ? (ptr_uint_t)pc - target : next - (ptr_uint_t)pc;
+  if (!distance || distance > 255 || (!latch && target <= next) || (word & 255) != !latch)
+    return 0;
+
+  instr_t *stop = test;
+  unsigned bits = distance << 16;
+  if (read) {
+    /* The selector is still available on the fallthrough. Check its
+     * full value there, even for a partial write such as SETB. */
+    instr_t *load = instr_get_prev(test);
+    instr_t *lea = load ? instr_get_prev(load) : NULL;
+    reg_id_t base, column;
+    if (!lea || !instr_is_app(lea) || !instr_is_app(load) || instr_get_opcode(lea) != OP_lea ||
+        instr_num_srcs(lea) != 1 || instr_num_dsts(lea) != 1 || instr_get_opcode(load) != OP_movsxd)
+      return 0;
+    reg_id_t row = scalar_load(load, &base, &column);
+    if (row == DR_REG_NULL || row != base || column == DR_REG_NULL ||
+        column == DR_REG_RSP || column == row)
+      return 0;
+    opnd_t src = instr_get_src(load, 0), dest = instr_get_dst(load, 0), addr = instr_get_src(lea, 0);
+    if (opnd_get_size(src) != OPSZ_4 || opnd_get_scale(src) != 4 || opnd_get_disp(src) ||
+        opnd_get_size(dest) != OPSZ_8 || !opnd_same(dest, instr_get_dst(lea, 0)) ||
+        !opnd_same(dest, instr_get_src(test, 0)) || !opnd_same(dest, instr_get_src(test, 1)) ||
+        !address_bits(addr) || opnd_get_index(addr) != row || opnd_get_scale(addr) != 8 ||
+        opnd_get_disp(addr))
+      return 0;
+    reg_id_t table = opnd_get_base(addr);
+    if (table == DR_REG_NULL || table == DR_REG_RSP || table == row || table == column)
+      return 0;
+    bits |= (address_reg(table) << RECORD_TABLE) | (address_reg(row) << RECORD_ROW) |
+            (address_reg(column) << 4);
+    stop = lea;
+  }
+
+  unsigned written = 0;
+  bool input = false, spill = false;
+  for (instr_t *in = instrlist_first(bb); in != stop; in = instr_get_next(in)) {
+    int code = instr_get_opcode(in);
+    if (!instr_is_app(in) || instr_is_cti(in) || activity_fence(code) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    if (instr_reads_memory(in)) {
+      reg_id_t base, index;
+      if (read || latch || input || scalar_load(in, &base, &index) == DR_REG_NULL ||
+          opnd_get_size(instr_get_src(in, 0)) != OPSZ_1)
+        return 0;
+      input = true;
+    }
+    if (instr_writes_memory(in)) {
+      if (read || latch || spill || code != OP_mov_st || instr_num_dsts(in) != 1 ||
+          !fixed_stack_reload(instr_get_dst(in, 0)))
+        return 0;
+      spill = true;
+    }
+    for (int j = 0; j < instr_num_dsts(in); ++j)
+      written |= gpr_bit(instr_get_dst(in, j));
+  }
+  if (written & (1u << STREAM_NULL))
+    return 0;
+  if (read) {
+    if (written & address_bits(instr_get_src(stop, 0)))
+      return 0;
+    return TREE_READ | bits;
+  }
+  if (!latch && !input)
+    return 0;
+  return (latch ? TREE_LATCH : TREE_GUARD) | bits | written;
+}
+
 static bool field_address(opnd_t a, unsigned modified) {
   unsigned bits = address_bits(a);
   return bits && !(bits & (modified | activity_reg_bit(DR_REG_RSP))) &&

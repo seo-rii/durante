@@ -10038,6 +10038,112 @@ static void check_table_loop_returns(byte *routine) {
     }
 }
 
+typedef struct { uint32_t desc, word, flow; } tree_block_t;
+
+static tree_block_t decode_tree(void *ctx, byte *start, byte *end) {
+    unsigned n;
+    instrlist_t *bb = decode_row_block(ctx, start, end, &n);
+    uint32_t word, desc = activity_tag(ctx, bb, n, start, true, &word);
+    word = locality_checked_reads(bb, desc, word);
+    assert(!tree_flow(ctx, bb, start, desc & ~ACT_BRANCH, word));
+    uint32_t flow = tree_flow(ctx, bb, start, desc, word);
+    instrlist_clear_and_destroy(ctx, bb);
+    return (tree_block_t){desc, word, flow};
+}
+
+static void check_tree_returns(byte *routine, tree_block_t body, tree_block_t latch, tree_block_t guard) {
+    enum { LEFT, RIGHT, LEAF, COLUMN, HIGH_COLUMN, EXIT, LATCH_WRITE, BAD_BACK, BAD_GUARD,
+           GUARD_WRITE, LOST_ROW, LOST_BASE, WRONG_PC, OTHER_LOAD, EXTRA, SAMPLE, RETRY };
+    for (int mode = LEFT; mode <= RETRY; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        top[-2] = 1;    /* RAX, row */
+        top[-6] = 4096; /* RDI, table */
+        slots[RAW_TLS_FLOW] = (uint64_t)body.flow << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)body.word << 32 | body.desc;
+        tls_callback(&d, (int)body.desc, 11, ENTRY_PC);
+        assert(d.activity.link.site.pc && !d.activity.sum.load_delay_x4);
+        top[-2] = mode == LEAF ? UINT64_MAX : (1u << 19) + 1; /* 4 MiB from row one */
+        top[-4] = mode == LEFT ? 0 : mode == COLUMN ? 2 : 1;  /* RDX, after SETB DL */
+        if (mode == HIGH_COLUMN) top[-4] |= UINT64_C(1) << 32;
+        /* Writes sever the dependency even when the observed values agree. */
+        uint32_t back = latch.flow | (mode == LATCH_WRITE ? 1u : 0);
+        if (mode == BAD_BACK) back ^= 1u << 16;
+        slots[RAW_TLS_FLOW] = (uint64_t)back << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)latch.word << 32 | latch.desc;
+        follow_link(&d, ENTRY_PC + 35 + (mode == EXIT), latch.desc, false);
+        assert(!d.activity.sum.load_delay_x4);
+        uint32_t next = guard.flow | (mode == GUARD_WRITE ? 1u << 7 : 0);
+        if (mode == BAD_GUARD) next ^= 1u << 16;
+        slots[RAW_TLS_FLOW] = (uint64_t)next << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)guard.word << 32 | guard.desc;
+        if (d.activity.link.site.pc) follow_link(&d, ENTRY_PC - 27, guard.desc, false);
+        if (mode == EXTRA && d.activity.link.site.pc) follow_link(&d, ENTRY_PC - 27, guard.desc, false);
+        if (mode <= RIGHT) assert(d.activity.link.site.pc && d.activity.link.gap == 10);
+        assert(!d.activity.sum.load_delay_x4);
+        if (mode == LOST_ROW) ++top[-2];
+        if (mode == LOST_BASE) top[-6] += UINT64_C(1) << 32;
+        if (mode == RETRY) d.restart_pc = ENTRY_PC;
+        slots[RAW_TLS_FLOW] = (uint64_t)(body.flow ^ (mode == OTHER_LOAD ? 1u << 4 : 0)) << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)body.word << 32 | body.desc;
+        if (d.activity.link.site.pc)
+            follow_link(&d, ENTRY_PC + (mode == WRONG_PC), body.desc, mode == SAMPLE);
+        assert(!d.activity.link.site.pc && !d.replay_error && d.activity.sum.blocks == 1);
+        assert(d.activity.sum.load_delay_x4 == (mode <= RIGHT ? load_charge(128, 11) : 0));
+    }
+}
+
+/* A packed input byte and a stack spill separate consecutive signed
+ * links. The row register doubles as the address of its pair of children. */
+static void check_tree_shapes(void *ctx, byte *routine) {
+    byte code[] = {
+        0x47, 0x0f, 0xb6, 0x5c, 0x1e, 8,              /* movzx r11d,byte [r14+r11+8] */
+        0x4d, 0x8d, 0x50, 1, 0x4c, 0x89, 0x94, 0x24, 0xa0, 0, 0, 0,
+        0x48, 0x39, 0xc8, 0x0f, 0x83, 0x9b, 1, 0, 0,  /* cmp rax,rcx; jae exit */
+        0x44, 0x89, 0xc6, 0x40, 0xf6, 0xd6, 0x40, 0x0f, 0xb6, 0xf6, 0x83, 0xe6, 7,
+        0x31, 0xd2, 0x41, 0x0f, 0xa3, 0xf3, 0x0f, 0x92, 0xc2, /* xor edx,edx; bt r11d,esi; setb dl */
+        0x48, 0x8d, 4, 0xc7, 0x48, 0x63, 4, 0x90,    /* lea rax,[rdi+rax*8]; movsxd rax,[rax+rdx*4] */
+        0x48, 0x85, 0xc0, 0x78, 0x14,                 /* test rax,rax; js leaf */
+        0x4d, 0x89, 0xd3, 0x49, 0xc1, 0xeb, 3, 0x4d, 0x89, 0xd0,
+        0x49, 0x39, 0xdb, 0x72, 0xb3                  /* cmp r11,rbx; jb guard */
+    };
+    byte *body = code + 27, *latch = body + 35, *end = code + sizeof(code);
+    tree_block_t a = decode_tree(ctx, body, latch);
+    tree_block_t b = decode_tree(ctx, latch, end);
+    tree_block_t c = decode_tree(ctx, code, body);
+    assert(a.flow == (TREE_READ | (35u << 16) | (7u << RECORD_TABLE) | (0u << RECORD_ROW) | (2u << 4)));
+    assert(b.flow == (TREE_LATCH | (62u << 16) | (1u << 8) | (1u << 11)));
+    assert(c.flow == (TREE_GUARD | (27u << 16) | (1u << 10) | (1u << 11)));
+    check_tree_returns(routine, a, b, c);
+    const struct { unsigned offset; byte replacement; } changes[] = {
+        {2, 0xb7},   /* read a word */
+        {13, 0x23},  /* spill outside the stack */
+        {29, 0xc7},  /* write EDI */
+        {32, 0xd0},  /* write AL */
+        {49, 0x40},  /* truncate the address */
+        {52, 0xcf},  /* take the row from RCX */
+        {52, 0x87},  /* use a four-byte row */
+        {55, 0x0c},  /* return the link in RCX */
+        {56, 0x50},  /* scale the column by two */
+        {56, 0x80},  /* column aliases the row */
+        {59, 0xd0},  /* test RAX against RDX */
+        {60, 0x79},  /* continue on a negative value */
+        {64, 0x13},  /* write through R11 */
+        {76, 1}      /* branch forward */
+    };
+    for (unsigned i = 0; i < sizeof(changes) / sizeof(changes[0]); ++i) {
+        byte *at = code + changes[i].offset;
+        byte saved = *at;
+        *at = changes[i].replacement;
+        assert(!decode_tree(ctx, at < body ? code : at < latch ? body : latch,
+                            at < body ? body : at < latch ? latch : end).flow);
+        *at = saved;
+    }
+}
+
 static void check_path_deadlines(void *ctx, byte *routine) {
     uint32_t branch = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | 2;
     uint32_t jump = ACT_TAG | ACT_NO_ADDRESS | 2;
@@ -12773,6 +12879,7 @@ static void check_tls_live_entries(void *ctx) {
     check_record_returns(routine);
     check_table_loop_shapes(ctx);
     check_table_loop_returns(routine);
+    check_tree_shapes(ctx, routine);
     check_guarded_branches(routine);
     check_observed_guards();
     check_two_read_guards();
