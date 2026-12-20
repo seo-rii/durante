@@ -1,11 +1,13 @@
 """Evaluate the row-origin client with the worker clock fixed before collection."""
 from fractions import Fraction
 
-from . import (default_model as model, device_metrics, row_origins, trial_counters, trial_entry as entry)
+from . import (default_model as model, device_metrics, row_origins, trial_automaton, trial_counters,
+               trial_entry as entry)
 from collect import require
 
 CLIENTS = row_origins.CLIENTS
 PANEL = entry.Panel(CLIENTS)
+PANELS = dict(paired=PANEL, controls=row_origins.PANEL, transfer=trial_automaton.PANEL)
 PINS = {
     0: "2a7f637a307c8001af79f3c848b8cf69850ceef9accb3962f5003ad578a2615a",
     3: "e51c5a362bca19c8eba093f0469fc9eb4650c51841edeb5abfdcbed90d4a3a64",
@@ -59,13 +61,13 @@ def repeat_decisions(groups, limits):
     return dict(correct_counts=grid, corrected=grid[0][4], regressed=grid[4][0], stable=stable)
 
 
-def score():
+def score(*, panel=PANEL, reader=read):
     specs, frozen = entry.cases(), model.read_model()
     limits, references = entry.references(specs)
     results, groups, hosts = {}, {}, set()
-    for cpu in PANEL.cpus:
-        data = read(cpu)
-        group = entry.checked(data, cpu, specs, frozen, PANEL)
+    for cpu in panel.cpus:
+        data = reader(cpu)
+        group = entry.checked(data, cpu, specs, frozen, panel)
         groups[cpu] = group
         results[cpu] = dict(entry.summarize(group, screen_problems={"prefixes"}),
                             decisions=entry.decisions(group, limits))
@@ -74,8 +76,8 @@ def score():
     repeats = repeat_decisions(groups, limits)
     require(all(sum(map(sum, repeats["correct_counts"])) == result["decisions"]["base"]["n"]
                 for result in results.values()), "different origin decision counts")
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=CLIENTS,
-                registration=PANEL.registration, launches=4 * len(PANEL.cpus) * len(specs), cpus=results,
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=panel.clients,
+                registration=panel.registration, launches=4 * len(panel.cpus) * len(specs), cpus=results,
                 timing=timing(groups, references), repeats=repeats)
 
 

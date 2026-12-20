@@ -37,32 +37,39 @@ def read(cpu):
 
 def contrasts(rows):
     """Keep the build and number of states fixed while changing the reachable set."""
-    ratios, errors = {}, {arm: [] for arm in PANEL.clients}
+    pairs = {}
     for build in automaton.BUILDS:
         for n in automaton.SIZES:
             name = f"automaton/{build}/{n}"
-            local, wide = (rows[f"{name}/{order}"] for order in automaton.ORDERS)
-            ratios[name] = {}
-            for cpu in PANEL.cpus:
-                a, b = local[cpu], wide[cpu]
-                native = Fraction(b["native_x2"], a["native_x2"])
-                item = dict(native=float(native))
-                for arm in PANEL.clients:
-                    estimate = Fraction(b[arm]["first_ns"], a[arm]["first_ns"])
-                    item[arm] = float(estimate)
-                    errors[arm].append(device_metrics.factor(estimate, native))
-                ratios[name][cpu] = item
+            pairs[name] = tuple(f"{name}/{order}" for order in automaton.ORDERS)
+    return compare_pairs(rows, pairs)
+
+
+def compare_pairs(rows, pairs):
+    """Compare the second time to the first on each CPU separately."""
+    ratios, errors = {}, {arm: [] for arm in PANEL.clients}
+    for name, (first, second) in pairs.items():
+        ratios[name] = {}
+        for cpu in PANEL.cpus:
+            a, b = rows[first][cpu], rows[second][cpu]
+            native = Fraction(b["native_x2"], a["native_x2"])
+            item = dict(native=float(native))
+            for arm in PANEL.clients:
+                estimate = Fraction(b[arm]["first_ns"], a[arm]["first_ns"])
+                item[arm] = float(estimate)
+                errors[arm].append(device_metrics.factor(estimate, native))
+            ratios[name][cpu] = item
     return dict(ratios=ratios, relative={arm: device_metrics.spread(v) for arm, v in errors.items()})
 
 
-def score():
+def score(*, panel=PANEL, reader=read):
     specs, frozen = cases(), model.read_model()
-    runs = {cpu: read(cpu) for cpu in PANEL.cpus}
-    groups = {cpu: entry.checked(data, cpu, specs, frozen, PANEL) for cpu, data in runs.items()}
+    runs = {cpu: reader(cpu) for cpu in panel.cpus}
+    groups = {cpu: entry.checked(data, cpu, specs, frozen, panel) for cpu, data in runs.items()}
     require(len({(run["meta"]["machine"], run["meta"]["kernel"]) for run in runs.values()}) == 1,
             "different transfer hosts")
     rows = controls.timings(groups)
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=PANEL.clients,
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=panel.clients,
                 registration=REGISTRATION, launches=sum(len(run["rows"]) for run in runs.values()),
                 cases=rows, absolute=controls.summary(rows.values()), **contrasts(rows))
 

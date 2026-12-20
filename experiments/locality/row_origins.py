@@ -61,8 +61,8 @@ def read(cpu):
     return trial_counters.pinned(f"row-origins-cpu{cpu}.json.gz", PINS[cpu])
 
 
-def checked(data, cpu, specs, frozen):
-    groups = entry.checked(data, cpu, specs, frozen, PANEL)
+def checked(data, cpu, specs, frozen, panel=PANEL):
+    groups = entry.checked(data, cpu, specs, frozen, panel)
     for arms in groups.values():
         counts = set()
         for arm in CLIENTS:
@@ -113,13 +113,13 @@ def compare(groups):
     return dict(screen=summary(cohort(False)), interleave=summary(cohort(True)), cases=rows)
 
 
-def score():
+def score(*, panel=PANEL, reader=read):
     specs, frozen = cases(), model.read_model()
-    data = {cpu: read(cpu) for cpu in PANEL.cpus}
-    groups = {cpu: checked(run, cpu, specs, frozen) for cpu, run in data.items()}
+    data = {cpu: reader(cpu) for cpu in panel.cpus}
+    groups = {cpu: checked(run, cpu, specs, frozen, panel) for cpu, run in data.items()}
     require(len({(run["meta"]["machine"], run["meta"]["kernel"]) for run in data.values()}) == 1,
             "different control hosts")
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=CLIENTS,
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=panel.clients,
                 registration=REGISTRATION, launches=sum(len(r["rows"]) for r in data.values()), **compare(groups))
 
 

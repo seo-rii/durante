@@ -276,15 +276,26 @@ def score():
                 registration=REGISTRATION, launches=4 * len(CPUS) * len(specs), cpus=results)
 
 
-def command_line(description, panel, report, *, register=False):
+def command_line(description, panel, report, *, register=False, cohorts=None):
     parser = argparse.ArgumentParser(description=description)
     if register:
         parser.add_argument("--register", type=Path)
+    if cohorts:
+        parser.add_argument("--cohort", choices=cohorts, help="input set to capture")
     parser.add_argument("--capture", type=Path)
-    parser.add_argument("--cpu", type=int, choices=panel.cpus)
+    cpus = sorted({cpu for p in cohorts.values() for cpu in p.cpus}) if cohorts else panel.cpus
+    parser.add_argument("--cpu", type=int, choices=cpus)
     for name in ("drrun", *panel.clients):
         parser.add_argument("--" + name, type=Path)
     args = parser.parse_args()
+    if cohorts:
+        key = vars(args).pop("cohort")
+        if (key is None) != (args.capture is None):
+            parser.error("specify the input set and capture path together")
+        if key:
+            panel = cohorts[key]
+            if args.cpu not in panel.cpus:
+                parser.error(f"expected one of {panel.cpus} for {key}")
     capture_args = [v for k, v in vars(args).items() if k != "register"]
     if register and args.register:
         if any(v is not None for v in capture_args) or args.register.exists():
