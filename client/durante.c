@@ -5167,12 +5167,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   activity_state_t *s = &d->activity;
   app_pc last = s->pending;
   s->pending = NULL;
+  uint32_t paired_read = s->paired_read;
+  s->paired_read = 0;
   if (!pc || invalid_thread_work(d) || d->restart_pc) {
     s->base_desc = 0;
     s->periodic_pending = false;
     stop_probe(&s->probe);
     return;
   }
+  if (last && paired_read && d->raw_tls_base)
+    observe_region(s, read_base(d, paired_read), false);
   if (last && s->base_desc) {
     uint64_t value = s->pending_base;
     unsigned slot = branch_slot(last) % LINK_SETS;
@@ -6000,6 +6004,12 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       bool sign = recovered_index(boundary_reads(d), entry_desc) == ACT_ENTRY_SIGN;
       uint64_t index_value = sign ? (uint64_t)(int64_t)(int32_t)low : low;
       observe_region(s, base_value + (index_value << ((entry_desc >> ACT_SCALE) & 3)), false);
+    } else if (s->pending && !s->stream_word && input >= 2 && input <= count && d->raw_tls_base) {
+      /* Borrow the existing branch callback for just one missing read.
+       * A recovered entry or a stream already owns its sample. */
+      uint32_t flow = fp_boundary(d);
+      if ((flow & ~(ACT_ADDRESS_MASK >> ACT_BASE)) == PAIRED_UPDATE)
+        s->paired_read = (flow << ACT_BASE) & ACT_ADDRESS_MASK;
     }
     return;
   }
@@ -7884,6 +7894,9 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       }
     }
   }
+  if (!auxiliary && !element && (desc & ACT_BRANCH) && (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS &&
+      loads >= 2 && loads <= (unsigned)count)
+    auxiliary = paired_update_flow(bb, count, first_pc);
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
@@ -8018,6 +8031,7 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.fill_tick = 0;
   d->activity.exit_word = 0;
   d->activity.base_desc = 0;
+  d->activity.paired_read = 0;
   d->activity.traversal = false;
   d->activity.successor_pressure = 0;
   d->activity.exit_seen = d->activity.exit_near = d->activity.exit_far = 0;

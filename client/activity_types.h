@@ -311,7 +311,7 @@ typedef struct {
   app_pc pending;
   uint32_t exit_word, exit_seen, exit_near, exit_far;
   uint64_t pending_base, first_compare;
-  uint32_t base_desc;
+  uint32_t base_desc, paired_read;
   bool base_cold;
   uint16_t successor_pressure;
   uint8_t deferred_count, deferred_excess, exit_divides;

@@ -2602,7 +2602,8 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
  * stack spill must not hide a second possible destination. */
 enum {
   INDEXED_UPDATE = 7u << 28, INDEXED_POINTER = 1u << 10,
-  INDEXED_MASK = (ACT_ADDRESS_MASK >> ACT_BASE) | INDEXED_POINTER
+  INDEXED_MASK = (ACT_ADDRESS_MASK >> ACT_BASE) | INDEXED_POINTER,
+  PAIRED_UPDATE = INDEXED_UPDATE | (1u << 11)
 };
 
 /* The optimizer may form a pointer with LEA and reuse the index
@@ -2705,6 +2706,50 @@ static uint32_t indexed_write_flow(instrlist_t *bb, int count, app_pc first_pc) 
     }
   }
   return stored ? INDEXED_UPDATE | code : 0;
+}
+
+/* An address computed inside the block may still be live at its
+ * successor. Match both stores to earlier reads, including the
+ * displacement, before reducing the first address to register bits.
+ * A write of any width from the read through the branch invalidates
+ * the corresponding address. No application memory is read. */
+static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) {
+  if (!first_pc || count < 5 || count > 48)
+    return 0;
+  instr_t *last = instrlist_last_app(bb);
+  if (!last || !instr_is_cbr(last) || !opnd_is_pc(instr_get_target(last)))
+    return 0;
+  opnd_t stores[2];
+  unsigned n = 0, matched = 0, modified = 0;
+  for (instr_t *in = last; in; in = instr_get_prev_app(in)) {
+    if (instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      modified |= gpr_bit(instr_get_dst(in, i));
+    if (instr_writes_memory(in)) {
+      if (n == 2 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1 ||
+          instr_num_srcs(in) != 1 || !gpr_bit(instr_get_src(in, 0)))
+        return 0;
+      opnd_t dst = instr_get_dst(in, 0);
+      unsigned bits = address_bits(dst);
+      if (!bits || (bits & (modified | activity_reg_bit(DR_REG_RSP))) ||
+          opnd_get_base(dst) == DR_REG_NULL ||
+          (opnd_get_size(dst) != OPSZ_4 && opnd_get_size(dst) != OPSZ_8) ||
+          (n && (opnd_get_disp(dst) || opnd_same_address(stores[0], dst))))
+        return 0;
+      stores[n++] = dst;
+    } else if (instr_get_opcode(in) == OP_mov_ld && instr_num_srcs(in) == 1 &&
+               instr_num_dsts(in) == 1 && gpr_bit(instr_get_dst(in, 0))) {
+      opnd_t src = instr_get_src(in, 0);
+      unsigned bits = address_bits(src);
+      if (!bits || (bits & modified))
+        continue;
+      for (unsigned i = 0; i < n; ++i)
+        if (opnd_same_address(src, stores[i]) && opnd_get_size(src) == opnd_get_size(stores[i]))
+          matched |= 1u << i;
+    }
+  }
+  return matched == 3 ? PAIRED_UPDATE | (activity_address(stores[1]) >> ACT_BASE) : 0;
 }
 
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
