@@ -515,6 +515,21 @@ sample, restart, different edge or register mismatch drops the observation.
 Multiple data reads, other element widths and longer paths remain outside
 this check.
 
+For adjacent 32-bit fields of an eight-byte record, follow the field
+that supplies the next row number. A full-width shift and add must
+form the row address from its number and a stable table base. Both
+reads must use the same selector, scaled by eight and still inside the
+row at the next boundary. Either field may be loaded first. The second
+load may overwrite the row address.
+
+The immediate successor can copy a result register before a conditional
+fallthrough, or reload a four-byte spill from the same aligned stack
+slot before a direct back edge. In both cases require the exact return
+to the two reads and check the complete row number against the saved
+register value. An unrelated copy with equal bits cannot qualify.
+Use the existing row delay with the recovered width (8 through 64
+bytes). No guest data, including the stack slot, is read by the client.
+
 An update combining several narrow stores with a larger one can use
 its final address to estimate the cost of fetching a destination line.
 On serial chains, a bitmap records the page buckets at both ends of
