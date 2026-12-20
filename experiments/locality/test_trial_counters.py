@@ -5,7 +5,7 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_counters as counters
+from . import trial_counters as counters, trial_update_pairs as updates
 from collect import Invalid
 
 
@@ -133,6 +133,26 @@ class Counters(TestCase):
             self.assertEqual(counters.vector(row["case"], original, frozen), row)
         self.assertEqual(len(groups), 4 * cases)
         self.assertEqual(set(groups.values()), {2})
+
+    def test_scalar_update_vectors_keep_both_metered_passes_per_panel_cpu_and_arm(self):
+        panels = ("paired", "branches", "xornearest", "changes", "address", "motion", "updates")
+        expected = {(key, cpu, arm, spec["name"]): 2
+                    for key in panels for spec in updates.cases(key)
+                    for cpu in (("0", "2") if key in ("address", "motion") else ("1", "3"))
+                    for arm in ("base", "plus")}
+        output = StringIO()
+        self.assertEqual(counters.export("row-updates", output), 17_824)
+        output.seek(0)
+        groups, positions = Counter(), Counter()
+        fields = {*counters.FIELDS, "case", "expected_ns", "expected_worker_ns"}
+        for row in map(json.loads, output):
+            self.assertEqual(row.keys(), fields)
+            family, key, cpu, index, arm, case = row["case"].split("/", 5)
+            self.assertEqual(family, "row-updates")
+            self.assertEqual(index, str(positions[key, cpu]))
+            positions[key, cpu] += 1
+            groups[key, cpu, arm, case] += 1
+        self.assertEqual(groups, expected)
 
     def test_row_vectors_include_both_reports_and_exclude_native_runs(self):
         panels = dict(counters.batches("rows"))
