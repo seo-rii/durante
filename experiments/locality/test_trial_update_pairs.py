@@ -10,15 +10,17 @@ class UpdatePairs(TestCase):
     def test_registered_readings_preserve_launch_order_and_client_identity(self):
         frozen = model.read_model()
         hosts = set()
-        for key in (*study.DEVELOPMENT, "updates"):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        for key in study.PANELS:
             specs, panel = study.cases(key), study.PANELS[key]
             for cpu in panel.cpus:
                 data = study.read(key, cpu)
                 hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
                 runs = study.entry.checked(data, cpu, specs, frozen, panel)
-                self.assertEqual(len(data["rows"]), 12 * len(specs))
+                controls = 0 if key == "paired" else 8
+                self.assertEqual(len(data["rows"]), (4 + controls) * len(specs))
                 self.assertEqual(runs.keys(), {s["name"] for s in specs})
-                self.assertTrue(all(len(arms["native"]) == 8 for arms in runs.values()))
+                self.assertTrue(all(len(arms.get("native", ())) == controls for arms in runs.values()))
         self.assertEqual(len(hosts), 1)
         with self.assertRaisesRegex(Invalid, "protocol"):
             study.entry.checked(study.read("motion", 0), 0, study.cases("address"), frozen, study.PANELS["address"])

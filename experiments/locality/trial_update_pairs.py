@@ -26,6 +26,22 @@ PANELS.update(
                     registration="3326f34552deed8f9b048da27a499e985b038047de2f548ad9c234c5c982243e"),
 )
 PINS = {
+    "paired": {
+        1: "046ca7405110f1ce51867856d918ad2dec3d4a9c494e3031cbc8320aedce138d",
+        3: "1168798cf574d886d83c44998081cbc104d2c28cc805a356753a7387bcba228e",
+    },
+    "branches": {
+        1: "17e892e7e82ba629ccab9edbc5b3e8dbd5381c7c7bdb90c9073b905f0ae2a337",
+        3: "12a8b91baa0268599f5883bb7e64c6a32ec6772b203df3d81edb63ae1b90f83d",
+    },
+    "xornearest": {
+        1: "c949874663b7554e019352cbb124416ddd49da274a0276d73130b6dd9139f734",
+        3: "6d6ea9e16a4b991918ed507c65bcf9d0637e300a87b69464343c3c1fe091ad19",
+    },
+    "changes": {
+        1: "a0fa2d6849623518d5f8f14822dd01314ecca6cae669fbfc708af5f2a017d3ab",
+        3: "239be822a245378de49b903f81d3c33eca18a9f2184b748e7c906dfe6dd69288",
+    },
     "address": {
         0: "93736cc4febd3f9c2fc89c143425fd7c402cf6a0fd42850577409750c2eabcce",
         2: "46beab1c4c62c232de8e076df259d9e51ed9b83e7bed9cb9b0608de4450ccfaa",
