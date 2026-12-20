@@ -1,4 +1,4 @@
-"""Repeat all ballot and rectangle limits without changing any predictions."""
+"""Compare both native recordings of a deadline grid with the same frozen predictions."""
 from collections import defaultdict
 import json
 
@@ -15,9 +15,20 @@ PINS = {
 }
 
 
+REUSE_PINS = {
+    0: "35945222a03354ed8faab617923cec850dedceb6956be5085ef6a7157434113c",
+    2: "c204e765c322c294b748e6b0028206e3b1fa15cce618bccaaf0e0ac421823c80",
+}
+
+
 def read(cpu):
     require(type(cpu) is int and cpu in PINS, "unregistered compute repeat CPU")
     return trial_counters.pinned(f"compute-repeat-cpu{cpu}.json.gz", PINS[cpu])
+
+
+def read_reuse(cpu):
+    require(type(cpu) is int and cpu in REUSE_PINS, "unregistered reuse repeat CPU")
+    return trial_counters.pinned(f"reuse-repeat-cpu{cpu}.json.gz", REUSE_PINS[cpu])
 
 
 def repeated(*, pair=worker.COMPUTE, reader=None):

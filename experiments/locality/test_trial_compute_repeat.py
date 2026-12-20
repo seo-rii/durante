@@ -8,6 +8,20 @@ from collect import Invalid
 
 
 class ComputeRepeat(TestCase):
+    def test_return_intervals_and_subset_sums_repeat_the_complete_native_grid(self):
+        for cpu in (True, 1, 2.0):
+            with self.subTest(cpu=cpu), self.assertRaises(Invalid):
+                study.read_reuse(cpu)
+        pair = study.worker.REUSE
+        votes, controls = study.repeated(pair=pair, reader=study.read_reuse)
+        specs = study.worker.packets(pair[0])
+        limits = study.worker.REUSE_SET.deadlines
+        self.assertEqual(votes.keys(), {(s["case"], limit) for s in specs for limit in limits})
+        self.assertEqual(controls.keys(), {s["case"] for s in specs})
+        self.assertTrue(all(len(times) == 4 and all(t > 0 for t in times) for times in controls.values()))
+        with self.assertRaises(Invalid):
+            study.repeated(pair=pair, reader=lambda cpu: study.worker.read(pair[0], cpu))
+
     def test_neither_archives_nor_cpu_orders_can_cross_problem_groups(self):
         worker = study.worker
         for bad in (worker.COMPUTE[::-1], (worker.COMPUTE[0], worker.OPERANDS[1]),
