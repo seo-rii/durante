@@ -240,10 +240,23 @@ operands of ADD, ADC, SUB, SBB, AND, OR and XOR with a register.
 A memory destination in such an instruction counts as a store.
 It still needs a distinct preceding instruction reading that location.
 Match the width and full address expression, including displacement.
-Require a zero displacement on the first store. Reject stack addresses,
-locked operations and even partial changes to address registers from
-the matching read through the branch. The sampler uses saved registers
-at the existing branch successor. It reads no application memory.
+Require a zero displacement on the first store, except when writing
+two adjacent fields in reverse order. The latter must share base,
+index, scale and width with displacements of zero and one field width.
+Reject stack addresses, locked operations and even partial changes
+to an address register between the read and the store. Normally both
+addresses must remain live through the branch.
+
+On a backward edge the block may compute a pointer or index and
+reuse that register after the last store. For a single zero-offset
+update or two adjacent fields as above, the client can save this
+one component in the spare second-index slot just before the final
+store. This adds one TLS write per execution of the matched block.
+It requires a missing entry address, a register defined in the block
+and no other use of the slot. The other component must remain live
+through the branch. The existing successor callback combines the
+saved value with that register and counts the record once. It reads
+no application memory and requires no additional callback.
 
 The read count may share its word with a nonzero `ACT_COMPUTE`
 cost. In that case the pair check uses just the low byte for the
