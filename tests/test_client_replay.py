@@ -3980,14 +3980,15 @@ static void check_paired_regions(byte *routine) {
  * word. Neither the pair tag nor the successor may consume that cost. */
 static void check_paired_compute(void *ctx, byte *routine, byte *code) {
     const uint32_t cost = ACT_COMPUTE | (128u << ACT_BASE);
-    assert(paired_reads(2, 8) && paired_reads(8, 8) && paired_reads(cost | 8, 8));
+    assert(update_reads(1, 8) && update_reads(2, 8) && update_reads(8, 8));
+    assert(update_reads(cost | 1, 8) && update_reads(cost | 8, 8));
     const uint32_t rejected[] = {
-        0, 1, 9, cost, cost | 1, cost | 9, ACT_COMPUTE | 2, (1u << ACT_BASE) | 2,
+        0, 9, cost, cost | 9, ACT_COMPUTE | 2, (1u << ACT_BASE) | 2,
         cost | (1u << 8) | 2, cost | ACT_LOOKUP | 2, cost | ACT_EXIT | 2,
         ACT_TARGET | 2, ACT_SIMD_UPDATE | 2, ACT_TWO_READS | 2, ACT_EXIT | 2
     };
     for (unsigned i = 0; i < sizeof(rejected) / sizeof(*rejected); ++i)
-        assert(!paired_reads(rejected[i], 8));
+        assert(!update_reads(rejected[i], 8));
 
     instrlist_t *bb = instrlist_create(ctx);
     opnd_t index = opnd_create_reg(DR_REG_RCX);
@@ -4912,6 +4913,166 @@ static void check_indexed_write_flow(void *ctx) {
     }
 }
 
+/* Execute both entries and the application update between them. RCX
+ * holds a scaled index or feeds a temporary pointer in R11. */
+static void check_saved_entry(void *ctx, byte *routine, byte *code) {
+    static byte stack[4096] __attribute__((aligned(16)));
+    for (int indexed = 0; indexed <= 1; ++indexed) {
+        instrlist_t *bb = instrlist_create(ctx);
+        reg_id_t saved = indexed ? DR_REG_RCX : DR_REG_R11;
+        opnd_t index = opnd_create_reg(DR_REG_RCX);
+        opnd_t a = opnd_create_reg(DR_REG_EDX), b = opnd_create_reg(DR_REG_EBX);
+        opnd_t x = indexed ? opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 4, 0, OPSZ_4)
+                           : OPND_CREATE_MEM32(DR_REG_R11, 0);
+        instrlist_append(bb, INSTR_CREATE_shr(ctx, index, OPND_CREATE_INT8(4)));
+        instrlist_append(bb, INSTR_CREATE_shr(ctx, index, OPND_CREATE_INT8(8)));
+        if (!indexed) {
+            opnd_t addr = opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 4, 0, OPSZ_lea);
+            instrlist_append(bb, INSTR_CREATE_lea(ctx, opnd_create_reg(saved), addr));
+        }
+        instrlist_append(bb, INSTR_CREATE_add(ctx, a, x));
+        instrlist_append(bb, INSTR_CREATE_mov_st(ctx, x, a));
+        if (indexed) {
+            opnd_t y = opnd_create_base_disp(DR_REG_RAX, DR_REG_RCX, 4, 4, OPSZ_4);
+            instrlist_append(bb, INSTR_CREATE_add(ctx, b, y));
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, y, b));
+        }
+        opnd_t low = opnd_create_reg(reg_resize_to_opsz(saved, OPSZ_4));
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, low, a));
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, a, a));
+        instr_t *branch = INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC - 64));
+        instrlist_append(bb, branch);
+        instr_t *first = instrlist_first_app(bb);
+        instr_set_translation(first, ENTRY_PC);
+        unsigned n = 8 + indexed;
+        insert_flat_live_charge(ctx, bb, first, n, ENTRY_PC, entry_flags_dead(bb));
+        unsigned copies = 0;
+        for (instr_t *in = first; in; in = instr_get_next(in)) {
+            if (instr_is_app(in))
+                continue;
+            assert(instr_get_opcode(in) == OP_mov_st);
+            assert(is_raw_slot(instr_get_dst(in, 0), RAW_TLS_SECOND_INDEX));
+            assert(is_reg(instr_get_src(in, 0), saved));
+            ++copies;
+        }
+        assert(copies == 1);
+
+        /* Keep both paths local after classifying the backward branch. */
+        instr_t *exit = INSTR_CREATE_label(ctx);
+        instr_set_target(branch, opnd_create_instr(exit));
+        instrlist_meta_append(bb, exit);
+        tls_executable(false);
+        byte *end = instrlist_encode(ctx, bb, code, true);
+        assert(end && end - code < 512);
+        instrlist_clear_and_destroy(ctx, bb);
+        bb = instrlist_create(ctx);
+        instr_t *ret = INSTR_CREATE_ret(ctx);
+        instrlist_append(bb, ret);
+        insert_flat_live_charge(ctx, bb, ret, 1, ENTRY_PC + 64, false);
+        end = instrlist_encode(ctx, bb, end, true);
+        assert(end && end - code < 1024);
+        instrlist_clear_and_destroy(ctx, bb);
+        tls_executable(true);
+
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables};
+        reg_t slots[RAW_TLS_LIVE_SLOTS], original;
+        tls_slots_for(slots, &d, -1, routine);
+        slots[RAW_TLS_SECOND_INDEX] = UINT64_MAX;
+        uint32_t cells[1027] = {[1025] = 9, [1026] = 11};
+        machine_t in = {.gpr = {(reg_t)cells, 7, 1025u << 12, 4, [10] = 123},
+                        .flags = MACHINE_FLAGS}, out;
+        assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
+        run_machine(code, &in, &out, stack + sizeof(stack));
+        assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
+        assert(cells[1025] == 13 && cells[1026] == (indexed ? 18 : 11));
+        in.gpr[1] = indexed ? 18 : 7;
+        in.gpr[2] = indexed ? 13 : 1025;
+        in.gpr[3] = 13;
+        in.gpr[10] = indexed ? 123 : 13;
+        assert(!memcmp(in.gpr, out.gpr, sizeof(in.gpr)) && out.rsp == (reg_t)(stack + sizeof(stack)));
+        assert((out.flags & MACHINE_FLAGS) == 0x40444); /* CMP sets PF and ZF, keeps DF and AC. */
+
+        reg_t address = (reg_t)&cells[1025];
+        assert(slots[RAW_TLS_SECOND_INDEX] == (indexed ? 1025 : address));
+        assert(sampled_reg(&d, saved - DR_REG_RAX) == 13);
+        uint32_t flow = SAVED_UPDATE | (indexed ? SAVED_INDEX : 0) | (activity_address(x) >> ACT_BASE);
+        activity_state_t *s = &d.activity;
+        assert(d.instructions == n + 1 && !s->pending && !s->paired.pending);
+        assert(s->paired.previous == flow && s->paired.first == address);
+        assert(s->sum.blocks == 1 && s->sum.addresses == 1 && s->sum.regions == 1);
+        uint64_t region = (address >> 12) + 1;
+        assert(tables.tags[region % REGION_SETS][0] == region);
+    }
+}
+
+/* Lose one component only after the last store. Changing an address
+ * before either store must still reject the entire sample. */
+static void check_saved_update_flow(void *ctx) {
+    enum { SINGLE, INDEX, BASE, REVERSE, REVERSE_LIVE, PARTIAL_REUSE, WIDE,
+           BEFORE_STORE, BETWEEN_FIELDS, CHANGED_BOTH, NO_DEFINITION, FORWARD,
+           GAP, MIXED_WIDTH, OTHER_BASE, OTHER_SCALE, TWO_OFFSETS, ALIAS, WRONG_LOAD,
+           SINGLE_OFFSET, WRONG_REGISTER, LOCKED, REUSED_BEFORE_LOAD };
+    for (int mode = SINGLE; mode <= REUSED_BEFORE_LOAD; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        bool single = mode == SINGLE || mode == SINGLE_OFFSET;
+        bool reverse = mode == REVERSE || mode == REVERSE_LIVE;
+        reg_id_t target = mode == BASE ? DR_REG_R13 : DR_REG_RCX;
+        reg_id_t base = mode == ALIAS ? DR_REG_RCX : DR_REG_R13;
+        opnd_size_t width = mode == WIDE ? OPSZ_8 : OPSZ_4;
+        opnd_size_t second = mode == MIXED_WIDTH ? OPSZ_8 : width;
+        opnd_t a = opnd_create_reg(reg_resize_to_opsz(DR_REG_RAX, width));
+        opnd_t b = opnd_create_reg(reg_resize_to_opsz(DR_REG_RDX, second));
+        opnd_t x = opnd_create_base_disp(base, DR_REG_RCX, 8,
+            mode == TWO_OFFSETS || mode == SINGLE_OFFSET ? 8 : 0, width);
+        opnd_t y = opnd_create_base_disp(mode == OTHER_BASE ? DR_REG_R14 : base,
+            DR_REG_RCX, mode == OTHER_SCALE ? 4 : 8, mode == WIDE || mode == GAP ? 8 : 4, second);
+        if (mode != NO_DEFINITION)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(
+                mode == WRONG_REGISTER ? DR_REG_RDI : target)));
+        if (reverse)
+            instrlist_append(bb, INSTR_CREATE_add(ctx, b, y));
+        instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, a, mode == WRONG_LOAD ? y : x));
+        if (mode == BEFORE_STORE)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_CL)));
+        if (reverse)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, y, b));
+        instr_t *store = INSTR_CREATE_mov_st(ctx, x, a);
+        instrlist_append(bb, store);
+        if (!single && !reverse) {
+            if (mode == BETWEEN_FIELDS)
+                instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_CX)));
+            if (mode == REUSED_BEFORE_LOAD)
+                instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_R13D)));
+            instrlist_append(bb, INSTR_CREATE_add(ctx, b, y));
+            store = INSTR_CREATE_mov_st(ctx, y, b);
+            instrlist_append(bb, store);
+        }
+        if (mode == LOCKED)
+            instr_set_prefix_flag(store, PREFIX_LOCK);
+        if (mode != REVERSE_LIVE)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(
+                mode == PARTIAL_REUSE ? DR_REG_CL : target)));
+        if (mode == CHANGED_BOTH)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(base)));
+        opnd_t to = opnd_create_pc(mode == FORWARD ? ENTRY_PC + 1 : ENTRY_PC);
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, to));
+        int n = 0;
+        for (instr_t *in = instrlist_first_app(bb); in; in = instr_get_next_app(in))
+            ++n;
+        instr_t *save = NULL;
+        uint32_t code = activity_address(x) >> ACT_BASE;
+        uint32_t live = mode == REVERSE_LIVE ? PAIRED_UPDATE | code | (code << PAIRED_SECOND) : 0;
+        assert(paired_update_flow(bb, n, ENTRY_PC, NULL) == live);
+        uint32_t expected = mode <= WIDE && !live ?
+            SAVED_UPDATE | code | (mode == BASE ? 0 : SAVED_INDEX) : live;
+        assert(paired_update_flow(bb, n, ENTRY_PC, &save) == expected);
+        assert(save == (mode <= WIDE && !live ? store : NULL));
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 static void check_paired_update_flow(void *ctx) {
     enum { PACKED, SPLIT, COMPUTED, EXTRA_LOAD, SUB_READ, ADD_WRITE, BOTH, LOGIC, CARRY, MAX_LENGTH,
            DUPLICATE, OFFSET, STACK, NO_BASE, NARROW, WRONG_WIDTH, WRONG_DISP, LATE_LOAD, LOST_BASE,
@@ -4992,9 +5153,9 @@ static void check_paired_update_flow(void *ctx) {
         instrlist_append(bb, mode == JUMP ? INSTR_CREATE_jmp(ctx, to) : INSTR_CREATE_jcc(ctx, OP_jne, to));
         uint32_t expected = mode <= MAX_LENGTH ? PAIRED_UPDATE | (activity_address(first) >> ACT_BASE) |
             ((activity_address(second) >> ACT_BASE) << PAIRED_SECOND) : 0;
-        assert(paired_update_flow(bb, n, ENTRY_PC) == expected);
-        assert(!paired_update_flow(bb, n, NULL) && !paired_update_flow(bb, 4, ENTRY_PC) &&
-               !paired_update_flow(bb, 49, ENTRY_PC));
+        assert(paired_update_flow(bb, n, ENTRY_PC, NULL) == expected);
+        assert(!paired_update_flow(bb, n, NULL, NULL) && !paired_update_flow(bb, 4, ENTRY_PC, NULL) &&
+               !paired_update_flow(bb, 49, ENTRY_PC, NULL));
         instrlist_clear_and_destroy(ctx, bb);
     }
 }
@@ -13112,6 +13273,7 @@ static void check_tls_live_entries(void *ctx) {
     check_entry_copies(ctx, routine);
     check_paired_regions(routine);
     check_paired_compute(ctx, routine, copy);
+    check_saved_entry(ctx, routine, copy);
     check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);
@@ -13120,6 +13282,7 @@ static void check_tls_live_entries(void *ctx) {
     check_fill_prefix(ctx);
     check_indexed_write_flow(ctx);
     check_paired_update_flow(ctx);
+    check_saved_update_flow(ctx);
     check_indexed_updates(ctx, routine);
     check_update_samples(ctx, routine);
     check_compute_tags(ctx, routine);

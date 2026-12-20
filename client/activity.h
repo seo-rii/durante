@@ -2605,7 +2605,10 @@ enum {
   INDEXED_MASK = (ACT_ADDRESS_MASK >> ACT_BASE) | INDEXED_POINTER,
   PAIRED_UPDATE = INDEXED_UPDATE | (1u << 11), PAIRED_SECOND = 12,
   PAIRED_ADDRESS = ACT_ADDRESS_MASK >> ACT_BASE,
-  PAIRED_MASK = PAIRED_ADDRESS | (PAIRED_ADDRESS << PAIRED_SECOND)
+  PAIRED_MASK = PAIRED_ADDRESS | (PAIRED_ADDRESS << PAIRED_SECOND),
+  /* Unlike a pair of live expressions, one saved record has only a
+   * single address. Its second field identifies the saved component. */
+  SAVED_UPDATE = PAIRED_UPDATE | INDEXED_POINTER, SAVED_INDEX = 1u << PAIRED_SECOND
 };
 
 /* The optimizer may form a pointer with LEA and reuse the index
@@ -2721,19 +2724,19 @@ static bool paired_integer_op(instr_t *in) {
          opnd_same(instr_get_dst(in, 0), instr_get_src(in, 1));
 }
 
-/* An address computed inside the block may still be live at its
- * successor. Match both stores to earlier reads, including the
- * displacement, before reducing both addresses to register bits.
- * A write of any width from the read through the branch invalidates
- * the corresponding address. No application memory is read. */
-static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) {
+/* Match each store to a preceding read of the same width and address.
+ * Live pairs need both expressions at the successor. For a single
+ * record, a register reused after the final store can be sampled there
+ * instead. The address must still survive from the read to the store. */
+static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc, instr_t **save) {
   if (!first_pc || count < 5 || count > 48)
     return 0;
   instr_t *last = instrlist_last_app(bb);
   if (!last || !instr_is_cbr(last) || !opnd_is_pc(instr_get_target(last)))
     return 0;
   opnd_t stores[2];
-  unsigned n = 0, matched = 0, modified = 0;
+  instr_t *final_store = NULL;
+  unsigned n = 0, matched = 0, modified = 0, lost = 0;
   for (instr_t *in = last; in; in = instr_get_prev_app(in)) {
     if (instr_get_prefix_flag(in, PREFIX_LOCK))
       return 0;
@@ -2748,10 +2751,20 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) 
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
       unsigned bits = address_bits(dst);
+      if (!n && (bits & modified)) {
+        lost = bits & modified;
+        if (!save || (lost & (lost - 1)) || opnd_get_pc(instr_get_target(last)) > first_pc ||
+            opnd_get_base(dst) == opnd_get_index(dst))
+          return 0;
+        /* Ignore only the reuse after this store. A change found
+         * earlier in the scan still invalidates a matching read. */
+        final_store = in;
+        modified &= ~lost;
+      }
       if (!bits || (bits & (modified | activity_reg_bit(DR_REG_RSP))) ||
           opnd_get_base(dst) == DR_REG_NULL ||
           (opnd_get_size(dst) != OPSZ_4 && opnd_get_size(dst) != OPSZ_8) ||
-          (n && (opnd_get_disp(dst) || opnd_same_address(stores[0], dst))))
+          (n && opnd_same_address(stores[0], dst)))
         return 0;
       stores[n++] = dst;
     } else if (n && instr_num_dsts(in) == 1 && gpr_bit(instr_get_dst(in, 0)) &&
@@ -2765,10 +2778,31 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc) 
           matched |= 1u << i;
     }
   }
-  if (matched != 3)
+  if (!n || matched != (1u << n) - 1)
     return 0;
-  return PAIRED_UPDATE | (activity_address(stores[1]) >> ACT_BASE) |
-         ((activity_address(stores[0]) >> ACT_BASE) << PAIRED_SECOND);
+  uint32_t code = activity_address(stores[0]) >> ACT_BASE;
+  if (n == 2) {
+    uint32_t first = activity_address(stores[1]) >> ACT_BASE;
+    int a = opnd_get_disp(stores[1]), b = opnd_get_disp(stores[0]);
+    if (lost || a) {
+      /* A saved component or a nonzero first displacement requires
+       * adjacent fields of the same record, in either store order. */
+      int width = opnd_get_size(stores[0]) == OPSZ_4 ? 4 : 8;
+      if (first != code || opnd_get_size(stores[0]) != opnd_get_size(stores[1]) ||
+          !((a == 0 && b == width) || (b == 0 && a == width)))
+        return 0;
+    }
+    if (!lost)
+      return PAIRED_UPDATE | first | (code << PAIRED_SECOND);
+  } else if (opnd_get_disp(stores[0]))
+    return 0;
+  /* Only save a component computed in this block. An ordinary single
+   * update with a live address belongs to indexed_write_flow. */
+  if (!(lost & modified))
+    return 0;
+  *save = final_store;
+  return SAVED_UPDATE | code |
+         (lost == activity_reg_bit(opnd_get_index(stores[0])) ? SAVED_INDEX : 0);
 }
 
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,

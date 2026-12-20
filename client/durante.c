@@ -3349,10 +3349,10 @@ SCALAR static inline unsigned index_cycles(uint64_t delta) {
 
 /* A conditional block can carry a plain read count alongside a
  * compute cost. Leave that cost intact and do not reinterpret streams. */
-SCALAR static inline bool paired_reads(uint32_t word, unsigned count) {
+SCALAR static inline bool update_reads(uint32_t word, unsigned count) {
   if ((word & ~(ACT_ADDRESS_MASK | 255u)) == ACT_COMPUTE && (word & ACT_ADDRESS_MASK))
     word &= 255;
-  return word >= 2 && word <= count;
+  return word >= 1 && word <= count;
 }
 
 /* Follow the same distance bands as an indexed pair at entry. Require
@@ -3361,8 +3361,18 @@ SCALAR static inline bool paired_reads(uint32_t word, unsigned count) {
 SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, uint32_t flow) {
   activity_state_t *s = &d->activity;
   paired_update_t *p = &s->paired;
-  uint64_t a = read_base(d, flow << ACT_BASE);
-  uint64_t b = read_base(d, (flow >> PAIRED_SECOND) << ACT_BASE);
+  uint64_t a, b;
+  if (flow & INDEXED_POINTER) {
+    /* The saved register belongs to both fields. All other registers
+     * are still live at this successor, including the spilled RCX. */
+    uint64_t saved = ((reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX];
+    uint64_t base = flow & SAVED_INDEX ? sampled_reg(d, flow & 15) : saved;
+    uint64_t index = flow & SAVED_INDEX ? saved : sampled_reg(d, (flow >> 4) & 15);
+    a = b = base + (index << ((flow >> 8) & 3));
+  } else {
+    a = read_base(d, flow << ACT_BASE);
+    b = read_base(d, (flow >> PAIRED_SECOND) << ACT_BASE);
+  }
   if (p->missing)
     observe_region(s, a, false);
   bool same = pc == p->pc && p->previous == flow && s->sum.blocks - p->tick <= 8;
@@ -6037,10 +6047,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   /* Borrow the existing branch callback. An entry read keeps its
    * region observation. A stream or a recovered entry owns its sample. */
-  if (s->pending && entry_desc == desc && !s->stream_word && paired_reads(input, count) &&
+  if (s->pending && entry_desc == desc && !s->stream_word && update_reads(input, count) &&
       d->raw_tls_base) {
     uint32_t flow = fp_boundary(d);
-    if ((flow & ~PAIRED_MASK) == PAIRED_UPDATE) {
+    if (((input & 255) >= 2 && (flow & ~PAIRED_MASK) == PAIRED_UPDATE) ||
+        (no_address && (flow & ~(PAIRED_ADDRESS | SAVED_INDEX)) == SAVED_UPDATE)) {
       s->paired.pending = flow;
       s->paired.count = count;
       s->paired.missing = no_address;
@@ -7937,8 +7948,20 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       }
     }
   }
-  if (!auxiliary && !element && (desc & ACT_BRANCH) && paired_reads(loads, (unsigned)count))
-    auxiliary = paired_update_flow(bb, count, first_pc);
+  if (!auxiliary && !element && (desc & ACT_BRANCH) && update_reads(loads, (unsigned)count)) {
+    bool missing = (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS;
+    instr_t *store = NULL;
+    if ((loads & 255) >= 2 || missing)
+      auxiliary = paired_update_flow(bb, count, first_pc, missing ? &store : NULL);
+    if (store) {
+      /* No other element or auxiliary flow owns the second slot.
+       * This store leaves all application registers and flags intact. */
+      opnd_t dst = instr_get_dst(store, 0);
+      reg_id_t reg = auxiliary & SAVED_INDEX ? opnd_get_index(dst) : opnd_get_base(dst);
+      instrlist_meta_preinsert(bb, store, INSTR_CREATE_mov_st(
+          ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(reg)));
+    }
+  }
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
