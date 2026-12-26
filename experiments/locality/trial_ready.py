@@ -6,12 +6,18 @@ import json
 from . import (default_model as model, revision, trial_candidate as candidate,
                trial_deadline_conflicts as conflicts, trial_entry, trial_judge_grid as grid,
                trial_installed, trial_limits, trial_links_grid, trial_package as package,
-               trial_submissions, trial_v15r1 as original)
+               trial_routing_sum, trial_submissions, trial_v15r1 as original)
 from .device_votes import AC, TLE
 from collect import require
 
 
 SERVER = "3ac86fcc2f56422f81d31e40d4ac45f9e287da22a39df605d0fd3755329953f5"
+SCHEDULES = {
+    original.REUSE: original.REUSE_SET,
+    trial_links_grid.GROUPS: trial_links_grid.BATCH,
+    trial_routing_sum.GROUPS: trial_routing_sum.BATCH,
+}
+GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
     "links-grid-native": {
         0: "0525db47b98c7cc639edf9fff4e1621b800f192d0fc79cbf4f7655ab9a5ff416",
@@ -42,16 +48,17 @@ def read(group, cpu):
 def schedule(group, cpu):
     if group in original.REUSE:
         return original.schedule(group, cpu)
-    require(group in trial_links_grid.GROUPS and type(cpu) is int and cpu in candidate.WORKER_CPUS,
+    require(group in GROUPS and type(cpu) is int and cpu in candidate.WORKER_CPUS,
             "unexpected target-ready schedule or CPU")
-    specs = trial_limits.registered(trial_links_grid.BATCH)
-    return specs if group == trial_links_grid.GROUPS[0] else trial_installed.alternating(cpu, specs)
+    pair = GROUPS[group]
+    specs = trial_limits.registered(SCHEDULES[pair])
+    return specs if group == pair[0] else trial_installed.alternating(cpu, specs)
 
 
 def checked(data, group, cpu, seen):
-    native = group in (original.REUSE[0], trial_links_grid.GROUPS[0])
-    return package.validate_capture(data, schedule(group, cpu), cpu, seen, server=SERVER,
-                                    client=model.R1_CLIENT, native=native)
+    specs = schedule(group, cpu)
+    return package.validate_capture(data, specs, cpu, seen, server=SERVER,
+                                    client=model.R1_CLIENT, native=group == GROUPS[group][0])
 
 
 def acquire(frozen, seen, *, ready):
@@ -66,9 +73,9 @@ def native_sources(data):
 
 def recording(frozen, seen, *, ready, pair):
     """Use one server for both kinds of receipt, sharing only the duplicate check."""
-    require(type(ready) is bool and (pair == original.REUSE or ready and pair == trial_links_grid.GROUPS),
+    require(type(ready) is bool and pair in tuple(SCHEDULES) and (ready or pair == original.REUSE),
             "unregistered build or worker schedules")
-    batch = original.REUSE_SET if pair == original.REUSE else trial_links_grid.BATCH
+    batch = SCHEDULES[pair]
     load, verify = (read, checked) if ready else (original.read, original.checked)
     native, measured, reports = [], {}, []
     sources = {"native": Counter(), "metered": Counter()}
@@ -129,10 +136,9 @@ def score():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    args = original.capture_arguments(parser, parser.add_mutually_exclusive_group(),
-                                      (*original.REUSE, *trial_links_grid.GROUPS))
+    args = original.capture_arguments(parser, parser.add_mutually_exclusive_group(), tuple(GROUPS))
     if args.group:
-        batch = trial_links_grid.BATCH if args.group in trial_links_grid.GROUPS else None
+        batch = SCHEDULES[GROUPS[args.group]] if args.group not in original.REUSE else None
         original.capture(parser, args, verify=checked, batch=batch)
     elif args.reports:
         for report in acquire(model.read_model(), set(), ready=True)[2]:
