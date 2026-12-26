@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Durante · 공통 배율과 시간 제한</title>
+<style>
+:root{color-scheme:light;--ink:#122b38;--muted:#4b6270;--teal:#096555;--rust:#ac4219;--line:#d6e0df;
+  font:16px/1.55 system-ui,sans-serif;background:#f1f5f5;color:var(--ink);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1240px;margin:auto;padding:30px clamp(12px,3vw,48px) 48px}
+header,.controls,.pair,.row,.legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid #bacdce;padding-bottom:15px;margin-bottom:28px}
+header b{font:700 1rem ui-monospace,monospace;letter-spacing:.07em}
+header span,.chip{font-size:.8rem;padding:4px 11px;border-radius:15px;background:#e1ebe9;color:#154f46;font-weight:650}
+header span{color:#82341b;background:#f7e4d7}
+h1,h2,h3,p{margin:0;word-break:keep-all;overflow-wrap:anywhere}
+h1{font-size:clamp(1.55rem,3.4vw,2.35rem);line-height:1.26;letter-spacing:-.045em}
+h2{font-size:1.26rem;letter-spacing:-.025em}
+h3{font-size:1rem}
+p,small{color:var(--muted);line-height:1.6}
+p{font-size:.93rem}
+h1+p{margin-top:8px}
+.controls,.panel,.notes{background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(14px,2vw,24px)}
+.controls{margin:20px 0 14px;gap:18px;align-items:end}
+label{font-weight:650;font-size:.88rem;display:block}
+button,select,input{font:inherit;color:inherit;max-width:100%}
+select,button{padding:9px 13px;border-radius:9px;border:1px solid #afc4c2;min-height:44px;background:white}
+select{min-width:185px;margin-top:7px}
+button{cursor:pointer;font-size:.92rem}
+button:hover{background:#e8f4f2}
+:focus-visible{outline:3px solid #2076bb;outline-offset:3px}
+.scale{flex:1;min-width:min(100%,240px)}
+.scale .row{gap:4px}
+output{color:var(--teal);font-size:1.35rem;font-weight:760}
+input{width:100%;height:24px;margin:7px 0 0;cursor:pointer;accent-color:var(--teal)}
+.range{display:flex;justify-content:space-between;color:var(--muted);font-size:.74rem}
+.pair{align-items:flex-start}
+.shared{margin:16px 0 0;padding:14px 18px;background:#e1ede9;border-radius:12px}
+.shared h3{margin:14px 0 0;font-size:.96rem}
+.shared p{color:#275247;margin-top:5px}
+.panel{min-width:0;flex:1 1 440px}
+.panel>p{margin:7px 0;font-size:.86rem}
+.result{margin-top:18px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.result strong{font-size:2.45rem;letter-spacing:-.045em;line-height:1.15}
+.result span{font-size:.98rem;color:var(--muted)}
+.delta{font-size:.85rem;line-height:1.6;color:#344e59}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0 9px}
+dl div{border-radius:9px;padding:10px 9px;background:#f3f6f7}
+dt{font-size:.78rem;font-weight:620;word-break:keep-all}
+dd{font-size:1.45rem;font-weight:700;margin:0}
+.late{color:var(--rust)}
+.early{color:var(--teal)}
+.legend{font-size:.78rem;justify-content:center;margin-bottom:12px}
+.legend span::before{content:"";display:inline-block;width:18px;border-top:3px solid;margin:0 6px 3px 0}
+.legend .early::before{border-top-style:dashed}
+svg{display:block;width:100%;height:auto;margin-top:14px;overflow:visible}
+svg text{font:12px system-ui,sans-serif;fill:var(--muted)}
+.floors,.cost{border-top:1px solid var(--line);padding:13px 0 8px}
+.floors .row,.cost .row{margin:5px 0;font-size:.88rem;gap:4px}
+.cost .row span{color:var(--muted)}
+.cost .row b{white-space:nowrap}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--teal);font-weight:670;font-size:.9rem;padding:5px 0}
+table{border-collapse:collapse;width:100%;font-size:.83rem;text-align:right;table-layout:fixed}
+td,th{border-bottom:1px solid var(--line);padding:8px 2px;overflow-wrap:anywhere}
+th{font-weight:640;color:var(--muted)}
+th:first-child,td:first-child{text-align:left;width:38%}
+.notes{margin-top:16px}
+.notes p{margin-top:7px;max-width:94ch}
+code{font: .78rem ui-monospace,monospace;overflow-wrap:anywhere}
+.id{display:flex;gap:10px;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding:9px 0}
+.id span{font-size:.82rem;min-width:95px;color:var(--muted)}
+@media(max-width:600px){
+  main{padding-top:14px}header{margin-bottom:18px}
+  .controls{gap:10px}.scale{flex-basis:100%;order:2}.controls button{margin-left:auto}
+  dl{gap:4px}dl div{padding:8px 6px}dt{font-size:.73rem}dd{font-size:1.25rem}
+  select{min-width:0}.id{display:block}.id span{display:block}table{font-size:.76rem}
+}
+@media print{body,main{background:white}main{padding:0}.controls button{display:none}.panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><b>DURANTE / v15r1</b><span>진단용 · 네이티브 채점 유지</span></header>
+<h1>한 가지 배율로 시간 초과를 얼마나 맞힐 수 있을까?</h1>
+<p>두 서버의 문제에 같은 배율을 적용해 보세요. 예측을 늘리면 놓치는 시간 초과가 줄지만, 제때 끝난 제출을 탈락시킬 수도 있습니다.</p>
+<section class="controls" aria-label="공통 설정">
+  <div><label for="clock">비교할 시계</label>
+  <select id="clock"><option value="plus">공통 실험판</option><option value="base">설치판 직접 실행</option><option value="installed">설치판 워커</option></select></div>
+  <div class="scale">
+    <div class="row"><label for="percent">모든 문제의 예측 시간에 적용</label><output id="scale" for="percent">1.00배</output></div>
+    <input type="range" id="percent" min="50" max="300" value="100" step="1">
+    <div class="range" aria-hidden="true"><span>0.50배</span><span>3.00배</span></div>
+  </div>
+  <button id="reset" type="button">기본값 복원</button>
+</section>
+<div class="pair" id="results" aria-live="polite"></div>
+<section class="shared" aria-live="polite">
+<h2>두 서버에서 동시에 최소 오판 수를 달성할 수 있을까?</h2>
+<h3>공통 배율 한 개</h3>
+<p id="sharedBound"></p>
+<h3>시간 순서를 보존하는 공통 환산식</h3>
+<p id="orderBound"></p>
+<h3>네이티브에서 통과한 제출을 네 번 모두 통과시키려면?</h3>
+<p id="protectedBound"></p>
+</section>
+<section class="notes">
+<h2>읽는 방법</h2>
+<p>각 제출의 모든 입력을 같은 실행 순서로 묶고 그중 가장 긴 예측 시간에 공통 배율을 곱합니다. 제한 시간을 넘을 때만 시간 초과입니다. 네 번의 예측이 모두 틀리면 오판, 일부만 틀리면 예측 갈림으로 셉니다. 네이티브 판정이 갈린 조합은 분모에서 뺍니다.</p>
+<p>최소 오판 수는 네이티브 판정을 모두 알고 계산한 이론적 한계입니다. 슬라이더 범위 밖과 눈금 사이의 배율도 고려했습니다. 한 서버의 최솟값을 내는 배율이 여러 개면 그중 다른 서버의 오판도 가장 적은 경우를 표시합니다. 순서를 보존하는 환산식은 두 예측 시간의 대소 관계를 뒤집을 수 없습니다.</p>
+<p>CPU 비용은 같은 CPU에서 네이티브 대조 실행도 측정한 입력만 비교합니다. 직접 실행의 사용자·시스템 시간을 합쳐 실행 횟수로 나눈 뒤 네이티브 평균과 비교합니다. 워커 요청 처리 시간은 제외합니다. 배율을 바꿔도 실제 측정 비용은 그대로입니다.</p>
+<p>두 서버의 문제와 제한 시간이 다릅니다. 한 프로그램에 여러 제한 시간을 적용했고, 특히 중간 제한 시간은 오판을 찾기 위해 골랐습니다. 이 표본의 오판 비율을 실제 제출 전체로 일반화할 수 없습니다. 설정은 이 페이지에서만 바뀝니다.</p>
+<details><summary>실행 파일과 모델의 SHA-256</summary><div id="identities"></div></details>
+</section>
+<noscript>이 파일에서 그래프와 표를 보려면 브라우저에서 자바스크립트를 켜세요.</noscript>
+</main>
+<script type="application/json" id="payload">__PAYLOAD__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("payload").textContent);
+const clock=document.getElementById("clock"), slider=document.getElementById("percent");
+const count=n=>n.toLocaleString("ko-KR");
+const ratio=n=>n.toFixed(2)+"배";
+const pct=n=>ratio(n/100);
+function element(parent,tag,text,style){
+  const el=document.createElement(tag);
+  if(text!==undefined) el.textContent=text;
+  if(style) el.className=style;
+  parent.append(el);
+  return el;
+}
+function line(parent,label,value){
+  const row=element(parent,"div",undefined,"row");
+  element(row,"span",label);
+  element(row,"b",value);
+}
+function measure(cells,arm,p){
+  let missed=0,extra=0,split=0;
+  for(const cell of cells){
+    const [throughAll,throughOne]=cell[arm];
+    if(p<=throughAll){if(cell.late) missed++;}
+    else if(p>throughOne){if(!cell.late) extra++;}
+    else split++;
+  }
+  return {missed,extra,split,total:missed+extra};
+}
+function plot(parent,cells,arm){
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 440 168");
+  svg.setAttribute("role","img");
+  svg.setAttribute("aria-label","배율별 놓친 시간 초과와 잘못 예측한 시간 초과 건수");
+  parent.append(svg);
+  function draw(tag,attrs,label){
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    if(label!==undefined)el.textContent=label;
+    svg.append(el);
+    return el;
+  }
+  const points=Array.from({length:251},(_,i)=>measure(cells,arm,i+50));
+  const top=2*Math.ceil(Math.max(1,...points.map(r=>Math.max(r.missed,r.extra)))/2);
+  const x=p=>44+(p-50)*1.49, y=n=>138-(118*n/top);
+  for(const n of [0,top/2,top]){
+    draw("line",{x1:x(50),x2:x(300),y1:y(n),y2:y(n),stroke:"#dce4e6"});
+    draw("text",{x:36,y:y(n)+4,"text-anchor":"end"},count(n));
+  }
+  for(let p=50;p<=300;p+=50){
+    draw("text",{x:x(p),y:157,"text-anchor":"middle"},(p/100).toFixed(1)+"배");
+  }
+  draw("line",{x1:x(100),x2:x(100),y1:12,y2:138,stroke:"#80989d","stroke-dasharray":"2 4"});
+  const marker=draw("line",{y1:10,y2:138,stroke:"#102f40","stroke-width":1.4});
+  const dots=[];
+  for(const [field,color] of [["missed","#ac4219"],["extra","#096555"]]){
+    const coords=points.map((r,i)=>x(i+50)+","+y(r[field])).join(" ");
+    draw("polyline",{points:coords,fill:"none",stroke:color,"stroke-width":2.4,
+                     "stroke-dasharray":field==="extra"?"6 3":"none"});
+    dots.push([field,draw("circle",{r:4.6,fill:color,stroke:"white","stroke-width":1.5})]);
+  }
+  const legend=element(parent,"div",undefined,"legend");
+  element(legend,"span","놓친 초과","late");
+  element(legend,"span","잘못 예측한 초과","early");
+  return p=>{
+    marker.setAttribute("x1",x(p));
+    marker.setAttribute("x2",x(p));
+    const current=points[p-50];
+    for(const [field,dot] of dots){
+      dot.setAttribute("cx",x(p));
+      dot.setAttribute("cy",y(current[field]));
+    }
+    return current;
+  };
+}
+function panel(parent,group,title,detail,arm){
+  const box=element(parent,"section",undefined,"panel");
+  const header=element(box,"div",undefined,"row");
+  element(header,"h2",title);
+  element(header,"span",Object.keys(group.problems).length+"문제","chip");
+  element(box,"p",detail);
+  const b=group.bounds[arm];
+  const result=element(box,"div",undefined,"result");
+  const total=element(result,"strong");
+  element(result,"span","/ "+count(b.settled)+"건 확정");
+  const delta=element(box,"div",undefined,"delta");
+  const metrics=element(box,"dl");
+  const fields={};
+  for(const [key,label,color] of [["missed","놓친 초과","late"],["extra","잘못 예측한 초과","early"],["split","예측 갈림",""]]){
+    const item=element(metrics,"div");
+    element(item,"dt",label,color);
+    fields[key]=element(item,"dd",undefined,color);
+  }
+  const cells=Object.values(group.problems).flatMap(p=>p.cells);
+  const updatePlot=plot(box,cells,arm);
+  const floors=element(box,"div",undefined,"floors");
+  element(floors,"h3","이 시계로 남는 최소 오판");
+  line(floors,"공통 배율 한 개",count(b.rate_errors)+"건");
+  line(floors,"순서를 보존하는 환산식",count(b.monotone_errors)+"건");
+  const cost=element(box,"div",undefined,"cost");
+  element(cost,"h3","직접 계측 비용 / 네이티브 CPU");
+  element(cost,"small","설치판 직접 실행 → 공통 실험판");
+  for(const [name,label] of [["all","대조 실행 있음"],["short","네이티브 4ms 이하"]]){
+    const row=group.costs[name];
+    line(cost,label+" · "+count(row.cases)+"개",ratio(row.base)+" → "+ratio(row.plus));
+  }
+  const details=element(box,"details");
+  element(details,"summary","문제별 오판과 예측 갈림");
+  const table=element(details,"table");
+  const head=element(element(table,"thead"),"tr");
+  for(const label of ["문제","확정","놓침","추가","갈림"])element(head,"th",label).scope="col";
+  const body=element(table,"tbody");
+  return p=>{
+    const v=updatePlot(p);
+    total.textContent="오판 "+count(v.total);
+    const diff=v.total-b.current_errors;
+    const change=diff===0?"변화 없음":count(Math.abs(diff))+"건 "+(diff<0?"감소":"증가");
+    delta.textContent="1.00배 대비 "+change+" · 네이티브 혼재 "+count(b.excluded)+"건 제외";
+    for(const [key,el] of Object.entries(fields))el.textContent=count(v[key]);
+    const rows=Object.entries(group.problems).map(([problem,d])=>({problem,n:d.cells.length,...measure(d.cells,arm,p)}));
+    rows.sort((a,b)=>b.total-a.total || b.split-a.split || a.problem.localeCompare(b.problem));
+    body.replaceChildren();
+    for(const row of rows){
+      const tr=element(body,"tr");
+      element(tr,"th",row.problem).scope="row";
+      for(const key of ["n","missed","extra","split"])element(tr,"td",count(row[key]));
+    }
+  };
+}
+const panels=document.getElementById("results");
+let updates=[];
+function refresh(){
+  const p=Number(slider.value);
+  document.getElementById("scale").textContent=pct(p);
+  slider.setAttribute("aria-valuetext",pct(p));
+  for(const update of updates)update(p);
+}
+function tradeoff(b){
+  return b.ready_at_history_min===b.ready_min
+    ? "기존 서버 "+count(b.history_min)+"건과 비교 서버 "+count(b.ready_min)+"건을 동시에 달성할 수 있습니다."
+    : "기존 서버의 오판을 "+count(b.history_min)+"건으로 줄이면 비교 서버에서는 최소 "+count(b.ready_at_history_min)+
+      "건이 남습니다. 비교 서버의 오판을 "+count(b.ready_min)+"건으로 줄이면 기존 서버에서는 최소 "+count(b.history_at_ready_min)+"건이 남습니다.";
+}
+function rebuild(){
+  panels.replaceChildren();
+  document.getElementById("sharedBound").textContent=tradeoff(data.shared[clock.value]);
+  document.getElementById("orderBound").textContent=tradeoff(data.monotone[clock.value]);
+  const s=data.strict[clock.value];
+  document.getElementById("protectedBound").textContent="순서를 보존하는 어떤 공통 환산식을 써도 기존 서버에서 최소 "+
+    count(s.history_missed_without_false)+"건, 비교 서버에서 최소 "+count(s.ready_missed_without_false)+
+    "건의 시간 초과를 놓칩니다. 여기서는 네 번 중 한 번이라도 놓친 경우를 셉니다.";
+  updates=[panel(panels,data.history,"기존 서버","기존 제한 시간 8개 · 네이티브 1차 판정",clock.value),
+           panel(panels,data.ready,"비교 서버","원래 8개와 중간 4개 제한 · 입력별 두 회차 합산",clock.value)];
+  refresh();
+}
+clock.addEventListener("change",rebuild);
+slider.addEventListener("input",refresh);
+document.getElementById("reset").addEventListener("click",()=>{
+  slider.value=100;
+  clock.value="plus";
+  rebuild();
+});
+for(const [label,value] of [["설치판",data.clients.installed],["설치판 직접",data.clients.base],
+  ["공통 실험판",data.clients.plus],["모델",data.model_sha256],["기존 서버",data.history.server],
+  ["비교 서버",data.ready.server]]){
+  const id=element(document.getElementById("identities"),"div",undefined,"id");
+  element(id,"span",label);
+  element(id,"code",value);
+}
+rebuild();
+</script>
+</body>
+</html>
