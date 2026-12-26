@@ -60,6 +60,12 @@ A [diagnostic on paired reads](TESTED_READS.md#results) then
 corrected two submissions but only one of those corrections
 identified a confirmed late input.
 
+On the [target-ready worker build](TARGET_READY.md), all four
+installed predictions stayed on the same side of every submission
+limit for those two problems. Four native verdicts became mixed.
+That explains why one of the five misses drops out of the new
+comparison. Keep the two builds separate.
+
 The [offline comparison](SAVED_UPDATES.md#replay) shows votes and
 timings on 75 problems. Check the individual inputs behind a
 submission timeout and switch between the original and repeated
