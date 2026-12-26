@@ -310,6 +310,13 @@ same key cannot establish this dependency. Exclude blocks with
 instrumentation, a changed table base or a branch that writes
 a register.
 
+Accept either a moving pointer to the next key or a fixed base
+plus a distinct element index scaled by four. Match the first read
+against both the address and the stream recorded for the block.
+In the indexed form the base must survive the entire loop body.
+The cursor may move after reading the key. A separate register
+holds the loaded key for the table lookup.
+
 Save the key in a spare TLS slot before the first lookup. At the
 existing successor callback, require a taken back edge and an
 observed four-byte advance or retreat of the key stream. Recover

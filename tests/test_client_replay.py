@@ -5146,14 +5146,19 @@ static void check_tested_entry(void *ctx, byte *routine, byte *code) {
 /* A branch can follow a gather and a store while the ordinary
  * input stream still owns its address slot. Test the two separately. */
 static void check_gather(void *ctx, byte *routine) {
-    for (unsigned mode = 0; mode < 3; ++mode) {
+    for (unsigned variant = 0; variant < 6; ++variant) {
+        bool indexed = variant >= 3;
+        unsigned mode = variant % 3;
+        unsigned step = indexed ? 1 : 4;
+        reg_id_t cursor = indexed ? DR_REG_R12 : DR_REG_R13;
         instrlist_t *bb = instrlist_create(ctx);
         opnd_t a = opnd_create_reg(DR_REG_EAX), b = opnd_create_reg(DR_REG_R8D);
-        opnd_t src = OPND_CREATE_MEM32(DR_REG_R13, 0);
+        opnd_t src = indexed ? opnd_create_base_disp(DR_REG_R13, DR_REG_R12, 4, 0, OPSZ_4)
+                             : OPND_CREATE_MEM32(DR_REG_R13, 0);
         opnd_t dst = opnd_create_base_disp(DR_REG_RCX, DR_REG_R8, 4, 0, OPSZ_4);
         opnd_t table = opnd_create_base_disp(DR_REG_RSI, DR_REG_RAX, 4, 0, OPSZ_4);
         instr_t *first = INSTR_CREATE_mov_ld(ctx, a, src);
-        instr_t *advance = INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_R13), OPND_CREATE_INT8(4));
+        instr_t *advance = INSTR_CREATE_add(ctx, opnd_create_reg(cursor), OPND_CREATE_INT8(step));
         instr_t *gather = INSTR_CREATE_mov_ld(ctx, b, table);
         instr_t *store = INSTR_CREATE_mov_st(ctx, dst, a);
         instr_t *back = INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC));
@@ -5164,11 +5169,11 @@ static void check_gather(void *ctx, byte *routine) {
             instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, a,
                 opnd_create_base_disp(DR_REG_RCX, DR_REG_RAX, 4, 0, OPSZ_4)));
         instrlist_append(bb, store);
-        instrlist_append(bb, INSTR_CREATE_cmp(ctx, opnd_create_reg(DR_REG_R13), opnd_create_reg(DR_REG_R9)));
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, opnd_create_reg(cursor), opnd_create_reg(DR_REG_R9)));
         instrlist_append(bb, back);
         instr_set_translation(first, ENTRY_PC);
         unsigned n = mode ? 7 : 6;
-        uint32_t word = (0x120u << 8) | (mode ? 3 : 2);
+        uint32_t word = ((indexed ? 0x909u : 0x120u) << 8) | (mode ? 3 : 2);
         uint32_t desc = ACT_TAG | ACT_BRANCH | n | activity_address(src);
         uint32_t flow = GATHER_LOOP | (activity_address(table) >> ACT_BASE);
         instr_t *save = NULL;
@@ -5189,6 +5194,26 @@ static void check_gather(void *ctx, byte *routine) {
             instr_set_dst(extra, 0, b);
             assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
             instr_set_dst(extra, 0, a);
+        }
+        if (indexed) {
+            instr_t *clobber = INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_R13D));
+            instrlist_preinsert(bb, back, clobber);
+            assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+            instrlist_remove(bb, clobber);
+            instr_destroy(ctx, clobber);
+            opnd_t other = opnd_create_base_disp(DR_REG_R13, DR_REG_R12, 2, 0, OPSZ_4);
+            instr_set_src(first, 0, other);
+            uint32_t wrong_desc = (desc & ~ACT_ADDRESS_MASK) | activity_address(other);
+            uint32_t wrong_word = (word & 255) | (0x509u << 8);
+            assert(!gather_flow(bb, ENTRY_PC, wrong_desc, wrong_word, &save) && !save);
+            /* A changed cursor cannot double as the fixed base.
+             * Keep both tags exact so this reaches the alias check. */
+            other = opnd_create_base_disp(DR_REG_R13, DR_REG_R13, 4, 0, OPSZ_4);
+            instr_set_src(first, 0, other);
+            wrong_desc = (desc & ~ACT_ADDRESS_MASK) | activity_address(other);
+            wrong_word = (word & 255) | (0x929u << 8);
+            assert(!gather_flow(bb, ENTRY_PC, wrong_desc, wrong_word, &save) && !save);
+            instr_set_src(first, 0, src);
         }
         instr_t *loop = INSTR_CREATE_loop(ctx, opnd_create_pc(ENTRY_PC));
         instrlist_replace(bb, back, loop);
@@ -5223,6 +5248,8 @@ static void check_gather(void *ctx, byte *routine) {
         slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | desc;
         reg_t *top = (reg_t *)d.boundary_stack_top;
         top[-14] = 8192; /* R13 */
+        top[-13] = 8;    /* R12 */
+        reg_t *position = &top[indexed ? -13 : -14];
         top[-5] = 4096;  /* RSI */
         reg_t indices[] = {0, 1048576, 32, 1048576};
         uint64_t delay = 0;
@@ -5231,7 +5258,7 @@ static void check_gather(void *ctx, byte *routine) {
             assert(s->stream_word == word && s->paired.pending == flow);
             slots[RAW_TLS_SECOND_INDEX] = indices[pass];
             top[-2] = 31; /* the current RAX no longer holds the index */
-            top[-14] += mode == 2 ? 8 : 4;
+            *position += mode == 2 ? 2 * step : step;
             d.instructions += n;
             observe_activity(&d, desc, ENTRY_PC, false, n);
             assert(!s->paired.pending && s->sum.addresses == pass + 1);
@@ -5244,7 +5271,7 @@ static void check_gather(void *ctx, byte *routine) {
         observe_activity(&d, desc, ENTRY_PC, true, n);
         assert(s->paired.pending == flow);
         slots[RAW_TLS_SECOND_INDEX] = 2097152;
-        top[-14] += 4;
+        *position += step;
         d.instructions += n;
         observe_activity(&d, desc, ENTRY_PC + 1, false, n);
         assert(!s->paired.pc && !s->paired.pending && s->sum.load_delay_x4 == delay);
@@ -5254,7 +5281,7 @@ static void check_gather(void *ctx, byte *routine) {
         assert(!s->paired.pc && !s->paired.pending);
         observe_activity(&d, desc, ENTRY_PC, true, n);
         slots[RAW_TLS_SECOND_INDEX] = 3145728;
-        top[-14] -= 4;
+        *position -= step;
         d.instructions += n;
         observe_activity(&d, desc, ENTRY_PC, false, n);
         assert(s->paired.first == 4096 + 3145728 * 4 && s->sum.load_delay_x4 == delay);

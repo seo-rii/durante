@@ -1737,6 +1737,14 @@ static bool split_reload(instrlist_t *bb) {
   return false;
 }
 
+/* Match an operand whose address registers have their entry values. */
+static unsigned entry_stream(opnd_t op, unsigned bits) {
+  byte origins[16];
+  for (unsigned i = 0; i < 16; ++i)
+    origins[i] = i;
+  return stream_expression(op, origins, bits);
+}
+
 /* A split read/modify/write can leave its address in registers
  * even when the load uses a computed temporary. Preserve an exact
  * match only. The sampler must wait for the block to finish before
@@ -1773,10 +1781,7 @@ static uint32_t update_stream(instrlist_t *bb, instr_t *writer) {
         if (gpr_bit(instr_get_dst(in, i)) & bits)
           return 0;
   }
-  byte origins[16];
-  for (unsigned i = 0; i < 16; ++i)
-    origins[i] = i;
-  return stream_expression(dst, origins, bits);
+  return entry_stream(dst, bits);
 }
 
 /* The low byte of a short block's read word holds the number of reads
@@ -2912,6 +2917,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
     return 0;
   instr_t *load = NULL;
   unsigned reads = 0, writes = 0, modified = 0, key = 0, base = 0, derived = 0;
+  unsigned stream_base = 0;
   bool dependent = false;
   uint32_t address = 0;
   const unsigned stack = activity_reg_bit(DR_REG_RSP);
@@ -2921,7 +2927,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
     unsigned changed = 0;
     for (int i = 0; i < instr_num_dsts(in); ++i)
       changed |= gpr_bit(instr_get_dst(in, i));
-    if (changed & (base | stack))
+    if (changed & (stream_base | base | stack))
       return 0;
     unsigned result = 0;
     int op = instr_get_opcode(in);
@@ -2934,11 +2940,17 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
         return 0;
       reg_id_t reg = opnd_get_base(src);
       if (!reads++) {
-        unsigned value = (reg - DR_REG_RAX) ^ STREAM_NULL;
-        if (opnd_get_size(src) != OPSZ_4 || opnd_get_index(src) != DR_REG_NULL ||
-            (bits & (modified | changed)) || activity_address(src) != (desc & ACT_ADDRESS_MASK) ||
-            (word >> 8) != (reg < DR_REG_RSP ? value : value << 5))
+        if (opnd_get_size(src) != OPSZ_4 || (bits & (modified | changed)) ||
+            activity_address(src) != (desc & ACT_ADDRESS_MASK) || (word >> 8) != entry_stream(src, bits))
           return 0;
+        /* A fixed base plus an element index can advance by the same
+         * four bytes as a moving pointer. Check the actual step at
+         * the successor in either case. */
+        if (opnd_get_index(src) != DR_REG_NULL) {
+          if (opnd_get_scale(src) != 4 || opnd_get_index(src) == reg)
+            return 0;
+          stream_base = activity_reg_bit(reg);
+        }
         key = changed;
         modified |= changed;
         continue;
