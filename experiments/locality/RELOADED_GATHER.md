@@ -78,3 +78,60 @@ late input on both rounds, with no new stable errors on either grid.
 Report timing error and CPU cost separately. Retain null results
 and regressions. A correction at several limits for one input counts
 as evidence from one input. Keep the default judge unchanged.
+
+## Independent results
+
+**The reload change did not alter any deadline decision.** Both
+direct clients placed each of the four estimates on the same side
+of every limit for every input, including those with mixed native
+votes. Every unanimous error missed a timeout.
+
+| Decision | Settled | Mixed | Installed errors | Guarded errors | With reloads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original input and limit | 483 | 29 | 18 | 16 | 16 |
+| Original submission and limit | 60 | 4 | 6 | 5 | 5 |
+| Intermediate input and limit | 239 | 17 | 28 | 24 | 24 |
+| Intermediate submission and limit | 32 | 0 | 22 | 19 | 19 |
+
+Both direct clients corrected the installed worker at 20, 24, 28
+and 32 ms on `batchjoin/gcc-direct`. Its largest uniform input
+was a confirmed timeout at all four limits. Across the original
+and repeated recordings its mean native times were 50.063 and
+52.681 ms. The installed estimate averaged 16.207 ms. The guarded
+and reload estimates averaged 54.371 and 54.450 ms. These gains
+were already present before the reload change.
+
+The direct clients had median errors of 1.24× and worst errors of
+3.06× against the original native round. Both underestimated the
+largest global input to `bucketpairs/rust-direct` at about 16.58 ms,
+compared with native means of 50.758 and 47.729 ms.
+
+A linear scan of the eight registered binaries decoded 1,588,220
+instructions in their text sections. Checking short conditional
+back edges found no three-block match. A linear scan can miss
+other block boundaries. These programs provide no independent
+evidence for the new path.
+
+Measured CPU time rose from 23.800 to 23.942 seconds, +0.65% on
+CPU 4 and +0.54% on CPU 6. Only 16 of 64 cases were faster with
+reload tracking. Neither the accuracy nor the cost result warrants
+changing the default judge.
+
+## Replay
+
+The [guarded](https://github.com/seo-rii/durante/commit/1081e0d7bd7aaef159a5e69883b55428264afad3)
+and [reload](https://github.com/seo-rii/durante/commit/5f3992c24b0a7f6edaeb78e6b306d46de846f648)
+libraries have fixed identities in the direct schedule. Run these
+commands from the repository root with NumPy installed.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m experiments.locality.trial_links_worker --join-pairs
+python3 -B -m experiments.locality.trial_reload_results ids-steps
+python3 -B -m experiments.locality.trial_reload_results join-pairs
+python3 -B -m unittest experiments.locality.test_trial_checked_pairs experiments.locality.test_trial_checked_results
+```
+
+Each group verifies 10,240 distinct worker responses across the
+two native grids and the installed library. Each direct comparison
+includes 512 metered launches and 1,024 native cost controls.
