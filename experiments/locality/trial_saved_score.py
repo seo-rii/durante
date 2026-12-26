@@ -1,4 +1,5 @@
-"""Score the saved-register client without changing any prices or revisiting the calibration."""
+"""Compare one frozen pair on the original 75 problems without changing prices or deadlines."""
+import argparse
 from collections import Counter
 import json
 from random import Random
@@ -46,9 +47,12 @@ def summarize(names, data):
                 submission_bounds=bounds, submission_bands={arm: grid.bands(rows, arm) for arm in comparison.CLIENTS})
 
 
-def score():
-    groups, data, direct = history.collect(model.read_model(), source=study, schedules=grid.EXTENDED)
-    report = history.report(groups, data, direct, study)
+def score(*, source=study):
+    groups, data, direct = history.collect(model.read_model(), source=source, schedules=grid.EXTENDED)
+    require(direct.keys() == study.PANELS.keys() and
+            all(item["clients"] == source.CLIENTS and item["registration"] == study.PANELS[key].registration
+                for key, item in direct.items()), "different historical comparison")
+    report = history.report(groups, data, direct, source)
     cost = cost_by_problem(data["times"])
     require(all(cost[k] == report["direct_cost"][k] for k in ("cases", "ratio")), "different direct totals")
     all_names = set(data["targets"])
@@ -73,11 +77,31 @@ def score():
             subset = {n for n in names if n.startswith(problem + "/")}
             problems[problem] = updates.summarize(subset, **data)
 
-    return dict(**report, checks=study.registrations(), direct_stability=cost, earlier=summarize(old, data),
-                development=summarize(development, data), transfer=summarize(fresh, data),
-                overall=summarize(all_names, data), problems=problems, repeats=repeats, timeout_inputs=inputs,
-                recheck=compute.recheck(old, data))
+    result = dict(**report, checks=study.registrations(), direct_stability=cost, earlier=summarize(old, data),
+                  overall=summarize(all_names, data), problems=problems, repeats=repeats, timeout_inputs=inputs,
+                  recheck=compute.recheck(old, data))
+    if source is study:
+        result.update(development=summarize(development, data), transfer=summarize(fresh, data))
+    else:
+        # Later experiments used these problems when choosing the client.
+        result["development_only"] = True
+    return result
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(), allow_nan=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    clients = parser.add_mutually_exclusive_group()
+    clients.add_argument("--tested", action="store_true", help="compare the paired reads ending in a zero test")
+    clients.add_argument("--gather", action="store_true", help="compare the indirect lookup feeding a store")
+    clients.add_argument("--indexed-baseline", action="store_true",
+                         help="compare the installed library and all changes through scaled index sampling")
+    args = parser.parse_args()
+    if args.tested:
+        from . import trial_tested_pairs as selected
+    elif args.gather:
+        from . import trial_gather_pairs as selected
+    elif args.indexed_baseline:
+        from . import trial_indexed_baseline as selected
+    else:
+        selected = study
+    print(json.dumps(score(source=selected), allow_nan=False, indent=2))

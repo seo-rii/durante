@@ -8,6 +8,16 @@ from collect import Invalid
 
 
 class ProblemCosts(TestCase):
+    def test_history_requires_the_same_nine_schedules_and_client_pair(self):
+        source = study.study
+        panels = {k: dict(clients=source.CLIENTS, registration=p.registration)
+                  for k, p in source.PANELS.items()}
+        for wrong in ({"extra": panels["paired"]}, {"paired": dict(panels["paired"], clients={})},
+                      {"paired": panels["reuse"]}):
+            with patch.object(study.history, "collect", return_value=({}, {}, panels | wrong)), \
+                 self.assertRaisesRegex(Invalid, "different historical comparison"):
+                study.score()
+
     def test_keep_all_builds_of_a_problem_in_each_draw(self):
         times = dict(base={"p/gcc": 1, "p/rust": 9, "q/gcc": 10}, plus={"p/rust": 1, "p/gcc": 4, "q/gcc": 15})
         self.assertEqual(study.cost_by_problem(times), dict(
