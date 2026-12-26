@@ -5,7 +5,7 @@ import json
 
 from . import (default_model as model, revision, trial_candidate as candidate,
                trial_deadline_conflicts as conflicts, trial_entry, trial_judge_grid as grid,
-               trial_installed, trial_limits, trial_links_grid, trial_package as package,
+               trial_installed, trial_limits, trial_links_grid, trial_owner_span, trial_package as package,
                trial_routing_sum, trial_submissions, trial_v15r1 as original)
 from .device_votes import AC, TLE
 from collect import require
@@ -16,6 +16,7 @@ SCHEDULES = {
     original.REUSE: original.REUSE_SET,
     trial_links_grid.GROUPS: trial_links_grid.BATCH,
     trial_routing_sum.GROUPS: trial_routing_sum.BATCH,
+    trial_owner_span.GROUPS: trial_owner_span.BATCH,
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {

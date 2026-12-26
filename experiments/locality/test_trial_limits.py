@@ -57,13 +57,14 @@ source "$@"
                                  (73, ["durante_v15r1", "v15r1", f"v15r1-{name}", "trial_v15r1", capture,
                                        "--cpu", "2", "--group", name]))
         for name in ("reuse", "reuse-native", "links-grid", "links-grid-native",
-                     "routing-sum", "routing-sum-native"):
+                     "routing-sum", "routing-sum-native", "owner-span", "owner-span-native"):
             capture = "--capture-fixed" if name.endswith("-native") else "--capture-alternating"
             self.assertEqual(dispatch(f"--ready-{name}"),
                              (73, ["durante_v15r1", "ready", f"ready-{name}", "trial_ready", capture,
                                    "--cpu", "2", "--group", name]))
         for name, family, checker in (
                 ("ready-windows", "ready", "trial_ready_windows"),
+                ("ready-owner-windows", "ready", "trial_owner_windows"),
                 ("window-limits", "v15r1", "trial_window_replay"),
                 ("grid-recheck", "v15r1", "trial_grid_recheck"),
                 ("report-recheck", "v15r1", "trial_report_recheck")):
@@ -80,7 +81,8 @@ source "$@"
                        "--density-huge", "--trial-installed-unknown", "--trial-installed-", "--unknown-limits",
                        "--trial-limits-extra", "--device-limits-bad", "--ready", "--ready-native",
                        "--ready-original", "--ready-reuse-extra", "--v15r1-links-grid", "--ready-links-grid-extra",
-                       "--ready-windows-native", "--ready-windows-extra", "--v15r1-ready-windows"):
+                       "--ready-windows-native", "--ready-windows-extra", "--v15r1-ready-windows",
+                       "--ready-owner-windows-native", "--v15r1-owner-span", "--ready-owner-span-extra"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),
                          (73, ["device-limits", "device_limits", "--capture-fixed", "--cpu", "2", "--long"]))
