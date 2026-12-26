@@ -28,10 +28,12 @@ def read_repeat(cpu, *, registration=study):
     return trial_counters.pinned(f"{name}-repeat-cpu{cpu}.json.gz", REPEATS[registration][cpu])
 
 
-def acquire(frozen, *, registration=study):
+def acquire(frozen, *, registration=study, seen=None):
     """Verify all six archives, sharing the duplicate check across both rounds and all CPUs."""
     require(registration in REPEATS, "unregistered repeat schedule")
-    seen = set()
+    if seen is None:
+        seen = set()
+    start = len(seen)
     groups, sources, reports = worker.recording(frozen, seen, ready=True, pair=registration.GROUPS)
     native = []
     sources["repeat"] = Counter()
@@ -42,12 +44,13 @@ def acquire(frozen, *, registration=study):
         sources["repeat"].update(worker.native_sources(data))
     second = repeat.references(registration.BATCH, native)
     launches = sum(sum(sources[k].values()) for k in ("native", "repeat"))
-    require(len(seen) == launches + len(reports) and launches == 12 * len(second[0]),
+    count = len(seen) - start
+    require(count == launches + len(reports) and launches == 12 * len(second[0]),
             "incomplete worker recordings")
     meta = dict(authority="diagnostic_only", trusted_verdict_eligible=False, server=worker.SERVER,
                 installed=model.R1_CLIENT, model_sha256=model.FROZEN_SHA256, clock=worker_clock.WORKER._asdict(),
                 requests=registration.BATCH.registration, worker_cpus=trial_candidate.WORKER_CPUS,
-                sources=sources, native_launches=launches, worker_receipts=len(reports), unique_streams=len(seen))
+                sources=sources, native_launches=launches, worker_receipts=len(reports), unique_streams=count)
     return groups, second, reports, meta
 
 

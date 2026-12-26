@@ -7,13 +7,13 @@ from . import (default_model as model, trial_gather_pairs, trial_links_grid as s
 from collect import require
 
 
-def collect(*, source=clients, registration=study):
+def collect(*, source=clients, registration=study, seen=None):
     """Compare direct runs with both native recordings from a single server."""
     key = registration.GROUPS[1]
     require(key in source.PANELS and source.PANELS[key].registration == registration.DIRECT,
             "different worker study")
     frozen = model.read_model()
-    groups, second, _, meta = worker.acquire(frozen, registration=registration)
+    groups, second, _, meta = worker.acquire(frozen, registration=registration, seen=seen)
     require(groups.keys() == {key} and meta["requests"] == registration.BATCH.registration,
             "different worker study")
     sets, data, direct = updates.collect(key, groups, frozen, source=source)
