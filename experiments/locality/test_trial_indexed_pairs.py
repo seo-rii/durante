@@ -1,8 +1,9 @@
 """Keep the two development schedules separate from the two new problems."""
 from dataclasses import replace
 from unittest import TestCase
+from unittest.mock import patch
 
-from . import default_model as model, trial_entry as entry, trial_indexed_pairs as study
+from . import default_model as model, revision, trial_entry as entry, trial_indexed_pairs as study
 from collect import Invalid
 
 
@@ -40,3 +41,21 @@ class IndexedSchedules(TestCase):
                 self.assertEqual(first, (*native, a, b, b, a, *native))
                 self.assertEqual(second, (*native, b, a, a, b, *native))
         self.assertEqual(len(names), 192)
+
+    def test_pin_each_client_schedule_and_metered_result(self):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        frozen = model.read_model()
+        for key, panel in study.PANELS.items():
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                rows, ordered = entry.checked_run(data, cpu, study.cases(key), frozen, panel)
+                self.assertEqual((len(rows), len(ordered)), (64, 256))
+                self.assertEqual(len(data["rows"]), 768)
+        for key, cpu in (("reuse", 0), ("owner-span", 1), ("links-grid", False), ("routing-sum", 2.0)):
+            with self.assertRaises(Invalid):
+                study.read(key, cpu)
+        second = study.read("owner-span", 2)
+        with patch.object(revision, "read", return_value=second):
+            for key, cpu in (("owner-span", 0), ("routing-sum", 2)):
+                with self.assertRaisesRegex(Invalid, "archive"):
+                    study.read(key, cpu)
