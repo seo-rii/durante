@@ -60,6 +60,13 @@ A [diagnostic on paired reads](TESTED_READS.md#results) then
 corrected two submissions but only one of those corrections
 identified a confirmed late input.
 
+On [neighbor deletion and square counting](TESTED_PAIRS.md#independent-results),
+the two-load client and its predecessor both missed the same four
+submission timeouts as the installed client among 61 settled limits.
+The estimate for deleting a million points in random order was
+as much as 3.26× too low. The two problems used the target-ready
+server and stay outside the original 75-problem totals.
+
 On the [target-ready worker build](TARGET_READY.md), all four
 installed predictions stayed on the same side of every submission
 limit for those two problems. Four native verdicts became mixed.
