@@ -334,21 +334,37 @@ value with a register bound and branch forward on an unsigned
 out-of-range index. The second load must use the first result as
 its index. The last block must use the second result to index a
 single 32-bit store, advance the input cursor and branch back to
-the first block. Require distinct fixed input and lookup bases,
+the first block. Require distinct, stable input and lookup bases,
 four-byte scales, no displacement and no competing auxiliary data.
 
 Use the spare auxiliary word to identify a checked read or store
 (high byte 0x7d or 0x7e). Match the two actual fallthrough edges
 and the taken back edge from separate regular samples. At the back
-edge require the input base to be unchanged and the cursor to have
-advanced by one. The first fallthrough and the step must both have
-been seen within eight regular samples of the second fallthrough.
-These observations can come from different iterations. They are
-evidence for a recurring path, not a trace of every iteration.
+edge require the cursor to have advanced by one. The first fallthrough
+and the step must both have been seen within eight regular samples
+of the second fallthrough. These observations can come from different
+iterations, so a change between samples can go undetected.
 
-Only the second load can incur the lookup wait. Use its sampled
-entry address, since that instruction can overwrite the index.
-Apply the same distance, line and page checks as for a single-block
+There are two ways to recover the address. Both guards must use the
+same form.
+
+* If both bases are live at block entry, require the base registers
+  to survive the loop body. Compare the input base across the back
+  edge and use the sampled entry address of the second load.
+* Both guards may instead begin by loading their respective 64-bit
+  bases from fixed stack slots. Bit 10 of the checked read identifies
+  this form. Bits 11–14 and 15–18 name the base and index registers.
+  Sample the index at entry and recover the base at the successor.
+  When the indexed load overwrites the base, copy that register to
+  the spare second-index TLS slot immediately before the load.
+  Compare input bases only at sampled first fallthroughs and table
+  bases at sampled lookups. Reject equal base values. A change to
+  either observed base breaks the comparison, even if the same
+  registers are used again.
+
+Keep the existing indirect read and index pressure accounting.
+Only the second indexed load can incur the lookup wait. Apply
+the same distance, line and page checks as for a single-block
 lookup. The sampled addresses stay in thread-local state. There is
 no extra application memory read or successor callback.
 

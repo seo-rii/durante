@@ -94,6 +94,7 @@ typedef struct {
 typedef struct {
   activity_site_t head, lookup, tail;
   uint64_t seen, stepped, value, cursor;
+  uint64_t input_base, table_base;
   uint32_t pending, desc;
 } checked_gather_t;
 

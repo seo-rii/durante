@@ -5265,9 +5265,26 @@ SCALAR static inline unsigned key_span(uint32_t marker) {
   return (marker >> 4) & 63;
 }
 
+SCALAR static inline bool checked_reload(uint32_t marker) {
+  return (marker & (CHECKED_KIND | CHECKED_RELOAD)) == (CHECKED_KEY | CHECKED_RELOAD);
+}
+
+SCALAR static inline unsigned checked_index(uint32_t desc, uint32_t marker) {
+  return checked_reload(marker) ? (marker >> CHECKED_INDEX) & 15 : (desc >> ACT_INDEX) & 15;
+}
+
+/* The stack load has executed by the time the successor is observed.
+ * Read the saved register only if the indexed load overwrote it. */
+SCALAR static inline uint64_t reloaded_base(thread_data_t *d, uint32_t marker) {
+  unsigned reg = (marker >> CHECKED_BASE) & 15;
+  if (reg == (marker & 15))
+    return ((const reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX];
+  return sampled_reg(d, reg);
+}
+
 /* A sampled store must jump back to the first load. Its single address
- * uses the second load's result. The store block advances the input
- * cursor without changing either array base. */
+ * uses the second load's result. A reloaded register can be scratch
+ * between iterations. Its value is checked at the load instead. */
 SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t desc,
                                 uint32_t marker, uint32_t word) {
   if (!g->head.pc || (marker & CHECKED_KIND) != CHECKED_STORE ||
@@ -5277,8 +5294,9 @@ SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t d
       ((desc >> ACT_INDEX) & 15) != (g->lookup.word & 15))
     return false;
   unsigned base = (desc >> ACT_BASE) & 15;
-  unsigned cursor = (g->head.desc >> ACT_INDEX) & 15;
-  unsigned fixed = (1u << ((g->head.desc >> ACT_BASE) & 15)) |
+  unsigned cursor = checked_index(g->head.desc, g->head.word);
+  unsigned fixed = checked_reload(g->head.word) ? 0 :
+                   (1u << ((g->head.desc >> ACT_BASE) & 15)) |
                    (1u << ((g->lookup.desc >> ACT_BASE) & 15));
   return (marker & (fixed | (1u << cursor))) == (1u << cursor) &&
          base != cursor && base != (g->head.word & 15);
@@ -5294,7 +5312,7 @@ SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t de
     if (s->sum.blocks - g->seen > 8 || !checked_tail(g, pc, desc, marker, word))
       return;
     g->value = sampled_reg(d, (g->head.desc >> ACT_BASE) & 15);
-    g->cursor = sampled_reg(d, (g->head.desc >> ACT_INDEX) & 15);
+    g->cursor = sampled_reg(d, checked_index(g->head.desc, g->head.word));
   }
   g->desc = desc;
   g->pending = marker;
@@ -5302,7 +5320,8 @@ SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t de
 
 /* These are separate sampled edges, never a request to trace more
  * instructions. Only a regular sample of the second load owns a delay.
- * The value saved on entry is the address before a possible overwrite. */
+ * Save the address at entry, or just the index when the block loads
+ * the base. In both cases the load can overwrite the index. */
 SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
   checked_gather_t *g = &s->checked_gather;
@@ -5310,22 +5329,33 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
   g->pending = 0;
   if ((prev & CHECKED_KIND) == CHECKED_STORE) {
     if (matching_site(&g->head, pc, desc, next) &&
-        g->value == sampled_reg(d, (desc >> ACT_BASE) & 15) &&
-        sampled_reg(d, (desc >> ACT_INDEX) & 15) - g->cursor == 1) {
+        (checked_reload(next) || g->value == sampled_reg(d, (desc >> ACT_BASE) & 15)) &&
+        sampled_reg(d, checked_index(desc, next)) - g->cursor == 1) {
       g->tail = (activity_site_t){last, g->desc, prev};
       g->stepped = s->sum.blocks;
       return;
     }
   } else if ((ptr_uint_t)pc - (ptr_uint_t)last == key_span(prev)) {
-    if ((next & CHECKED_KIND) == CHECKED_KEY && ((desc >> ACT_INDEX) & 15) == (prev & 15)) {
-      unsigned base = (g->desc >> ACT_BASE) & 15, cursor = (g->desc >> ACT_INDEX) & 15;
-      unsigned table = (desc >> ACT_BASE) & 15;
+    if ((next & CHECKED_KIND) == CHECKED_KEY && checked_reload(prev) == checked_reload(next) &&
+        checked_index(desc, next) == (prev & 15)) {
+      bool reload = checked_reload(prev);
+      unsigned base = reload ? (prev >> CHECKED_BASE) & 15 : (g->desc >> ACT_BASE) & 15;
+      unsigned table = reload ? (next >> CHECKED_BASE) & 15 : (desc >> ACT_BASE) & 15;
+      unsigned cursor = checked_index(g->desc, prev);
       unsigned fixed = (1u << base) | (1u << cursor) | (1u << table);
+      if (reload)
+        fixed = 1u << cursor;
       if (table != cursor && table != base &&
           !(fixed & ((1u << (prev & 15)) | (1u << (next & 15))))) {
+        uint64_t input = reload ? reloaded_base(d, prev) : 0;
         if (!matching_site(&g->head, last, g->desc, prev) ||
-            !matching_site(&g->lookup, pc, desc, next) || s->sum.blocks - g->seen > 8)
+            !matching_site(&g->lookup, pc, desc, next) || s->sum.blocks - g->seen > 8 ||
+            (reload && input != g->input_base)) {
           g->tail.pc = NULL;
+          if (reload && (s->paired.previous & CHECKED_KIND) == CHECKED_KEY)
+            s->paired.pc = NULL;
+        }
+        g->input_base = input;
         g->head = (activity_site_t){last, g->desc, prev};
         g->lookup = (activity_site_t){pc, desc, next};
         g->seen = s->sum.blocks;
@@ -5334,6 +5364,15 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
     } else if (matching_site(&g->lookup, last, g->desc, prev) && s->sum.blocks - g->seen <= 8 &&
                checked_tail(g, pc, desc, next, boundary_entry(d) >> 32)) {
       if (matching_site(&g->tail, pc, desc, next) && s->sum.blocks - g->stepped <= 8) {
+        if (checked_reload(prev)) {
+          uint64_t table = reloaded_base(d, prev);
+          if (table == g->input_base || table != g->table_base)
+            s->paired.pc = NULL;
+          if (table == g->input_base)
+            return;
+          g->table_base = table;
+          g->value = table + (g->value << 2);
+        }
         s->paired.count = g->desc & 255;
         s->paired.missing = false;
         finish_paired_update(d, last, pc, CHECKED_KEY | (g->desc >> ACT_BASE));
@@ -6219,6 +6258,11 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     }
   }
   if (no_address) {
+    if (s->pending && entry_desc == desc && desc == CHECKED_RELOAD_DESC && d->raw_tls_base) {
+      uint32_t marker = fp_boundary(d);
+      if (checked_reload(marker))
+        start_checked_gather(d, pc, desc, marker, input, sampled_reg(d, checked_index(desc, marker)));
+    }
     if (entry_desc != desc) {
       uint64_t base_value = sampled_reg(d, (entry_desc >> ACT_BASE) & 15);
       uint32_t low = (uint32_t)sampled_reg(d, (entry_desc >> ACT_INDEX) & 15);
@@ -8148,8 +8192,19 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
     }
   }
-  if (!auxiliary && !element)
+  if (!auxiliary && !element && !save) {
     auxiliary = checked_gather_flow(ctx, bb, first_pc, desc, loads);
+    if (checked_reload(auxiliary)) {
+      /* Save the address component after the reload and before a
+       * destructive load. No other flow owns this slot here. */
+      unsigned reg = (auxiliary >> CHECKED_BASE) & 15;
+      if (reg == (auxiliary & 15)) {
+        instr_t *load = instr_get_next(instrlist_first(bb));
+        instrlist_meta_preinsert(bb, load, INSTR_CREATE_mov_st(
+            ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(DR_REG_RAX + reg)));
+      }
+    }
+  }
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};

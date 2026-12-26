@@ -2606,20 +2606,43 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
  * a store. Only describe the individual blocks here. Match actual
  * successors and the induction step before charging a sampled load. */
 enum {
-  CHECKED_KEY = 0x7d000000u, CHECKED_STORE = 0x7e000000u, CHECKED_KIND = 0xff000000u
+  CHECKED_KEY = 0x7d000000u, CHECKED_STORE = 0x7e000000u, CHECKED_KIND = 0xff000000u,
+  /* Bits 0..9 already name the result and span. A base reloaded
+   * from the stack is absent from the entry address descriptor. */
+  CHECKED_RELOAD = 1u << 10, CHECKED_BASE = 11, CHECKED_INDEX = 15,
+  CHECKED_RELOAD_DESC = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (1u << ACT_INDIRECT) | 4
 };
 
 static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
                                     uint32_t word) {
   uint32_t kind = word & ~ACT_ADDRESS_MASK;
-  if (kind != (ACT_TARGET | 1u) && kind != ACT_TARGET_STORE)
+  bool reload = desc == CHECKED_RELOAD_DESC && (word & ACT_FIRST_STREAM) &&
+                (word & ~ACT_FIRST_STREAM) == 2;
+  if (!reload && kind != (ACT_TARGET | 1u) && kind != ACT_TARGET_STORE)
     return 0;
   unsigned n = desc & 255;
-  if (!pc || n < 3 || n >= ACT_BRANCH_WINDOW ||
-      (desc & ~(ACT_ADDRESS_MASK | 255u)) != (ACT_TAG | ACT_BRANCH) ||
-      ((desc >> ACT_SCALE) & 3) != 2)
+  instr_t *load = instrlist_first(bb);
+  if (!pc || !load || n < 3 || n >= ACT_BRANCH_WINDOW || instr_get_app_pc(load) != pc)
     return 0;
-  unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
+  uint32_t address = desc & ACT_ADDRESS_MASK;
+  if (reload) {
+    instr_t *prefix = load;
+    load = instr_get_next(prefix);
+    if (!instr_is_app(prefix) || instr_get_opcode(prefix) != OP_mov_ld ||
+        instr_num_srcs(prefix) != 1 || instr_num_dsts(prefix) != 1 ||
+        instr_get_prefix_flag(prefix, PREFIX_LOCK) || !fixed_stack_reload(instr_get_src(prefix, 0)) ||
+        !load || !instr_is_app(load) || instr_get_opcode(load) != OP_mov_ld || instr_num_srcs(load) != 1)
+      return 0;
+    opnd_t reg = instr_get_dst(prefix, 0), src = instr_get_src(load, 0);
+    if (!address_bits(src) || !gpr_bit(reg) || opnd_get_size(reg) != OPSZ_8 ||
+        opnd_get_reg(reg) != opnd_get_base(src))
+      return 0;
+    address = activity_address(src);
+  } else if ((desc & ~(ACT_ADDRESS_MASK | 255u)) != (ACT_TAG | ACT_BRANCH))
+    return 0;
+  if (((address >> ACT_SCALE) & 3) != 2)
+    return 0;
+  unsigned base = (address >> ACT_BASE) & 15, index = (address >> ACT_INDEX) & 15;
   if (base == STREAM_NULL || index == STREAM_NULL || base == index)
     return 0;
   instr_t *last = instrlist_last(bb);
@@ -2627,12 +2650,12 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
       !opnd_is_pc(instr_get_target(last)))
     return 0;
   ptr_uint_t target = (ptr_uint_t)opnd_get_pc(instr_get_target(last));
-  if (target - (ptr_uint_t)pc + ACT_TARGET_BIAS != (word & ACT_ADDRESS_MASK) >> ACT_BASE)
+  if (!reload && target - (ptr_uint_t)pc + ACT_TARGET_BIAS != (word & ACT_ADDRESS_MASK) >> ACT_BASE)
     return 0;
   if (kind != ACT_TARGET_STORE) {
-    if (n != 3 || !instr_get_app_pc(last))
+    if (n != (reload ? 4u : 3u) || !instr_get_app_pc(last))
       return 0;
-    instr_t *load = instrlist_first(bb), *cmp = instr_get_prev(last);
+    instr_t *cmp = instr_get_prev(last);
     if (!load || !cmp || !instr_is_app(load) || !instr_is_app(cmp) || instr_get_next(load) != cmp ||
         instr_get_opcode(load) != OP_mov_ld || instr_num_srcs(load) != 1 ||
         instr_num_dsts(load) != 1 || instr_get_prefix_flag(load, PREFIX_LOCK) ||
@@ -2642,7 +2665,7 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
     unsigned key = gpr_bit(dst);
     if (!key || key == (1u << STREAM_NULL) || opnd_get_size(dst) != OPSZ_4 ||
         !address_bits(src) || opnd_get_size(src) != OPSZ_4 || opnd_get_disp(src) ||
-        activity_address(src) != (desc & ACT_ADDRESS_MASK) || key == (1u << base))
+        activity_address(src) != address || (!reload && key == (1u << base)))
       return 0;
     int op = instr_get_opcode(last);
     bool below = op == OP_jbe || op == OP_jbe_short;
@@ -2653,9 +2676,10 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
         opnd_get_size(value) != OPSZ_8 || opnd_get_size(limit) != OPSZ_8)
       return 0;
     ptr_uint_t span = (ptr_uint_t)instr_get_app_pc(last) - (ptr_uint_t)pc + instr_length(ctx, last);
-    if (!span || span > 45 || target <= (ptr_uint_t)pc + span)
+    if (!span || span > 15 * n || target <= (ptr_uint_t)pc + span)
       return 0;
-    return CHECKED_KEY | ((uint32_t)span << 4) |
+    uint32_t source = reload ? CHECKED_RELOAD | (base << CHECKED_BASE) | (index << CHECKED_INDEX) : 0;
+    return CHECKED_KEY | source | ((uint32_t)span << 4) |
            address_reg(reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8));
   }
   if (target >= (ptr_uint_t)pc)

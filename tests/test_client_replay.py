@@ -10598,6 +10598,115 @@ static void check_guarded_gather(void *ctx, byte *routine) {
     }
 }
 
+/* Replay the three independently sampled edges. The lookup index is
+ * live at entry, but its stack-sourced base is only available on exit. */
+static void check_reloaded_edges(byte *routine, checked_block_t first, checked_block_t second,
+                                 checked_block_t last) {
+    /* Three cold steps of four MiB, then the same line, another line
+     * on a known page and a return to the first line. */
+    const reg_t keys[] = {0, 1048576, 2097152, 3145728, 3145731, 128, 0};
+    activity_counts_t ordinary[sizeof(keys) / sizeof(*keys)] = {0};
+    enum { UNMARKED, COMPLETE, STALE, SKIP, MIXED, ALIAS, CHANGED_INPUT, CHANGED_TABLE, WRONG_STORE };
+    for (int mode = UNMARKED; mode <= WRONG_STORE; ++mode) {
+        checked_block_t head = first, read = second, tail = last;
+        if (mode == UNMARKED) head.marker = read.marker = tail.marker = 0;
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .instructions = 32, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        const reg_t input = 0x10000000, table = mode == ALIAS ? input : 0x30000000;
+        memset(top - 16, 0, 16 * sizeof(*top));
+        top[-5] = 16;          /* RSI */
+        top[-6] = 33;          /* RDI */
+        top[-15] = 0x50000000; /* R14 */
+        checked_block_t next = read;
+        if (mode == MIXED) next.marker ^= CHECKED_RELOAD;
+        checked_entry(&d, head, true);
+        slots[RAW_TLS_SECOND_INDEX] = input;
+        top[-6] = 5;
+        checked_entry(&d, next, false);
+        checked_entry(&d, tail, true);
+        top[-5] += mode == SKIP ? 2 : 1;
+        top[-14] = top[-5];    /* The tail can reuse R13. */
+        checked_entry(&d, head, false);
+        if (mode == STALE) d.activity.sum.blocks += 9;
+
+        unsigned samples = mode <= COMPLETE ? sizeof(keys) / sizeof(*keys) : 2;
+        for (unsigned i = 0; i < samples; ++i) {
+            if (i == 1 && (mode <= COMPLETE || mode == CHANGED_INPUT)) {
+                checked_entry(&d, head, true);
+                slots[RAW_TLS_SECOND_INDEX] = input + (mode == CHANGED_INPUT ? 4096 : 0);
+                top[-6] = 17;
+                checked_entry(&d, read, false);
+            }
+            top[-6] = keys[i];
+            top[-14] = 17 + i;
+            checked_entry(&d, read, true);
+            top[-14] = table + (mode == CHANGED_TABLE && i ? 4096 : 0);
+            top[-6] = 33;
+            checked_block_t after = tail;
+            if (mode == WRONG_STORE) after.desc ^= 1u << ACT_INDEX;
+            checked_entry(&d, after, false);
+            unsigned waits = mode == COMPLETE ? (i < 3 ? i : 3) : 0;
+            assert(d.activity.sum.load_delay_x4 == waits * load_charge(128, 4));
+            if (mode == UNMARKED) {
+                ordinary[i] = d.activity.sum;
+                assert(ordinary[i].indirect == i + 2 + (i != 0));
+                if (i == 3)
+                    assert(ordinary[i].pressure_x128 - ordinary[i - 1].pressure_x128 == PRESSURE_LIMIT);
+            } else if (mode == COMPLETE) {
+                assert(d.activity.paired.pc == read.pc);
+                assert(d.activity.paired.first == table + 4 * keys[i]);
+                activity_counts_t counted = d.activity.sum;
+                counted.load_delay_x4 = 0;
+                assert(!memcmp(&counted, &ordinary[i], sizeof(counted)));
+            }
+        }
+    }
+}
+
+/* Both guards reload a pointer from the stack. The first indexed load
+ * overwrites that pointer, while the second leaves R13 live. */
+static void check_reloaded_gather(void *ctx, byte *routine) {
+    byte code[320] = {
+        0x48,0x8b,0x7c,0x24,0x20, 0x8b,0x3c,0xb7,       /* rdi=[rsp+32]; edi=[rdi+4*rsi] */
+        0x48,0x39,0xf9, 0x0f,0x86,0x26,1,0,0,           /* cmp rcx,rdi; jbe */
+        0x4c,0x8b,0x6c,0x24,0x18, 0x41,0x8b,0x7c,0xbd,0, /* r13=[rsp+24]; edi=[r13+4*rdi] */
+        0x49,0x39,0xfc, 0x0f,0x86,2,1,0,0,              /* cmp r12,rdi; jbe */
+        0x4c,0x8d,0x6e,1, 0xff,0xc6, 0x41,0x89,0x34,0xbe,
+        0x4c,0x89,0xee, 0x4d,0x39,0xea, 0x75,0xca
+    };
+    checked_block_t head = decode_checked_block(ctx, code, code + 17);
+    checked_block_t read = decode_checked_block(ctx, code + 17, code + 36);
+    checked_block_t tail = decode_checked_block(ctx, code + 36, code + 54);
+    assert(head.desc == (ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (1u << ACT_INDIRECT) | 4));
+    assert(read.desc == head.desc && head.word == 0x8d002 && read.word == 0x8f002);
+    uint32_t key = CHECKED_KEY | CHECKED_RELOAD | 7;
+    assert(head.marker == (key | (17u << 4) | (7u << CHECKED_BASE) | (6u << CHECKED_INDEX)));
+    assert(read.marker == (key | (19u << 4) | (13u << CHECKED_BASE) | (7u << CHECKED_INDEX)));
+    assert(tail.marker == (CHECKED_STORE | (1u << 6) | (1u << 13)));
+    unsigned n;
+    instrlist_t *bb = decode_row_block(ctx, code, code + 17, &n);
+    instr_t *first = instrlist_first(bb), *load = instr_get_next(first);
+    insert_flat_live_charge(ctx, bb, first, n, code, entry_flags_dead(bb));
+    instr_t *copy = instr_get_next(first);
+    assert(!instr_is_app(copy) && instr_get_opcode(copy) == OP_mov_st && instr_get_next(copy) == load);
+    assert(is_raw_slot(instr_get_dst(copy, 0), RAW_TLS_SECOND_INDEX));
+    assert(is_reg(instr_get_src(copy, 0), DR_REG_RDI));
+    instrlist_clear_and_destroy(ctx, bb);
+    code[7] = 0xbf; /* base also supplies index */
+    assert(!decode_checked_block(ctx, code, code + 17).marker);
+    code[7] = 0xb7;
+    code[3] = 0x20; /* non-stack reload */
+    assert(!decode_checked_block(ctx, code, code + 17).marker);
+    code[3] = 0x24;
+    code[26] = 4; /* displaced lookup */
+    assert(!decode_checked_block(ctx, code + 17, code + 36).marker);
+    code[26] = 0;
+    check_reloaded_edges(routine, head, read, tail);
+}
+
 static uint32_t decode_feedback(void *ctx, byte *start, byte *end, bool expect_save) {
     unsigned n;
     instrlist_t *bb = decode_row_block(ctx, start, end, &n);
@@ -13836,6 +13945,7 @@ static void check_tls_live_entries(void *ctx) {
     check_row_delay();
     check_band_progress();
     check_guarded_gather(ctx, routine);
+    check_reloaded_gather(ctx, routine);
     check_feedback_shapes(ctx);
     check_feedback_reads(routine);
     check_record_shapes(ctx);
