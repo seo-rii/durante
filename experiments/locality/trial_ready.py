@@ -13,6 +13,14 @@ from collect import require
 
 SERVER = "3ac86fcc2f56422f81d31e40d4ac45f9e287da22a39df605d0fd3755329953f5"
 PINS = {
+    "links-grid-native": {
+        0: "0525db47b98c7cc639edf9fff4e1621b800f192d0fc79cbf4f7655ab9a5ff416",
+        2: "999a07294ed9ac5d7cab7cc7e82ca8ffc6a0fef9106b0ecfa6594f1cfc544de8",
+    },
+    "links-grid": {
+        0: "52c3d848d9e843db332c006b12f41e468e5d8fd684c1d1a304ed324629465e69",
+        2: "1d3e51705a0b25d216ec3c95df1a7c8c362d82d3c6397d421f7b6751aa55a939",
+    },
     "reuse-native": {
         0: "3697ffee6d4dcaa88cf3eaab1bbd566e7d1155f6b59285c41f1c50c83916ebd6",
         2: "b7fab1fcdc3e779eb8fe2c2751e1e7217131f41835e771eb550fb65cf026f5e4",
@@ -51,6 +59,11 @@ def acquire(frozen, seen, *, ready):
     return grid.collect(groups), sources, reports
 
 
+def native_sources(data):
+    return Counter(trial["receipt"]["result"]["cpu_accounting"]["selected_source"]
+                   for row in data["rows"] for trial in row["trials"])
+
+
 def recording(frozen, seen, *, ready, pair):
     """Use one server for both kinds of receipt, sharing only the duplicate check."""
     require(type(ready) is bool and (pair == original.REUSE or ready and pair == trial_links_grid.GROUPS),
@@ -65,8 +78,7 @@ def recording(frozen, seen, *, ready, pair):
             rows = verify(data, group, cpu, seen)
             if group == pair[0]:
                 native.append(data)
-                sources["native"].update(trial["receipt"]["result"]["cpu_accounting"]["selected_source"]
-                                         for row in data["rows"] for trial in row["trials"])
+                sources["native"].update(native_sources(data))
             else:
                 measured[cpu] = rows
                 for row in data["rows"]:

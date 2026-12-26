@@ -57,10 +57,10 @@ def references(batch, captures):
     return votes, controls
 
 
-def evaluate(readings, first, second):
+def evaluate(readings, first, second, *, clients=comparison.CLIENTS, reference="plus"):
     """Test the same input across recordings before combining inputs into submissions."""
     pooled = trial_window_repeat.combine(first, second)
-    require(readings.keys() == set(comparison.CLIENTS)
+    require(readings.keys() == set(clients)
             and all(values.keys() == first[1].keys() for values in readings.values()),
             "different compute inputs")
     builds = defaultdict(list)
@@ -83,7 +83,9 @@ def evaluate(readings, first, second):
             cells = [votes[name, ms] for name in names]
             submissions.append((program, ms, cells, row["peaks_ns"]))
             row[phase] = trial_submissions.reference(cells)
-        reports[phase] = dict(input_limits=comparison.decisions(inputs), submissions=comparison.decisions(submissions))
+        reports[phase] = dict(
+            input_limits=comparison.decisions(inputs, clients=clients, reference=reference),
+            submissions=comparison.decisions(submissions, clients=clients, reference=reference))
     return dict(rows=list(rows.values()), results=reports)
 
 
