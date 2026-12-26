@@ -9,6 +9,14 @@ from collect import Invalid
 
 
 class ReadyWorker(TestCase):
+    def test_only_complete_schedules_for_one_build_are_allowed(self):
+        new = study.trial_links_grid.GROUPS
+        for ready, pair in ((False, new), (True, (original.REUSE[0], new[1])),
+                            (True, (new[0], original.REUSE[1])), (True, new[::-1]),
+                            (True, new[:1]), (1, original.REUSE)):
+            with self.subTest(pair=pair, ready=ready), self.assertRaisesRegex(Invalid, "unregistered build"):
+                study.recording({}, set(), ready=ready, pair=pair)
+
     def test_same_schedules_have_independent_outcomes(self):
         report = study.score()
         self.assertEqual(report["authority"], "diagnostic_only")

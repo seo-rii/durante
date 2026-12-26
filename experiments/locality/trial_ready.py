@@ -47,28 +47,36 @@ def checked(data, group, cpu, seen):
 
 
 def acquire(frozen, seen, *, ready):
+    groups, sources, reports = recording(frozen, seen, ready=ready, pair=original.REUSE)
+    return grid.collect(groups), sources, reports
+
+
+def recording(frozen, seen, *, ready, pair):
     """Use one server for both kinds of receipt, sharing only the duplicate check."""
+    require(type(ready) is bool and (pair == original.REUSE or ready and pair == trial_links_grid.GROUPS),
+            "unregistered build or worker schedules")
+    batch = original.REUSE_SET if pair == original.REUSE else trial_links_grid.BATCH
     load, verify = (read, checked) if ready else (original.read, original.checked)
     native, measured, reports = [], {}, []
     sources = {"native": Counter(), "metered": Counter()}
-    for group in original.REUSE:
+    for group in pair:
         for cpu in candidate.WORKER_CPUS:
             data = load(group, cpu)
             rows = verify(data, group, cpu, seen)
-            if group in original.NATIVE:
+            if group == pair[0]:
                 native.append(data)
                 sources["native"].update(trial["receipt"]["result"]["cpu_accounting"]["selected_source"]
-                                         for pair in data["rows"] for trial in pair["trials"])
+                                         for row in data["rows"] for trial in row["trials"])
             else:
                 measured[cpu] = rows
                 for row in data["rows"]:
                     result = row["result"]
                     sources["metered"][result["cpu_accounting"]["selected_source"]] += 1
                     reports.append(result["work_measurement"])
-    batch = trial_entry.server_group(original.REUSE_SET, native)
-    groups, cost, _ = candidate.project(frozen, {"reuse": batch}, measured)
+    source = trial_entry.server_group(batch, native)
+    groups, cost, _ = candidate.project(frozen, {pair[1]: source}, measured)
     require(cost["receipts"] == len(reports), "unmatched ordinary receipts")
-    return grid.collect(groups), sources, reports
+    return groups, sources, reports
 
 
 def transitions(before, after):

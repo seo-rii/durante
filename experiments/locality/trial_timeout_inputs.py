@@ -64,13 +64,18 @@ def compare(votes, readings):
 
 def recheck(names, data, pair, reader):
     """Compare both native recordings with the same four estimates, then require agreement per input."""
+    second = repeat.repeated(pair=pair, reader=reader)
+    return compare_repeat(names, data, worker.TRANSFERS[pair[1]], second)
+
+
+def compare_repeat(names, data, batch, second):
+    """Compare against a verified repeat without assuming which server provided it."""
     first = ({item: cell for item, cell in data["votes"].items() if item[0] in names},
              {n: data["native"][n] for n in names})
-    second = repeat.repeated(pair=pair, reader=reader)
     estimates = {arm: {n: by_name[n] for n in names} for arm, by_name in data["readings"].items()}
     outcomes = repeat.evaluate(estimates, first, second)
     inputs = {phase: compare(votes, estimates) for phase, (votes, _) in
               (("original", first), ("repeat", second), ("pooled", trial_window_repeat.combine(first, second)))}
-    report = dict(native_launches=12 * len(first[0]), requests=worker.TRANSFERS[pair[1]].registration,
+    report = dict(native_launches=12 * len(first[0]), requests=batch.registration,
                   control_change=windows.drift(first[1].keys(), first[1], second[1]), **outcomes)
     return report, inputs

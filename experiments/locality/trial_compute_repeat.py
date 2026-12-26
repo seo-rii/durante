@@ -45,7 +45,12 @@ def repeated(*, pair=worker.COMPUTE, reader=None):
         data = (read if reader is None else reader)(cpu)
         worker.checked(data, native, cpu, seen)
         captures.append(data)
-    group = trial_entry.server_group(worker.TRANSFERS[native], captures)
+    return references(worker.TRANSFERS[native], captures)
+
+
+def references(batch, captures):
+    """Use a verified native repeat from one server and drop the two timing baselines."""
+    group = trial_entry.server_group(batch, captures)
     votes = {(group["specs"][i]["case"], ms): cell for (i, ms), cell in group["cells"].items()}
     controls = {p + "/" + label: [t for runs in pair for t in runs[1:]]
                 for (p, label), pair in group["finishes"].items()}
