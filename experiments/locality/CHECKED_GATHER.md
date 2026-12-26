@@ -1,0 +1,85 @@
+# Do bounds checks hide a dependent load?
+
+The [scaled-index study](INDEXED_STREAM.md) saw a repeated correction
+in one C++ loop. A Rust implementation of the same algorithm still
+underestimated the duration of a random lookup. Two bounds checks
+put the initial key, the dependent load and the resulting store in
+three different basic blocks.
+
+The new client can recognize this path from the existing samples.
+Require both fallthrough edges, the store's back edge, a one-element
+advance and stable bases. The second load must index the store.
+Only that load can incur a wait, using the existing line, page and
+distance rules. No changes to the worker, sampling period, frozen
+coefficients or deadline conversion are part of this comparison.
+
+## Development results
+
+The previous 64 cases are now development data. The
+[direct comparison](trial_checked_pairs.py) uses the indexed library
+from `2506e48b` and the guarded library. On CPUs 4 and 6, use reversed
+orders, ABBA and BAAB, with four native controls on each side.
+Keep the original worker recordings on CPUs 0 and 2. Their installed
+meter and both native rounds are identical to the previous study.
+
+Each denominator below counts only decisions with a unanimous pooled
+native reference. Count an error when all four direct estimates
+disagree with that reference. Show splits separately. A submission
+times out if any of its inputs exceeds the limit.
+
+| Grid and decision | Settled | Installed errors | Indexed errors | Guarded errors | Direct splits, indexed / guarded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original input and limit | 485 | 17 | 15 | 11 | 1 / 0 |
+| Original submission and limit | 56 | 3 | 2 | 1 | 0 / 0 |
+| Intermediate input and limit | 250 | 20 | 16 | 13 | 0 / 0 |
+| Intermediate submission and limit | 32 | 9 | 6 | 3 | 0 / 0 |
+
+All four corrected submission decisions concern **one** Rust
+implementation and the same input, `lastowner/rust-direct/2097152/uniform`.
+Its mean estimates were 16.737 and 43.912 ms against a native mean
+of 53.453 ms. The 32 ms decision and the 20, 24 and 28 ms decisions
+changed in the right direction in both native rounds, with no
+unanimous regression. The largest timing error is still 2.82×.
+
+Total measured CPU time fell from 60.284 to 55.949 seconds across
+the two orders. Only 36 of 64 cases were faster. System CPU time
+alone fell from 40.861 to 36.572 seconds, accounting for almost
+the entire difference. This run cannot establish a speedup.
+
+## Independent comparison planned before collection
+
+Use both [new workloads](trial_ids_steps.py) in full, irrespective of
+whether the compiler emits the recognized loop. None of the eight
+binaries or sixteen inputs occurs in the previous 2,754 cases.
+
+* In `recentids`, answer interval membership queries in batches.
+  Compare updating the last position through a dictionary with
+  first mapping the request stream to identities. Use uniform and
+  block-local request order.
+* In `twostep`, compute total squared displacement in a functional
+  graph by two reads per query or by precomputing the two-step
+  successor. The direct query has no dependent store. Keep both
+  local and unrestricted graphs as controls.
+
+Use GCC and Rust for both methods at 16,384, 131,072, 524,288 and
+2,097,152 elements. Retain all 64 cases. Keep the development
+clients, two direct CPU orders and eight native controls per case
+and CPU. Retain the target-ready server and installed v15r1 client.
+For the new captures, run `capture_long.sh` with
+`DURANTE_CAPTURE_STORAGE=disk` and a private disk-backed output
+directory. Each capture gets its own writable directories for
+`/tmp` and `/work`. Keep the root filesystem read-only and the
+network disabled. Do not pool CPU costs across collections.
+
+Record two native rounds on CPUs 0 and 2 for both grids. Use the
+original 2, 4, 8, 16, 32, 64, 128 and 256 ms limits and the
+[intermediate grid](trial_checked_windows.py) of 12, 20, 24 and
+28 ms, with a separate 256 ms control. Include censored observations
+as timeout votes and keep mixed references out of settled counts.
+
+Report missed and false timeouts, splits, timing error and CPU cost.
+Look for a submission corrected on both rounds by the same confirmed
+late input, with no new stable errors. Count multiple deadlines on
+one input as evidence from that one input. Keep failures and null
+results. A result on these two programs cannot justify switching
+the default judge.
