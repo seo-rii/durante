@@ -8,6 +8,15 @@ from collect import Invalid
 
 
 class InstalledComparison(TestCase):
+    def test_direct_baseline_has_its_own_two_recordings_per_schedule(self):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        self.assertEqual(len({pin for pair in study.PINS.values() for pin in pair.values()}), 18)
+        for name, panel in study.PANELS.items():
+            self.assertEqual(set(study.PINS[name]), set(panel.cpus))
+        for key, cpu in (("owner-span", 0), ("paired", 1), ("operands", 3), ("reuse", False)):
+            with self.subTest(key=key, cpu=cpu), self.assertRaises(Invalid):
+                study.read(key, cpu)
+
     def test_the_complete_nine_schedules_use_opposite_cpu_orders(self):
         self.assertEqual(study.CLIENTS, dict(base=model.R1_CLIENT, plus=study.trial_indexed_pairs.CLIENTS["plus"]))
         self.assertNotEqual(study.CLIENTS["base"], study.CLIENTS["plus"])
