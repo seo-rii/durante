@@ -83,3 +83,68 @@ late input, with no new stable errors. Count multiple deadlines on
 one input as evidence from that one input. Keep failures and null
 results. A result on these two programs cannot justify switching
 the default judge.
+
+## Results on the two new problems
+
+**The guarded client changed no decisions relative to the indexed
+client.** This held on both grids, in each native round and after
+pooling. Neither direct client split its four estimates on any
+settled decision. Every unanimous error missed a native timeout.
+
+| Grid and decision | Settled | Mixed native | Installed errors | Indexed errors | Guarded errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original input and limit | 456 | 56 | 29 | 26 | 26 |
+| Original submission and limit | 55 | 9 | 10 | 9 | 9 |
+| Intermediate input and limit | 239 | 17 | 42 | 38 | 38 |
+| Intermediate submission and limit | 32 | 0 | 22 | 19 | 19 |
+
+Both experiments caught four timeouts the installed client missed
+for `recentids/gcc-direct`. The same confirmed late input,
+`2097152/uniform`, exceeded 20, 24, 28 and 32 ms in all four
+estimates. Its mean estimate was 54.287 ms under either direct client
+and 16.110 ms under the installed one. Its native means were 99.023
+and 53.852 ms. This is independent evidence for the earlier indexed
+lookup. It gives no additional support for the guarded path.
+
+The median multiplicative error against the first native round was
+1.55× for each direct client. Their worst errors were 11.66× and
+11.68× on `recentids/rust-direct/2097152/uniform`. The guarded client
+estimated 13.317 ms. The native means were 155.497 and 113.293 ms.
+Differences between native recordings matter here. Even the repeat
+mean exceeded the estimate by a factor of eight.
+
+Scanning the eight registered binaries found no matching three-block
+loop among 1,587,958 linearly decoded text instructions. The Rust
+update illustrates why. Each of its two blocks starts by reloading
+an array base from a stack slot, then reads a key, compares it and
+branches. The first read of a key overwrites its base register.
+The guarded path expects the base to be available at block entry.
+The linear scan checked short backward conditional edges and could
+miss other block boundaries.
+
+Measured CPU time was 27.456 seconds for the indexed client and
+27.544 seconds for the guarded client. The change was −2.21% on
+CPU 4 and +2.86% on CPU 6, or +0.32% in total. Only 33 of 64 cases
+were faster. This pair shows neither a speed gain nor a reason to
+adopt the guarded client as the default.
+
+## Replay
+
+Run these commands from the repository root with NumPy installed.
+Each group checks 6,144 original-grid native launches, 3,840 native
+launches including the intermediate controls, 256 installed reports
+and 1,536 direct launches. The latter include 1,024 native brackets
+for cost comparisons. Only the worker recordings supply timeout votes.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m experiments.locality.trial_links_worker --ids-steps
+python3 -B -m experiments.locality.trial_checked_results owner-span
+python3 -B -m experiments.locality.trial_checked_results ids-steps
+python3 -B -m unittest experiments.locality.test_trial_checked_pairs experiments.locality.test_trial_checked_results
+```
+
+The two direct recordings use the [indexed client](https://github.com/seo-rii/durante/commit/2506e48b241f9145f9f002196f33b486cebfdd3c)
+and the [guarded client](https://github.com/seo-rii/durante/commit/1081e0d7bd7aaef159a5e69883b55428264afad3).
+The [reader](trial_checked_pairs.py) checks both library hashes and
+the input registration, CPU, order, expected outputs and timers.
