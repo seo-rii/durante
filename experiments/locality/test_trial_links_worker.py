@@ -34,6 +34,23 @@ class LinksWorker(TestCase):
         with patch.object(study, "read_repeat", duplicate), self.assertRaisesRegex(Invalid, "reused"):
             study.acquire(study.model.read_model())
 
+    def test_membership_and_graph_inputs_cannot_use_an_earlier_native_repeat(self):
+        from . import trial_ids_steps as fresh, trial_owner_span
+
+        first = worker.read(fresh.GROUPS[0], 0)
+        second = study.read_repeat(0, registration=fresh)
+        seen = set()
+        for data in (first, second):
+            worker.checked(data, fresh.GROUPS[0], 0, seen)
+        self.assertEqual(len(seen), 2 * 64 * 8 * 3)
+        with self.assertRaisesRegex(Invalid, "reused"):
+            worker.checked(first, fresh.GROUPS[0], 0, seen)
+        earlier = study.read_repeat(0, registration=trial_owner_span)
+        with self.assertRaisesRegex(ValueError, "wrong accepted result"):
+            worker.checked(earlier, fresh.GROUPS[0], 0, set())
+        with patch.object(study.trial_counters.revision, "read", return_value=first), self.assertRaises(Invalid):
+            study.read_repeat(0, registration=fresh)
+
     def test_repeat_cpu_and_digest_are_pinned(self):
         for cpu in (False, 2.0, 1):
             with self.assertRaises(Invalid):

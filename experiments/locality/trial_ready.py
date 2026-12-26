@@ -21,6 +21,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "ids-steps-native": {
+        0: "e24895ebec3d243dfd0b96eaaba354a97a208d69a7b16e96a6cfd187d0b732eb",
+        2: "f1c966964ae7d49b56c302dc22f4265a8a71804b1c67f7ab848d5e6502b0ebb0",
+    },
+    "ids-steps": {
+        0: "c601c648c53b65342f621941a6c8f637d74ac8f047db920e1b5a717b32c3352d",
+        2: "68dadb73afe30e5195dc93256f6a5d56a8b211f3c0fea19506826d26c575e5bb",
+    },
     "owner-span-native": {
         0: "bd164b36ef4b69785c50b0c7e5d3317609a3090bbbc1da01026e41da9f2caa62",
         2: "4bf50f59e825e11bb976e65fb55b4f54d56a56982c6acd9820e5d7fc8d029c51",

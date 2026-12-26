@@ -4,12 +4,16 @@ from collections import Counter
 import json
 
 from . import (default_model as model, trial_candidate, trial_compute_repeat as repeat, trial_counters,
-               trial_judge_grid as grid, trial_links_grid as study, trial_owner_span, trial_ready as worker,
-               trial_routing_sum, trial_window_results as windows, worker_clock)
+               trial_ids_steps, trial_judge_grid as grid, trial_links_grid as study, trial_owner_span,
+               trial_ready as worker, trial_routing_sum, trial_window_results as windows, worker_clock)
 from collect import require
 
 
 REPEATS = {
+    trial_ids_steps: {
+        0: "98aa740b0a86aeb4fb8c565f2403d83c7f182311046578e03a2cdd0a78887d74",
+        2: "151334f8fc16e17d1cc9df00710917272b418c28c3e21687bf80fbf7a282d6d9",
+    },
     trial_owner_span: {
         0: "c0a9bcd914413ffbb2505b119937888a6fe8ff14e540578c66cb0c5d577cab5d",
         2: "c7dae6cece6680d617677b8214774b24b9c1833ee9cb125a86f90619ba370bb5",
@@ -78,6 +82,8 @@ def main():
                           help="use permutation placement and maximum sums")
     schedule.add_argument("--owner-span", dest="registration", action="store_const", const=trial_owner_span,
                           help="use shared owners and shortest spans")
+    schedule.add_argument("--ids-steps", dest="registration", action="store_const", const=trial_ids_steps,
+                          help="use membership queries and two-step distances")
     args = parser.parse_args()
     registration = args.registration or study
     if args.reports:
