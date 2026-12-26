@@ -1,0 +1,35 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7668,8 +7668,7 @@
+  *   mov ecx, dword gs:WRITE
+  *   lea ecx, [rcx - count]        zeroes the high 32 bits
+  *   mov qword gs:WRITE, rcx       charged and checkpoint cleared
+- *   bswap ecx
+- *   movzx ecx, cl                 top byte, zero iff nonnegative
++ *   movzx ecx, byte gs:WRITE+3    top byte, zero iff nonnegative
+  *   jecxz fast
+  *   mov dword gs:BOUNDARY_COUNT, count
+  *   mov dword gs:BOUNDARY_COUNT+4, reads
+@@ -7702,8 +7701,9 @@
+   if (imm)
+     *imm++ = debit;
+   INSERT(INSTR_CREATE_mov_st(ctx, raw_slot(RAW_TLS_WRITE), rcx));
+-  INSERT(INSTR_CREATE_bswap(ctx, ecx));
+-  INSERT(INSTR_CREATE_movzx(ctx, ecx, opnd_create_reg(DR_REG_CL)));
++  opnd_t high = raw_word_half(3);
++  opnd_set_size(&high, OPSZ_1);
++  INSERT(INSTR_CREATE_movzx(ctx, ecx, high));
+   INSERT(INSTR_CREATE_jecxz(ctx, opnd_create_instr(fast)));
+   emit_tls_slow_path(ctx, bb, where, tag, first_pc, imm, loads, flow, end);
+   INSERT(fast);
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -2381,7 +2381,7 @@
+     }
+     /* Count the decoded instructions on the fast path, excluding its final ret. */
+     if (!slow)
+-        assert(stops - 1 == (spill == code ? 8 : 3));
++        assert(stops - 1 == (spill == code ? 7 : 3));
+     else
+         assert(stops >= (spill == code ? 7 : 9));
+ }

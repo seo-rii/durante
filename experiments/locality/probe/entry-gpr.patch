@@ -1,0 +1,24 @@
+--- a/client/activity.h
++++ b/client/activity.h
+@@ -17,8 +17,19 @@
+ }
+
+ static unsigned gpr_bit(opnd_t op) {
+-  if (!opnd_is_reg(op) || !reg_is_gpr(opnd_get_reg(op)))
++  if (!opnd_is_reg(op))
+     return 0;
+-  reg_id_t r = reg_resize_to_opsz(opnd_get_reg(op), OPSZ_8);
++  /* x86-64 exposes three contiguous groups in the same register
++   * order. Keep the SDK mapping for high bytes and low-byte aliases. */
++  _Static_assert(DR_REG_R15 == DR_REG_RAX + 15 && DR_REG_EAX == DR_REG_RAX + 16 &&
++                 DR_REG_R15D == DR_REG_RAX + 31 && DR_REG_AX == DR_REG_RAX + 32 &&
++                 DR_REG_R15W == DR_REG_RAX + 47, "unexpected GPR numbering");
++  reg_id_t reg = opnd_get_reg(op);
++  unsigned pos = (unsigned)reg - DR_REG_RAX;
++  if (pos < 48)
++    return 1u << (pos & 15);
++  if (!reg_is_gpr(reg))
++    return 0;
++  reg_id_t r = reg_resize_to_opsz(reg, OPSZ_8);
+   return r >= DR_REG_RAX && r <= DR_REG_R15 ? activity_reg_bit(r) : 0;
+ }

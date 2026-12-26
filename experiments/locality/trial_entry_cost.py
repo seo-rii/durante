@@ -1,0 +1,111 @@
+"""Compare three entry changes against the same saved-address client."""
+from collections import defaultdict
+from dataclasses import replace
+import json
+
+import numpy as np
+
+from . import default_model as model, trial_counters, trial_entry as entry, trial_saved_update as saved
+from collect import require
+
+
+PIN = "3b8147007c1b875d300b0072fe99fa6ebb0bce980b74bf104c547a20da998118"
+PANEL = saved.PANELS["updates"]
+CANDIDATES = {
+    "gpr": "3606a222a0363e49fef7a9a7473992e8a2fe58137578bcaeb235e9aad62bf4cd",
+    "byte": "e093a46dc8bdce5fe188f9f72c15f00fb08426714ead0564cc8cef8e100f343f",
+    "publish": "7ee4a7064215f9d7d792fa71952c6c81064eff23ffa73f719339bb37c160100b",
+}
+CLIENTS = {name: dict(base=saved.CLIENTS["plus"], plus=digest) for name, digest in CANDIDATES.items()}
+DRAWS = 10_000
+SEED = 0
+
+
+def checked(data):
+    """Validate two independent CPU pairs for every candidate before pooling them."""
+    require(isinstance(data, dict) and data.keys() == CLIENTS.keys(), "different entry cost studies")
+    specs, frozen = saved.cases("updates"), model.read_model()
+    results, hosts, seen = {}, set(), set()
+    for name, clients in CLIENTS.items():
+        panel = replace(PANEL, clients=clients)
+        rounds = data[name]
+        require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
+        results[name] = []
+        for captures in rounds:
+            require(isinstance(captures, list) and len(captures) == len(panel.cpus), "missing entry cost CPU")
+            groups = {}
+            for cpu, run in zip(panel.cpus, captures, strict=True):
+                require(isinstance(run, dict) and isinstance(run.get("meta"), dict)
+                        and isinstance(run.get("rows"), list), "invalid entry cost recording")
+                groups[cpu] = entry.checked(run, cpu, specs, frozen, panel)
+                hosts.add((run["meta"]["machine"], run["meta"]["kernel"]))
+                # Include all timer fields. Equal counters or CPU times alone
+                # are expected when the same case runs more than once.
+                for row in run["rows"]:
+                    digest = model.fingerprint(row)
+                    require(digest not in seen, "duplicate entry cost observation")
+                    seen.add(digest)
+            results[name].append(groups)
+    require(len(hosts) == 1, "different entry cost hosts")
+    return len(specs), results
+
+
+def interval(groups):
+    """Resample whole cases, keeping every repetition and both clients together."""
+    rows = [[sum(row["cpu_ns"] for row in groups[name][arm]) for arm in ("base", "plus")]
+            for name in sorted(groups)]
+    require(rows and max(map(max, rows)) * len(rows) <= np.iinfo(np.int64).max,
+            "invalid bootstrap CPU totals")
+    values = np.asarray(rows, dtype=np.int64)
+    indices = np.random.default_rng(SEED).integers(len(rows), size=(DRAWS, len(rows)))
+    draws = values[indices].sum(axis=1)
+    return np.quantile(draws[:, 1] / draws[:, 0], (0.025, 0.975)).tolist()
+
+
+def paired(groups):
+    cost = entry.cost(groups)
+    return dict(cpu_ns={arm: total["cpu_ns"] for arm, total in cost["total"].items()},
+                total=cost["ratio"], median=cost["median"], won=cost["faster"], count=cost["cases"])
+
+
+def summarize(rounds, clients):
+    """Keep adjacent comparisons and repeat noise within each original capture."""
+    totals = defaultdict(lambda: defaultdict(list))
+    cores, between, within = {}, [], []
+    for cpu in PANEL.cpus:
+        local = defaultdict(lambda: defaultdict(list))
+        for groups in rounds:
+            for name, runs in groups[cpu].items():
+                # The native brackets are controls and do not enter either cost.
+                for arm in clients:
+                    local[name][arm].extend(runs[arm])
+                    totals[name][arm].extend(runs[arm])
+                    within.append(tuple(runs[arm]))
+                between.extend(zip(runs["base"], runs["plus"], strict=True))
+        cores[cpu] = dict(paired(local), interval=interval(local))
+    overall, bounds = paired(totals), interval(totals)
+    changes = entry.differences(between)
+    accepted = (all(core["total"] <= 0.99 for core in cores.values())
+                and overall["median"] < 1 and bounds[1] < 1 and not changes["different_decisions"])
+    return dict(clients=clients, overall=overall, cores=cores, interval=bounds, between=changes,
+                within=entry.differences(within), accepted=accepted)
+
+
+def score():
+    # The two rounds have the same protocol. The archive digest binds their order.
+    cases, studies = checked(trial_counters.pinned("entry-cost.json.gz", PIN))
+    comparisons = {}
+    for name, rounds in studies.items():
+        clients = CLIENTS[name]
+        comparisons[name] = dict(first=summarize(rounds[:1], clients), second=summarize(rounds[1:], clients),
+                                 combined=summarize(rounds, clients))
+    blocks = cases * len(PANEL.cpus) * 2 * len(studies)
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, registration=PANEL.registration,
+                model_sha256=model.FROZEN_SHA256, cpus=PANEL.cpus, cases=cases,
+                metered_launches=4 * blocks, native_controls=2 * PANEL.native_each_side * blocks,
+                deadlines_ms=[1 << bit for bit in range(12)], bootstrap=dict(draws=DRAWS, seed=SEED),
+                comparisons=comparisons)
+
+
+if __name__ == "__main__":
+    print(json.dumps(score(), indent=2, allow_nan=False))

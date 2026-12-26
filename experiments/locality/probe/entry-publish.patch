@@ -1,0 +1,29 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -6980,6 +6980,11 @@
+   /* A target is a zero-based instruction position. Sampling the entry
+    * after a crossing weights blocks by their predecessors' lengths. */
+   bool sample = tls_live && d->instructions > d->locality.next;
++  /* A pending successor forces a zero deadline. The publication
++   * threshold can arrive by itself before either sampling target. */
++  if (tls_live && !sample && d->fast_until && !d->locality.pending_pc &&
++      (!d->activity.short_writes.active || d->instructions < d->activity.short_writes.next))
++    goto schedule;
+   if (tls_live && (d->activity.dispatch.pc || (sample && fp_boundary(d) == DISPATCH_TARGET)))
+     follow_dispatch(d, first_pc, (unsigned)count, sample);
+   if (tls_live && (sample || d->activity.short_writes.after_guard ||
+@@ -7106,11 +7111,12 @@
+                    d->activity.circuit_next || d->activity.update_wait ||
+                    d->activity.write_wait || d->activity.link.site.pc))
+     goto blocked;
++schedule:
++  if (tls_live && (d->activity.short_writes.after_guard || d->activity.dispatch.pc))
++    goto blocked;
+   /* A permanently invalid thread can no longer publish. Other threads sharing
+    * its page still publish their own deltas. Reserve room for the largest BB. */
+   uint64_t until = tls_live ? d->locality.next + 1 : UINT64_MAX - INT32_MAX;
+-  if (tls_live && (d->activity.short_writes.after_guard || d->activity.dispatch.pc))
+-    goto blocked;
+   if (tls_live && d->activity.short_writes.active && d->activity.short_writes.next < until)
+     until = d->activity.short_writes.next;
+   if (live_work && !invalid_thread_work(d)) {

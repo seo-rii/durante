@@ -1,0 +1,124 @@
+"""Check paired CPU accounting, case resampling and counter comparisons."""
+from unittest import TestCase
+from unittest.mock import patch
+
+from . import trial_counters, trial_entry_cost as study
+from collect import Invalid
+
+
+def group(base, plus):
+    def reading(us):
+        return dict.fromkeys(trial_counters.FIELDS, 0) | dict(
+            cpu_ns=us * 1000, user_us=us - 1, system_us=1, worker_ns=1_000_000)
+
+    return dict(base=[reading(base), reading(base)], plus=[reading(plus), reading(plus)],
+                native=[999_999] * 8)
+
+
+class PairedCosts(TestCase):
+    def test_bootstrap_samples_builds_and_inputs_in_name_order(self):
+        cases = [(8, 3), (6, 8), (6, 3), (18, 20), (4, 4), (14, 10), (3, 4), (12, 8),
+                 (4, 10), (9, 9), (30, 22), (13, 18), (2, 1), (21, 20), (20, 20), (14, 12)]
+        groups = {f"case/{i:02}": group(*cases[i]) for i in reversed(range(len(cases)))}
+        metered = {k: {a: v[a] for a in ("base", "plus")} for k, v in groups.items()}
+        self.assertEqual(study.paired(metered)["total"], 172 / 184)
+        lo, hi = study.interval(metered)
+        self.assertAlmostEqual(lo, 0.8025458048281828)
+        self.assertAlmostEqual(hi, 1.0969805194805193)
+        with self.assertRaises(Invalid):
+            study.interval({"a": group(2**60, 1)})
+
+    def test_limits_and_noise_stay_within_each_cpu_and_round(self):
+        first = {1: {"a": group(100, 99)}, 3: {"a": group(100, 99)}}
+        second = {1: {"a": group(400, 392)}, 3: {"a": group(700, 693)}}
+        clients = study.CLIENTS["byte"]
+        self.assertTrue(study.summarize([first], clients)["accepted"])
+        for arm in clients:
+            first[1]["a"][arm][1].update(worker_ns=1_000_001, instructions=1)
+        report = study.summarize([first, second], clients)
+        self.assertEqual(report["overall"]["cpu_ns"], {"base": 2_600_000, "plus": 2_566_000})
+        self.assertEqual(report["overall"]["median"], 1283 / 1300)
+        self.assertEqual(report["between"]["exact"], 8)
+        self.assertEqual(report["within"]["pairs"], 8)
+        self.assertEqual(report["within"]["changed"], {"instructions": 2})
+        self.assertEqual(report["within"]["different_decisions"], 2)
+        self.assertTrue(report["accepted"])
+
+        first[1]["a"]["plus"][1].update(worker_ns=1_000_000, instructions=0)
+        changed = study.summarize([first, second], clients)
+        self.assertEqual(changed["between"]["changed"], {"instructions": 1})
+        self.assertEqual(changed["between"]["different_decisions"], 1)
+        self.assertFalse(changed["accepted"])
+
+    def test_each_cpu_median_and_upper_bound_can_independently_veto(self):
+        def report(core1, core3):
+            groups = {cpu: {i: group(100, p) for i, p in enumerate(costs)}
+                      for cpu, costs in ((1, core1), (3, core3))}
+            result = study.summarize([groups], study.CLIENTS["gpr"])
+            self.assertFalse(result["accepted"])
+            return result
+
+        one_slow = report([80], [100])
+        self.assertLess(one_slow["interval"][1], 1)
+        ties = [100] * 11 + [70] * 10
+        many_ties = report(ties, ties)
+        self.assertEqual(many_ties["overall"]["median"], 1)
+        self.assertLess(many_ties["interval"][1], 1)
+        uncertain = report([80, 80, 120], [80, 80, 120])
+        self.assertLess(uncertain["overall"]["median"], 1)
+        self.assertGreater(uncertain["interval"][1], 1)
+
+
+class RegisteredCosts(TestCase):
+    def test_all_twelve_captures_and_pooled_costs(self):
+        result = study.score()
+        self.assertFalse(result["trusted_verdict_eligible"])
+        self.assertEqual((result["cases"], result["metered_launches"], result["native_controls"]),
+                         (64, 3072, 6144))
+        self.assertEqual(set(result["comparisons"]), {"gpr", "byte", "publish"})
+        for name, rounds in result["comparisons"].items():
+            self.assertEqual(set(rounds), {"first", "second", "combined"})
+            for phase, report in rounds.items():
+                self.assertEqual(report["clients"], study.CLIENTS[name])
+                self.assertEqual(set(report["cores"]), {1, 3})
+                self.assertEqual(report["overall"]["count"], 64)
+                for key in ("between", "within"):
+                    self.assertEqual(report[key]["pairs"], 512 if phase == "combined" else 256)
+                for arm in report["clients"]:
+                    self.assertEqual(report["overall"]["cpu_ns"][arm],
+                                     sum(core["cpu_ns"][arm] for core in report["cores"].values()))
+                eligible = (max(c["total"] for c in report["cores"].values()) <= 0.99
+                            and report["overall"]["median"] < 1 and report["interval"][1] < 1
+                            and report["between"]["different_decisions"] == 0)
+                self.assertEqual(report["accepted"], eligible)
+            for cpu in (1, 3):
+                for arm in ("base", "plus"):
+                    self.assertEqual(rounds["combined"]["cores"][cpu]["cpu_ns"][arm],
+                                     sum(rounds[k]["cores"][cpu]["cpu_ns"][arm] for k in ("first", "second")))
+            self.assertFalse(rounds["combined"]["accepted"])
+            self.assertEqual(rounds["combined"]["between"]["different_decisions"], 0)
+        publication = result["comparisons"]["publish"]
+        self.assertGreater(publication["first"]["overall"]["total"], 1)
+        self.assertTrue(publication["second"]["accepted"])
+        self.assertGreater(publication["combined"]["interval"][1], 1)
+
+    def test_recording_identity_order_and_reuse(self):
+        data = trial_counters.pinned("entry-cost.json.gz", study.PIN)
+        first, second = data["gpr"]
+        for bad in ([first], [first[::-1], second], [first, first]):
+            with patch.dict(data, gpr=bad), self.assertRaises(Invalid):
+                study.checked(data)
+        run = first[0]
+        for change in (dict(cpu=True), dict(clients=study.CLIENTS["byte"])):
+            with patch.dict(run["meta"], change), self.assertRaises(Invalid):
+                study.checked(data)
+        rows = run["rows"]
+        # Four native controls precede ABBA. Replacing B by the same
+        # observation passes a check of the arm names alone.
+        for start, pair in ((4, [rows[5], rows[4]]), (5, [rows[5], rows[5]])):
+            changed = rows[:start] + pair + rows[start + 2:]
+            with patch.dict(run, rows=changed), self.assertRaises(Invalid):
+                study.checked(data)
+        with patch.dict(data, gpr=[second, first]), patch.object(trial_counters.revision, "read", return_value=data):
+            with self.assertRaisesRegex(Invalid, "different counter archive"):
+                study.score()
