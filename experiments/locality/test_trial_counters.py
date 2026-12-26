@@ -5,8 +5,10 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import (trial_compute_pairs, trial_counters as counters, trial_operands, trial_saved_update, trial_tested_reads,
-               trial_update_pairs as updates)
+from . import (trial_checked_pairs, trial_compute_pairs, trial_counters as counters, trial_gather_pairs,
+               trial_indexed_baseline, trial_indexed_pairs, trial_operands, trial_ready_clients, trial_reload_pairs,
+               trial_saved_update, trial_terminal_pairs, trial_tested_pairs, trial_tested_reads,
+               trial_uniform_pairs, trial_update_pairs as updates)
 from collect import Invalid
 
 
@@ -152,12 +154,43 @@ class Counters(TestCase):
         self.check_metered_passes("row-saved", trial_saved_update, panels, 19_040)
 
     def test_read_diagnostic_keeps_each_metered_pass_on_cpus_zero_and_two(self):
-        self.check_metered_passes("row-tested", trial_tested_reads, ("reuse",), 512)
+        self.check_metered_passes("row-tested", trial_tested_reads, ("reuse",), 512, cpus=("0", "2"))
 
-    def check_metered_passes(self, name, study, panels, count):
+    def test_all_two_load_and_lookup_inputs_keep_both_clocks(self):
+        panels = (*trial_saved_update.PANELS, "links-grid")
+        self.check_metered_passes("row-tested-pairs", trial_tested_pairs, panels, 19_552)
+        self.check_metered_passes("row-gather", trial_gather_pairs, (*panels, "routing-sum"), 20_064)
+
+    def test_indexed_vectors_cover_the_three_pairs_of_problems(self):
+        panels = ("links-grid", "routing-sum", "owner-span")
+        self.check_metered_passes("row-indexed", trial_indexed_pairs, panels, 1_536, cpus=("0", "2"))
+
+    def test_direct_installed_comparison_includes_worker_ineligible_cases(self):
+        self.check_metered_passes("row-indexed-baseline", trial_indexed_baseline, trial_saved_update.PANELS,
+                                  19_040, cpus=("0", "2"))
+
+    def test_guarded_lookup_clocks_use_the_direct_cpus_on_both_groups(self):
+        self.check_metered_passes("row-checked", trial_checked_pairs, ("owner-span", "ids-steps"),
+                                  1_024, cpus=("4", "6"))
+        self.check_metered_passes("row-reload", trial_reload_pairs, ("ids-steps", "join-pairs"),
+                                  1_024, cpus=("4", "6"))
+
+    def test_both_clocks_on_the_same_pair_across_ten_problems(self):
+        groups = ("links-grid", "routing-sum", "owner-span", "ids-steps", "join-pairs")
+        self.check_metered_passes("row-ready-clients", trial_ready_clients, groups, 2_560, cpus=("4", "6"))
+
+    def test_final_access_pair_includes_the_two_independent_problems(self):
+        groups = ("links-grid", "routing-sum", "owner-span", "ids-steps", "join-pairs", "price-flow")
+        self.check_metered_passes("row-terminal", trial_terminal_pairs, groups, 3_072, cpus=("4", "6"))
+
+    def test_same_client_across_both_workers_includes_unmatched_inputs(self):
+        groups = (*trial_saved_update.PANELS, *trial_terminal_pairs.PANELS)
+        self.check_metered_passes("row-uniform", trial_uniform_pairs, groups, 22_112, cpus=("4", "6"))
+
+    def check_metered_passes(self, name, study, panels, count, *, cpus=None):
         expected = {(key, cpu, arm, spec["name"]): 2
                     for key in panels for spec in study.cases(key)
-                    for cpu in (("0", "2") if key in ("address", "motion") or name == "row-tested" else ("1", "3"))
+                    for cpu in (cpus or (("0", "2") if key in ("address", "motion") else ("1", "3")))
                     for arm in ("base", "plus")}
         output = StringIO()
         self.assertEqual(counters.export(name, output), count)

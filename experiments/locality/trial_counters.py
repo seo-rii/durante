@@ -25,6 +25,15 @@ ROW_STUDIES = {
     "row-compute": "trial_compute_pairs",
     "row-saved": "trial_saved_update",
     "row-tested": "trial_tested_reads",
+    "row-tested-pairs": "trial_tested_pairs",
+    "row-gather": "trial_gather_pairs",
+    "row-indexed": "trial_indexed_pairs",
+    "row-indexed-baseline": "trial_indexed_baseline",
+    "row-checked": "trial_checked_pairs",
+    "row-reload": "trial_reload_pairs",
+    "row-ready-clients": "trial_ready_clients",
+    "row-terminal": "trial_terminal_pairs",
+    "row-uniform": "trial_uniform_pairs",
 }
 SINGLE_PANELS = {
     "row-xor-count": ("count", "trial_xor_count"),
