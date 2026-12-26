@@ -22,7 +22,7 @@ class TrialLimits(TestCase):
         parse = r"""
 docker() {
     if [[ -n $page_policy ]]; then printf '%s\n' "$page_policy" >&2; fi
-    if [[ $worker_tag != durante_v15 ]]; then printf '%s\n' "$worker_tag" >&2; fi
+    if [[ $worker_tag != durante_v15 ]]; then printf '%s\n' "$worker_tag" "$server_family" >&2; fi
     printf '%s\n' "$study" "$checker" "$capture" "${flags[@]}" >&2
     return 73
 }
@@ -54,13 +54,21 @@ source "$@"
             capture = "--capture-fixed" if name == "native" else "--capture-alternating"
             with self.subTest(v15r1=name):
                 self.assertEqual(dispatch(f"--v15r1-{name}"),
-                                 (73, ["durante_v15r1", f"v15r1-{name}", "trial_v15r1", capture,
+                                 (73, ["durante_v15r1", "v15r1", f"v15r1-{name}", "trial_v15r1", capture,
                                        "--cpu", "2", "--group", name]))
-        for name in ("reuse", "reuse-native", "links-grid", "links-grid-native"):
+        for name in ("reuse", "reuse-native", "links-grid", "links-grid-native",
+                     "routing-sum", "routing-sum-native"):
             capture = "--capture-fixed" if name.endswith("-native") else "--capture-alternating"
             self.assertEqual(dispatch(f"--ready-{name}"),
-                             (73, ["durante_v15r1", f"ready-{name}", "trial_ready", capture,
+                             (73, ["durante_v15r1", "ready", f"ready-{name}", "trial_ready", capture,
                                    "--cpu", "2", "--group", name]))
+        for name, family, checker in (
+                ("ready-windows", "ready", "trial_ready_windows"),
+                ("window-limits", "v15r1", "trial_window_replay"),
+                ("grid-recheck", "v15r1", "trial_grid_recheck"),
+                ("report-recheck", "v15r1", "trial_report_recheck")):
+            self.assertEqual(dispatch(f"--{name}"),
+                             (73, ["durante_v15r1", family, name, checker, "--capture-windows", "--cpu", "2"]))
         for name in ("native", "metered"):
             capture = "--capture-fixed" if name == "native" else "--capture-registered"
             self.assertEqual(dispatch(f"--package-{name}"),
@@ -71,7 +79,8 @@ source "$@"
         for option in ("--v15r1", "--v15r1-", "--v15r1-unknown", "--v15r1-metered", "--v15r1-access-limits",
                        "--density-huge", "--trial-installed-unknown", "--trial-installed-", "--unknown-limits",
                        "--trial-limits-extra", "--device-limits-bad", "--ready", "--ready-native",
-                       "--ready-original", "--ready-reuse-extra", "--v15r1-links-grid", "--ready-links-grid-extra"):
+                       "--ready-original", "--ready-reuse-extra", "--v15r1-links-grid", "--ready-links-grid-extra",
+                       "--ready-windows-native", "--ready-windows-extra", "--v15r1-ready-windows"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),
                          (73, ["device-limits", "device_limits", "--capture-fixed", "--cpu", "2", "--long"]))

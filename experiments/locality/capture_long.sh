@@ -102,6 +102,9 @@ if [[ $# == 7 ]]; then
     requests=$(realpath "$7")
 fi
 
+# The ready schedules share one server even when their archive formats differ.
+server_family=v15r1
+if [[ ${study:-} == ready-* ]]; then server_family=ready; fi
 worker=$(realpath "$1")
 install_dir=$(realpath "$2")
 image=$(docker image inspect --format '{{.Id}}' "$3")
@@ -167,15 +170,17 @@ fi
 # The unprivileged sandbox helper re-execs the server. The enclosing
 # host directory remains private, with only individual files mounted.
 if [[ $worker_tag == durante_v15r1 ]]; then
-    python3 -B - "$out/server" "$checker" <<'PY'
+    python3 -B - "$out/server" "$server_family" <<'PY'
 from hashlib import sha256
 from pathlib import Path
 import sys
 
-if sys.argv[2] == "trial_ready":
+if sys.argv[2] == "ready":
     from experiments.locality.trial_ready import SERVER
-else:
+elif sys.argv[2] == "v15r1":
     from experiments.locality.trial_v15r1 import SERVER
+else:
+    raise SystemExit("unknown worker server family")
 
 if sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != SERVER:
     raise SystemExit("unexpected v15r1 server")
