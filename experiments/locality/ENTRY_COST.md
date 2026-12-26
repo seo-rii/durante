@@ -1,6 +1,6 @@
 # Do cheaper block entries reduce metering CPU time?
 
-**None of the five changes qualified for a larger run.** Skipping
+**None of the six changes qualified for a larger run.** Skipping
 work at publication reduced total CPU time by 6.11% in the second
 round, but increased it by 1.31% in the first. The pooled saving
 was 1.99%, with a 95% interval extending to a 5.50% increase.
@@ -151,6 +151,45 @@ the 1% threshold. Counters matched in 216 of 512 comparisons
 between clients and 217 of 512 within clients. Neither comparison
 changed a deadline decision. Keep the existing stream callback.
 
+## Collecting store positions during translation
+
+Apply the [write planning patch](probe/translation-writes.patch)
+to the [guarded lookup client](https://github.com/seo-rii/durante/commit/1081e0d7bd7aaef159a5e69883b55428264afad3).
+Its activity scan can identify memory writes while classifying
+instructions. Remember up to eight writes and the number of remaining
+instructions including the write. After emitting the entry and any
+address saves, visit those writes in order. Keep the general insertion
+loop for longer lists, metadata, emulation, system calls, REP and
+other unsupported shapes. This only aims to reduce translation work.
+
+The [translation check](probe/check-translation-writes.c) exercises
+364 blocks in four combinations of trace construction and translation
+flags. It replaces application instructions and runtime callbacks
+with NOP markers before encoding. It also checks fallback arguments
+for stores. The two clients produced identical byte and marker
+streams with inline and library SDK accessors. Each pass covered
+14,964 packed checkpoints, 40 store callbacks and 16 saved operands,
+including eight saves at stores. The check does not execute the
+application or callbacks. All 47 client replay tests and the two
+boundary tests passed with the patch.
+
+Use the same 64 cases and opposite CPU orders as the preceding
+experiment. Both [rounds](writes-cost.json.gz) together contained
+1,024 metered launches and 2,048 native controls. Compare within
+the pair on each row, since shared host load varies between runs.
+
+| Round | CPU seconds, control → patch | CPU 4 | CPU 6 | Total | Median | Wins / 64 | 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 25.515 → 25.634 | −1.44% | +2.42% | +0.47% | +0.46% | 28 | −1.99% to +3.11% |
+| Second | 26.414 → 26.446 | +1.16% | −0.91% | +0.12% | −0.71% | 35 | −3.28% to +3.57% |
+| Both | 51.929 → 52.080 | −0.13% | +0.71% | +0.29% | +0.45% | 30 | −1.83% to +2.36% |
+
+User CPU time increased from 42.308 to 42.393 seconds and system CPU
+time from 9.621 to 9.687 seconds. Counters matched exactly in 213
+of 512 comparisons between clients and 211 of 512 within clients.
+Neither comparison crossed a deadline. The result does not support
+adding the write list to the client.
+
 ## Reproduction
 
 The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
@@ -163,9 +202,14 @@ python3 -B -m unittest experiments.locality.test_trial_entry_cost
 python3 -B -m experiments.locality.trial_entry_cost
 python3 -B -m experiments.locality.trial_entry_cost --lookup
 python3 -B -m experiments.locality.trial_entry_cost --stream
+python3 -B -m experiments.locality.trial_entry_cost --writes --breakdown
 bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
 bash experiments/locality/probe/check-entry-stream.sh "$SDK"
+bash experiments/locality/probe/check-translation-writes.sh "$SDK"
 ```
 
-Set `SDK` to the DynamoRIO 11.3.0 directory for the last two commands.
-The checkout needs the lookup and indexed commits in its Git object store.
+The optional `--breakdown` flag gives user and system microseconds
+for each client, CPU and round. Set `SDK` to the DynamoRIO 11.3.0
+directory for the last three commands. Use a writable temporary
+directory on disk. The checkout needs the lookup, indexed and
+guarded commits in its Git object store.
