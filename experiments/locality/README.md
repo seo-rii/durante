@@ -9,7 +9,27 @@ under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
-**Keep native judging enabled.** In the [75-problem worker comparison](JUDGE_GRID.md#all-75-problems)
+**Keep native judging enabled.** The [same experimental client](ONE_CLIENT.md#results)
+on every problem reduced submission errors from 106 to 74 among
+2,312 settled historical limits and from 123 to 79 among 535 on
+the newer worker. All 79 remaining errors there were missed
+timeouts. The experiment used 7.31× and 7.87× native CPU time
+on the two sets of [matched controls](ONE_CLIENT.md#metering-cost).
+The two workers use different problems and deadlines.
+A [common order-preserving conversion](ONE_CLIENT.md#one-order-preserving-conversion)
+that accepts every native pass on all four runs must miss at
+least 106 and 54 timeouts on one or more runs, even with access
+to every settled verdict.
+
+[Compare one multiplier on both](ONE_CLIENT.md#replay-the-common-comparison)
+with the offline viewer. Run this from the study checkout and open
+`common.html` locally.
+
+```sh
+PYTHONPATH="$PWD:$PWD/tests" python3 -B -m experiments.locality.uniform_view > common.html
+```
+
+In the [75-problem worker comparison](JUDGE_GRID.md#all-75-problems)
 the installed v15r1 worker estimate got 2,206 of 2,312 settled
 submission limits right. It missed 96 timeouts and added ten.
 On the 20 problems added after fitting the clock it missed 58
@@ -60,6 +80,12 @@ A [diagnostic on paired reads](TESTED_READS.md#results) then
 corrected two submissions but only one of those corrections
 identified a confirmed late input.
 
+On the [target-ready worker build](TARGET_READY.md), all four
+installed predictions stayed on the same side of every submission
+limit for return intervals and subset sums. Four native verdicts
+became mixed. That explains why one of the five misses drops out
+of the new comparison. Keep the two builds separate.
+
 On [neighbor deletion and square counting](TESTED_PAIRS.md#independent-results),
 the two-load client and its predecessor both missed the same four
 submission timeouts as the installed client among 61 settled limits.
@@ -67,11 +93,44 @@ The estimate for deleting a million points in random order was
 as much as 3.26× too low. The two problems used the target-ready
 server and stay outside the original 75-problem totals.
 
-On the [target-ready worker build](TARGET_READY.md), all four
-installed predictions stayed on the same side of every submission
-limit for those two problems. Four native verdicts became mixed.
-That explains why one of the five misses drops out of the new
-comparison. Keep the two builds separate.
+[Sampling an indexed load before a store](GATHER_STORE.md) recovered
+two of those four timeouts on confirmed late inputs. On permutation
+placement and maximum sums both direct clients then got all 60
+settled submission limits right. [Checking between the powers of
+two](READY_WINDOWS.md) exposed seven missed placement timeouts in
+29 more settled submission limits. Every one of those 29 timed out.
+On deletion and square counting, the lookup missed 11 of 30 at
+the extra limits. These follow-up grids deliberately probe the gap
+between the original limits. They do not estimate population accuracy.
+
+[Following the stream index](INDEXED_STREAM.md) recovered four
+submission timeouts on a new C++ program. [Following bounds checks](CHECKED_GATHER.md)
+then helped a Rust program in development but changed no decision
+on the next pair of problems. [Recovering reloaded array bases](RELOADED_GATHER.md)
+showed the same pattern. Five corrected development limits shared
+one Rust input. No decision changed on batch joins or pair counting.
+Both direct clients still missed 19 of 32 submission limits on
+the intermediate grid for those two problems.
+
+The [same client across ten problems](READY_CLIENTS.md)
+reduced submission errors from 102 to 70 among 447 settled
+limits on the two grids. [Tracking a final read or counter
+update](TERMINAL_ACCESS.md#results) recovered eight more on those
+problems. On two new problems that rule fixed four of 21 misses
+among 88 settled limits. All four were on the same GCC price
+lookup. It missed the same eight timeouts on parcel balances.
+Metered CPU time increased 1.24% relative to the previous
+experimental client on the twelve problems.
+For the [original 75 problems](CLIENT_HISTORY.md), keep the
+worker and direct baselines separate. A change can fix a
+submission without finding the input that actually timed out.
+
+For measurement speed, [separate the cost of launching the engine,
+collecting counters and maintaining the clock](LAUNCH_COST.md).
+On 64 cases, the live clock added 2.6 ms per run on average.
+Launching and running under the engine and client already cost
+101.7 ms above native execution. [Seven changes to block entries
+and translation](ENTRY_COST.md) failed to show repeatable savings.
 
 The [offline comparison](SAVED_UPDATES.md#replay) shows votes and
 timings on 75 problems. Check the individual inputs behind a
