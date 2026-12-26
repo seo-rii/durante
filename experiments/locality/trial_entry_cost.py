@@ -7,12 +7,13 @@ import json
 import numpy as np
 
 from . import (default_model as model, trial_counters, trial_entry as entry, trial_gather_pairs,
-               trial_saved_update as saved)
+               trial_indexed_pairs, trial_saved_update as saved)
 from collect import require
 
 
 PIN = "3b8147007c1b875d300b0072fe99fa6ebb0bce980b74bf104c547a20da998118"
 LOOKUP_PIN = "43e26d7fbbc64b83150977d303447f329f1e68630f17e1dba82515e430d8fcce"
+STREAM_PIN = "906fd214745f663341e0aede1b6163c60e44e93c880bc8f4b5fd506718c83624"
 PANEL = saved.PANELS["updates"]
 CANDIDATES = {
     "gpr": "3606a222a0363e49fef7a9a7473992e8a2fe58137578bcaeb235e9aad62bf4cd",
@@ -24,17 +25,22 @@ LOOKUP = {
     "lookup": dict(base=trial_gather_pairs.CLIENTS["plus"],
                    plus="3567103f020c4b405c443c2fb802f9dd61a82eedab9fe9230ea797e9568cae4d"),
 }
+STREAM = {
+    "stream": dict(base=trial_indexed_pairs.CLIENTS["plus"],
+                   plus="72066a95f342e6c406216051424aaa1a5ab3fe9cfa169138d4b6ba25326d4195"),
+}
+STREAM_CPUS = (4, 6)
 DRAWS = 10_000
 SEED = 0
 
 
-def checked(data, *, pairs=CLIENTS):
+def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus):
     """Validate two independent CPU pairs for every candidate before pooling them."""
     require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")
     specs, frozen = saved.cases("updates"), model.read_model()
     results, hosts, seen = {}, set(), set()
     for name, clients in pairs.items():
-        panel = replace(PANEL, clients=clients)
+        panel = replace(PANEL, clients=clients, cpus=cpus)
         rounds = data[name]
         require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
         results[name] = []
@@ -75,11 +81,11 @@ def paired(groups):
                 total=cost["ratio"], median=cost["median"], won=cost["faster"], count=cost["cases"])
 
 
-def summarize(rounds, clients):
+def summarize(rounds, clients, *, cpus=PANEL.cpus):
     """Keep adjacent comparisons and repeat noise within each original capture."""
     totals = defaultdict(lambda: defaultdict(list))
     cores, between, within = {}, [], []
-    for cpu in PANEL.cpus:
+    for cpu in cpus:
         local = defaultdict(lambda: defaultdict(list))
         for groups in rounds:
             for name, runs in groups[cpu].items():
@@ -98,19 +104,25 @@ def summarize(rounds, clients):
                 within=entry.differences(within), accepted=accepted)
 
 
-def score(*, lookup=False):
+def score(*, lookup=False, stream=False):
     # The two rounds have the same protocol. The archive digest binds their order.
-    filename, pin, pairs = (("lookup-cost.json.gz", LOOKUP_PIN, LOOKUP) if lookup
-                            else ("entry-cost.json.gz", PIN, CLIENTS))
-    cases, studies = checked(trial_counters.pinned(filename, pin), pairs=pairs)
+    require(not (lookup and stream), "select a single paired recording")
+    if stream:
+        filename, pin, pairs, cpus = "stream-cost.json.gz", STREAM_PIN, STREAM, STREAM_CPUS
+    elif lookup:
+        filename, pin, pairs, cpus = "lookup-cost.json.gz", LOOKUP_PIN, LOOKUP, PANEL.cpus
+    else:
+        filename, pin, pairs, cpus = "entry-cost.json.gz", PIN, CLIENTS, PANEL.cpus
+    cases, studies = checked(trial_counters.pinned(filename, pin), pairs=pairs, cpus=cpus)
     comparisons = {}
     for name, rounds in studies.items():
         clients = pairs[name]
-        comparisons[name] = dict(first=summarize(rounds[:1], clients), second=summarize(rounds[1:], clients),
-                                 combined=summarize(rounds, clients))
-    blocks = cases * len(PANEL.cpus) * 2 * len(studies)
+        comparisons[name] = dict(first=summarize(rounds[:1], clients, cpus=cpus),
+                                 second=summarize(rounds[1:], clients, cpus=cpus),
+                                 combined=summarize(rounds, clients, cpus=cpus))
+    blocks = cases * len(cpus) * 2 * len(studies)
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, registration=PANEL.registration,
-                model_sha256=model.FROZEN_SHA256, cpus=PANEL.cpus, cases=cases,
+                model_sha256=model.FROZEN_SHA256, cpus=cpus, cases=cases,
                 metered_launches=4 * blocks, native_controls=2 * PANEL.native_each_side * blocks,
                 deadlines_ms=[1 << bit for bit in range(12)], bootstrap=dict(draws=DRAWS, seed=SEED),
                 comparisons=comparisons)
@@ -118,5 +130,7 @@ def score(*, lookup=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lookup", action="store_true", help="replay the boundary decoder comparison")
-    print(json.dumps(score(lookup=parser.parse_args().lookup), indent=2, allow_nan=False))
+    recording = parser.add_mutually_exclusive_group()
+    recording.add_argument("--lookup", action="store_true", help="replay the boundary decoder comparison")
+    recording.add_argument("--stream", action="store_true", help="replay the self-loop successor comparison")
+    print(json.dumps(score(**vars(parser.parse_args())), indent=2, allow_nan=False))

@@ -70,8 +70,9 @@ class PairedCosts(TestCase):
 
 
 class RegisteredCosts(TestCase):
-    def assert_complete(self, result, clients):
+    def assert_complete(self, result, clients, cpus=(1, 3)):
         self.assertFalse(result["trusted_verdict_eligible"])
+        self.assertEqual(result["cpus"], cpus)
         self.assertEqual((result["cases"], result["metered_launches"], result["native_controls"]),
                          (64, 1024 * len(clients), 2048 * len(clients)))
         self.assertEqual(set(result["comparisons"]), set(clients))
@@ -80,7 +81,7 @@ class RegisteredCosts(TestCase):
             self.assertEqual(set(rounds), {"first", "second", "combined"})
             for phase, report in rounds.items():
                 self.assertEqual(report["clients"], clients[name])
-                self.assertEqual(set(report["cores"]), {1, 3})
+                self.assertEqual(set(report["cores"]), set(cpus))
                 self.assertEqual(report["overall"]["count"], 64)
                 for key in ("between", "within"):
                     self.assertEqual(report[key]["pairs"], 512 if phase == "combined" else 256)
@@ -91,7 +92,7 @@ class RegisteredCosts(TestCase):
                             and report["overall"]["median"] < 1 and report["interval"][1] < 1
                             and report["between"]["different_decisions"] == 0)
                 self.assertEqual(report["accepted"], eligible)
-            for cpu in (1, 3):
+            for cpu in cpus:
                 for arm in ("base", "plus"):
                     self.assertEqual(rounds["combined"]["cores"][cpu]["cpu_ns"][arm],
                                      sum(rounds[k]["cores"][cpu]["cpu_ns"][arm] for k in ("first", "second")))
@@ -122,6 +123,23 @@ class RegisteredCosts(TestCase):
         with patch.object(trial_counters.revision, "read", return_value={"lookup": [second, first]}):
             with self.assertRaisesRegex(Invalid, "different counter archive"):
                 study.score(lookup=True)
+
+    def test_stream_reuses_the_original_cases_on_its_recorded_cpus(self):
+        result = study.score(stream=True)
+        self.assert_complete(result, study.STREAM, (4, 6))
+        self.assertEqual(study.STREAM["stream"]["base"], study.trial_indexed_pairs.CLIENTS["plus"])
+        data = trial_counters.pinned("stream-cost.json.gz", study.STREAM_PIN)
+        with self.assertRaises(Invalid):
+            study.checked(data, pairs=study.STREAM)
+        with self.assertRaises(Invalid):
+            study.score(lookup=True, stream=True)
+        first, second = data["stream"]
+        for bad in ([first, first], [first[::-1], second], [second]):
+            with self.assertRaises(Invalid):
+                study.checked({"stream": bad}, pairs=study.STREAM, cpus=study.STREAM_CPUS)
+        with patch.object(trial_counters.revision, "read", return_value={"stream": [second, first]}):
+            with self.assertRaisesRegex(Invalid, "different counter archive"):
+                study.score(stream=True)
 
     def test_recording_identity_order_and_reuse(self):
         data = trial_counters.pinned("entry-cost.json.gz", study.PIN)
