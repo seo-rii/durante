@@ -5,7 +5,8 @@ import json
 
 from . import (default_model as model, revision, trial_candidate as candidate,
                trial_deadline_conflicts as conflicts, trial_entry, trial_judge_grid as grid,
-               trial_package as package, trial_submissions, trial_v15r1 as original)
+               trial_installed, trial_limits, trial_links_grid, trial_package as package,
+               trial_submissions, trial_v15r1 as original)
 from .device_votes import AC, TLE
 from collect import require
 
@@ -30,10 +31,19 @@ def read(group, cpu):
     return data
 
 
+def schedule(group, cpu):
+    if group in original.REUSE:
+        return original.schedule(group, cpu)
+    require(group in trial_links_grid.GROUPS and type(cpu) is int and cpu in candidate.WORKER_CPUS,
+            "unexpected target-ready schedule or CPU")
+    specs = trial_limits.registered(trial_links_grid.BATCH)
+    return specs if group == trial_links_grid.GROUPS[0] else trial_installed.alternating(cpu, specs)
+
+
 def checked(data, group, cpu, seen):
-    require(group in original.REUSE, "unexpected target-ready schedule")
-    return package.validate_capture(data, original.schedule(group, cpu), cpu, seen, server=SERVER,
-                                    client=model.R1_CLIENT, native=group in original.NATIVE)
+    native = group in (original.REUSE[0], trial_links_grid.GROUPS[0])
+    return package.validate_capture(data, schedule(group, cpu), cpu, seen, server=SERVER,
+                                    client=model.R1_CLIENT, native=native)
 
 
 def acquire(frozen, seen, *, ready):
@@ -99,9 +109,11 @@ def score():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    args = original.capture_arguments(parser, parser.add_mutually_exclusive_group(), original.REUSE)
+    args = original.capture_arguments(parser, parser.add_mutually_exclusive_group(),
+                                      (*original.REUSE, *trial_links_grid.GROUPS))
     if args.group:
-        original.capture(parser, args, verify=checked)
+        batch = trial_links_grid.BATCH if args.group in trial_links_grid.GROUPS else None
+        original.capture(parser, args, verify=checked, batch=batch)
     elif args.reports:
         for report in acquire(model.read_model(), set(), ready=True)[2]:
             print(json.dumps(report, separators=(",", ":"), allow_nan=False))

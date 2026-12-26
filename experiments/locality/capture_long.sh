@@ -20,7 +20,7 @@ ACTION is one of
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
   --window-limits --grid-recheck --report-recheck
-  --ready-reuse[-native]
+  --ready-reuse[-native] --ready-links-grid[-native]
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
@@ -65,7 +65,7 @@ if [[ $# == 7 ]]; then
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             if [[ $study == report-recheck ]]; then checker=trial_report_recheck; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
-        --ready-reuse|--ready-reuse-native)
+        --ready-reuse|--ready-reuse-native|--ready-links-grid|--ready-links-grid-native)
             worker_tag=durante_v15r1
             study=${6#--}; checker=trial_ready; flags=(--cpu "$cpu" --group "${6#--ready-}")
             if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;

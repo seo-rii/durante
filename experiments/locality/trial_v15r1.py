@@ -224,6 +224,10 @@ def prepare(path, group):
     """Store each request once, including for groups with multiple registered batches."""
     specs = packets(group)
     batches = (TRANSFERS[group],) if group in TRANSFERS else installed.GROUPS[group]
+    write_requests(path, batches, specs)
+
+
+def write_requests(path, batches, specs):
     with path.open("xb") as output:
         for batch in batches:
             rows = limits.generate(output, batch)
@@ -444,11 +448,14 @@ def capture_arguments(parser, action, groups):
     return args
 
 
-def capture(parser, args, *, verify):
+def capture(parser, args, *, verify, batch=None):
     if args.prepare:
         if args.cpu is not None or args.requests or args.archive:
             parser.error("--prepare needs only a group and a new packet file")
-        prepare(args.prepare, args.group)
+        if batch is None:
+            prepare(args.prepare, args.group)
+        else:
+            write_requests(args.prepare, [batch], limits.registered(batch))
         return
     if args.cpu is None:
         parser.error("supply --cpu with --check or --pack")
@@ -457,7 +464,8 @@ def capture(parser, args, *, verify):
             parser.error("--pack requires --requests and a new --archive")
     elif args.requests or args.archive:
         parser.error("use --requests and --archive with --pack only")
-    limits.check(args.check or args.requests, packets(args.group))
+    specs = packets(args.group) if batch is None else limits.registered(batch)
+    limits.check(args.check or args.requests, specs)
     if args.pack:
         with args.pack.open("rb") as stream:
             meta, *rows = map(model.decode_report, stream)

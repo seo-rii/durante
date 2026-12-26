@@ -29,8 +29,12 @@ PINS = {
 
 
 def worker_cases(group, registration):
+    return direct_cases(worker.packets(group), registration)
+
+
+def direct_cases(packets, registration):
     items = [dict(name=r["case"], binary=r["binary_sha256"], stdin=r["input_sha256"],
-                  stdout=r["expected_sha256"]) for r in worker.packets(group)]
+                  stdout=r["expected_sha256"]) for r in packets]
     items.sort(key=lambda s: s["name"])
     require(model.fingerprint(items) == registration, "different change panel cases")
     return items
