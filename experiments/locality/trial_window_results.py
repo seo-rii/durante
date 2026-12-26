@@ -74,9 +74,9 @@ def drift(names, old, new, *, runs=1):
     signed = []
     for name in names:
         a, b = old[name], new[name]
-        require(len(a) == 4 and len(b) == 4 * runs and all(type(t) is int and t > 0 for t in a)
-                and all(t is None or (type(t) is int and t > 0) for t in b), "invalid control times")
-        if None not in b:
+        require(len(a) == 4 and len(b) == 4 * runs
+                and all(t is None or (type(t) is int and t > 0) for t in (*a, *b)), "invalid control times")
+        if None not in a and None not in b:
             signed.append(Fraction(sum(b), runs * sum(a)))
     return dict(inputs=len(names), censored=len(names) - len(signed),
                 median_ratio=float(median(signed)) if signed else None,

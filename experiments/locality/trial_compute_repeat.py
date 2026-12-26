@@ -50,7 +50,9 @@ def repeated(*, pair=worker.COMPUTE, reader=None):
 
 def references(batch, captures):
     """Use a verified native repeat from one server and drop the two timing baselines."""
-    group = trial_entry.server_group(batch, captures)
+    # A timeout at the largest limit is still a vote. Retain the
+    # control positions so that a missing time cannot shift a baseline.
+    group = trial_entry.server_group(batch, captures, include_censored=True)
     votes = {(group["specs"][i]["case"], ms): cell for (i, ms), cell in group["cells"].items()}
     controls = {p + "/" + label: [t for runs in pair for t in runs[1:]]
                 for (p, label), pair in group["finishes"].items()}

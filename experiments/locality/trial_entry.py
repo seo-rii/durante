@@ -231,12 +231,13 @@ def summarize(groups, *, screen_problems=SCREEN):
                 between=differences(between), within=differences(within))
 
 
-def server_group(batch, captures):
+def server_group(batch, captures, *, include_censored=False):
     """Consume native schedules already validated together by trial_v15r1.captures."""
     specs = trial_limits.registered(batch)
     return dict(specs=specs, panels=batch.studies, deadlines=batch.deadlines,
                 cells=trial_limits.collect_votes(captures),
-                finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines)))
+                finishes=trial_worker.finish_times(captures, specs, max(batch.deadlines),
+                                                   include_censored=include_censored))
 
 
 def historical_groups():

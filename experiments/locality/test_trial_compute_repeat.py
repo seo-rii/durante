@@ -1,4 +1,5 @@
 """A repeated submission must fail on an identical input even across two independent schedules."""
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -8,6 +9,29 @@ from collect import Invalid
 
 
 class ComputeRepeat(TestCase):
+    def test_timeout_preserves_votes_and_the_position_of_each_missing_duration(self):
+        batch = SimpleNamespace(studies={}, deadlines=(2, 256))
+        specs = [dict(problem="p", label="b/x", case="p/b/x")]
+
+        def sample(cpu, times):
+            trials = []
+            for i, ms in enumerate(times):
+                result = dict(status=AC if ms <= 256 else TLE, cpu_time_ns=ms * 1_000_000)
+                receipt = dict(result=result, sse_sha256=f"{cpu}-{i}")
+                trials.append(dict(index=0, limit_ms=256, receipt=receipt))
+            return dict(rows=[dict(trials=trials)])
+
+        captures = [sample(0, [10, 290, 12]), sample(2, [310, 13, 14])]
+        with patch.object(study.trial_entry.trial_limits, "registered", return_value=specs):
+            self.assertEqual(study.trial_entry.server_group(batch, captures)["finishes"], {})
+            votes, controls = study.references(batch, captures)
+            self.assertEqual(votes["p/b/x", 256], {"cpu0": [AC, TLE, AC], "cpu2": [TLE, AC, AC]})
+            self.assertEqual(controls["p/b/x"], [None, 12_000_000, 13_000_000, 14_000_000])
+            self.assertIsNone(study.trial_submissions.reference([votes["p/b/x", 256]]))
+            captures[0]["rows"][0]["trials"][1]["receipt"]["result"]["cpu_time_ns"] = 1
+            with self.assertRaisesRegex(Invalid, "finish time"):
+                study.references(batch, captures)
+
     def test_return_intervals_and_subset_sums_repeat_the_complete_native_grid(self):
         for cpu in (True, 1, 2.0):
             with self.subTest(cpu=cpu), self.assertRaises(Invalid):

@@ -20,8 +20,9 @@ def completed(data, specs, ms, *, deadlines=limits.limits.LIMITS):
     return finish_times(data, specs, ms)
 
 
-def finish_times(data, specs, ms):
-    """Extract the two sets of three native CPU times from validated schedules."""
+def finish_times(data, specs, ms, *, include_censored=False):
+    """Extract both CPU triplets. Vote replays can keep timeouts as missing durations."""
+    require(type(include_censored) is bool, "invalid control policy")
     raw = defaultdict(list)
     for cpu, sample in zip(CPUS, data, strict=True):
         for group in sample["rows"]:
@@ -37,7 +38,7 @@ def finish_times(data, specs, ms):
     for i, spec in enumerate(specs):
         pair = [raw[i, c] for c in CPUS]
         require(all(len(run) == 3 for run in pair), "missing worker vote")
-        if all(None not in run for run in pair):
+        if include_censored or all(None not in run for run in pair):
             key = spec["problem"], spec["label"]
             require(key not in values, "duplicate worker case")
             values[key] = pair

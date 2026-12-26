@@ -157,9 +157,15 @@ class WindowResults(TestCase):
         self.assertEqual((report["inputs"], report["censored"], report["median_ratio"]), (3, 1, 1.25))
         self.assertEqual((report["factors"]["n"], report["factors"]["median"]), (2, 2))
         self.assertEqual(study.drift({"c"}, old, new), dict(inputs=1, censored=1, median_ratio=None, factors=None))
+        reverse = study.drift(old.keys(), new, old)
+        self.assertEqual((reverse["inputs"], reverse["censored"], reverse["median_ratio"]), (3, 1, 1.25))
+        both = study.drift(old.keys(), dict(old, a=partial), new)
+        self.assertEqual((both["inputs"], both["censored"], both["median_ratio"]), (3, 2, 2.0))
         for wrong in ([1] * 3, [True] * 4, [1, 1, 1, 0]):
             with self.assertRaisesRegex(Invalid, "control times"):
                 study.drift({"a"}, old, dict(a=wrong))
+            with self.assertRaisesRegex(Invalid, "control times"):
+                study.drift({"a"}, dict(a=wrong), new)
 
     def test_endpoint_includes_mixed_and_enforces_each_repeat_at_the_chosen_limit(self):
         for miss, expected in ((True, TLE), (False, AC)):
