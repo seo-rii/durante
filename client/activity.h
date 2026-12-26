@@ -3006,8 +3006,36 @@ static uint32_t tested_pair_flow(instrlist_t *bb, int count, uint32_t desc, inst
   return TESTED_SAVED | pair;
 }
 
+/* The result of the lookup may select one last word to read or
+ * update. Return the base that must remain stable through the
+ * back edge. Only the lookup, not this last access, is sampled. */
+static unsigned gather_terminal(instr_t *in, unsigned derived, unsigned modified) {
+  if (instr_num_dsts(in) != 1)
+    return 0;
+  int op = instr_get_opcode(in);
+  opnd_t dst = instr_get_dst(in, 0), access;
+  if (op == OP_mov_ld && instr_num_srcs(in) == 1 && gpr_bit(dst) && opnd_get_size(dst) == OPSZ_4) {
+    access = instr_get_src(in, 0);
+  } else if (counter_arithmetic(op) && instr_writes_memory(in)) {
+    bool same = false;
+    for (int i = 0; i < instr_num_srcs(in); ++i)
+      same |= opnd_same(dst, instr_get_src(in, i));
+    if (!same)
+      return 0;
+    access = dst;
+  } else
+    return 0;
+  unsigned bits = address_bits(access);
+  if (!bits || (bits & activity_reg_bit(DR_REG_RSP)) || opnd_get_size(access) != OPSZ_4 ||
+      opnd_get_scale(access) != 4 || opnd_get_disp(access) ||
+      !(activity_reg_bit(opnd_get_index(access)) & derived))
+    return 0;
+  unsigned base = activity_reg_bit(opnd_get_base(access));
+  return base & modified ? 0 : base;
+}
+
 /* A sequential stream of indices can hide a second address whose
- * value determines an indexed store. Require a stable table base
+ * value determines another access. Require a stable table base
  * through the back edge and an exact, unmodified index at the load. */
 static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t word,
                             instr_t **save) {
@@ -3020,7 +3048,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
     return 0;
   instr_t *load = NULL;
   unsigned reads = 0, writes = 0, modified = 0, key = 0, base = 0, derived = 0;
-  unsigned stream_base = 0;
+  unsigned stream_base = 0, terminal = 0;
   bool dependent = false;
   uint32_t address = 0;
   const unsigned stack = activity_reg_bit(DR_REG_RSP);
@@ -3030,12 +3058,24 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
     unsigned changed = 0;
     for (int i = 0; i < instr_num_dsts(in); ++i)
       changed |= gpr_bit(instr_get_dst(in, i));
-    if (changed & (stream_base | base | stack))
+    if (changed & (stream_base | base | terminal | stack))
       return 0;
     unsigned result = 0;
     int op = instr_get_opcode(in);
     if (instr_reads_memory(in)) {
-      if (writes || op != OP_mov_ld || instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1 || !changed)
+      if (writes || terminal)
+        return 0;
+      if (reads == 2 && derived) {
+        opnd_t table = instr_get_src(load, 0);
+        if (opnd_get_size(table) == OPSZ_4 && opnd_get_scale(table) == 4)
+          terminal = gather_terminal(in, derived, modified | changed);
+        if (terminal) {
+          ++reads;
+          dependent = true;
+          continue;
+        }
+      }
+      if (op != OP_mov_ld || instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1 || !changed)
         return 0;
       opnd_t src = instr_get_src(in, 0);
       unsigned bits = address_bits(src);
@@ -3070,7 +3110,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
         result = changed;
       }
     } else if (instr_writes_memory(in)) {
-      if (!load || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
+      if (terminal || !load || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
       unsigned bits = address_bits(dst);

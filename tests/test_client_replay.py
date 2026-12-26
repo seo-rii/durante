@@ -5143,6 +5143,83 @@ static void check_tested_entry(void *ctx, byte *routine, byte *code) {
     }
 }
 
+static void check_gather_capture(void *ctx, instrlist_t *bb, unsigned n, instr_t *lookup) {
+    insert_flat_live_charge(ctx, bb, instrlist_first(bb), n, ENTRY_PC, entry_flags_dead(bb));
+    instr_t *capture = instr_get_prev(lookup);
+    assert(!instr_is_app(capture) && instr_get_opcode(capture) == OP_mov_st &&
+           is_raw_slot(instr_get_dst(capture, 0), RAW_TLS_SECOND_INDEX) &&
+           is_reg(instr_get_src(capture, 0), DR_REG_RAX));
+}
+
+/* The lookup can overwrite its key before updating a counter, or
+ * supply an index for another read from the same table. In both
+ * cases the sampler needs the index just before the second load. */
+static void check_gather_terminal(void *ctx) {
+    enum { READ, UPDATE, INCREMENT, DECREMENT, SUBTRACT, LOCKED, MOVING_BASE,
+           LATE_CHANGE, STACK, OFFSET, SCALE, WIDE, OLD_KEY, INDEPENDENT, PARTIAL, EXTRA_STORE };
+    for (int mode = READ; mode <= EXTRA_STORE; ++mode) {
+        bool update = mode >= UPDATE && mode <= LATE_CHANGE;
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t cursor = opnd_create_reg(DR_REG_R13), key = opnd_create_reg(DR_REG_EAX);
+        opnd_t src = OPND_CREATE_MEM32(DR_REG_R13, 0);
+        opnd_t table = opnd_create_base_disp(DR_REG_RSI,
+            mode == INDEPENDENT ? DR_REG_R10 : DR_REG_RAX, 4, 0, OPSZ_4);
+        reg_id_t base = mode == STACK ? DR_REG_RSP : update ? DR_REG_RCX : DR_REG_RSI;
+        reg_id_t index = update || mode == OLD_KEY ? DR_REG_RAX : DR_REG_R8;
+        opnd_t last = opnd_create_base_disp(base, index, mode == SCALE ? 2 : 4,
+            mode == OFFSET ? 4 : 0, mode == WIDE ? OPSZ_8 : OPSZ_4);
+        instr_t *first = INSTR_CREATE_mov_ld(ctx, key, src);
+        instr_t *lookup = INSTR_CREATE_mov_ld(ctx, update ? key : opnd_create_reg(DR_REG_R8D), table);
+        instr_set_translation(first, ENTRY_PC);
+        instrlist_append(bb, first);
+        instrlist_append(bb, INSTR_CREATE_add(ctx, cursor, OPND_CREATE_INT8(4)));
+        instrlist_append(bb, lookup);
+        if (mode == PARTIAL || mode == MOVING_BASE)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx,
+                opnd_create_reg(mode == PARTIAL ? DR_REG_R8L : DR_REG_ECX)));
+        instr_t *access;
+        if (!update)
+            access = INSTR_CREATE_mov_ld(ctx, opnd_create_reg(mode == WIDE ? DR_REG_R8 : DR_REG_R8D), last);
+        else if (mode == INCREMENT)
+            access = INSTR_CREATE_inc(ctx, last);
+        else if (mode == DECREMENT)
+            access = INSTR_CREATE_dec(ctx, last);
+        else if (mode == SUBTRACT)
+            access = INSTR_CREATE_sub(ctx, last, OPND_CREATE_INT8(1));
+        else
+            access = INSTR_CREATE_add(ctx, last, OPND_CREATE_INT8(1));
+        if (mode == LOCKED)
+            instr_set_prefix_flag(access, PREFIX_LOCK);
+        instrlist_append(bb, access);
+        if (mode == READ) {
+            opnd_t delta = opnd_create_reg(DR_REG_RAX);
+            instrlist_append(bb, INSTR_CREATE_sub(ctx, delta, opnd_create_reg(DR_REG_R8)));
+            instrlist_append(bb, INSTR_CREATE_imul(ctx, delta, delta));
+            instrlist_append(bb, INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_RDX), delta));
+        }
+        if (mode == LATE_CHANGE)
+            instrlist_append(bb, INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_ECX)));
+        if (mode == EXTRA_STORE)
+            instrlist_append(bb, INSTR_CREATE_mov_st(ctx, last, key));
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, cursor, opnd_create_reg(DR_REG_R9)));
+        instrlist_append(bb, INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC)));
+
+        unsigned n = 0;
+        for (instr_t *in = first; in; in = instr_get_next(in))
+            ++n;
+        uint32_t word, desc = activity_tag(ctx, bb, n, ENTRY_PC, true, &word);
+        instr_t *save = NULL;
+        uint32_t flow = gather_flow(bb, ENTRY_PC, desc, word, &save);
+        if (mode <= SUBTRACT) {
+            assert(word == ((0x120u << 8) | 3u) && (desc & ACT_ADDRESS_MASK) == activity_address(src));
+            assert(flow == (GATHER_LOOP | (activity_address(table) >> ACT_BASE)) && save == lookup);
+            check_gather_capture(ctx, bb, n, lookup);
+        } else
+            assert(!flow && !save);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 /* A branch can follow a gather and a store while the ordinary
  * input stream still owns its address slot. Test the two separately. */
 static void check_gather(void *ctx, byte *routine) {
@@ -5232,11 +5309,7 @@ static void check_gather(void *ctx, byte *routine) {
             instrlist_remove(bb, bad[i]);
             instr_destroy(ctx, bad[i]);
         }
-        insert_flat_live_charge(ctx, bb, first, n, ENTRY_PC, entry_flags_dead(bb));
-        instr_t *capture = instr_get_prev(gather);
-        assert(!instr_is_app(capture) && instr_get_opcode(capture) == OP_mov_st &&
-               is_raw_slot(instr_get_dst(capture, 0), RAW_TLS_SECOND_INDEX) &&
-               is_reg(instr_get_src(capture, 0), DR_REG_RAX));
+        check_gather_capture(ctx, bb, n, gather);
         instrlist_clear_and_destroy(ctx, bb);
 
         activity_tables_t tables = {0};
@@ -13838,6 +13911,7 @@ static void check_tls_live_entries(void *ctx) {
     check_tested_entry(ctx, routine, copy);
     check_tested_delay(routine);
     check_gather(ctx, routine);
+    check_gather_terminal(ctx);
     check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);

@@ -300,15 +300,24 @@ registers. They do not measure hardware cache misses.
 
 A loop can read a dense stream of 32-bit keys and still wait on
 a scattered table. Use bit 23 without bit 22 on a paired update
-to identify a single lookup in a conditional self-loop. Require
-two or three scalar reads followed by one or two stores, no
-conflicting auxiliary or saved element, and at most 48 instructions.
-The first key must directly index a 32- or 64-bit load with a
-stable base and no displacement. Its result must supply a store
-index, possibly through register copies. A later load using the
-same key cannot establish this dependency. Exclude blocks with
-instrumentation, a changed table base or a branch that writes
-a register.
+to identify a single lookup in a conditional self-loop. Require no
+conflicting auxiliary or saved element and at most 48 instructions.
+The key must directly index a 32- or 64-bit load with a stable base
+and no displacement. Its result must supply the index for a later
+access, possibly through register copies. A later load using the
+original key cannot establish this dependency.
+
+* For one or two plain stores after two or three scalar reads, at
+  least one store must use the lookup result as its index.
+* A 32-bit lookup can instead supply a third and final memory
+  access. Accept a 32-bit read or an unlocked add, subtract,
+  increment or decrement of a 32-bit word. Both indexed accesses
+  require a four-byte scale, zero displacement and a stable base
+  outside the stack pointer. They may share a table. An update
+  must read and write the same word and counts as one read.
+
+Exclude blocks with instrumentation, a changed table base or a
+branch that writes a register.
 
 Accept either a moving pointer to the next key or a fixed base
 plus a distinct element index scaled by four. Match the first read
