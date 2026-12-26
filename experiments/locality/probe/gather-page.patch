@@ -1,0 +1,263 @@
+--- a/client/activity.h
++++ b/client/activity.h
+@@ -2612,7 +2612,8 @@
+   /* Two full address codes still fit below bit 22. A tested pair
+    * can save the first base and a common index at the first load. */
+   TESTED_PAIR = PAIRED_UPDATE | (1u << 22), TESTED_SAVED = TESTED_PAIR | INDEXED_POINTER,
+-  TESTED_SECOND = 1u << 23, TESTED_MASK = PAIRED_MASK | TESTED_SECOND
++  TESTED_SECOND = 1u << 23, TESTED_MASK = PAIRED_MASK | TESTED_SECOND,
++  GATHER_LOOP = PAIRED_UPDATE | TESTED_SECOND
+ };
+
+ /* The optimizer may form a pointer with LEA and reuse the index
+@@ -2897,6 +2898,84 @@
+   return TESTED_SAVED | pair;
+ }
+
++/* A sequential stream of indices can hide a second address whose
++ * value determines an indexed store. Require a stable table base
++ * through the back edge and an exact, unmodified index at the load. */
++static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t word,
++                            instr_t **save) {
++  if (!pc || !save || !(desc & ACT_BRANCH) || (desc & 255) > 48 ||
++      (word & 255) < 2 || (word & 255) > 3 || !(word & ACT_FIRST_STREAM) || (word >> 20))
++    return 0;
++  instr_t *branch = instrlist_last(bb);
++  if (!branch || !instr_is_app(branch) || !instr_is_cbr(branch) ||
++      !opnd_is_pc(instr_get_target(branch)) || opnd_get_pc(instr_get_target(branch)) != pc)
++    return 0;
++  instr_t *load = NULL;
++  unsigned reads = 0, writes = 0, modified = 0, key = 0, base = 0, derived = 0;
++  bool dependent = false;
++  uint32_t address = 0;
++  const unsigned stack = activity_reg_bit(DR_REG_RSP);
++  for (instr_t *in = instrlist_first(bb); in && in != branch; in = instr_get_next(in)) {
++    if (!instr_is_app(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
++      return 0;
++    unsigned changed = 0;
++    for (int i = 0; i < instr_num_dsts(in); ++i)
++      changed |= gpr_bit(instr_get_dst(in, i));
++    if (changed & (base | stack))
++      return 0;
++    unsigned result = 0;
++    int op = instr_get_opcode(in);
++    if (instr_reads_memory(in)) {
++      if (writes || op != OP_mov_ld || instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1 || !changed)
++        return 0;
++      opnd_t src = instr_get_src(in, 0);
++      unsigned bits = address_bits(src);
++      if (!bits || bits & stack || opnd_get_base(src) == DR_REG_NULL || opnd_get_disp(src) != 0)
++        return 0;
++      reg_id_t reg = opnd_get_base(src);
++      if (!reads++) {
++        unsigned value = (reg - DR_REG_RAX) ^ STREAM_NULL;
++        if (opnd_get_size(src) != OPSZ_4 || opnd_get_index(src) != DR_REG_NULL ||
++            (bits & (modified | changed)) || activity_address(src) != (desc & ACT_ADDRESS_MASK) ||
++            (word >> 8) != (reg < DR_REG_RSP ? value : value << 5))
++          return 0;
++        key = changed;
++        modified |= changed;
++        continue;
++      }
++      if (!key || activity_reg_bit(opnd_get_index(src)) != key ||
++          (opnd_get_size(src) != OPSZ_4 && opnd_get_size(src) != OPSZ_8))
++        return 0;
++      if (!load) {
++        base = activity_reg_bit(reg);
++        if (base & (modified | changed))
++          return 0;
++        load = in;
++        address = activity_address(src) >> ACT_BASE;
++      }
++      result = changed;
++    } else if (instr_writes_memory(in)) {
++      if (!load || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
++        return 0;
++      opnd_t dst = instr_get_dst(in, 0);
++      unsigned bits = address_bits(dst);
++      if (!bits || bits & stack || opnd_get_index(dst) == DR_REG_NULL)
++        return 0;
++      dependent |= !!(activity_reg_bit(opnd_get_index(dst)) & derived);
++    } else if ((op == OP_mov_ld || op == OP_mov_st) && instr_num_srcs(in) == 1 &&
++               instr_num_dsts(in) == 1 && (gpr_bit(instr_get_src(in, 0)) & derived) &&
++               changed && !durante_partial_gpr(opnd_get_reg(instr_get_dst(in, 0))))
++      result = changed;
++    key &= ~changed;
++    derived = (derived & ~changed) | result;
++    modified |= changed;
++  }
++  if (!dependent || reads != (word & 255))
++    return 0;
++  *save = load;
++  return GATHER_LOOP | address;
++}
++
+ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+                              bool streams, uint32_t *loads) {
+   return activity_tag_impl(ctx, bb, count, first_pc, streams, loads, NULL);
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -3370,7 +3370,16 @@
+   activity_state_t *s = &d->activity;
+   paired_update_t *p = &s->paired;
+   uint64_t a, b;
+-  if ((flow & ~TESTED_MASK) == TESTED_SAVED) {
++  bool gather = (flow & ~PAIRED_ADDRESS) == GATHER_LOOP;
++  if (gather) {
++    if (pc != next || s->stream_pc != pc || !s->stream_word ||
++        stream_distance(s->stream_base[0], stream_address(d, s->stream_word >> 8)) != 4) {
++      p->pc = NULL;
++      return;
++    }
++    reg_t index = ((const reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX];
++    a = b = sampled_reg(d, flow & 15) + (index << ((flow >> 8) & 3));
++  } else if ((flow & ~TESTED_MASK) == TESTED_SAVED) {
+     const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+     uint64_t offset = slots[RAW_TLS_SECOND_INDEX] << ((flow >> 8) & 3);
+     a = slots[RAW_TLS_MORE_INDICES] + offset;
+@@ -3398,7 +3407,11 @@
+   bool other = separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL);
+   if (other && (p->far & 2))
+     cycles += second;
+-  if ((flow & ~(TESTED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
++  if (gather) {
++    uint64_t delta = stream_distance(a, p->first);
++    bool inserted = insert_region(s->tables->tested_pages, LINK_SETS, a);
++    cycles = same && cold && inserted && delta > 64 ? pointer_cycles(delta) : 0;
++  } else if ((flow & ~(TESTED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
+     /* Use the actual operand that feeds TEST. Overlap its latency
+      * with the ordinary movement charge instead of adding them. */
+     bool right = (flow & TESTED_SECOND) != 0;
+@@ -6083,8 +6096,16 @@
+     return;
+   /* Borrow the existing branch callback. An entry read keeps its
+    * region observation. A stream or a recovered entry owns its sample. */
+-  if (s->pending && entry_desc == desc && !s->stream_word && d->raw_tls_base &&
+-      (update_reads(input, count) || tested_entry(input, desc))) {
++  if (s->pending && s->stream_word && s->stream_word == input && entry_desc == desc &&
++      d->raw_tls_base && (input & 255) >= 2 && (input & 255) <= 3 && !(input >> 20)) {
++    uint32_t flow = fp_boundary(d);
++    if ((flow & ~PAIRED_ADDRESS) == GATHER_LOOP) {
++      s->paired.pending = flow;
++      s->paired.count = count;
++      s->paired.missing = false;
++    }
++  } else if (s->pending && entry_desc == desc && !s->stream_word && d->raw_tls_base &&
++             (update_reads(input, count) || tested_entry(input, desc))) {
+     uint32_t flow = fp_boundary(d);
+     uint32_t kind = flow & ~PAIRED_MASK;
+     uint32_t choice = flow & ~TESTED_MASK;
+@@ -8013,6 +8034,15 @@
+           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(reg)));
+     }
+   }
++  if (!auxiliary && !element && (loads & ACT_FIRST_STREAM)) {
++    instr_t *lookup = NULL;
++    auxiliary = gather_flow(bb, first_pc, desc, loads, &lookup);
++    if (lookup) {
++      reg_id_t index = opnd_get_index(instr_get_src(lookup, 0));
++      instrlist_meta_preinsert(bb, lookup, INSTR_CREATE_mov_st(
++          ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
++    }
++  }
+   const uint32_t value[TLS_IMMEDIATES] = {
+       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
+       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
+--- a/tests/test_client_replay.py
++++ b/tests/test_client_replay.py
+@@ -5143,6 +5143,87 @@
+     }
+ }
+
++/* A branch can follow a gather and a store while the ordinary
++ * input stream still owns its address slot. Test the two separately. */
++static void check_gather(void *ctx, byte *routine) {
++    for (unsigned mode = 0; mode < 3; ++mode) {
++        instrlist_t *bb = instrlist_create(ctx);
++        opnd_t a = opnd_create_reg(DR_REG_EAX), b = opnd_create_reg(DR_REG_R8D);
++        opnd_t src = OPND_CREATE_MEM32(DR_REG_R13, 0);
++        opnd_t dst = opnd_create_base_disp(DR_REG_RCX, DR_REG_R8, 4, 0, OPSZ_4);
++        opnd_t table = opnd_create_base_disp(DR_REG_RSI, DR_REG_RAX, 4, 0, OPSZ_4);
++        instr_t *first = INSTR_CREATE_mov_ld(ctx, a, src);
++        instr_t *advance = INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_R13), OPND_CREATE_INT8(4));
++        instr_t *gather = INSTR_CREATE_mov_ld(ctx, b, table);
++        instr_t *store = INSTR_CREATE_mov_st(ctx, dst, a);
++        instr_t *back = INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC));
++        instrlist_append(bb, first);
++        instrlist_append(bb, advance);
++        instrlist_append(bb, gather);
++        if (mode)
++            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, a,
++                opnd_create_base_disp(DR_REG_RCX, DR_REG_RAX, 4, 0, OPSZ_4)));
++        instrlist_append(bb, store);
++        instrlist_append(bb, INSTR_CREATE_cmp(ctx, opnd_create_reg(DR_REG_R13), opnd_create_reg(DR_REG_R9)));
++        instrlist_append(bb, back);
++        instr_set_translation(first, ENTRY_PC);
++        unsigned n = mode ? 7 : 6;
++        uint32_t word = (0x120u << 8) | (mode ? 3 : 2);
++        uint32_t desc = ACT_TAG | ACT_BRANCH | n | activity_address(src);
++        uint32_t flow = GATHER_LOOP | (activity_address(table) >> ACT_BASE);
++        instr_t *save = NULL;
++        assert(gather_flow(bb, ENTRY_PC, desc, word, &save) == flow && save == gather);
++        save = NULL;
++        assert(!gather_flow(bb, ENTRY_PC + 1, desc, word, &save) && !save);
++        assert(!gather_flow(bb, ENTRY_PC, desc, word ^ (1 << 8), &save) && !save);
++        instr_set_dst(store, 0, opnd_create_base_disp(DR_REG_RCX, DR_REG_RDX, 4, 0, OPSZ_4));
++        assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
++        instr_set_dst(store, 0, dst);
++        instr_t *bad[] = {INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_AL)),
++                          INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_ESI)),
++                          INSTR_CREATE_label(ctx)};
++        for (int i = 0; i < 3; ++i) {
++            if (i == 2)
++                instrlist_meta_preinsert(bb, gather, bad[i]);
++            else
++                instrlist_preinsert(bb, i ? back : gather, bad[i]);
++            assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
++            instrlist_remove(bb, bad[i]);
++            instr_destroy(ctx, bad[i]);
++        }
++        insert_flat_live_charge(ctx, bb, first, n, ENTRY_PC, entry_flags_dead(bb));
++        instr_t *capture = instr_get_prev(gather);
++        assert(!instr_is_app(capture) && instr_get_opcode(capture) == OP_mov_st &&
++               is_raw_slot(instr_get_dst(capture, 0), RAW_TLS_SECOND_INDEX) &&
++               is_reg(instr_get_src(capture, 0), DR_REG_RAX));
++        instrlist_clear_and_destroy(ctx, bb);
++
++        activity_tables_t tables = {0};
++        thread_data_t d = {.activity.tables = &tables, .instructions = 32};
++        reg_t slots[RAW_TLS_LIVE_SLOTS];
++        tls_slots_for(slots, &d, -1, routine);
++        activity_state_t *s = &d.activity;
++        slots[RAW_TLS_FLOW] = (uint64_t)flow << 32;
++        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | desc;
++        reg_t *top = (reg_t *)d.boundary_stack_top;
++        top[-14] = 8192; /* R13 */
++        top[-5] = 4096;  /* RSI */
++        for (unsigned pass = 0; pass < 2; ++pass) {
++            observe_activity(&d, desc, ENTRY_PC, true, n);
++            assert(s->stream_word == word && s->paired.pending == flow);
++            slots[RAW_TLS_SECOND_INDEX] = pass ? 1048576 : 0;
++            top[-2] = 31; /* the current RAX no longer holds the index */
++            top[-14] += mode == 2 ? 8 : 4;
++            d.instructions += n;
++            observe_activity(&d, desc, ENTRY_PC, false, n);
++            assert(!s->paired.pending && s->sum.addresses == pass + 1);
++            if (mode != 2)
++                assert(s->paired.first == 4096 + slots[RAW_TLS_SECOND_INDEX] * 4);
++            assert(s->sum.load_delay_x4 == (pass && mode != 2 ? load_charge(128, n) : 0));
++        }
++    }
++}
++
+ /* The second array converges on the first. Its selected line can
+  * still be new even when both addresses are less than 64 bytes apart. */
+ static void check_tested_delay(byte *routine) {
+@@ -13459,6 +13540,7 @@
+     check_saved_entry(ctx, routine, copy);
+     check_tested_entry(ctx, routine, copy);
+     check_tested_delay(routine);
++    check_gather(ctx, routine);
+     check_paired_motion(routine);
+     check_update_tags(ctx);
+     check_condition_values(ctx);
