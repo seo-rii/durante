@@ -1,10 +1,11 @@
 """Score only the four intermediate deadlines and keep both recordings independent."""
 from collections import Counter
+from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 from . import trial_ready_window_results as study
-from .device_votes import TLE
+from .device_votes import AC, TLE
 from collect import Invalid
 
 
@@ -67,6 +68,53 @@ class ReadyWindowResults(TestCase):
                         pieces = [p["correct_out_of_four"][arm] for p in parts]
                         self.assertEqual(counts, [sum(column) for column in zip(*pieces, strict=True)])
                         self.assertEqual(sum(counts) + whole["excluded"], size)
+
+    def test_independent_plan_uses_its_own_reader_and_estimates(self):
+        source = SimpleNamespace(CLIENTS={"base": "a" * 64, "plus": "b" * 64})
+        batch = SimpleNamespace(registration="c" * 64)
+        registration = SimpleNamespace(BATCH=batch, DIRECT="d" * 64, GROUPS=("fresh-native", "fresh"))
+        name = "example/gcc-method/input"
+        specs = [dict(case=name, fixed=dict.fromkeys(study.plan.DEADLINES))]
+        plan = SimpleNamespace(DEADLINES=study.plan.DEADLINES, BATCHES=(batch,), REQUESTS_SHA256="e" * 64,
+                               registered=lambda: ({}, specs))
+        reader = Mock(side_effect=lambda phase, cpu: (phase, cpu))
+        times = {name: [10_000_000] * 4}
+
+        def receipts(rows, recordings, *, seen, server):
+            self.assertIs(rows, specs)
+            self.assertEqual(server, study.trial_ready.SERVER)
+            seen.update((recording, i) for recording in recordings for i in range(15))
+            return {(name, ms): dict(cpu0=[AC] * 3, cpu2=[AC] * 3) for ms in plan.DEADLINES}, times
+
+        def collect(*, source, registration, seen):
+            seen.add("prior")
+            data = dict(native=times, readings=dict(installed=times, base=times, plus=times), times={})
+            direct = dict(clients=source.CLIENTS, registration=registration.DIRECT)
+            meta = dict(server=study.trial_ready.SERVER, requests=registration.BATCH.registration, unique_streams=1)
+            return {name}, data, direct, ({}, times), meta
+
+        with patch.object(study.windows, "receipts", side_effect=receipts), \
+             patch.object(study.trial_ready, "native_sources", return_value={"wait_rusage": 15}), \
+             patch.object(study.trial_links_results, "collect", side_effect=collect):
+            report = study.score(plan=plan, source=source, registrations=(registration,), reader=reader,
+                                 development_only=False)
+        self.assertEqual(reader.call_args_list, [call(p, c) for p in ("original", "repeat") for c in (0, 2)])
+        self.assertFalse(report["development_only"])
+        self.assertFalse(report["trusted_verdict_eligible"])
+        self.assertEqual((report["requests"], report["clients"]), (plan.REQUESTS_SHA256, source.CLIENTS))
+        self.assertEqual(report["unique_streams"], 61)
+        self.assertEqual(report["groups"]["fresh"]["direct_registration"], registration.DIRECT)
+
+    def test_registration_order_and_deadlines_must_match(self):
+        with self.assertRaisesRegex(Invalid, "registrations"):
+            study.recordings(registrations=study.REGISTRATIONS[::-1])
+        with patch.object(study.plan, "DEADLINES", (12, 20, 24, 29, 256)), self.assertRaisesRegex(Invalid, "deadlines"):
+            study.recordings()
+        with patch.object(study.plan, "registered", return_value=({}, [{"fixed": {12: "only"}}])), \
+             self.assertRaisesRegex(Invalid, "request grid"):
+            study.recordings()
+        with self.assertRaisesRegex(Invalid, "development"):
+            study.recordings(development_only=0)
 
     def test_crossed_recordings_and_duplicate_streams_are_rejected(self):
         for phase, cpu in (("pooled", 0), ("original", False), ("repeat", 2.0)):

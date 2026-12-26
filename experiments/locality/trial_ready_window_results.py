@@ -29,8 +29,10 @@ def read(phase, cpu):
     return trial_counters.pinned(f"{name}-cpu{cpu}.json.gz", PINS[phase][cpu])
 
 
-def capture(phase, specs, seen):
-    recordings = [read(phase, cpu) for cpu in comparison.WORKER_CPUS]
+def capture(phase, specs, seen, *, reader=None):
+    if reader is None:
+        reader = read
+    recordings = [reader(phase, cpu) for cpu in comparison.WORKER_CPUS]
     votes, times = windows.receipts(specs, recordings, seen=seen, server=trial_ready.SERVER)
     sources = Counter()
     for recording in recordings:
@@ -49,11 +51,11 @@ def select(reference, names, limits):
     return cells, {n: times[n] for n in names}
 
 
-def observations(registration, first, second, seen):
+def observations(registration, first, second, seen, *, source=trial_gather_pairs):
     """Keep the original measured estimates. Replace only the votes and native control times."""
     names, data, direct, prior, meta = trial_links_results.collect(
-        source=trial_gather_pairs, registration=registration, seen=seen)
-    require(meta["server"] == trial_ready.SERVER and direct["clients"] == trial_gather_pairs.CLIENTS,
+        source=source, registration=registration, seen=seen)
+    require(meta["server"] == trial_ready.SERVER and direct["clients"] == source.CLIENTS,
             "different window estimates")
     original = select(first, names, LIMITS)
     repeated = select(second, names, LIMITS)
@@ -67,16 +69,25 @@ def observations(registration, first, second, seen):
     return values, repeated, identity
 
 
-def recordings():
+def recordings(*, source=trial_gather_pairs, registrations=REGISTRATIONS, plan=plan, reader=None,
+               development_only=True):
+    """Match the declared worker batches in order before opening either recording."""
+    require(type(development_only) is bool, "invalid window development flag")
+    require(plan.DEADLINES == (*LIMITS, CONTROL) and all(type(ms) is int for ms in plan.DEADLINES),
+            "different window deadlines")
+    require(registrations and tuple(r.BATCH for r in registrations) == plan.BATCHES
+            and len({r.GROUPS[1] for r in registrations}) == len(registrations),
+            "different window registrations")
     _, specs = plan.registered()
+    require(specs and all(tuple(s["fixed"]) == plan.DEADLINES for s in specs), "different window request grid")
     seen = set()
-    first, sources = capture("original", specs, seen)
-    second, again = capture("repeat", specs, seen)
+    first, sources = capture("original", specs, seen, reader=reader)
+    second, again = capture("repeat", specs, seen, reader=reader)
     launches = len(seen)
     require(launches == 12 * len(specs) * len(plan.DEADLINES), "missing window streams")
     groups, covered = {}, set()
-    for registration in REGISTRATIONS:
-        data, repeated, identity = observations(registration, first, second, seen)
+    for registration in registrations:
+        data, repeated, identity = observations(registration, first, second, seen, source=source)
         names = data["native"].keys()
         require(not covered.intersection(names), "overlapping window groups")
         covered.update(names)
@@ -84,10 +95,10 @@ def recordings():
     require(covered == first[1].keys() == second[1].keys() and
             len(seen) == launches + sum(meta["prior_streams"] for _, _, meta in groups.values()),
             "incomplete window comparison")
-    meta = dict(authority="diagnostic_only", development_only=True, trusted_verdict_eligible=False,
-                server=trial_ready.SERVER, installed=model.R1_CLIENT, clients=trial_gather_pairs.CLIENTS,
-                model_sha256=model.FROZEN_SHA256, requests=plan.REQUESTS_SHA256, deadlines_ms=LIMITS,
-                control_ms=CONTROL, native_launches=launches, control_launches=12 * len(specs),
+    meta = dict(authority="diagnostic_only", development_only=development_only, trusted_verdict_eligible=False,
+                server=trial_ready.SERVER, installed=model.R1_CLIENT, clients=source.CLIENTS,
+                model_sha256=model.FROZEN_SHA256, requests=plan.REQUESTS_SHA256, deadlines_ms=plan.DEADLINES[:-1],
+                control_ms=plan.DEADLINES[-1], native_launches=launches, control_launches=12 * len(specs),
                 sources=dict(original=sources, repeat=again), unique_streams=len(seen))
     return meta, groups
 
@@ -104,8 +115,8 @@ def group(data, repeated, identity):
     return dict(**identity, by_limit=by_limit, timeout_inputs=inputs, **replay)
 
 
-def score():
-    meta, groups = recordings()
+def score(**kwargs):
+    meta, groups = recordings(**kwargs)
     return dict(**meta, groups={key: group(*panel) for key, panel in groups.items()})
 
 
