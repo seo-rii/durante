@@ -2,8 +2,8 @@
 from dataclasses import replace
 from functools import partial
 
-from . import (trial_change_panel as changes, trial_entry as entry, trial_links_grid as fresh,
-               trial_saved_update as previous)
+from . import (trial_change_panel as changes, trial_entry as entry, trial_feedback,
+               trial_links_grid as fresh, trial_saved_update as previous)
 from collect import require
 
 
@@ -12,6 +12,17 @@ PANELS = {key: replace(panel, clients=CLIENTS) for key, panel in previous.PANELS
 NEW = fresh.GROUPS[1]
 PANELS[NEW] = replace(PANELS["reuse"], prepare=partial(changes.prepare, batch=fresh.BATCH),
                       registration=fresh.DIRECT)
+PINS = {
+    NEW: {
+        1: "52f00a71672f4703fa894b74702265ca0e852ea593d38b817987c7ce2da12df3",
+        3: "4a68ca87a1e5b2ee9a6c6b17cb602037055b5ab27f73d484e6564bdecd2f1dbb",
+    },
+}
+
+
+def read(key, cpu):
+    require(key in PINS, "unregistered tested pair comparison")
+    return trial_feedback.read(key, cpu, archive="tested-loads", pins=PINS, panels=PANELS)
 
 
 def cases(key):
