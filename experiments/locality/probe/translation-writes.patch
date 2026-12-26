@@ -1,0 +1,301 @@
+diff --git a/client/activity.h b/client/activity.h
+index acf1651..656bd06 100644
+--- a/client/activity.h
++++ b/client/activity.h
+@@ -1784,13 +1784,30 @@ static uint32_t update_stream(instrlist_t *bb, instr_t *writer) {
+   return entry_stream(dst, bits);
+ }
+
++/* The ordinary TLS entry needs only these later insertion sites. Abandon
++ * the list on metadata (including emulation), syscalls, REP or overflow.
++ * A negative length keeps the original instruction-by-instruction walk. */
++enum { MAX_PLANNED_WRITES = 8 };
++typedef struct {
++  int length;
++  instr_t *where[MAX_PLANNED_WRITES];
++  unsigned suffix[MAX_PLANNED_WRITES];
++} write_plan_t;
++
++static inline bool observed_rep_opcode(int op) {
++  return op == OP_rep_movs || op == OP_rep_stos || op == OP_rep_cmps || op == OP_repne_cmps ||
++         op == OP_rep_scas || op == OP_repne_scas || op == OP_rep_lods || op == OP_rep_ins ||
++         op == OP_rep_outs;
++}
++
+ /* The low byte of a short block's read word holds the number of reads
+  * or a comparison, read pair or indexed update tag. Two
+  * 12-bit stream descriptors fit above it.
+  * Count app instructions with at least one read, including implicit reads,
+  * once each. Prefetch hints affect the address proxy but add no read cost. */
+-static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+-                                  bool streams, uint32_t *loads, instr_t **save) {
++static uint32_t activity_tag_with_writes(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
++                                         bool streams, uint32_t *loads, instr_t **save,
++                                         write_plan_t *plan) {
+   if (save)
+     *save = NULL;
+   *loads = 0;
+@@ -1826,8 +1843,10 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+                       ? opnd_get_pc(instr_get_target(last)) : NULL;
+   bool backedge = streams && target && (ptr_uint_t)target < (ptr_uint_t)first_pc;
+   const unsigned stack_bit = activity_reg_bit(DR_REG_RSP);
++  int writes = 0, remaining = count;
+   for (instr_t *in = instrlist_first(bb); in; in = instr_get_next(in)) {
+     if (!instr_is_app(in)) {
++      plan = NULL;
+       /* An emulation region can redefine registers in a clean call.
+        * Never sample an address across one. */
+       modified = UINT32_MAX;
+@@ -1840,14 +1859,25 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+     if (count > 255)
+       continue;
+     int op = instr_get_opcode(in);
+-    if (seen_base && (activity_fence(op) || instr_writes_memory(in)))
++    bool writes_memory = instr_writes_memory(in);
++    if (plan) {
++      if (instr_is_syscall(in) || observed_rep_opcode(op) ||
++          (writes_memory && writes == MAX_PLANNED_WRITES)) {
++        plan = NULL;
++      } else if (writes_memory) {
++        plan->where[writes] = in;
++        plan->suffix[writes++] = remaining;
++      }
++      --remaining;
++    }
++    if (seen_base && (activity_fence(op) || writes_memory))
+       seen_base = 0;
+     /* A later store may replace the result before the next load. */
+-    if (update && instr_writes_memory(in)) {
++    if (update && writes_memory) {
+       vector_read = NULL;
+       update = 0;
+     }
+-    if (streams && (conditional || jump) && instr_writes_memory(in)) {
++    if (streams && (conditional || jump) && writes_memory) {
+       ++stores;
+       writer = in;
+       if (op == OP_mov_st && instr_num_dsts(in) == 1 && instr_num_srcs(in) == 1 &&
+@@ -1893,7 +1923,7 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+            * removing its dependency from the address calculation. */
+           unsigned source = activity_reg_bit(opnd_get_base(a));
+           if ((source & direct_base) && !(modified & activity_reg_bit(opnd_get_index(a))) &&
+-              !instr_writes_memory(in)) {
++              !writes_memory) {
+             fanout += (seen_base & source) != 0;
+             seen_base |= source;
+           }
+@@ -1984,14 +2014,14 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+       if (streams && conditional && opnd_is_memory_reference(dst) && opnd_uses_reg(dst, DR_REG_RSP))
+         stack_store = true;
+       if (backedge && store == ACT_NO_ADDRESS && address == ACT_NO_ADDRESS &&
+-          opnd_is_memory_reference(dst) && instr_writes_memory(in)) {
++          opnd_is_memory_reference(dst) && writes_memory) {
+         unsigned bits = address_bits(dst);
+         if (bits && !(bits & (modified | stack_bit)))
+           store = activity_address(dst);
+       }
+       if (vector_read && vector_read != in && !update && !(vector_address & modified) &&
+           opnd_is_near_base_disp(dst) && !opnd_is_disp_short_addr(dst) &&
+-          opnd_get_segment(dst) == DR_REG_NULL && instr_writes_memory(in) &&
++          opnd_get_segment(dst) == DR_REG_NULL && writes_memory &&
+           instr_num_srcs(in) == 1 && opnd_get_size(selected) == opnd_get_size(dst) &&
+           opnd_same_address(selected, dst))
+         update = vector_update(vector_read, in);
+@@ -2055,6 +2085,8 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc
+       loaded = (loaded & ~bit) | (from_load ? bit : 0);
+     }
+   }
++  if (plan && !remaining)
++    plan->length = writes;
+   /* A loaded row pointer followed by a scaled lookup can also end
+    * at an unconditional jump to a shared latch. Admit just a single
+    * entry index, retaining every other jump's ordinary descriptor. */
+@@ -3067,6 +3099,11 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t
+   return GATHER_LOOP | address;
+ }
+
++static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
++                                  bool streams, uint32_t *loads, instr_t **save) {
++  return activity_tag_with_writes(ctx, bb, count, first_pc, streams, loads, save, NULL);
++}
++
+ static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,
+                              bool streams, uint32_t *loads) {
+   return activity_tag_impl(ctx, bb, count, first_pc, streams, loads, NULL);
+diff --git a/client/durante.c b/client/durante.c
+index 8160fc6..ad01eff 100644
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -8026,8 +8026,8 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int
+  * Cache by instruction and field width instead of encoding every size. */
+ static patched_template_t *flat_tls_entries[2][2];
+
+-static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, int count,
+-                                    app_pc first_pc, bool flags_dead) {
++static void insert_flat_live_planned(void *ctx, instrlist_t *bb, instr_t *where, int count,
++                                     app_pc first_pc, bool flags_dead, write_plan_t *plan) {
+   if (!tls_live) {
+     insert_live_entry(ctx, bb, where, count, first_pc, false, 0);
+     return;
+@@ -8055,7 +8055,7 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where,
+   }
+   uint32_t loads;
+   instr_t *save = NULL;
+-  uint32_t desc = activity_tag_impl(ctx, bb, count, first_pc, true, &loads, &save);
++  uint32_t desc = activity_tag_with_writes(ctx, bb, count, first_pc, true, &loads, &save, plan);
+   loads = locality_checked_reads(bb, desc, loads);
+   loads = layered_result(bb, desc, loads);
+   loads = locality_node(bb, desc, loads);
+@@ -8156,6 +8156,11 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where,
+   insert_patched(ctx, bb, where, t, value, TLS_IMMEDIATES);
+ }
+
++static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, int count,
++                                    app_pc first_pc, bool flags_dead) {
++  insert_flat_live_planned(ctx, bb, where, count, first_pc, flags_dead, NULL);
++}
++
+ static bool is_raw_slot_at(opnd_t opnd, uint slot, int displacement) {
+   int offset = (int)(raw_tls_offset + slot * sizeof(void *)) + displacement;
+   if (!opnd_is_far_memory_reference(opnd) || opnd_get_segment(opnd) != raw_tls_register)
+@@ -8869,11 +8874,50 @@ static bool select_inline_block(void *ctx, instrlist_t *bb, bool translating,
+
+ typedef enum { PACK_UNCHECKED, PACK_DISABLED, PACK_FITS } pack_state_t;
+
++static dr_emit_flags_t instrument_write(void *drcontext, instrlist_t *bb, instr_t *where,
++                                        bool translating, pack_state_t *packing, uint suffix) {
++  (void)translating;
++  dr_emit_flags_t flags = DR_EMIT_DEFAULT;
++  /* Only writes consume a packed checkpoint. Earlier inserted meta
++   * instructions are skipped by the app-only span walk. */
++  if (*packing == PACK_UNCHECKED)
++    *packing = packed_checkpoints_fit(drcontext, bb) ? PACK_FITS : PACK_DISABLED;
++  bool packed_fit = *packing == PACK_FITS;
++  app_pc pc = instr_get_app_pc(where);
++  app_pc next_pc = pc ? pc + instr_length(drcontext, where) : NULL;
++  bool inline_write = cache_probe_enabled() || flat_inline;
++#ifndef DURANTE_TEST_COUNT_LOCATIONS
++  if (!inline_write && !latency_bound_enabled && static_text_site(pc))
++    inline_write = select_inline_block(drcontext, bb, translating, &flags);
++#endif
++  if (memory_operand_bytes_enabled) {
++    uint32_t suffix_bytes = suffix_memory_bytes(where);
++    uint32_t operand_bytes = instruction_memory_bytes(where);
++    if (!packed_memory_writes || !insert_packed_write(drcontext, bb, where, pc, next_pc, suffix,
++                                                      packed_fit, suffix_bytes, operand_bytes))
++      dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
++                           OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
++                           OPND_CREATE_INT32(suffix), OPND_CREATE_INT32((int)suffix_bytes),
++                           OPND_CREATE_INT32((int)operand_bytes));
++  } else if ((!latency_bound_enabled || flat_inline) && inline_write &&
++             insert_write_checkpoint(drcontext, bb, where, pc, next_pc, suffix, packed_fit)) {
++    /* A flat checkpoint takes its block's bound when it is settled. */
++    /* Flat layouts depend only on the block, so retranslation reproduces them. */
++    if (!cache_probe_enabled() && !flat_inline)
++      flags = DR_EMIT_STORE_TRANSLATIONS;
++  } else
++    dr_insert_clean_call(drcontext, bb, where, (void *)before_write, false, 3,
++                         OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
++                         OPND_CREATE_INT32(suffix));
++  return flags;
++}
++
+ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
+                                         instrlist_t *bb, instr_t *where,
+                                         bool first_in_block, bool translating,
+                                         void *user_data, protect_block_t *protect,
+-                                        pack_state_t *packing, uint suffix, bool flags_dead) {
++                                        pack_state_t *packing, uint suffix, bool flags_dead,
++                                        write_plan_t *plan) {
+   (void)tag;
+   dr_emit_flags_t flags = DR_EMIT_DEFAULT;
+ #ifdef DURANTE_TEST_COUNT_LOCATIONS
+@@ -8942,6 +8986,16 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
+               break;
+           }
+         }
++      } else if (tls_live && !deny_avx && !deny_simd && count <= 255) {
++        insert_flat_live_planned(drcontext, bb, where, count, pc, flags_dead, plan);
++        if (plan->length >= 0) {
++          /* The entry and all sampled register saves are already in place.
++           * Only writes remain. Keep their original order and suffixes. */
++          for (int i = 0; i < plan->length; ++i)
++            flags |= instrument_write(drcontext, bb, plan->where[i], translating, packing,
++                                      plan->suffix[i]);
++          return flags;
++        }
+       } else
+         insert_flat_live_charge(drcontext, bb, where, count, pc, flags_dead);
+     } else if (flat_inline)
+@@ -8969,40 +9023,9 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
+       !memory_operand_bytes_enabled)
+     checkpoint = false;
+ #endif
+-  if (checkpoint) {
+-    /* Only writes consume a packed checkpoint. Earlier inserted meta
+-     * instructions are skipped by the app-only span walk. */
+-    if (*packing == PACK_UNCHECKED)
+-      *packing = packed_checkpoints_fit(drcontext, bb) ? PACK_FITS : PACK_DISABLED;
+-    bool packed_fit = *packing == PACK_FITS;
+-    app_pc pc = instr_get_app_pc(where);
+-    app_pc next_pc = pc ? pc + instr_length(drcontext, where) : NULL;
+-    bool inline_write = cache_probe_enabled() || flat_inline;
+-#ifndef DURANTE_TEST_COUNT_LOCATIONS
+-    if (!inline_write && !latency_bound_enabled && static_text_site(pc))
+-      inline_write = select_inline_block(drcontext, bb, translating, &flags);
+-#endif
+-    if (memory_operand_bytes_enabled) {
+-      uint32_t suffix_bytes = suffix_memory_bytes(where);
+-      uint32_t operand_bytes = instruction_memory_bytes(where);
+-      if (!packed_memory_writes || !insert_packed_write(drcontext, bb, where, pc, next_pc, suffix,
+-                                                        packed_fit, suffix_bytes, operand_bytes))
+-        dr_insert_clean_call(drcontext, bb, where, (void *)before_write_memory, false, 5,
+-                             OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
+-                             OPND_CREATE_INT32(suffix), OPND_CREATE_INT32((int)suffix_bytes),
+-                             OPND_CREATE_INT32((int)operand_bytes));
+-    } else if ((!latency_bound_enabled || flat_inline) && inline_write &&
+-               insert_write_checkpoint(drcontext, bb, where, pc, next_pc, suffix, packed_fit)) {
+-      /* A flat checkpoint takes its block's bound when it is settled. */
+-      /* Flat layouts depend only on the block, so retranslation reproduces them. */
+-      if (!cache_probe_enabled() && !flat_inline)
+-        flags = DR_EMIT_STORE_TRANSLATIONS;
+-    } else
+-      dr_insert_clean_call(drcontext, bb, where, (void *)before_write, false, 3,
+-                           OPND_CREATE_INTPTR(pc), OPND_CREATE_INTPTR(next_pc),
+-                           OPND_CREATE_INT32(suffix));
+-  }
+-  if (rep_bytes_enabled && instr_is_app(where)) {
++  if (checkpoint)
++    flags |= instrument_write(drcontext, bb, where, translating, packing, suffix);
++  if (rep_bytes_enabled && instr_is_app(where) && observed_rep_opcode(instr_get_opcode(where))) {
+     const int op = instr_get_opcode(where);
+     if (op == OP_rep_movs || op == OP_rep_stos) {
+       int bytes = -1;
+@@ -9039,9 +9062,7 @@ static dr_emit_flags_t instrument_block(void *drcontext, void *tag,
+                                 OPND_CREATE_INT32(op), OPND_CREATE_INT32(bytes),
+                                 OPND_CREATE_INT32(count_reg));
+       }
+-    } else if (op == OP_rep_cmps || op == OP_repne_cmps || op == OP_rep_scas ||
+-               op == OP_repne_scas || op == OP_rep_lods || op == OP_rep_ins ||
+-               op == OP_rep_outs) {
++    } else {
+       dr_insert_clean_call_ex(drcontext, bb, where, (void *)observe_rep,
+                               DR_CLEANCALL_READS_APP_CONTEXT, 7,
+                               OPND_CREATE_INT32(0), OPND_CREATE_INT32(0),
+@@ -9091,12 +9112,14 @@ static dr_emit_flags_t durante_bb_event(void *drcontext, void *tag, instrlist_t
+   bool flags_dead = tls_live && entry_flags_dead(bb);
+   uint remaining = (uint)(ptr_uint_t)user_data;
+   bool in_emulation = false;
++  write_plan_t plan;
++  plan.length = -1;
+   instr_t *first = instrlist_first(bb), *next;
+-  for (instr_t *where = first; where != NULL; where = next) {
++  for (instr_t *where = first; where != NULL && plan.length < 0; where = next) {
+     next = instr_get_next(where);
+     uint suffix = next_write_suffix(where, &remaining, &in_emulation);
+     flags |= instrument_block(drcontext, tag, bb, where, where == first, translating,
+-                              user_data, &protect, &packing, suffix, flags_dead);
++                              user_data, &protect, &packing, suffix, flags_dead, &plan);
+   }
+ #ifdef DURANTE_TEST_CHECKPOINT_IDENTITY
+   if (packed && !translating) {
