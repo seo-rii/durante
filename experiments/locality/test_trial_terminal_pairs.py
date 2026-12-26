@@ -3,7 +3,8 @@ from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_entry as entry, trial_ready_clients as earlier, trial_terminal_pairs as study
+from . import (default_model as model, revision, trial_entry as entry, trial_ready_clients as earlier,
+               trial_terminal_pairs as study)
 from collect import Invalid
 
 
@@ -38,3 +39,24 @@ class TerminalAccess(TestCase):
                 study.registrations()
         with self.assertRaises(Invalid):
             study.cases("reuse")
+
+    def test_all_launches_use_the_registered_pair_and_distinct_captures(self):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        frozen = model.read_model()
+        seen, hosts = set(), set()
+        for key, panel in study.PANELS.items():
+            self.assertEqual(set(study.PINS[key]), set(panel.cpus))
+            for cpu in panel.cpus:
+                data = study.read(key, cpu)
+                groups, reports = entry.checked_run(data, cpu, study.cases(key), frozen, panel)
+                self.assertEqual((len(groups), len(reports), len(data["rows"])), (64, 256, 768))
+                seen.update(model.fingerprint(row) for row in data["rows"])
+                hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+        self.assertEqual((len(seen), len(hosts)), (9_216, 1))
+        fresh = study.read(study.NEW, 4)
+        with patch.object(revision, "read", return_value=fresh):
+            for key, cpu in ((study.NEW, 6), (study.NEW, 4.0), ("join-pairs", 4), ("reuse", 4)):
+                with self.assertRaises(Invalid):
+                    study.read(key, cpu)
+            with self.assertRaises(Invalid):
+                earlier.read("join-pairs", 4)
