@@ -3,7 +3,7 @@ from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import default_model as model, trial_entry as entry, trial_ready_clients as study
+from . import default_model as model, revision, trial_entry as entry, trial_ready_clients as study
 from collect import Invalid
 
 
@@ -42,3 +42,22 @@ class ReadyClients(TestCase):
                 study.registrations()
         with self.assertRaises(Invalid):
             study.cases("reuse")
+
+    def test_recordings_are_unique_and_bound_to_this_pair_and_cpu(self):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
+        frozen = model.read_model()
+        seen, hosts = set(), set()
+        for key, panel in study.PANELS.items():
+            self.assertEqual(set(study.PINS[key]), set(panel.cpus))
+            for cpu in panel.cpus:
+                capture = study.read(key, cpu)
+                groups, metered = entry.checked_run(capture, cpu, study.cases(key), frozen, panel)
+                self.assertEqual((len(groups), len(metered), len(capture["rows"])), (64, 256, 768))
+                hosts.add((capture["meta"]["machine"], capture["meta"]["kernel"]))
+                seen.update(model.fingerprint(r) for r in capture["rows"])
+        self.assertEqual((len(hosts), len(seen)), (1, 7680))
+        other = study.read("join-pairs", 4)
+        with patch.object(revision, "read", return_value=other):
+            for key, cpu in (("join-pairs", 6), ("join-pairs", 4.0), ("ids-steps", 4), ("reuse", 4)):
+                with self.assertRaises(Invalid):
+                    study.read(key, cpu)
