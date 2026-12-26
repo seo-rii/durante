@@ -7,11 +7,19 @@ from . import (trial_change_panel as changes, trial_entry as entry, trial_feedba
 from collect import require
 
 
+def extend(panels, clients, study):
+    """Keep each earlier schedule and add the new inputs with the same alternating controls."""
+    key = study.GROUPS[1]
+    require(key not in panels, "repeated comparison group")
+    result = {name: replace(panel, clients=clients) for name, panel in panels.items()}
+    result[key] = replace(result["reuse"], prepare=partial(changes.prepare, batch=study.BATCH),
+                          registration=study.DIRECT)
+    return result
+
+
 CLIENTS = dict(base=previous.CLIENTS["plus"], plus="285aeead239b42d2c4b414be893deb0604cc47ecedab440c3b806be8c5782e66")
-PANELS = {key: replace(panel, clients=CLIENTS) for key, panel in previous.PANELS.items()}
+PANELS = extend(previous.PANELS, CLIENTS, fresh)
 NEW = fresh.GROUPS[1]
-PANELS[NEW] = replace(PANELS["reuse"], prepare=partial(changes.prepare, batch=fresh.BATCH),
-                      registration=fresh.DIRECT)
 PINS = {
     NEW: {
         1: "52f00a71672f4703fa894b74702265ca0e852ea593d38b817987c7ce2da12df3",
