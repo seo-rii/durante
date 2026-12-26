@@ -3,7 +3,7 @@ from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import default_model as model, trial_entry as entry, trial_uniform_pairs as study
+from . import default_model as model, revision, trial_entry as entry, trial_uniform_pairs as study
 from collect import Invalid
 
 
@@ -40,3 +40,33 @@ class CommonClients(TestCase):
             study.registrations()
         with self.assertRaises(Invalid):
             study.cases("unregistered")
+
+    def test_all_paired_recordings_keep_every_input_and_both_cpu_orders(self):
+        frozen = model.read_model()
+        self.assertEqual(study.PANELS.keys(), study.PINS.keys())
+        seen, hosts = set(), set()
+        for schedules, size, count in ((study.HISTORY, 2380, 25_696), (study.READY, 384, 9_216)):
+            previous = len(seen)
+            metered = 0
+            for key in schedules:
+                panel = study.PANELS[key]
+                specs = study.cases(key)
+                self.assertEqual(set(study.PINS[key]), set(panel.cpus))
+                for cpu in panel.cpus:
+                    raw = study.read(key, cpu)
+                    groups, rows = entry.checked_run(raw, cpu, specs, frozen, panel)
+                    self.assertEqual(len(groups), len(specs))
+                    metered += len(rows)
+                    seen.update(model.fingerprint(row) for row in raw["rows"])
+                    hosts.add((raw["meta"]["machine"], raw["meta"]["kernel"]))
+            self.assertEqual((len(seen) - previous, metered), (count, 8 * size))
+        self.assertEqual((len(seen), len(hosts)), (34_912, 1))
+
+    def test_client_and_cpu_substitutions_fail_before_scoring(self):
+        original = study.read("price-flow", 4)
+        with patch.object(revision, "read", return_value=original):
+            for key, cpu in (("paired", 4), ("price-flow", 6), ("price-flow", 4.0), ("unregistered", 4)):
+                with self.assertRaises(Invalid):
+                    study.read(key, cpu)
+            with self.assertRaises(Invalid):
+                study.recent.read("price-flow", 4)
