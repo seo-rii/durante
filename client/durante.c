@@ -3347,6 +3347,10 @@ SCALAR static inline unsigned index_cycles(uint64_t delta) {
   return delta >= 4194304 ? 32 : delta >= 524288 ? 16 : delta >= 32768 ? 8 : 0;
 }
 
+SCALAR static inline unsigned pointer_cycles(uint64_t dist) {
+  return dist >= 32768 ? 4 * index_cycles(dist) : dist >= 4096 ? 16 : 8;
+}
+
 /* A conditional block can carry a plain read count alongside a
  * compute cost. Leave that cost intact and do not reinterpret streams. */
 SCALAR static inline bool update_reads(uint32_t word, unsigned count) {
@@ -3355,14 +3359,23 @@ SCALAR static inline bool update_reads(uint32_t word, unsigned count) {
   return word >= 1 && word <= count;
 }
 
+SCALAR static inline bool tested_entry(uint32_t word, uint32_t desc) {
+  return (desc & 255) == 4 && (word & 255) == 2 && straight_check(word, desc);
+}
+
 /* Follow the same distance bands as an indexed pair at entry. Require
  * two consecutive distant moves and a line absent from recent updates.
  * For two fields of one record the motion and cost are shared. */
-SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, uint32_t flow) {
+SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, app_pc next, uint32_t flow) {
   activity_state_t *s = &d->activity;
   paired_update_t *p = &s->paired;
   uint64_t a, b;
-  if (flow & INDEXED_POINTER) {
+  if ((flow & ~TESTED_MASK) == TESTED_SAVED) {
+    const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
+    uint64_t offset = slots[RAW_TLS_SECOND_INDEX] << ((flow >> 8) & 3);
+    a = slots[RAW_TLS_MORE_INDICES] + offset;
+    b = sampled_reg(d, (flow >> PAIRED_SECOND) & 15) + offset;
+  } else if (flow & INDEXED_POINTER) {
     /* The saved register belongs to both fields. All other registers
      * are still live at this successor, including the spilled RCX. */
     uint64_t saved = ((reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX];
@@ -3382,8 +3395,31 @@ SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, uint32_t fl
   uint64_t (*lines)[REGION_WAYS] = s->tables->paired_lines;
   bool cold = touch_tag(lines, LINK_SETS, (a >> 6) + 1, false, NULL);
   unsigned cycles = cold && (p->far & 1) ? first : 0;
-  if (separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL) && (p->far & 2))
+  bool other = separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL);
+  if (other && (p->far & 2))
     cycles += second;
+  if ((flow & ~(TESTED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
+    /* Use the actual operand that feeds TEST. Overlap its latency
+     * with the ordinary movement charge instead of adding them. */
+    bool right = (flow & TESTED_SECOND) != 0;
+    uint64_t value = right ? b : a;
+    uint64_t dist = stream_distance(value, right ? p->second : p->first);
+    /* Two expressions can converge across a line boundary. Share
+     * ordinary motion as before, but check the line feeding TEST. */
+    bool new_line = cold;
+    if (right && (a >> 6) != (b >> 6))
+      new_line = separate ? other : touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL);
+    bool inserted = insert_region(s->tables->tested_pages, LINK_SETS, value);
+    const branch_slot_t *slot = &s->tables->history[branch_slot(pc)];
+    bool changed = slot->from == pc && slot->to != next;
+    if (same && !s->periodic_pending && (changed || inserted) && dist > 64 && new_line) {
+      unsigned wait = pointer_cycles(dist);
+      if (!inserted && wait > 16)
+        wait = 16;
+      if (wait > cycles)
+        cycles = wait;
+    }
+  }
   if (cycles)
     add_load_delay(s, cycles, p->count);
   p->pc = pc;
@@ -4045,7 +4081,7 @@ SCALAR static unsigned link_cycles(activity_state_t *s, bool line_history) {
   bool nearby = !insert_region(s->tables->nearby, NEAR_SETS, address);
   if (line == first || line == second)
     return 0;
-  unsigned cost = dist >= 32768 ? 4 * index_cycles(dist) : dist >= 4096 ? 16 : 8;
+  unsigned cost = pointer_cycles(dist);
   if (!cold) {
     /* Rows are offsets, not absolute addresses. A recent origin
      * and a successor in the same 4 KiB band need no extra delay.
@@ -5224,7 +5260,7 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   }
   if (last && paired_flow && d->raw_tls_base)
-    finish_paired_update(d, last, paired_flow);
+    finish_paired_update(d, last, pc, paired_flow);
   if (last && s->base_desc) {
     uint64_t value = s->pending_base;
     unsigned slot = branch_slot(last) % LINK_SETS;
@@ -6047,11 +6083,17 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   /* Borrow the existing branch callback. An entry read keeps its
    * region observation. A stream or a recovered entry owns its sample. */
-  if (s->pending && entry_desc == desc && !s->stream_word && update_reads(input, count) &&
-      d->raw_tls_base) {
+  if (s->pending && entry_desc == desc && !s->stream_word && d->raw_tls_base &&
+      (update_reads(input, count) || tested_entry(input, desc))) {
     uint32_t flow = fp_boundary(d);
-    if (((input & 255) >= 2 && (flow & ~PAIRED_MASK) == PAIRED_UPDATE) ||
-        (no_address && (flow & ~(PAIRED_ADDRESS | SAVED_INDEX)) == SAVED_UPDATE)) {
+    uint32_t kind = flow & ~PAIRED_MASK;
+    uint32_t choice = flow & ~TESTED_MASK;
+    bool tested = (input & 255) >= 2 &&
+                  (no_address ? (choice == TESTED_PAIR || choice == TESTED_SAVED) :
+                   choice == TESTED_PAIR && tested_entry(input, desc));
+    if (tested || (update_reads(input, count) &&
+                   (((input & 255) >= 2 && kind == PAIRED_UPDATE) ||
+                    (no_address && (flow & ~(PAIRED_ADDRESS | SAVED_INDEX)) == SAVED_UPDATE)))) {
       s->paired.pending = flow;
       s->paired.count = count;
       s->paired.missing = no_address;
@@ -7948,12 +7990,21 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       }
     }
   }
-  if (!auxiliary && !element && (desc & ACT_BRANCH) && update_reads(loads, (unsigned)count)) {
+  if (!auxiliary && !element && (desc & ACT_BRANCH) &&
+      (update_reads(loads, (unsigned)count) || tested_entry(loads, desc))) {
     bool missing = (desc & ACT_ADDRESS_MASK) == ACT_NO_ADDRESS;
     instr_t *store = NULL;
-    if ((loads & 255) >= 2 || missing)
+    if (update_reads(loads, (unsigned)count) && ((loads & 255) >= 2 || missing))
       auxiliary = paired_update_flow(bb, count, first_pc, missing ? &store : NULL);
-    if (store) {
+    if (!auxiliary && (missing || tested_entry(loads, desc)) && (loads & 255) >= 2)
+      auxiliary = tested_pair_flow(bb, count, desc, &store);
+    if (store && (auxiliary & ~TESTED_MASK) == TESTED_SAVED) {
+      opnd_t src = instr_get_src(store, 0);
+      instrlist_meta_preinsert(bb, store, INSTR_CREATE_mov_st(
+          ctx, raw_slot(RAW_TLS_MORE_INDICES), opnd_create_reg(opnd_get_base(src))));
+      instrlist_meta_preinsert(bb, store, INSTR_CREATE_mov_st(
+          ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(opnd_get_index(src))));
+    } else if (store) {
       /* No other element or auxiliary flow owns the second slot.
        * This store leaves all application registers and flags intact. */
       opnd_t dst = instr_get_dst(store, 0);

@@ -220,7 +220,7 @@ typedef struct {
   node_history_t records[EXIT_SLOTS];
   app_pc edges[NODE_STEPS];
   uint64_t nodes[NODE_STEPS], node_lines[LINK_SETS][REGION_WAYS];
-  uint64_t paired_lines[LINK_SETS][REGION_WAYS];
+  uint64_t paired_lines[LINK_SETS][REGION_WAYS], tested_pages[LINK_SETS][REGION_WAYS];
   uint64_t chain_pages[64];
   sparse_base_t distributed[LINK_SETS];
   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];

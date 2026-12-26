@@ -2608,7 +2608,11 @@ enum {
   PAIRED_MASK = PAIRED_ADDRESS | (PAIRED_ADDRESS << PAIRED_SECOND),
   /* Unlike a pair of live expressions, one saved record has only a
    * single address. Its second field identifies the saved component. */
-  SAVED_UPDATE = PAIRED_UPDATE | INDEXED_POINTER, SAVED_INDEX = 1u << PAIRED_SECOND
+  SAVED_UPDATE = PAIRED_UPDATE | INDEXED_POINTER, SAVED_INDEX = 1u << PAIRED_SECOND,
+  /* Two full address codes still fit below bit 22. A tested pair
+   * can save the first base and a common index at the first load. */
+  TESTED_PAIR = PAIRED_UPDATE | (1u << 22), TESTED_SAVED = TESTED_PAIR | INDEXED_POINTER,
+  TESTED_SECOND = 1u << 23, TESTED_MASK = PAIRED_MASK | TESTED_SECOND
 };
 
 /* The optimizer may form a pointer with LEA and reuse the index
@@ -2803,6 +2807,94 @@ static uint32_t paired_update_flow(instrlist_t *bb, int count, app_pc first_pc, 
   *save = final_store;
   return SAVED_UPDATE | code |
          (lost == activity_reg_bit(opnd_get_index(stores[0])) ? SAVED_INDEX : 0);
+}
+
+/* Both arms can use the loaded pair after a test for zero. Follow
+ * two computed addresses, or a single pair of adjacent fields at
+ * the existing entry address. Never read application memory here. */
+static uint32_t tested_pair_flow(instrlist_t *bb, int count, uint32_t desc, instr_t **save) {
+  bool entry = (desc & ACT_ADDRESS_MASK) != ACT_NO_ADDRESS;
+  if (entry ? count != 4 : (count < 5 || count > 48))
+    return 0;
+  /* An emulated instruction may write registers in a clean call.
+   * Check the whole block, including the gap between TEST and Jcc. */
+  instr_t *branch = instrlist_last(bb);
+  if (!branch || !instr_is_app(branch) || !instr_is_cbr(branch) ||
+      !opnd_is_pc(instr_get_target(branch)))
+    return 0;
+  int op = instr_get_opcode(branch);
+  if (op != OP_je && op != OP_jne && op != OP_je_short && op != OP_jne_short)
+    return 0;
+  instr_t *test = instr_get_prev(branch);
+  if (!test || !instr_is_app(test) || instr_get_opcode(test) != OP_test || instr_num_srcs(test) != 2 ||
+      !opnd_same(instr_get_src(test, 0), instr_get_src(test, 1)))
+    return 0;
+  opnd_t flag = instr_get_src(test, 0);
+  if (!gpr_bit(flag))
+    return 0;
+  opnd_t src[2], dst[2];
+  instr_t *capture = NULL;
+  unsigned used = 0, computed = 0, lost = 0, n = 0;
+  for (instr_t *in = instrlist_first(bb); in != test; in = instr_get_next(in)) {
+    if (!in || !instr_is_app(in) || instr_writes_memory(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    unsigned changed = 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      changed |= gpr_bit(instr_get_dst(in, i));
+    if (changed & activity_reg_bit(DR_REG_RSP))
+      return 0;
+    if (instr_reads_memory(in)) {
+      if (n >= 2 || instr_get_opcode(in) != OP_mov_ld || instr_num_srcs(in) != 1 ||
+          instr_num_dsts(in) != 1 || !changed)
+        return 0;
+      opnd_t a = instr_get_src(in, 0);
+      if (!entry && !n && fixed_stack_reload(a)) {
+        computed |= changed;
+        continue;
+      }
+      unsigned bits = address_bits(a);
+      if (!bits || (!entry && !(bits & computed)) || (bits & (activity_reg_bit(DR_REG_RSP) | lost)) ||
+          opnd_get_base(a) == DR_REG_NULL ||
+          (opnd_get_size(a) != OPSZ_4 && opnd_get_size(a) != OPSZ_8))
+        return 0;
+      if (entry && (activity_address(a) != (desc & ACT_ADDRESS_MASK) ||
+                    opnd_get_index(a) == DR_REG_NULL || (changed & bits)))
+        return 0;
+      if (n && ((gpr_bit(dst[0]) & (bits | changed)) || (changed & used & ~bits)))
+        return 0;
+      if (!n)
+        capture = in;
+      src[n] = a;
+      dst[n++] = instr_get_dst(in, 0);
+      used |= bits | changed;
+      lost |= changed & bits;
+    } else if (entry || (changed & used))
+      return 0;
+    computed |= changed;
+  }
+  if (n != 2 || opnd_get_size(src[0]) != opnd_get_size(src[1]) ||
+      (!opnd_same(dst[0], flag) && !opnd_same(dst[1], flag)))
+    return 0;
+  uint32_t a = activity_address(src[0]) >> ACT_BASE;
+  uint32_t b = activity_address(src[1]) >> ACT_BASE;
+  int x = opnd_get_disp(src[0]), y = opnd_get_disp(src[1]);
+  int width = opnd_get_size(src[0]) == OPSZ_4 ? 4 : 8;
+  if (a == b ? !((x == 0 && y == width) || (y == 0 && x == width)) : x || y)
+    return 0;
+  uint32_t pair = a | (b << PAIRED_SECOND) | (opnd_same(dst[1], flag) ? TESTED_SECOND : 0);
+  if (!lost)
+    return TESTED_PAIR | pair;
+  /* Both registers are still intact before the first load. The
+   * other base must survive all the way to the successor. */
+  reg_id_t index = opnd_get_index(src[1]);
+  if (!save || a == b || index == DR_REG_NULL || opnd_get_index(src[0]) != index ||
+      opnd_get_scale(src[0]) != opnd_get_scale(src[1]) ||
+      opnd_get_base(src[0]) == index || opnd_get_base(src[1]) == index ||
+      gpr_bit(dst[0]) != activity_reg_bit(opnd_get_base(src[0])) ||
+      gpr_bit(dst[1]) != activity_reg_bit(index))
+    return 0;
+  *save = capture;
+  return TESTED_SAVED | pair;
 }
 
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,

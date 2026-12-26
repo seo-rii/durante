@@ -5007,6 +5007,189 @@ static void check_saved_entry(void *ctx, byte *routine, byte *code) {
     }
 }
 
+/* Run the real zero test with an entry record or two separate arrays.
+ * The latter overwrite both the first base and the common index. */
+static void check_tested_entry(void *ctx, byte *routine, byte *code) {
+    static reg_t stack[512] __attribute__((aligned(16)));
+    byte *top = (byte *)&stack[510];
+    for (int layout = 0; layout < 4; ++layout) {
+        bool split = layout & 1, second = layout & 2;
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t a = opnd_create_reg(DR_REG_R11D), b = opnd_create_reg(DR_REG_R10D);
+        opnd_t x = split ? opnd_create_base_disp(DR_REG_R11, DR_REG_R10, 1, 0, OPSZ_4)
+                         : opnd_create_base_disp(DR_REG_R13, DR_REG_RDI, 8, 0, OPSZ_4);
+        opnd_t y = split ? opnd_create_base_disp(DR_REG_R14, DR_REG_R10, 1, 0, OPSZ_4)
+                         : opnd_create_base_disp(DR_REG_R13, DR_REG_RDI, 8, 4, OPSZ_4);
+        if (split) {
+            opnd_t scaled = opnd_create_base_disp(DR_REG_NULL, DR_REG_RDI, 4, 0, OPSZ_lea);
+            instrlist_append(bb, INSTR_CREATE_lea(ctx, b, scaled));
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, opnd_create_reg(DR_REG_R11),
+                                                    OPND_CREATE_MEM64(DR_REG_RSP, 8)));
+        }
+        instr_t *one = INSTR_CREATE_mov_ld(ctx, a, x);
+        instr_t *two = INSTR_CREATE_mov_ld(ctx, b, y);
+        instrlist_append(bb, one);
+        instrlist_append(bb, two);
+        opnd_t flag = second ? b : a;
+        instr_t *test = INSTR_CREATE_test(ctx, flag, flag);
+        instrlist_append(bb, test);
+        instr_t *branch = INSTR_CREATE_jcc(ctx, OP_je, opnd_create_pc(ENTRY_PC + 43));
+        instrlist_append(bb, branch);
+        instr_t *first = instrlist_first_app(bb);
+        instr_set_translation(first, ENTRY_PC);
+        unsigned n = split ? 6 : 4;
+        uint32_t addr = split ? ACT_NO_ADDRESS : activity_address(x);
+        uint32_t desc = ACT_TAG | ACT_BRANCH | addr | n;
+        uint32_t flow = (split ? TESTED_SAVED : TESTED_PAIR) | (activity_address(x) >> ACT_BASE) |
+                        ((activity_address(y) >> ACT_BASE) << PAIRED_SECOND) |
+                        (second ? TESTED_SECOND : 0);
+        instr_t *save = NULL;
+        assert(tested_pair_flow(bb, n, desc, &save) == flow && save == (split ? one : NULL));
+        if (split)
+            assert(!tested_pair_flow(bb, n, desc, NULL));
+        else
+            assert(!tested_pair_flow(bb, n, desc ^ (1u << ACT_BASE), &save));
+        save = NULL;
+        opnd_t other = opnd_create_reg(DR_REG_EDX);
+        instr_set_src(test, 0, other);
+        instr_set_src(test, 1, other);
+        assert(!tested_pair_flow(bb, n, desc, &save) && !save);
+        instr_set_src(test, 0, flag);
+        instr_set_src(test, 1, flag);
+        /* Clean calls can change a live address or flags. An app-only
+         * walk would accept an emulated instruction as a plain NOP. */
+        instr_t *nop = INSTR_CREATE_nop(ctx);
+        instrlist_preinsert(bb, test, nop);
+        if (split)
+            assert(tested_pair_flow(bb, n + 1, desc + 1, &save) == flow && save == one);
+        save = NULL;
+        instr_t *label = INSTR_CREATE_label(ctx);
+        instrlist_meta_preinsert(bb, nop, label);
+        assert(!tested_pair_flow(bb, n + 1, desc + 1, &save) && !save);
+        instrlist_remove(bb, nop);
+        instr_destroy(ctx, nop);
+        instrlist_remove(bb, label);
+        instrlist_meta_preinsert(bb, branch, label);
+        assert(!tested_pair_flow(bb, n, desc, &save) && !save);
+        instrlist_remove(bb, label);
+        instr_destroy(ctx, label);
+        instr_set_src(two, 0, split ? opnd_create_base_disp(DR_REG_R11, DR_REG_R10, 1, 0, OPSZ_4)
+                                    : opnd_create_base_disp(DR_REG_R13, DR_REG_RDI, 8, 8, OPSZ_4));
+        assert(!tested_pair_flow(bb, n, desc, &save) && !save);
+        instr_set_src(two, 0, y);
+        insert_flat_live_charge(ctx, bb, first, n, ENTRY_PC, entry_flags_dead(bb));
+        unsigned copies = 0;
+        for (instr_t *in = first; in; in = instr_get_next(in)) {
+            if (instr_is_app(in))
+                continue;
+            assert(instr_get_opcode(in) == OP_mov_st && instr_get_next_app(in) == one);
+            opnd_t slot = instr_get_dst(in, 0), reg = instr_get_src(in, 0);
+            if (is_raw_slot(slot, RAW_TLS_SECOND_INDEX) && is_reg(reg, DR_REG_R10))
+                copies |= 1;
+            else if (is_raw_slot(slot, RAW_TLS_MORE_INDICES) && is_reg(reg, DR_REG_R11))
+                copies |= 2;
+            else
+                assert(0);
+        }
+        assert(copies == (split ? 3 : 0));
+        instr_t *exit = INSTR_CREATE_label(ctx);
+        instr_set_target(branch, opnd_create_instr(exit));
+        instrlist_meta_append(bb, exit);
+        tls_executable(false);
+        byte *end = instrlist_encode(ctx, bb, code, true);
+        assert(end && end - code < 512);
+        instrlist_clear_and_destroy(ctx, bb);
+        bb = instrlist_create(ctx);
+        instr_t *ret = INSTR_CREATE_ret(ctx);
+        instrlist_append(bb, ret);
+        insert_flat_live_charge(ctx, bb, ret, 1, ENTRY_PC + 43, false);
+        end = instrlist_encode(ctx, bb, end, true);
+        assert(end && end - code < 1024);
+        instrlist_clear_and_destroy(ctx, bb);
+        tls_executable(true);
+        for (int nonzero = 0; nonzero <= 1; ++nonzero) {
+            activity_tables_t tables = {0};
+            thread_data_t d = {.activity.tables = &tables};
+            reg_t slots[RAW_TLS_LIVE_SLOTS], original;
+            tls_slots_for(slots, &d, -1, routine);
+            slots[RAW_TLS_SECOND_INDEX] = slots[RAW_TLS_MORE_INDICES] = UINT64_MAX;
+            uint32_t cells[32] = {0};
+            uint32_t value = nonzero ? 3 : 0;
+            cells[split ? 1 : 2] = second ? 7 : value;
+            cells[split ? 17 : 3] = second ? value : 7;
+            stack[510] = (reg_t)cells;
+            machine_t in = {.gpr = {[5] = 1, [9] = 99, [10] = 123,
+                                     [12] = (reg_t)cells, [13] = (reg_t)(cells + 16)},
+                            .flags = MACHINE_FLAGS}, out;
+            assert(syscall(SYS_arch_prctl, ARCH_GET_GS, &original) == 0);
+            assert(syscall(SYS_arch_prctl, ARCH_SET_GS, slots) == 0);
+            run_machine(code, &in, &out, top);
+            assert(syscall(SYS_arch_prctl, ARCH_SET_GS, original) == 0);
+            in.gpr[9] = second ? value : 7;
+            in.gpr[10] = second ? 7 : value;
+            assert(!memcmp(in.gpr, out.gpr, sizeof(in.gpr)) && out.rsp == (reg_t)top);
+            /* TEST leaves AF undefined. PF, DF and AC remain set. */
+            assert((out.flags & (MACHINE_FLAGS & ~0x10u)) == (nonzero ? 0x40404 : 0x40444));
+            assert(slots[RAW_TLS_SECOND_INDEX] == (split ? 4 : UINT64_MAX));
+            assert(slots[RAW_TLS_MORE_INDICES] == (split ? (reg_t)cells : UINT64_MAX));
+            activity_state_t *s = &d.activity;
+            assert(d.instructions == n + 1 && !s->pending && !s->paired.pending);
+            assert(s->paired.previous == flow && s->paired.missing == !!split);
+            assert(s->paired.first == (reg_t)&cells[split ? 1 : 2]);
+            assert(s->paired.second == (reg_t)&cells[split ? 17 : 2]);
+            assert(s->sum.blocks == 1 && s->sum.addresses == 1 && s->sum.regions == 1);
+            assert(!s->sum.load_delay_x4);
+        }
+    }
+}
+
+/* The second array converges on the first. Its selected line can
+ * still be new even when both addresses are less than 64 bytes apart. */
+static void check_tested_delay(byte *routine) {
+    enum { FIRST, SECOND, SAME_LINE, PAGE_HIT, CHANGED, OTHER_SITE, HOT_LINE,
+           PERIODIC, STALE, NEW_SITE, COLD, OVERLAP, INTERRUPT, REPLAY };
+    for (int mode = FIRST; mode <= REPLAY; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .instructions = 16};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        activity_state_t *s = &d.activity;
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        uint32_t x = activity_address(OPND_CREATE_MEM64(DR_REG_RAX, 0)) >> ACT_BASE;
+        uint32_t y = activity_address(OPND_CREATE_MEM64(DR_REG_RDX, 0)) >> ACT_BASE;
+        uint32_t flow = TESTED_PAIR | x | (y << PAIRED_SECOND) | (mode == FIRST ? 0 : TESTED_SECOND);
+        uint64_t a = mode == SAME_LINE ? 0x2010 : mode >= COLD ? 0x1000 : 0x1ff0;
+        uint64_t b = 0x2000;
+        top[-2] = a;
+        top[-4] = b;
+        s->sum.blocks = mode == STALE ? 9 : 8;
+        s->paired = (paired_update_t){.pc = mode == NEW_SITE ? ENTRY_PC + 2 : ENTRY_PC,
+            .first = a, .second = b + 4194304, .previous = flow, .pending = flow,
+            .count = 16, .far = mode == OVERLAP ? 2 : 0};
+        s->pending = ENTRY_PC;
+        s->periodic_pending = mode == PERIODIC;
+        if (mode == PAGE_HIT || mode == CHANGED || mode == OTHER_SITE) {
+            assert(insert_region(tables.tested_pages, LINK_SETS, b + 512));
+            tables.history[branch_slot(ENTRY_PC)] = (branch_slot_t){
+                .from = mode == OTHER_SITE ? ENTRY_PC + 1 : ENTRY_PC,
+                .to = mode == PAGE_HIT ? ENTRY_PC + 5 : ENTRY_PC + 7};
+        }
+        if (mode == HOT_LINE || mode == SAME_LINE)
+            assert(touch_tag(tables.paired_lines, LINK_SETS, (b >> 6) + 1, false, NULL));
+        if (mode == INTERRUPT)
+            clear_pending_samples(&d);
+        if (mode == REPLAY)
+            d.restart_pc = ENTRY_PC;
+        observe_activity(&d, 16, ENTRY_PC + 5, false, 16);
+        unsigned expected = mode == SECOND || mode == COLD || mode == OVERLAP ? 128 :
+                            mode == CHANGED ? 16 : 0;
+        assert(!s->paired.pending && s->sum.load_delay_x4 == expected);
+        d.restart_pc = NULL;
+        observe_activity(&d, 16, ENTRY_PC + 7, false, 16);
+        assert(s->sum.load_delay_x4 == expected);
+    }
+}
+
 /* Lose one component only after the last store. Changing an address
  * before either store must still reject the entire sample. */
 static void check_saved_update_flow(void *ctx) {
@@ -13274,6 +13457,8 @@ static void check_tls_live_entries(void *ctx) {
     check_paired_regions(routine);
     check_paired_compute(ctx, routine, copy);
     check_saved_entry(ctx, routine, copy);
+    check_tested_entry(ctx, routine, copy);
+    check_tested_delay(routine);
     check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);
@@ -14086,10 +14271,11 @@ class ClientReplayStateTests(unittest.TestCase):
         build.mkdir()
         source, binary = build / "emit.c", build / "emit"
         source.write_text(FLAT_ENTRY_HARNESS)
-        # This standalone executable has a single translation unit. Let GCC
-        # discard unused client registration code before assembly so the
-        # intermediate object also fits the 1 MiB limit.
+        # Only the stub harness needs per-function linker garbage collection.
+        # Here GCC sees the whole program. Keep its live functions in one
+        # section so section headers and relocations fit the 1 MiB object limit.
         command = [*self.compile_flags, "-Os", "-fno-asynchronous-unwind-tables", "-fwhole-program",
+                   "-fno-function-sections",
                    *flags, str(source), "-L" + str(self.sdk_lib),
                    "-Wl,-rpath," + str(self.sdk_lib), "-ldynamorio", "-o", str(binary)]
         row = run_process(command, build, COMPILE_TIMEOUT_MS, self.limiter)
