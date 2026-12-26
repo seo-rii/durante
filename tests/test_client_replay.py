@@ -10474,6 +10474,130 @@ static instrlist_t *decode_row_block(void *ctx, byte *start, byte *end, unsigned
     return bb;
 }
 
+typedef struct {
+    app_pc pc;
+    uint32_t desc, word, marker;
+} checked_block_t;
+
+static checked_block_t decode_checked_block(void *ctx, byte *start, byte *end) {
+    unsigned n;
+    instrlist_t *bb = decode_row_block(ctx, start, end, &n);
+    instr_t *save = NULL;
+    uint32_t word, desc = activity_tag_impl(ctx, bb, n, start, true, &word, &save);
+    word = locality_checked_reads(bb, desc, word);
+    word = layered_result(bb, desc, word);
+    word = locality_node(bb, desc, word);
+    word = split_addresses(bb, &desc, word);
+    word = ordered_reads(bb, desc, word);
+    uint32_t marker = checked_gather_flow(ctx, bb, start, desc, word);
+    assert(!checked_gather_flow(ctx, bb, start + 1, desc, word));
+    assert(!checked_gather_flow(ctx, bb, start, desc, word ^ (1u << ACT_BASE)));
+    instrlist_clear_and_destroy(ctx, bb);
+    return (checked_block_t){start, desc, word, marker};
+}
+
+static void checked_entry(thread_data_t *d, checked_block_t block, bool due) {
+    reg_t *slots = (reg_t *)(d->raw_tls_base + raw_tls_offset);
+    slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)block.word << 32 | block.desc;
+    slots[RAW_TLS_FLOW] = (uint64_t)block.marker << 32;
+    if (due)
+        d->locality.next = d->instructions + 1;
+    d->instructions += block.desc & 255;
+    observe_activity(d, block.desc, block.pc, due, block.desc & 255);
+    if (!due)
+        assert(!d->activity.pending && !d->activity.checked_gather.pending);
+}
+
+/* The same RDI first indexes the table and then supplies the store
+ * index. A sample after the second bounds check sees the wrong value. */
+static void check_guarded_gather(void *ctx, byte *routine) {
+    byte code[320] = {
+        0x41,0x8b,0x3c,0xb4, 0x48,0x39,0xf9, 0x0f,0x86,0x0d,1,0,0,  /* mov edi,[r12+4*rsi]; cmp rcx,rdi; jbe */
+        0x41,0x8b,0x3c,0xb9, 0x49,0x39,0xff, 0x0f,0x86,0xf8,0,0,0,  /* mov edi,[r9+4*rdi]; cmp r15,rdi; jbe */
+        0x4c,0x8d,0x46,1, 0xff,0xc6, 0x41,0x89,0x34,0xbe,             /* r8=rsi+1; inc esi; mov [r14+4*rdi],esi */
+        0x4c,0x89,0xc6, 0x4c,0x39,0xc1, 0x75,0xd4                   /* mov rsi,r8; cmp rcx,r8; jne start */
+    };
+    checked_block_t head = decode_checked_block(ctx, code, code + 13);
+    checked_block_t read = decode_checked_block(ctx, code + 13, code + 26);
+    checked_block_t tail = decode_checked_block(ctx, code + 26, code + 44);
+    assert(head.marker == (CHECKED_KEY | (13u << 4) | 7));
+    assert(read.marker == head.marker);
+    assert(tail.marker == (CHECKED_STORE | (1u << 6) | (1u << 8)));
+    code[6] = 0xf1; /* compare RSI instead */
+    assert(!decode_checked_block(ctx, code, code + 13).marker);
+    code[6] = 0xf9;
+    code[8] = 0x87; /* opposite branch */
+    assert(!decode_checked_block(ctx, code, code + 13).marker);
+    code[8] = 0x86;
+    code[3] = 0x74; /* scale two */
+    assert(!decode_checked_block(ctx, code, code + 13).marker);
+    code[3] = 0xb4;
+    code[35] = 0xb6; /* store through the modified RSI */
+    assert(!decode_checked_block(ctx, code + 26, code + 44).marker);
+    code[35] = 0xbe;
+
+    enum { COMPLETE, NO_HEAD, NO_BACK, OTHER_KEY, CHANGED_BASE, SKIP, CLASH, STALE,
+           FAILED_HEAD, FAILED_LOOKUP, LOOP_EXIT, WRONG_STORE, WRONG_TARGET, NO_MARKER,
+           RESTART, INVALID };
+    for (unsigned mode = COMPLETE; mode <= INVALID; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .instructions = 32, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        activity_state_t *s = &d.activity;
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        top[-13] = 0x10000000; /* input */
+        top[-8] = 0x30000000;  /* table */
+        top[-15] = 0x50000000; /* output */
+        top[-5] = 16;
+        if (mode != NO_HEAD) {
+            checked_block_t next = read;
+            if (mode == OTHER_KEY) next.desc ^= 1u << ACT_INDEX;
+            if (mode == FAILED_HEAD) next.pc = code + 282;
+            checked_entry(&d, head, true);
+            checked_entry(&d, next, false);
+        }
+        if (mode != NO_BACK) {
+            checked_block_t back = tail, target = head;
+            if (mode == CLASH) back.marker |= 1u << 9;
+            if (mode == LOOP_EXIT) target.pc = code + 44;
+            checked_entry(&d, back, true);
+            top[-5] += mode == SKIP ? 2 : 1;
+            if (mode == CHANGED_BASE) top[-13] += 4096;
+            checked_entry(&d, target, false);
+        }
+        if (mode == STALE) s->sum.blocks += 9;
+        if (mode == RESTART || mode == INVALID) {
+            d.restart_pc = mode == RESTART ? read.pc : NULL;
+            d.replay_error = mode == INVALID;
+            checked_entry(&d, read, true);
+            d.restart_pc = NULL;
+            d.replay_error = false;
+        }
+        checked_block_t after = tail;
+        if (mode == WRONG_STORE) after.desc ^= 1u << ACT_INDEX;
+        if (mode == WRONG_TARGET) after.word ^= 1u << ACT_BASE;
+        if (mode == NO_MARKER) after.marker = 0;
+        if (mode == FAILED_LOOKUP) after.pc = code + 274;
+        const reg_t keys[] = {0, 1048576, 1048579, 0, 1048577};
+        for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
+            top[-6] = keys[i];
+            checked_entry(&d, read, true);
+            top[-6] = 33;
+            checked_entry(&d, after, false);
+            if (mode == COMPLETE) {
+                assert(s->paired.pc == read.pc && s->paired.first == top[-8] + 4 * keys[i]);
+                assert(s->sum.blocks == i + 3 && s->sum.addresses == i + 2 && !s->sum.indirect);
+            } else {
+                assert(!s->paired.pc);
+            }
+            assert(s->sum.load_delay_x4 == (mode == COMPLETE && i ? load_charge(128, 3) : 0));
+        }
+        activity_counts_t total = {0};
+        assert(add_activity(&total, &s->sum));
+    }
+}
+
 static uint32_t decode_feedback(void *ctx, byte *start, byte *end, bool expect_save) {
     unsigned n;
     instrlist_t *bb = decode_row_block(ctx, start, end, &n);
@@ -13711,6 +13835,7 @@ static void check_tls_live_entries(void *ctx) {
     check_link_reuse();
     check_row_delay();
     check_band_progress();
+    check_guarded_gather(ctx, routine);
     check_feedback_shapes(ctx);
     check_feedback_reads(routine);
     check_record_shapes(ctx);

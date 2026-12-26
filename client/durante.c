@@ -3370,8 +3370,11 @@ SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, app_pc next
   activity_state_t *s = &d->activity;
   paired_update_t *p = &s->paired;
   uint64_t a, b;
-  bool gather = (flow & ~PAIRED_ADDRESS) == GATHER_LOOP;
-  if (gather) {
+  bool checked = (flow & CHECKED_KIND) == CHECKED_KEY;
+  bool gather = checked || (flow & ~PAIRED_ADDRESS) == GATHER_LOOP;
+  if (checked) {
+    a = b = s->checked_gather.value;
+  } else if (gather) {
     if (pc != next || s->stream_pc != pc || !s->stream_word ||
         stream_distance(s->stream_base[0], stream_address(d, s->stream_word >> 8)) != 4) {
       p->pc = NULL;
@@ -5258,6 +5261,91 @@ SCALAR static unsigned fp_excess(const thread_data_t *d, app_pc pc, uint32_t des
   return excess;
 }
 
+SCALAR static inline unsigned key_span(uint32_t marker) {
+  return (marker >> 4) & 63;
+}
+
+/* A sampled store must jump back to the first load. Its single address
+ * uses the second load's result. The store block advances the input
+ * cursor without changing either array base. */
+SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t desc,
+                                uint32_t marker, uint32_t word) {
+  if (!g->head.pc || (marker & CHECKED_KIND) != CHECKED_STORE ||
+      (word & ~ACT_ADDRESS_MASK) != ACT_TARGET_STORE ||
+      (ptr_uint_t)pc - (ptr_uint_t)g->lookup.pc != key_span(g->lookup.word) ||
+      (ptr_uint_t)pc - (ptr_uint_t)g->head.pc + (word >> ACT_BASE) != ACT_TARGET_BIAS ||
+      ((desc >> ACT_INDEX) & 15) != (g->lookup.word & 15))
+    return false;
+  unsigned base = (desc >> ACT_BASE) & 15;
+  unsigned cursor = (g->head.desc >> ACT_INDEX) & 15;
+  unsigned fixed = (1u << ((g->head.desc >> ACT_BASE) & 15)) |
+                   (1u << ((g->lookup.desc >> ACT_BASE) & 15));
+  return (marker & (fixed | (1u << cursor))) == (1u << cursor) &&
+         base != cursor && base != (g->head.word & 15);
+}
+
+SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t desc,
+                                         uint32_t marker, uint32_t word, uint64_t value) {
+  activity_state_t *s = &d->activity;
+  checked_gather_t *g = &s->checked_gather;
+  if ((marker & CHECKED_KIND) == CHECKED_KEY) {
+    g->value = value;
+  } else {
+    if (s->sum.blocks - g->seen > 8 || !checked_tail(g, pc, desc, marker, word))
+      return;
+    g->value = sampled_reg(d, (g->head.desc >> ACT_BASE) & 15);
+    g->cursor = sampled_reg(d, (g->head.desc >> ACT_INDEX) & 15);
+  }
+  g->desc = desc;
+  g->pending = marker;
+}
+
+/* These are separate sampled edges, never a request to trace more
+ * instructions. Only a regular sample of the second load owns a delay.
+ * The value saved on entry is the address before a possible overwrite. */
+SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc pc, uint32_t desc) {
+  activity_state_t *s = &d->activity;
+  checked_gather_t *g = &s->checked_gather;
+  uint32_t prev = g->pending, next = fp_boundary(d);
+  g->pending = 0;
+  if ((prev & CHECKED_KIND) == CHECKED_STORE) {
+    if (matching_site(&g->head, pc, desc, next) &&
+        g->value == sampled_reg(d, (desc >> ACT_BASE) & 15) &&
+        sampled_reg(d, (desc >> ACT_INDEX) & 15) - g->cursor == 1) {
+      g->tail = (activity_site_t){last, g->desc, prev};
+      g->stepped = s->sum.blocks;
+      return;
+    }
+  } else if ((ptr_uint_t)pc - (ptr_uint_t)last == key_span(prev)) {
+    if ((next & CHECKED_KIND) == CHECKED_KEY && ((desc >> ACT_INDEX) & 15) == (prev & 15)) {
+      unsigned base = (g->desc >> ACT_BASE) & 15, cursor = (g->desc >> ACT_INDEX) & 15;
+      unsigned table = (desc >> ACT_BASE) & 15;
+      unsigned fixed = (1u << base) | (1u << cursor) | (1u << table);
+      if (table != cursor && table != base &&
+          !(fixed & ((1u << (prev & 15)) | (1u << (next & 15))))) {
+        if (!matching_site(&g->head, last, g->desc, prev) ||
+            !matching_site(&g->lookup, pc, desc, next) || s->sum.blocks - g->seen > 8)
+          g->tail.pc = NULL;
+        g->head = (activity_site_t){last, g->desc, prev};
+        g->lookup = (activity_site_t){pc, desc, next};
+        g->seen = s->sum.blocks;
+        return;
+      }
+    } else if (matching_site(&g->lookup, last, g->desc, prev) && s->sum.blocks - g->seen <= 8 &&
+               checked_tail(g, pc, desc, next, boundary_entry(d) >> 32)) {
+      if (matching_site(&g->tail, pc, desc, next) && s->sum.blocks - g->stepped <= 8) {
+        s->paired.count = g->desc & 255;
+        s->paired.missing = false;
+        finish_paired_update(d, last, pc, CHECKED_KEY | (g->desc >> ACT_BASE));
+      }
+      return;
+    }
+  }
+  g->head.pc = NULL;
+  if ((s->paired.previous & CHECKED_KIND) == CHECKED_KEY)
+    s->paired.pc = NULL;
+}
+
 SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due,
                                     unsigned count) {
   activity_state_t *s = &d->activity;
@@ -5267,6 +5355,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   s->paired.pending = 0;
   if (!pc || invalid_thread_work(d) || d->restart_pc) {
     s->paired.pc = NULL;
+    s->checked_gather.pending = 0;
+    s->checked_gather.head.pc = NULL;
     s->base_desc = 0;
     s->periodic_pending = false;
     stop_probe(&s->probe);
@@ -5274,6 +5364,14 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   if (last && paired_flow && d->raw_tls_base)
     finish_paired_update(d, last, pc, paired_flow);
+  if (s->checked_gather.pending) {
+    if (last && d->raw_tls_base)
+      finish_checked_gather(d, last, pc, desc);
+    else {
+      s->checked_gather.pending = 0;
+      s->checked_gather.head.pc = NULL;
+    }
+  }
   if (last && s->base_desc) {
     uint64_t value = s->pending_base;
     unsigned slot = branch_slot(last) % LINK_SETS;
@@ -6131,6 +6229,13 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   }
   uint64_t value = entry_address(d, desc);
+  if (s->pending && d->raw_tls_base && entry_desc == desc &&
+      ((input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u) ||
+       (input & ~ACT_ADDRESS_MASK) == ACT_TARGET_STORE)) {
+    uint32_t marker = fp_boundary(d);
+    if ((marker & CHECKED_KIND) == CHECKED_KEY || (marker & CHECKED_KIND) == CHECKED_STORE)
+      start_checked_gather(d, pc, desc, marker, input, value);
+  }
   if (two_reads) {
     /* Either load can overwrite its own address register. */
     s->first_compare = read_base(d, raw);
@@ -8043,6 +8148,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
     }
   }
+  if (!auxiliary && !element)
+    auxiliary = checked_gather_flow(ctx, bb, first_pc, desc, loads);
   const uint32_t value[TLS_IMMEDIATES] = {
       (uint32_t)(flags_dead ? count : -count), desc, loads, flow, auxiliary,
       (uint32_t)(ptr_uint_t)first_pc, (uint32_t)((ptr_uint_t)first_pc >> 32)};
@@ -8177,6 +8284,8 @@ static void clear_pending_samples(thread_data_t *d) {
   d->activity.fill_tick = 0;
   d->activity.exit_word = 0;
   d->activity.base_desc = 0;
+  d->activity.checked_gather.pending = 0;
+  d->activity.checked_gather.head.pc = NULL;
   d->activity.paired.pending = 0;
   d->activity.paired.pc = NULL;
   d->activity.traversal = false;

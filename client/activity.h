@@ -2602,6 +2602,85 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;
 }
 
+/* A bounds check can split a dependent lookup across two reads and
+ * a store. Only describe the individual blocks here. Match actual
+ * successors and the induction step before charging a sampled load. */
+enum {
+  CHECKED_KEY = 0x7d000000u, CHECKED_STORE = 0x7e000000u, CHECKED_KIND = 0xff000000u
+};
+
+static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
+                                    uint32_t word) {
+  uint32_t kind = word & ~ACT_ADDRESS_MASK;
+  if (kind != (ACT_TARGET | 1u) && kind != ACT_TARGET_STORE)
+    return 0;
+  unsigned n = desc & 255;
+  if (!pc || n < 3 || n >= ACT_BRANCH_WINDOW ||
+      (desc & ~(ACT_ADDRESS_MASK | 255u)) != (ACT_TAG | ACT_BRANCH) ||
+      ((desc >> ACT_SCALE) & 3) != 2)
+    return 0;
+  unsigned base = (desc >> ACT_BASE) & 15, index = (desc >> ACT_INDEX) & 15;
+  if (base == STREAM_NULL || index == STREAM_NULL || base == index)
+    return 0;
+  instr_t *last = instrlist_last(bb);
+  if (!last || !instr_is_app(last) || !instr_is_cbr(last) || instr_num_dsts(last) ||
+      !opnd_is_pc(instr_get_target(last)))
+    return 0;
+  ptr_uint_t target = (ptr_uint_t)opnd_get_pc(instr_get_target(last));
+  if (target - (ptr_uint_t)pc + ACT_TARGET_BIAS != (word & ACT_ADDRESS_MASK) >> ACT_BASE)
+    return 0;
+  if (kind != ACT_TARGET_STORE) {
+    if (n != 3 || !instr_get_app_pc(last))
+      return 0;
+    instr_t *load = instrlist_first(bb), *cmp = instr_get_prev(last);
+    if (!load || !cmp || !instr_is_app(load) || !instr_is_app(cmp) || instr_get_next(load) != cmp ||
+        instr_get_opcode(load) != OP_mov_ld || instr_num_srcs(load) != 1 ||
+        instr_num_dsts(load) != 1 || instr_get_prefix_flag(load, PREFIX_LOCK) ||
+        instr_get_opcode(cmp) != OP_cmp || instr_num_srcs(cmp) != 2)
+      return 0;
+    opnd_t src = instr_get_src(load, 0), dst = instr_get_dst(load, 0);
+    unsigned key = gpr_bit(dst);
+    if (!key || key == (1u << STREAM_NULL) || opnd_get_size(dst) != OPSZ_4 ||
+        !address_bits(src) || opnd_get_size(src) != OPSZ_4 || opnd_get_disp(src) ||
+        activity_address(src) != (desc & ACT_ADDRESS_MASK) || key == (1u << base))
+      return 0;
+    int op = instr_get_opcode(last);
+    bool below = op == OP_jbe || op == OP_jbe_short;
+    if (!below && op != OP_jnb && op != OP_jnb_short)
+      return 0;
+    opnd_t value = instr_get_src(cmp, below ? 1 : 0), limit = instr_get_src(cmp, below ? 0 : 1);
+    if (gpr_bit(value) != key || !gpr_bit(limit) || gpr_bit(limit) == key ||
+        opnd_get_size(value) != OPSZ_8 || opnd_get_size(limit) != OPSZ_8)
+      return 0;
+    ptr_uint_t span = (ptr_uint_t)instr_get_app_pc(last) - (ptr_uint_t)pc + instr_length(ctx, last);
+    if (!span || span > 45 || target <= (ptr_uint_t)pc + span)
+      return 0;
+    return CHECKED_KEY | ((uint32_t)span << 4) |
+           address_reg(reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8));
+  }
+  if (target >= (ptr_uint_t)pc)
+    return 0;
+  unsigned changed = 0, stores = 0;
+  for (instr_t *in = instrlist_first(bb); in && in != last; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_is_cti(in) || instr_reads_memory(in) ||
+        instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    if (instr_writes_memory(in)) {
+      if (++stores != 1 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1)
+        return 0;
+      opnd_t dst = instr_get_dst(in, 0);
+      if (!address_bits(dst) || opnd_get_disp(dst) || opnd_get_size(dst) != OPSZ_4 ||
+          activity_address(dst) != (desc & ACT_ADDRESS_MASK) || (changed & address_bits(dst)))
+        return 0;
+    }
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      changed |= gpr_bit(instr_get_dst(in, i));
+  }
+  if (stores != 1 || (changed & ((1u << base) | (1u << STREAM_NULL))))
+    return 0;
+  return CHECKED_STORE | changed;
+}
+
 /* An unused kind of the auxiliary register flow word describes a
  * scalar indexed update. Require one load and its store. An intervening
  * stack spill must not hide a second possible destination. */

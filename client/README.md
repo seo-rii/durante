@@ -328,6 +328,30 @@ both the paired line history and the zero-test page history miss.
 A loop exit, different stride or interrupted sample breaks the
 comparison. No new report field, callback or history table is needed.
 
+Bounds checks can split this dependency across three blocks. The
+first two must each load a 32-bit word, compare its zero-extended
+value with a register bound and branch forward on an unsigned
+out-of-range index. The second load must use the first result as
+its index. The last block must use the second result to index a
+single 32-bit store, advance the input cursor and branch back to
+the first block. Require distinct fixed input and lookup bases,
+four-byte scales, no displacement and no competing auxiliary data.
+
+Use the spare auxiliary word to identify a checked read or store
+(high byte 0x7d or 0x7e). Match the two actual fallthrough edges
+and the taken back edge from separate regular samples. At the back
+edge require the input base to be unchanged and the cursor to have
+advanced by one. The first fallthrough and the step must both have
+been seen within eight regular samples of the second fallthrough.
+These observations can come from different iterations. They are
+evidence for a recurring path, not a trace of every iteration.
+
+Only the second load can incur the lookup wait. Use its sampled
+entry address, since that instruction can overwrite the index.
+Apply the same distance, line and page checks as for a single-block
+lookup. The sampled addresses stay in thread-local state. There is
+no extra application memory read or successor callback.
+
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
 `overlapped_divides` separately and retains the full `divides` count.

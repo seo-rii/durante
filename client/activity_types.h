@@ -89,6 +89,14 @@ typedef struct {
   uint32_t desc, word;
 } activity_site_t;
 
+/* Resolve three short branches using existing pairs of observations.
+ * The saved address belongs to the entry, before its index is reused. */
+typedef struct {
+  activity_site_t head, lookup, tail;
+  uint64_t seen, stepped, value, cursor;
+  uint32_t pending, desc;
+} checked_gather_t;
+
 /* A short history of frequent branches. A slot owns the full site
  * identity. Replacing it can only discard evidence. */
 enum { PATTERN_SLOTS = 8 };
@@ -366,6 +374,7 @@ typedef struct {
   indexed_site_t indexed[INDEXED_SITES];
   indexed_trace_t short_writes;
   dispatch_state_t dispatch;
+  checked_gather_t checked_gather;
 } activity_state_t;
 
 /* Do not overflow even for an input close to UINT64_MAX. */
