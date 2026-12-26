@@ -6,7 +6,7 @@ import json
 
 import numpy as np
 
-from . import (default_model as model, trial_counters, trial_entry as entry, trial_gather_pairs,
+from . import (default_model as model, trial_checked_pairs, trial_counters, trial_entry as entry, trial_gather_pairs,
                trial_indexed_pairs, trial_saved_update as saved)
 from collect import require
 
@@ -14,6 +14,7 @@ from collect import require
 PIN = "3b8147007c1b875d300b0072fe99fa6ebb0bce980b74bf104c547a20da998118"
 LOOKUP_PIN = "43e26d7fbbc64b83150977d303447f329f1e68630f17e1dba82515e430d8fcce"
 STREAM_PIN = "906fd214745f663341e0aede1b6163c60e44e93c880bc8f4b5fd506718c83624"
+WRITES_PIN = "7b9c423282f46ce0b493451ffbc429f1151e63532c4f2a6f3e89749a91f6cd95"
 PANEL = saved.PANELS["updates"]
 CANDIDATES = {
     "gpr": "3606a222a0363e49fef7a9a7473992e8a2fe58137578bcaeb235e9aad62bf4cd",
@@ -30,6 +31,10 @@ STREAM = {
                    plus="72066a95f342e6c406216051424aaa1a5ab3fe9cfa169138d4b6ba25326d4195"),
 }
 STREAM_CPUS = (4, 6)
+WRITES = {
+    "writes": dict(base=trial_checked_pairs.CLIENTS["plus"],
+                   plus="44669661fa914f1e0a9b4473bba759eb8196a2b6a603a5e1167241219f8ac009"),
+}
 DRAWS = 10_000
 SEED = 0
 
@@ -75,13 +80,14 @@ def interval(groups):
     return np.quantile(draws[:, 1] / draws[:, 0], (0.025, 0.975)).tolist()
 
 
-def paired(groups):
+def paired(groups, *, breakdown=False):
     cost = entry.cost(groups)
-    return dict(cpu_ns={arm: total["cpu_ns"] for arm, total in cost["total"].items()},
-                total=cost["ratio"], median=cost["median"], won=cost["faster"], count=cost["cases"])
+    fields = ("cpu_ns", "user_us", "system_us") if breakdown else ("cpu_ns",)
+    times = {field: {arm: total[field] for arm, total in cost["total"].items()} for field in fields}
+    return dict(**times, total=cost["ratio"], median=cost["median"], won=cost["faster"], count=cost["cases"])
 
 
-def summarize(rounds, clients, *, cpus=PANEL.cpus):
+def summarize(rounds, clients, *, cpus=PANEL.cpus, breakdown=False):
     """Keep adjacent comparisons and repeat noise within each original capture."""
     totals = defaultdict(lambda: defaultdict(list))
     cores, between, within = {}, [], []
@@ -95,8 +101,8 @@ def summarize(rounds, clients, *, cpus=PANEL.cpus):
                     totals[name][arm].extend(runs[arm])
                     within.append(tuple(runs[arm]))
                 between.extend(zip(runs["base"], runs["plus"], strict=True))
-        cores[cpu] = dict(paired(local), interval=interval(local))
-    overall, bounds = paired(totals), interval(totals)
+        cores[cpu] = dict(paired(local, breakdown=breakdown), interval=interval(local))
+    overall, bounds = paired(totals, breakdown=breakdown), interval(totals)
     changes = entry.differences(between)
     accepted = (all(core["total"] <= 0.99 for core in cores.values())
                 and overall["median"] < 1 and bounds[1] < 1 and not changes["different_decisions"])
@@ -104,10 +110,12 @@ def summarize(rounds, clients, *, cpus=PANEL.cpus):
                 within=entry.differences(within), accepted=accepted)
 
 
-def score(*, lookup=False, stream=False):
+def score(*, lookup=False, stream=False, writes=False, breakdown=False):
     # The two rounds have the same protocol. The archive digest binds their order.
-    require(not (lookup and stream), "select a single paired recording")
-    if stream:
+    require(sum((lookup, stream, writes)) <= 1, "select a single paired recording")
+    if writes:
+        filename, pin, pairs, cpus = "writes-cost.json.gz", WRITES_PIN, WRITES, (4, 6)
+    elif stream:
         filename, pin, pairs, cpus = "stream-cost.json.gz", STREAM_PIN, STREAM, STREAM_CPUS
     elif lookup:
         filename, pin, pairs, cpus = "lookup-cost.json.gz", LOOKUP_PIN, LOOKUP, PANEL.cpus
@@ -117,9 +125,10 @@ def score(*, lookup=False, stream=False):
     comparisons = {}
     for name, rounds in studies.items():
         clients = pairs[name]
-        comparisons[name] = dict(first=summarize(rounds[:1], clients, cpus=cpus),
-                                 second=summarize(rounds[1:], clients, cpus=cpus),
-                                 combined=summarize(rounds, clients, cpus=cpus))
+        comparisons[name] = {
+            label: summarize(selected, clients, cpus=cpus, breakdown=breakdown)
+            for label, selected in (("first", rounds[:1]), ("second", rounds[1:]), ("combined", rounds))
+        }
     blocks = cases * len(cpus) * 2 * len(studies)
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, registration=PANEL.registration,
                 model_sha256=model.FROZEN_SHA256, cpus=cpus, cases=cases,
@@ -133,4 +142,6 @@ if __name__ == "__main__":
     recording = parser.add_mutually_exclusive_group()
     recording.add_argument("--lookup", action="store_true", help="replay the boundary decoder comparison")
     recording.add_argument("--stream", action="store_true", help="replay the self-loop successor comparison")
+    recording.add_argument("--writes", action="store_true", help="replay the store checkpoint planning comparison")
+    parser.add_argument("--breakdown", action="store_true", help="also give user and system time in microseconds")
     print(json.dumps(score(**vars(parser.parse_args())), indent=2, allow_nan=False))

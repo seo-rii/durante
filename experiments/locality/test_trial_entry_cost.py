@@ -141,6 +141,27 @@ class RegisteredCosts(TestCase):
             with self.assertRaisesRegex(Invalid, "different counter archive"):
                 study.score(stream=True)
 
+    def test_write_planning_keeps_both_rounds_and_the_original_cpu_totals(self):
+        result = study.score(writes=True, breakdown=True)
+        self.assert_complete(result, study.WRITES, (4, 6))
+        reports = result["comparisons"]["writes"]
+        self.assertEqual(study.WRITES["writes"]["base"], study.trial_checked_pairs.CLIENTS["plus"])
+        for report in reports.values():
+            self.assertFalse(report["accepted"])
+            for costs in (report["overall"], *report["cores"].values()):
+                for arm in ("base", "plus"):
+                    cpu_us = costs["user_us"][arm] + costs["system_us"][arm]
+                    self.assertEqual(costs["cpu_ns"][arm], cpu_us * 1000)
+        self.assertEqual(reports["combined"]["overall"]["cpu_ns"], dict(base=51_929_164_000, plus=52_079_719_000))
+        data = trial_counters.pinned("writes-cost.json.gz", study.WRITES_PIN)
+        with self.assertRaises(Invalid):
+            study.checked(data, pairs=study.STREAM, cpus=(4, 6))
+        with self.assertRaises(Invalid):
+            study.score(writes=True, stream=True)
+        with patch.dict(data, writes=data["writes"][::-1]), patch.object(
+                trial_counters.revision, "read", return_value=data), self.assertRaisesRegex(Invalid, "archive"):
+            study.score(writes=True)
+
     def test_recording_identity_order_and_reuse(self):
         data = trial_counters.pinned("entry-cost.json.gz", study.PIN)
         first, second = data["gpr"]
