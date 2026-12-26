@@ -19,8 +19,9 @@ ACTION is one of
   --device[-long|-clang|-window|-memory] --device-limits[-long|-clang|-window|-memory]
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
-  --window-limits --grid-recheck --report-recheck --ready-windows --ready-owner-windows
+  --window-limits --grid-recheck --report-recheck --ready-windows --ready-owner-windows --ready-checked-windows
   --ready-reuse[-native] --ready-links-grid[-native] --ready-routing-sum[-native] --ready-owner-span[-native]
+  --ready-ids-steps[-native]
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
@@ -60,15 +61,17 @@ if [[ $# == 7 ]]; then
         --package-native|--package-metered)
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
-        --window-limits|--grid-recheck|--report-recheck|--ready-windows|--ready-owner-windows)
+        --window-limits|--grid-recheck|--report-recheck|--ready-windows|--ready-owner-windows|--ready-checked-windows)
             study=${6#--}; checker=trial_window_replay; flags=(--cpu "$cpu")
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             if [[ $study == report-recheck ]]; then checker=trial_report_recheck; fi
             if [[ $study == ready-windows ]]; then checker=trial_ready_windows; fi
             if [[ $study == ready-owner-windows ]]; then checker=trial_owner_windows; fi
+            if [[ $study == ready-checked-windows ]]; then checker=trial_checked_windows; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
         --ready-reuse|--ready-reuse-native|--ready-links-grid|--ready-links-grid-native|\
-        --ready-routing-sum|--ready-routing-sum-native|--ready-owner-span|--ready-owner-span-native)
+        --ready-routing-sum|--ready-routing-sum-native|--ready-owner-span|--ready-owner-span-native|\
+        --ready-ids-steps|--ready-ids-steps-native)
             worker_tag=durante_v15r1
             study=${6#--}; checker=trial_ready; flags=(--cpu "$cpu" --group "${6#--ready-}")
             if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;
@@ -193,11 +196,24 @@ done
 opts=(
     --pull=never --rm --network none --user 0 --read-only --pids-limit 256 --memory 2g
     --cpuset-cpus "$cpu" --entrypoint /usr/bin/python3.11
-    --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=384m
-    --tmpfs /work:rw,exec,nosuid,nodev,mode=0755,size=256m
     --mount "type=bind,src=$install_dir,dst=/opt/durante,readonly"
     -e AONOHAKO_DURANTE_RUNTIME_IMAGE="$image" -e AONOHAKO_COMPETITIVE_RUNTIME_FINGERPRINT="$image"
 )
+if [[ ${DURANTE_CAPTURE_STORAGE:-} == disk ]]; then
+    # Keep both writable directories inside this capture's new private directory.
+    # The worker still enforces its 256 MiB work root budget.
+    mkdir -m 1777 "$out/tmp"
+    mkdir -m 0755 "$out/work"
+    opts+=(--ipc=none
+           --mount "type=bind,src=$out/tmp,dst=/tmp"
+           --mount "type=bind,src=$out/work,dst=/work")
+elif [[ -z ${DURANTE_CAPTURE_STORAGE:-} ]]; then
+    opts+=(--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=384m
+           --tmpfs /work:rw,exec,nosuid,nodev,mode=0755,size=256m)
+else
+    echo "unknown capture storage" >&2
+    exit 2
+fi
 for path in /usr/bin/python3.11 /usr/lib/python3.11 /usr/lib/x86_64-linux-gnu/{libz.so.1,libexpat.so.1}; do
     opts+=(--mount "type=bind,src=$(realpath "$path"),dst=$path,readonly")
 done
