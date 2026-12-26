@@ -19,6 +19,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "routing-sum-native": {
+        0: "4820d300893f30801737039970dbaa6d4439a6beeef58a7c85bbfc6dcb719bc3",
+        2: "f0cf15aca04363d9ef87b5f8c3cd25b9644d82d486ee84a4c0a7a9418ea66ec4",
+    },
+    "routing-sum": {
+        0: "73ae0fe6abd034f993130088f84f7844ddc0ba5823c3e559fd0b7872d5d94e6f",
+        2: "59143b63ef4fdaacf7ad1c0cb4411d4fe666c92e06245a326f0bbe724acbfa27",
+    },
     "links-grid-native": {
         0: "0525db47b98c7cc639edf9fff4e1621b800f192d0fc79cbf4f7655ab9a5ff416",
         2: "999a07294ed9ac5d7cab7cc7e82ca8ffc6a0fef9106b0ecfa6594f1cfc544de8",

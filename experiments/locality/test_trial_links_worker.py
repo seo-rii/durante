@@ -28,8 +28,8 @@ class LinksWorker(TestCase):
         self.assertEqual(set(pooled["submissions"]["stable_errors"]["worker"]["by_problem"]), {"unlinking"})
 
     def test_original_native_receipts_cannot_supply_the_repeat(self):
-        def duplicate(cpu):
-            return worker.read("links-grid-native", cpu)
+        def duplicate(cpu, *, registration):
+            return worker.read(registration.GROUPS[0], cpu)
 
         with patch.object(study, "read_repeat", duplicate), self.assertRaisesRegex(Invalid, "reused"):
             study.acquire(study.model.read_model())
