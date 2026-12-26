@@ -34,15 +34,22 @@ def compare(full, first, second):
     return dict(results=results, targets=rows, control_change=windows.drift(full.keys(), first[1], second[1]))
 
 
-def score():
+def references(data):
+    """Recover the same two selected vote grids for installed and direct comparisons."""
     selected = dict(grids=study.GRIDS)
     specs = study.recheck.registered(selected)
-    data, reports = limits.original()
-    full = {s["case"]: reports[s["case"]] for s in specs}
-    first = ({(n, ms): data["votes"][n, ms] for n in full for ms in study.GRIDS[n.split("/", 1)[0]]},
-             {n: data["native"][n] for n in full})
+    names = [s["case"] for s in specs]
+    first = ({(n, ms): data["votes"][n, ms] for n in names for ms in study.GRIDS[n.split("/", 1)[0]]},
+             {n: data["native"][n] for n in names})
     captures = [read(cpu) for cpu in limits.candidate.WORKER_CPUS]
     second = windows.receipts(specs, captures, seen=grid.original_receipts(selected))
+    return first, second
+
+
+def score():
+    data, reports = limits.original()
+    first, second = references(data)
+    full = {n: reports[n] for n in first[1]}
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, installed=limits.model.R1_CLIENT,
                 server=limits.worker.SERVER, conflicts=study.CONFLICTS_SHA256, grids=study.GRIDS,
                 cases=len(full), native_launches=6 * len(second[0]), worker_receipts=4 * len(full),

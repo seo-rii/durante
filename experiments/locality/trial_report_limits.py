@@ -53,8 +53,10 @@ def count(records):
                 conflicts=sorted(witnesses, key=lambda row: (row["ms"], row["value"])))
 
 
-def compare(readings, outcomes):
+def compare(readings, outcomes, *, cpus=candidate.WORKER_CPUS):
     """Keep both first observations and the subset with four identical observations separate."""
+    require(isinstance(cpus, (tuple, list)) and len(cpus) == 2
+            and all(type(cpu) is int and cpu >= 0 for cpu in cpus) and cpus[0] != cpus[1], "invalid report CPUs")
     require(readings and readings.keys() == {name for name, _ in outcomes}
             and all(len(row) == 4 for row in readings.values()), "different input or repeat count")
     settled = [(n, ms, v) for (n, ms), v in sorted(outcomes.items()) if v is not None]
@@ -64,7 +66,7 @@ def compare(readings, outcomes):
 
     constant = {name for name, row in readings.items() if len(set(row)) == 1}
     return dict(all_runs=count(records(range(4))),
-                first={f"cpu{cpu}": count(records([2 * i])) for i, cpu in enumerate(candidate.WORKER_CPUS)},
+                first={f"cpu{cpu}": count(records([2 * i])) for i, cpu in enumerate(cpus)},
                 constant_inputs=count((n, ms, v, readings[n][0]) for n, ms, v in settled if n in constant))
 
 

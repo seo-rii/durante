@@ -96,18 +96,103 @@ deterministic decision on every recorded input from only a work
 measurement and deadline. It does not imply that an entire
 submission would be misjudged.
 
+## What changes with the direct clients?
+
+Compare the [eight counter fields](trial_counters.py) used to
+compute the two clocks. Include nested counters and keep zeros.
+Exclude the CPU readings, the estimates themselves, request names
+and launch metadata. Compare the full object before displaying a
+digest. Keep each client separate. As above, a contradiction at
+one deadline forces an error even with arbitrary prices. A single
+time per counter vector must also give consistent answers across
+deadlines.
+
+### Two reads
+
+The [earlier pair](CLIENT_HISTORY.md#two-reads-followed-by-a-zero-test)
+used CPUs 1 and 3. Each arm has 68,988 settled observations.
+Both distinguish the two `gcc-split/32768` key layouts that gave
+identical worker reports. The dense input measured 8,070,201 ns
+and the spread input 17,202,151 ns on all four runs of each client.
+They bracket 16 ms in agreement with both native recordings.
+
+On `fractions/clang-divide/1440`, all twelve two-read observations
+on `near/ordered`, `near/shuffle` and `wide/ordered` shared one
+counter vector. Each predicted 4,511,531 ns. In the first recording
+both nearby inputs missed 4 ms and the wide input passed. That
+forces at least four wrong observations or one wrong decision
+using a single run per input. The saved-register client gave the
+same bound. Only the two ordered inputs were constant in that arm.
+
+This was the **only** simultaneous conflict on the original grid
+for either direct client. The same minimum applies with one time
+across all eight limits. On the 88 selected inputs neither arm
+had a conflict with the second recording, or with the 157 input
+limits settled across both recordings. The two nearby inputs
+changed their native decisions. A zero lower bound only says that
+equality of the counters no longer proves an error.
+
+### One fixed client
+
+The [common comparison](ONE_CLIENT.md) uses CPUs 4 and 6. On
+the original 75 problems the direct installed library produces
+four conflicting groups, forcing 15 wrong observations. It gives
+the two 32,768-key inputs the same counters and the same time
+of 5,980,897 ns. The experimental client separates them on all
+four runs. It estimates 8,064,783 ns for dense and 17,200,678 ns
+for spread. These agree with the repeated native decisions at
+16 ms.
+
+| Direct client and votes | Observations | Conflicting groups | Minimum errors with one time | First run minimum on CPUs 4 and 6 |
+| --- | ---: | ---: | ---: | ---: |
+| Installed, original grid | 68,988 | 4 | 15 | 4 and 3 |
+| Experimental, original grid | 68,988 | 1 | 4 | 1 and 1 |
+| Installed, 88 inputs on repeat | 676 | 4 | 16 | 4 and 4 |
+| Experimental, 88 inputs on repeat | 676 | 0 | 0 | 0 and 0 |
+| Installed, 88 inputs pooled | 628 | 1 | 4 | 1 and 1 |
+| Experimental, 88 inputs pooled | 628 | 0 | 0 | 0 and 0 |
+
+On the original grid the one experimental conflict again involves
+the three fraction inputs at 4 ms. The twelve observations agree
+on every counter and predict 4,502,439 ns. The repeat no longer
+forces any error there. All the minima in the table are unchanged
+if the rule can choose a separate answer at every deadline.
+
+### When a longer deadline fails
+
+On the target-ready worker, the 384 inputs yield 4,608 input
+limits across both grids. Neither direct client has any conflicts
+at the **same** deadline. Even so, in the first recording,
+`bestsum/gcc-prefix/1048576/mixed` passed all four held-out votes
+at 12 ms and timed out on all four at 16 ms. The two deadlines
+were tested in different launches. A single time that passes
+12 ms must also pass 16 ms. This forces at least one error per
+run for either client, four across the four observations.
+
+The repeat timed out at 12 ms and passed at 16 ms. Both limits
+therefore have mixed votes when pooled. There were 4,447 settled
+limits in the first recording, 4,430 in the repeat and 4,299
+after pooling. The last two sets force zero errors by this test.
+The `native_reversals` field lists every settled pass with a
+settled timeout at a longer limit on the same input. It is
+independent of the predicted times.
+
 ## Replay
 
-Run these commands at the repository root. The first JSON includes
-all 75 problems. The second covers only the selected limits and
-controls on two problems.
+Run these commands at the repository root. The first two reports
+cover the installed worker on the 75 problems and the two selected
+problems respectively. The last two repeat the calculation with
+the direct counters.
 
 ```sh
 export PYTHONPATH="$PWD:$PWD/tests"
 python3 -B -m unittest experiments.locality.test_trial_report_limits \
-    experiments.locality.test_trial_report_recheck experiments.locality.test_trial_report_results
+    experiments.locality.test_trial_report_recheck experiments.locality.test_trial_report_results \
+    experiments.locality.test_trial_counter_limits
 python3 -B -m experiments.locality.trial_report_limits > report-limits.json
 python3 -B -m experiments.locality.trial_report_results > repeated-reports.json
+python3 -B -m experiments.locality.trial_counter_limits --tested > two-read-limits.json
+python3 -B -m experiments.locality.trial_counter_limits > common-limits.json
 ```
 
 To collect another recording, use new output paths and the
