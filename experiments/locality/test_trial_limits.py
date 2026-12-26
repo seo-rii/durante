@@ -56,6 +56,11 @@ source "$@"
                 self.assertEqual(dispatch(f"--v15r1-{name}"),
                                  (73, ["durante_v15r1", f"v15r1-{name}", "trial_v15r1", capture,
                                        "--cpu", "2", "--group", name]))
+        for name in ("reuse", "reuse-native"):
+            capture = "--capture-fixed" if name.endswith("-native") else "--capture-alternating"
+            self.assertEqual(dispatch(f"--ready-{name}"),
+                             (73, ["durante_v15r1", f"ready-{name}", "trial_ready", capture,
+                                   "--cpu", "2", "--group", name]))
         for name in ("native", "metered"):
             capture = "--capture-fixed" if name == "native" else "--capture-registered"
             self.assertEqual(dispatch(f"--package-{name}"),
@@ -65,7 +70,8 @@ source "$@"
                              (73, [mode, "trial-limits", "trial_limits", "--capture-fixed", "--cpu", "2", "--density"]))
         for option in ("--v15r1", "--v15r1-", "--v15r1-unknown", "--v15r1-metered", "--v15r1-access-limits",
                        "--density-huge", "--trial-installed-unknown", "--trial-installed-", "--unknown-limits",
-                       "--trial-limits-extra", "--device-limits-bad"):
+                       "--trial-limits-extra", "--device-limits-bad", "--ready", "--ready-native",
+                       "--ready-original", "--ready-reuse-extra"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),
                          (73, ["device-limits", "device_limits", "--capture-fixed", "--cpu", "2", "--long"]))

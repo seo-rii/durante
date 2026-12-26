@@ -20,6 +20,7 @@ ACTION is one of
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
   --window-limits --grid-recheck --report-recheck
+  --ready-reuse[-native]
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
@@ -64,6 +65,10 @@ if [[ $# == 7 ]]; then
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             if [[ $study == report-recheck ]]; then checker=trial_report_recheck; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
+        --ready-reuse|--ready-reuse-native)
+            worker_tag=durante_v15r1
+            study=${6#--}; checker=trial_ready; flags=(--cpu "$cpu" --group "${6#--ready-}")
+            if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;
         --v15r1-*)
             if [[ ! $6 =~ ^--v15r1-(native|unseen|(prospective|branches|xornearest|changes|keyslots|updates|operands|compute|reuse)(-native)?|$installed)$ ]]; then usage; fi
             worker_tag=durante_v15r1
@@ -160,12 +165,15 @@ fi
 # The unprivileged sandbox helper re-execs the server. The enclosing
 # host directory remains private, with only individual files mounted.
 if [[ $worker_tag == durante_v15r1 ]]; then
-    python3 -B - "$out/server" <<'PY'
+    python3 -B - "$out/server" "$checker" <<'PY'
 from hashlib import sha256
 from pathlib import Path
 import sys
 
-from experiments.locality.trial_v15r1 import SERVER
+if sys.argv[2] == "trial_ready":
+    from experiments.locality.trial_ready import SERVER
+else:
+    from experiments.locality.trial_v15r1 import SERVER
 
 if sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != SERVER:
     raise SystemExit("unexpected v15r1 server")
@@ -215,7 +223,7 @@ if [[ $# == 7 ]]; then
         worker|nonzero|oracle) registration=() ;;
         languages) registration=(--requests "$requests" --order "${6##*-}") ;;
         close|crossover|device) registration=(--requests "$requests") ;;
-        device-limits|window-limits|grid-recheck|report-recheck|trial-limits|trial-installed|package-*|v15r1-*|solver-pairs|solver-matrix)
+        device-limits|window-limits|grid-recheck|report-recheck|trial-limits|trial-installed|package-*|v15r1-*|ready-*|solver-pairs|solver-matrix)
             registration=(--requests "$requests")
             packer=$checker ;;
         recombined) packer=cutoff_replay ;;

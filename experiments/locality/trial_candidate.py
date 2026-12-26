@@ -33,6 +33,11 @@ def acquire(frozen, pairs, *, history=True):
     sources = {name: entry.server_group(trial_v15r1.TRANSFERS[key], native[key]) for key, name in pairs}
     if history:
         sources.update(entry.historical_groups())
+    return project(frozen, sources, archive)
+
+
+def project(frozen, sources, archive):
+    """Match already verified native and ordinary schedules from one worker build."""
     trial_startup.disjoint(sources.values())
     # Only native durations enter the acquisition cost. Avoid replaying historical
     # direct clients whose estimates have no role in this comparison.

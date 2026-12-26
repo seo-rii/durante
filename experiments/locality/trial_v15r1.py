@@ -426,30 +426,25 @@ def score(*, unseen_only=False):
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    action = parser.add_mutually_exclusive_group()
+def capture_arguments(parser, action, groups):
     action.add_argument("--prepare", type=Path)
     action.add_argument("--check", type=Path)
     action.add_argument("--pack", type=Path)
     action.add_argument("--reports", action="store_true", help="emit all validated v15r1 reports as JSONL")
-    action.add_argument("--unseen", action="store_true", help="score just the 72 later cases on both native references")
     parser.add_argument("--cpu", type=int, choices=worker.CPUS)
-    parser.add_argument("--group", choices=GROUPS)
+    parser.add_argument("--group", choices=groups)
     parser.add_argument("--requests", type=Path)
     parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
-    if not (args.prepare or args.check or args.pack):
-        if args.group or args.cpu is not None or args.requests or args.archive:
-            parser.error("unexpected capture arguments")
-        if args.reports:
-            for report in measurements()[3]:
-                print(json.dumps(report, separators=(",", ":"), allow_nan=False))
-        else:
-            print(json.dumps(score(unseen_only=args.unseen), indent=2, allow_nan=False))
-        return
-    if not args.group:
-        parser.error("supply --group for capture")
+    if args.prepare or args.check or args.pack:
+        if not args.group:
+            parser.error("supply --group for capture")
+    elif args.group or args.cpu is not None or args.requests or args.archive:
+        parser.error("unexpected capture arguments")
+    return args
+
+
+def capture(parser, args, *, verify):
     if args.prepare:
         if args.cpu is not None or args.requests or args.archive:
             parser.error("--prepare needs only a group and a new packet file")
@@ -467,9 +462,23 @@ def main():
         with args.pack.open("rb") as stream:
             meta, *rows = map(model.decode_report, stream)
         data = dict(meta=meta, rows=rows)
-        checked(data, args.group, args.cpu, set())
+        verify(data, args.group, args.cpu, set())
         revision.write(args.archive, data)
         print(json.dumps(dict(sha256=model.fingerprint(data), rows=len(rows))))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--unseen", action="store_true", help="score just the 72 later cases on both native references")
+    args = capture_arguments(parser, action, GROUPS)
+    if args.group:
+        capture(parser, args, verify=checked)
+    elif args.reports:
+        for report in measurements()[3]:
+            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+    else:
+        print(json.dumps(score(unseen_only=args.unseen), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

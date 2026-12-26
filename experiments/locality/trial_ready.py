@@ -1,0 +1,113 @@
+"""Compare two pinned worker builds on identical input and deadline schedules."""
+import argparse
+from collections import Counter
+import json
+
+from . import (default_model as model, revision, trial_candidate as candidate,
+               trial_deadline_conflicts as conflicts, trial_entry, trial_judge_grid as grid,
+               trial_package as package, trial_submissions, trial_v15r1 as original)
+from .device_votes import AC, TLE
+from collect import require
+
+
+SERVER = "3ac86fcc2f56422f81d31e40d4ac45f9e287da22a39df605d0fd3755329953f5"
+PINS = {
+    "reuse-native": {
+        0: "3697ffee6d4dcaa88cf3eaab1bbd566e7d1155f6b59285c41f1c50c83916ebd6",
+        2: "b7fab1fcdc3e779eb8fe2c2751e1e7217131f41835e771eb550fb65cf026f5e4",
+    },
+    "reuse": {
+        0: "5c3b3fd25554299e456856467a9ae443014d673bf3ce88737cfca849eb0bf751",
+        2: "c3d3437ea70e858ca32236f40bf350da00df1067444da482f452b4c3e409a964",
+    },
+}
+
+
+def read(group, cpu):
+    require(group in PINS and type(cpu) is int and cpu in PINS[group], "unregistered target-ready archive")
+    data = revision.read(model.HERE / f"ready-{group}-cpu{cpu}.json.gz")
+    require(model.fingerprint(data) == PINS[group][cpu], "different target-ready archive")
+    return data
+
+
+def checked(data, group, cpu, seen):
+    require(group in original.REUSE, "unexpected target-ready schedule")
+    return package.validate_capture(data, original.schedule(group, cpu), cpu, seen, server=SERVER,
+                                    client=model.R1_CLIENT, native=group in original.NATIVE)
+
+
+def acquire(frozen, seen, *, ready):
+    """Use one server for both kinds of receipt, sharing only the duplicate check."""
+    load, verify = (read, checked) if ready else (original.read, original.checked)
+    native, measured, reports = [], {}, []
+    sources = {"native": Counter(), "metered": Counter()}
+    for group in original.REUSE:
+        for cpu in candidate.WORKER_CPUS:
+            data = load(group, cpu)
+            rows = verify(data, group, cpu, seen)
+            if group in original.NATIVE:
+                native.append(data)
+                sources["native"].update(trial["receipt"]["result"]["cpu_accounting"]["selected_source"]
+                                         for pair in data["rows"] for trial in pair["trials"])
+            else:
+                measured[cpu] = rows
+                for row in data["rows"]:
+                    result = row["result"]
+                    sources["metered"][result["cpu_accounting"]["selected_source"]] += 1
+                    reports.append(result["work_measurement"])
+    batch = trial_entry.server_group(original.REUSE_SET, native)
+    groups, cost, _ = candidate.project(frozen, {"reuse": batch}, measured)
+    require(cost["receipts"] == len(reports), "unmatched ordinary receipts")
+    return grid.collect(groups), sources, reports
+
+
+def transitions(before, after):
+    require(before.keys() == after.keys() and before, "different worker schedules")
+    labels = {AC: "pass", TLE: "timeout", None: "mixed"}
+    changes = Counter((a, after[k]) for k, a in before.items())
+    return {name: {dest: changes[a, b] for b, dest in labels.items()} for a, name in labels.items()}
+
+
+def compare(before, after):
+    def decisions(data):
+        cells = {k: trial_submissions.reference([v]) for k, v in data["votes"].items()}
+        rows = conflicts.initial(set(data["native"]), dict(data, changed={}))
+        verdicts, predictions = {}, {}
+        for row in rows:
+            key = row["program"], row["limit_ms"]
+            verdicts[key] = row["native"]
+            predictions[key] = [ns > key[1] * 1_000_000 for ns in row["peaks"]["worker"]]
+        return cells, verdicts, predictions
+
+    first, second = decisions(before), decisions(after)
+    return dict(input_limits=transitions(first[0], second[0]), submissions=transitions(first[1], second[1]),
+                submissions_with_changed_prediction=sum(first[2][k] != second[2][k] for k in first[2]))
+
+
+def score():
+    frozen, seen = model.read_model(), set()
+    builds, grids = {}, []
+    for name, server in (("original", original.SERVER), ("ready", SERVER)):
+        data, sources, reports = acquire(frozen, seen, ready=name == "ready")
+        grids.append(data)
+        builds[name] = dict(server=server, sources=sources, native_launches=sum(sources["native"].values()),
+                            worker_receipts=len(reports), summary=grid.summarize(data, set(original.REUSE_SET.studies)))
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, client=model.R1_CLIENT,
+                model_sha256=model.FROZEN_SHA256, unique_streams=len(seen), builds=builds,
+                original_to_ready=compare(*grids))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    args = original.capture_arguments(parser, parser.add_mutually_exclusive_group(), original.REUSE)
+    if args.group:
+        original.capture(parser, args, verify=checked)
+    elif args.reports:
+        for report in acquire(model.read_model(), set(), ready=True)[2]:
+            print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+    else:
+        print(json.dumps(score(), indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
