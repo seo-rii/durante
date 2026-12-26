@@ -14,6 +14,12 @@ class IndependentComparison(TestCase):
         self.assertEqual(report["direct"]["clients"], clients.CLIENTS)
         self.assertEqual((report["direct"]["cpus"], report["direct"]["launches"]), ((1, 3), 1536))
         self.assertEqual(report["summary"]["cases"], 64)
+        self.assertEqual(report["times_ns"].keys(), {s["name"] for s in clients.cases(clients.NEW)})
+        for row in report["times_ns"].values():
+            self.assertEqual(set(row), {"native", "repeat", "installed", "base", "plus"})
+            for values in row.values():
+                self.assertEqual(len(values), 4)
+                self.assertTrue(all(type(v) is int and v > 0 for v in values))
         self.assertEqual(set(report["problems"]), {"unlinking", "solidtiles"})
         for problem in report["problems"].values():
             self.assertEqual(problem["cases"], 32)

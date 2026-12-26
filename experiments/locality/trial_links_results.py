@@ -25,7 +25,10 @@ def score():
         require(replay["results"]["original"][unit] == summary[unit], "different original predictions")
     problems = {p: updates.summarize({n for n in names if n.startswith(p + "/")}, **data)
                 for p in study.BATCH.studies}
-    return dict(**meta, direct=direct, summary=summary, problems=problems, replay=replay, timeout_inputs=inputs)
+    times = {n: dict(native=data["native"][n], repeat=second[1][n],
+                     **{arm: values[n] for arm, values in data["readings"].items()}) for n in sorted(names)}
+    return dict(**meta, direct=direct, summary=summary, problems=problems, replay=replay, timeout_inputs=inputs,
+                times_ns=times)
 
 
 if __name__ == "__main__":
