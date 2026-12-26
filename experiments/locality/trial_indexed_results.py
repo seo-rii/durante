@@ -45,12 +45,13 @@ def changes(replay, times):
     return dict(**result, corrected_timeouts=causes)
 
 
-def score(key):
-    meta, panels = recordings(key)
+def compare(key, source, registration, meta, panels):
+    """Keep the same estimates, clients and registration across both deadline grids."""
     data, repeated, identity = panels[key]
-    regular = trial_links_results.score(source=clients, registration=REGISTRATIONS[key])
+    regular = trial_links_results.score(source=source, registration=registration)
     require(regular["server"] == meta["server"] and regular["model_sha256"] == meta["model_sha256"]
             and regular["direct"]["clients"] == meta["clients"] and regular["installed"] == meta["installed"]
+            and tuple(regular["direct"]["cpus"]) == source.PANELS[key].cpus
             and regular["requests"] == identity["prior_registration"]
             and regular["direct"]["registration"] == identity["direct_registration"],
             "different indexed comparison")
@@ -60,6 +61,11 @@ def score(key):
     middle = windows.group(data, repeated, identity)
     matched = dict(regular=changes(regular["replay"], times), windows=changes(middle, times))
     return dict(**meta, group=key, original=regular, windows=middle, changes=matched)
+
+
+def score(key):
+    meta, panels = recordings(key)
+    return compare(key, clients, REGISTRATIONS[key], meta, panels)
 
 
 if __name__ == "__main__":
