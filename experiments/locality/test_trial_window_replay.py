@@ -188,7 +188,7 @@ class WindowReplay(TestCase):
              patch.object(study, "registered", return_value=(selected, self.bound)), \
              patch.object(study, "requests", return_value=self.requests) as rebuild:
             study.main()
-            rebuild.assert_called_once_with(Path("in.gz"), self.grids)
+            rebuild.assert_called_once_with(Path("in.gz"), self.grids, sources=None)
             rebuild.return_value = self.requests[::-1]
             with self.assertRaisesRegex(Invalid, "requests"):
                 study.main()

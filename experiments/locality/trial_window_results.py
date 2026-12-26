@@ -23,14 +23,14 @@ def read(cpu):
     return trial_counters.pinned(f"window-limits-cpu{cpu}.json.gz", PINS[cpu])
 
 
-def receipts(specs, captures, *, seen=None):
+def receipts(specs, captures, *, seen=None, server=replay.trial_v15r1.SERVER):
     """Require both CPU orders and recover the four held-out times at each repeated control."""
     if seen is None:
         seen = set()
     count = 0
     times = defaultdict(list)
     for cpu, data in zip(comparison.WORKER_CPUS, captures, strict=True):
-        count += replay.validate(data, cpu, specs, seen)
+        count += replay.validate(data, cpu, specs, seen, server=server)
         for pair in data["rows"]:
             for trial in pair["trials"]:
                 spec = specs[trial["index"]]

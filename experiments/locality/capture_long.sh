@@ -19,7 +19,7 @@ ACTION is one of
   --device[-long|-clang|-window|-memory] --device-limits[-long|-clang|-window|-memory]
   --trial-installed[-GROUP]    GROUP = $installed
   --package-native --package-metered
-  --window-limits --grid-recheck --report-recheck
+  --window-limits --grid-recheck --report-recheck --ready-windows
   --ready-reuse[-native] --ready-links-grid[-native] --ready-routing-sum[-native]
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
@@ -60,10 +60,11 @@ if [[ $# == 7 ]]; then
         --package-native|--package-metered)
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
-        --window-limits|--grid-recheck|--report-recheck)
+        --window-limits|--grid-recheck|--report-recheck|--ready-windows)
             study=${6#--}; checker=trial_window_replay; flags=(--cpu "$cpu")
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             if [[ $study == report-recheck ]]; then checker=trial_report_recheck; fi
+            if [[ $study == ready-windows ]]; then checker=trial_ready_windows; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
         --ready-reuse|--ready-reuse-native|--ready-links-grid|--ready-links-grid-native|\
         --ready-routing-sum|--ready-routing-sum-native)

@@ -42,12 +42,14 @@ def selection():
     return selected
 
 
-def panels(grids):
+def panels(grids, *, sources=None):
     """Preserve the original request order within each problem, including both methods."""
     source = {}
-    later = [batch for (_, name), batch in trial_v15r1.PAIRS
-             if name not in trial_prospective.BATCHES and batch.studies.keys() & grids.keys()]
-    for batch in (*phase_summary.HISTORY.values(), *trial_prospective.BATCHES.values(), *later):
+    if sources is None:
+        later = [batch for (_, name), batch in trial_v15r1.PAIRS
+                 if name not in trial_prospective.BATCHES and batch.studies.keys() & grids.keys()]
+        sources = (*phase_summary.HISTORY.values(), *trial_prospective.BATCHES.values(), *later)
+    for batch in sources:
         ordered = limits.registered(batch)
         for panel in batch.panels:
             problem = panel.STUDY.inputs.name.removesuffix("-inputs.json.gz")
@@ -61,10 +63,10 @@ def panels(grids):
         yield problem, *source[problem]
 
 
-def prepare(path, grids):
+def prepare(path, grids, *, sources=None):
     """Write each executable only once per problem. Check each reconstructed request before capture."""
     with gzip.open(path, "xb", compresslevel=2) as stream, TemporaryDirectory() as tmp:
-        for name, batch, specs in panels(grids):
+        for name, batch, specs in panels(grids, sources=sources):
             original = Path(tmp) / "requests.gz"
             rebuilt = limits.generate(original, batch)
             require([r for r in rebuilt if r["packet"]] == specs, "different worker registration")
@@ -83,10 +85,10 @@ def prepare(path, grids):
             stream.write(b"\n")
 
 
-def requests(path, grids):
+def requests(path, grids, *, sources=None):
     """Verify original packets and bind all new native variants to the selected deadlines."""
     result = []
-    specs = [s for _, _, selected in panels(grids) for s in selected]
+    specs = [s for _, _, selected in panels(grids, sources=sources) for s in selected]
     with gzip.open(path, "rb") as stream:
         pairs = zip(specs[::2], specs[1::2], strict=True)
         for pair, (deadlines, lines) in zip(pairs, worker.window_pairs(stream), strict=True):
@@ -103,10 +105,15 @@ def registered():
     require(model.fingerprint(data) == REQUESTS_SHA256, "different window registration")
     selected = data["selection"]
     require(model.fingerprint(selected) == PLAN_SHA256, "different window plan")
+    return selected, checked_specs(selected, data["requests"])
+
+
+def checked_specs(selected, requests, *, sources=None):
+    """Bind every deadline to its input, including the original uncensored control."""
     specs = []
     digests = set()
-    items = (s for _, _, group in panels(selected["grids"]) for s in group)
-    for spec, item in zip(items, data["requests"], strict=True):
+    items = (s for _, _, group in panels(selected["grids"], sources=sources) for s in group)
+    for spec, item in zip(items, requests, strict=True):
         deadlines = selected["grids"][spec["problem"]]
         require(item["case"] == spec["case"] and len(deadlines) == len(item["fixed"])
                 and all(map(worker.valid_digest, item["fixed"])), "different window schedule")
@@ -116,13 +123,13 @@ def registered():
         digests.update(item["fixed"])
         require(fixed[max(deadlines)] == spec["fixed"][-1], "changed original control")
         specs.append(dict(spec, fixed=fixed))
-    return selected, specs
+    return specs
 
 
-def validate(data, cpu, specs, seen):
+def validate(data, cpu, specs, seen, *, server=trial_v15r1.SERVER):
     """Verify the mounted server and independent receipts, including the CPU source and answer digest."""
     require(type(cpu) is int and cpu in trial_worker.CPUS, "unknown window CPU")
-    expected = dict(limits.read(cpu, limits.UNSEEN)["meta"], sha256=dict(server=trial_v15r1.SERVER))
+    expected = dict(limits.read(cpu, limits.UNSEEN)["meta"], sha256=dict(server=server))
     require(set(data) == {"meta", "rows"} and model.exact_object(data["meta"], expected),
             "different window server or CPU")
     require(len(specs) > 0 and len(data["rows"]) * 2 == len(specs), "missing window pairs")
@@ -170,31 +177,35 @@ def arguments(description, *, register):
     return args
 
 
-def check_capture(args, selected, specs):
-    recorded = requests(args.check or args.requests, selected["grids"])
+def check_capture(args, selected, specs, *, sources=None, server=trial_v15r1.SERVER):
+    recorded = requests(args.check or args.requests, selected["grids"], sources=sources)
     require(recorded == [dict(case=s["case"], fixed=list(s["fixed"].values())) for s in specs],
             "different window requests")
     if args.pack:
         with args.pack.open("rb") as stream:
             meta, *rows = map(model.decode_report, stream)
         data = dict(meta=meta, rows=rows)
-        count = validate(data, args.cpu, specs, set())
+        count = validate(data, args.cpu, specs, set(), server=server)
         revision.write(args.archive, data)
         print(json.dumps(dict(cpu=args.cpu, trials=count, fingerprint=model.fingerprint(data))))
+
+
+def register_requests(args, selected, pin, *, sources=None):
+    if args.prepare:
+        prepare(args.prepare, selected["grids"], sources=sources)
+    rows = requests(args.prepare or args.register, selected["grids"], sources=sources)
+    data = dict(selection=selected, requests=rows)
+    digest = model.fingerprint(data)
+    require(digest == pin, "different rebuilt window registration")
+    if args.register:
+        revision.write(args.archive, data)
+    print(digest)
 
 
 def main():
     args = arguments(__doc__, register=True)
     if args.prepare or args.register:
-        selected = selection()
-        if args.prepare:
-            prepare(args.prepare, selected["grids"])
-        rows = requests(args.prepare or args.register, selected["grids"])
-        data = dict(selection=selected, requests=rows)
-        require(model.fingerprint(data) == REQUESTS_SHA256, "different rebuilt window registration")
-        if args.register:
-            revision.write(args.archive, data)
-        print(model.fingerprint(data))
+        register_requests(args, selection(), REQUESTS_SHA256)
     else:
         check_capture(args, *registered())
 
