@@ -1,0 +1,49 @@
+--- a/client/activity_types.h
++++ b/client/activity_types.h
+@@ -335,6 +335,7 @@
+   uint8_t quotient_run, scaled_run;
+   /* The previous regular sample and its immediate successor. Never
+    * serialize register values, PCs or derived addresses. */
++  uint32_t stream_desc;
+   app_pc stream_pc;
+   uint64_t stream_base[2], stream_step[2];
+   uint64_t fill_from, fill_lo, fill_hi, fill_tick, fill_entry;
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -1882,6 +1882,7 @@
+       s->stream_active |= 1u << i;
+     s->stream_base[i] = now;
+   }
++  s->stream_desc = 0;
+   s->stream_pc = pc;
+   s->stream_word = word;
+   s->stream_count = count;
+@@ -5410,10 +5411,18 @@
+   bool same = last == pc && s->stream_word && (desc & ACT_BRANCH);
+   if (!due && !same)
+     return;
++  uint64_t raw_entry = boundary_entry(d);
++  /* On an immediate self-edge the successor needs only the stride.
++   * Reuse the decoded stream only for the exact same raw entry. */
++  if (!due && pc == s->stream_pc && count == s->stream_count && desc == s->stream_desc &&
++      raw_entry == ((uint64_t)s->stream_word << 32 | desc)) {
++    finish_stream(d);
++    return;
++  }
+   uint32_t entry_desc = desc;
+   uint32_t input = boundary_reads(d);
+   bool neighbor = neighbor_pair(input, desc);
+-  uint32_t marked = boundary_entry(d) >> 32;
++  uint32_t marked = raw_entry >> 32;
+   bool post = post_update(entry_desc, marked);
+   bool writeback = target_update(entry_desc, marked);
+   uint32_t encoded = path_encoding(input, &desc);
+@@ -5968,6 +5977,8 @@
+     }
+   } else if (count <= 255 && (word >> 8) && (desc & ACT_BRANCH)) {
+     start_stream(d, pc, word, count, PRESSURE_LIMIT - pressure, fill);
++    if (raw_entry == ((uint64_t)word << 32 | entry_desc))
++      s->stream_desc = entry_desc;
+     s->stream_needs_address = no_address;
+   } else {
+     s->stream_word = 0;
