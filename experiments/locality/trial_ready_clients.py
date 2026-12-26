@@ -46,12 +46,12 @@ def cases(key):
     return REGISTRATIONS[key].cases()
 
 
-def registrations():
-    require(tuple(PANELS) == tuple(REGISTRATIONS), "different target-ready schedules")
+def verify_plan(panels, registrations, clients):
+    require(tuple(panels) == tuple(registrations), "different target-ready schedules")
     seen, problems, groups = [], set(), {}
-    for key, study in REGISTRATIONS.items():
-        panel, specs = PANELS[key], cases(key)
-        require(panel.clients == CLIENTS and panel.cpus == (4, 6) and panel.native_each_side == 4
+    for key, study in registrations.items():
+        panel, specs = panels[key], study.cases()
+        require(panel.clients == clients and panel.cpus == (4, 6) and panel.native_each_side == 4
                 and panel.registration == study.DIRECT == model.fingerprint(specs),
                 "different target-ready comparison")
         names = {s["name"].split("/", 1)[0] for s in specs}
@@ -60,7 +60,11 @@ def registrations():
         problems.update(names)
         groups[key] = changes.distinct(specs, seen)
         seen.extend(specs)
-    return dict(clients=CLIENTS, groups=groups, problems=len(problems), cases=len(seen))
+    return dict(clients=clients, groups=groups, problems=len(problems), cases=len(seen))
+
+
+def registrations():
+    return verify_plan(PANELS, REGISTRATIONS, CLIENTS)
 
 
 if __name__ == "__main__":
