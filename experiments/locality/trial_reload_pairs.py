@@ -14,6 +14,10 @@ PANELS = {DEVELOPMENT: replace(previous.PANELS[DEVELOPMENT], clients=CLIENTS)}
 PANELS[NEW] = replace(PANELS[DEVELOPMENT], prepare=partial(changes.prepare, batch=fresh.BATCH),
                       registration=fresh.DIRECT)
 PINS = {
+    NEW: {
+        4: "807c50514e56ce6f329d5221f184a22e72b4e7d0f795c6f267df0d94af854c64",
+        6: "603437f272391c7f999ab430555844c7982d0f85b08c3a730f91bc48ea473642",
+    },
     DEVELOPMENT: {
         4: "ee691b6ef58eef13c87d7b8088f9276dd9d37aec4d98e01eccb935518b2bd87a",
         6: "72da53486909721b168e163a3cf58f8a73c400d6a8e7c8127f7d1b5378cc7786",

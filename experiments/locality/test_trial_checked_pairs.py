@@ -10,7 +10,6 @@ from collect import Invalid
 class CheckedSchedules(TestCase):
     study = trial_checked_pairs
     groups = ("owner-span", "ids-steps")
-    recorded = groups
 
     def test_preserve_the_previous_schedule_and_keep_new_inputs_separate(self):
         study = self.study
@@ -46,10 +45,9 @@ class CheckedSchedules(TestCase):
 
     def test_recordings_are_pinned_to_their_inputs_and_cpu(self):
         study = self.study
-        self.assertEqual(study.PINS.keys(), set(self.recorded))
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
         frozen = model.read_model()
-        for key in self.recorded:
-            panel = study.PANELS[key]
+        for key, panel in study.PANELS.items():
             self.assertEqual(study.PINS[key].keys(), {4, 6})
             for cpu in (4, 6):
                 data = study.read(key, cpu)
@@ -62,10 +60,9 @@ class CheckedSchedules(TestCase):
             swapped = study.previous.read(study.DEVELOPMENT, previous_panel.cpus[0])
             with patch.object(revision, "read", return_value=swapped), self.assertRaisesRegex(Invalid, "archive"):
                 study.read(key, 4)
-        if study.NEW in self.recorded:
-            previous = study.read(study.DEVELOPMENT, 4)
-            with patch.object(revision, "read", return_value=previous), self.assertRaisesRegex(Invalid, "archive"):
-                study.read(study.NEW, 4)
+        previous = study.read(study.DEVELOPMENT, 4)
+        with patch.object(revision, "read", return_value=previous), self.assertRaisesRegex(Invalid, "archive"):
+            study.read(study.NEW, 4)
 
     def test_reject_other_panels_and_cpus(self):
         study = self.study
@@ -80,8 +77,3 @@ class CheckedSchedules(TestCase):
 class ReloadSchedules(CheckedSchedules):
     study = trial_reload_pairs
     groups = ("ids-steps", "join-pairs")
-    recorded = ("ids-steps",)
-
-    def test_unrecorded_group_is_closed(self):
-        with self.assertRaises(Invalid):
-            self.study.read(self.study.NEW, 4)
