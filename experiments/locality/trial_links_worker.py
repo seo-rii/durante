@@ -4,12 +4,16 @@ from collections import Counter
 import json
 
 from . import (default_model as model, trial_candidate, trial_compute_repeat as repeat, trial_counters,
-               trial_judge_grid as grid, trial_links_grid as study, trial_ready as worker,
+               trial_judge_grid as grid, trial_links_grid as study, trial_owner_span, trial_ready as worker,
                trial_routing_sum, trial_window_results as windows, worker_clock)
 from collect import require
 
 
 REPEATS = {
+    trial_owner_span: {
+        0: "c0a9bcd914413ffbb2505b119937888a6fe8ff14e540578c66cb0c5d577cab5d",
+        2: "c7dae6cece6680d617677b8214774b24b9c1833ee9cb125a86f90619ba370bb5",
+    },
     study: {
         0: "0ee7375c2bcf3f4540a4e11c4f50152951f586b6d0a2f11d7a01839a73f1e636",
         2: "7b3cf0d6e0681dec47e2c1f78c91547a8df70f1fae01f70367040c762057822f",
@@ -69,9 +73,13 @@ def score(*, registration=study):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reports", action="store_true", help="export the 256 installed reports as JSON lines")
-    parser.add_argument("--routing-sum", action="store_true", help="use permutation placement and maximum sums")
+    schedule = parser.add_mutually_exclusive_group()
+    schedule.add_argument("--routing-sum", dest="registration", action="store_const", const=trial_routing_sum,
+                          help="use permutation placement and maximum sums")
+    schedule.add_argument("--owner-span", dest="registration", action="store_const", const=trial_owner_span,
+                          help="use shared owners and shortest spans")
     args = parser.parse_args()
-    registration = trial_routing_sum if args.routing_sum else study
+    registration = args.registration or study
     if args.reports:
         for report in acquire(model.read_model(), registration=registration)[2]:
             print(json.dumps(report, separators=(",", ":"), allow_nan=False))

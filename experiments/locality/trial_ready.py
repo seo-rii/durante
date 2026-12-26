@@ -20,6 +20,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "owner-span-native": {
+        0: "bd164b36ef4b69785c50b0c7e5d3317609a3090bbbc1da01026e41da9f2caa62",
+        2: "4bf50f59e825e11bb976e65fb55b4f54d56a56982c6acd9820e5d7fc8d029c51",
+    },
+    "owner-span": {
+        0: "d8261a5e7cb664c1f9d01fdac2dbf5b3ec87dadce62697947991b5c07cb7e5de",
+        2: "1dbf8e16079602e260dd90ddbe78f42bd1fd0d3d4aa9c9f9daf047e3d4d3999d",
+    },
     "routing-sum-native": {
         0: "4820d300893f30801737039970dbaa6d4439a6beeef58a7c85bbfc6dcb719bc3",
         2: "f0cf15aca04363d9ef87b5f8c3cd25b9644d82d486ee84a4c0a7a9418ea66ec4",
