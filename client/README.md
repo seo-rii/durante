@@ -298,6 +298,29 @@ page hit. Charge only the larger of this wait and the ordinary pair
 cost. The line and page observations estimate locality from sampled
 registers. They do not measure hardware cache misses.
 
+A loop can read a dense stream of 32-bit keys and still wait on
+a scattered table. Use bit 23 without bit 22 on a paired update
+to identify a single lookup in a conditional self-loop. Require
+two or three scalar reads followed by one or two stores, no
+conflicting auxiliary or saved element, and at most 48 instructions.
+The first key must directly index a 32- or 64-bit load with a
+stable base and no displacement. Its result must supply a store
+index, possibly through register copies. A later load using the
+same key cannot establish this dependency. Exclude blocks with
+instrumentation, a changed table base or a branch that writes
+a register.
+
+Save the key in a spare TLS slot before the first lookup. At the
+existing successor callback, require a taken back edge and an
+observed four-byte advance or retreat of the key stream. Recover
+the lookup address without reading application memory. Keep the
+ordinary entry observation and stream accounting. Charge at most
+one pointer wait for the lookup when the same site and flow recur
+within eight regular samples, the distance exceeds 64 bytes and
+both the paired line history and the zero-test page history miss.
+A loop exit, different stride or interrupted sample breaks the
+comparison. No new report field, callback or history table is needed.
+
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
 `overlapped_divides` separately and retains the full `divides` count.

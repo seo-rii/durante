@@ -2612,7 +2612,8 @@ enum {
   /* Two full address codes still fit below bit 22. A tested pair
    * can save the first base and a common index at the first load. */
   TESTED_PAIR = PAIRED_UPDATE | (1u << 22), TESTED_SAVED = TESTED_PAIR | INDEXED_POINTER,
-  TESTED_SECOND = 1u << 23, TESTED_MASK = PAIRED_MASK | TESTED_SECOND
+  TESTED_SECOND = 1u << 23, TESTED_MASK = PAIRED_MASK | TESTED_SECOND,
+  GATHER_LOOP = PAIRED_UPDATE | TESTED_SECOND
 };
 
 /* The optimizer may form a pointer with LEA and reuse the index
@@ -2895,6 +2896,84 @@ static uint32_t tested_pair_flow(instrlist_t *bb, int count, uint32_t desc, inst
     return 0;
   *save = capture;
   return TESTED_SAVED | pair;
+}
+
+/* A sequential stream of indices can hide a second address whose
+ * value determines an indexed store. Require a stable table base
+ * through the back edge and an exact, unmodified index at the load. */
+static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t word,
+                            instr_t **save) {
+  if (!pc || !save || !(desc & ACT_BRANCH) || (desc & 255) > 48 ||
+      (word & 255) < 2 || (word & 255) > 3 || !(word & ACT_FIRST_STREAM) || (word >> 20))
+    return 0;
+  instr_t *branch = instrlist_last(bb);
+  if (!branch || !instr_is_app(branch) || !instr_is_cbr(branch) || instr_num_dsts(branch) ||
+      !opnd_is_pc(instr_get_target(branch)) || opnd_get_pc(instr_get_target(branch)) != pc)
+    return 0;
+  instr_t *load = NULL;
+  unsigned reads = 0, writes = 0, modified = 0, key = 0, base = 0, derived = 0;
+  bool dependent = false;
+  uint32_t address = 0;
+  const unsigned stack = activity_reg_bit(DR_REG_RSP);
+  for (instr_t *in = instrlist_first(bb); in && in != branch; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+    unsigned changed = 0;
+    for (int i = 0; i < instr_num_dsts(in); ++i)
+      changed |= gpr_bit(instr_get_dst(in, i));
+    if (changed & (base | stack))
+      return 0;
+    unsigned result = 0;
+    int op = instr_get_opcode(in);
+    if (instr_reads_memory(in)) {
+      if (writes || op != OP_mov_ld || instr_num_srcs(in) != 1 || instr_num_dsts(in) != 1 || !changed)
+        return 0;
+      opnd_t src = instr_get_src(in, 0);
+      unsigned bits = address_bits(src);
+      if (!bits || bits & stack || opnd_get_base(src) == DR_REG_NULL || opnd_get_disp(src) != 0)
+        return 0;
+      reg_id_t reg = opnd_get_base(src);
+      if (!reads++) {
+        unsigned value = (reg - DR_REG_RAX) ^ STREAM_NULL;
+        if (opnd_get_size(src) != OPSZ_4 || opnd_get_index(src) != DR_REG_NULL ||
+            (bits & (modified | changed)) || activity_address(src) != (desc & ACT_ADDRESS_MASK) ||
+            (word >> 8) != (reg < DR_REG_RSP ? value : value << 5))
+          return 0;
+        key = changed;
+        modified |= changed;
+        continue;
+      }
+      if (!key || activity_reg_bit(opnd_get_index(src)) != key ||
+          (opnd_get_size(src) != OPSZ_4 && opnd_get_size(src) != OPSZ_8))
+        return 0;
+      if (!load) {
+        base = activity_reg_bit(reg);
+        if (base & (modified | changed))
+          return 0;
+        load = in;
+        address = activity_address(src) >> ACT_BASE;
+        result = changed;
+      }
+    } else if (instr_writes_memory(in)) {
+      if (!load || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
+        return 0;
+      opnd_t dst = instr_get_dst(in, 0);
+      unsigned bits = address_bits(dst);
+      if (!bits || bits & stack || opnd_get_index(dst) == DR_REG_NULL)
+        return 0;
+      dependent |= !!(activity_reg_bit(opnd_get_index(dst)) & derived);
+    } else if ((op == OP_mov_ld || op == OP_mov_st) && instr_num_srcs(in) == 1 &&
+               instr_num_dsts(in) == 1 && (gpr_bit(instr_get_src(in, 0)) & derived) &&
+               changed && !durante_partial_gpr(opnd_get_reg(instr_get_dst(in, 0))))
+      result = changed;
+    key &= ~changed;
+    derived = (derived & ~changed) | result;
+    modified |= changed;
+  }
+  if (!dependent || reads != (word & 255))
+    return 0;
+  *save = load;
+  return GATHER_LOOP | address;
 }
 
 static uint32_t activity_tag(void *ctx, instrlist_t *bb, int count, app_pc first_pc,

@@ -3370,7 +3370,16 @@ SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, app_pc next
   activity_state_t *s = &d->activity;
   paired_update_t *p = &s->paired;
   uint64_t a, b;
-  if ((flow & ~TESTED_MASK) == TESTED_SAVED) {
+  bool gather = (flow & ~PAIRED_ADDRESS) == GATHER_LOOP;
+  if (gather) {
+    if (pc != next || s->stream_pc != pc || !s->stream_word ||
+        stream_distance(s->stream_base[0], stream_address(d, s->stream_word >> 8)) != 4) {
+      p->pc = NULL;
+      return;
+    }
+    reg_t index = ((const reg_t *)(d->raw_tls_base + raw_tls_offset))[RAW_TLS_SECOND_INDEX];
+    a = b = sampled_reg(d, flow & 15) + (index << ((flow >> 8) & 3));
+  } else if ((flow & ~TESTED_MASK) == TESTED_SAVED) {
     const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
     uint64_t offset = slots[RAW_TLS_SECOND_INDEX] << ((flow >> 8) & 3);
     a = slots[RAW_TLS_MORE_INDICES] + offset;
@@ -3398,7 +3407,11 @@ SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, app_pc next
   bool other = separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL);
   if (other && (p->far & 2))
     cycles += second;
-  if ((flow & ~(TESTED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
+  if (gather) {
+    uint64_t delta = stream_distance(a, p->first);
+    bool inserted = insert_region(s->tables->tested_pages, LINK_SETS, a);
+    cycles = same && cold && inserted && delta > 64 ? pointer_cycles(delta) : 0;
+  } else if ((flow & ~(TESTED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
     /* Use the actual operand that feeds TEST. Overlap its latency
      * with the ordinary movement charge instead of adding them. */
     bool right = (flow & TESTED_SECOND) != 0;
@@ -6083,8 +6096,16 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
     return;
   /* Borrow the existing branch callback. An entry read keeps its
    * region observation. A stream or a recovered entry owns its sample. */
-  if (s->pending && entry_desc == desc && !s->stream_word && d->raw_tls_base &&
-      (update_reads(input, count) || tested_entry(input, desc))) {
+  if (s->pending && s->stream_word && s->stream_word == input && entry_desc == desc &&
+      d->raw_tls_base && (input & 255) >= 2 && (input & 255) <= 3 && !(input >> 20)) {
+    uint32_t flow = fp_boundary(d);
+    if ((flow & ~PAIRED_ADDRESS) == GATHER_LOOP) {
+      s->paired.pending = flow;
+      s->paired.count = count;
+      s->paired.missing = false;
+    }
+  } else if (s->pending && entry_desc == desc && !s->stream_word && d->raw_tls_base &&
+             (update_reads(input, count) || tested_entry(input, desc))) {
     uint32_t flow = fp_boundary(d);
     uint32_t kind = flow & ~PAIRED_MASK;
     uint32_t choice = flow & ~TESTED_MASK;
@@ -8011,6 +8032,15 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
       reg_id_t reg = auxiliary & SAVED_INDEX ? opnd_get_index(dst) : opnd_get_base(dst);
       instrlist_meta_preinsert(bb, store, INSTR_CREATE_mov_st(
           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(reg)));
+    }
+  }
+  if (!auxiliary && !element && (loads & ACT_FIRST_STREAM)) {
+    instr_t *lookup = NULL;
+    auxiliary = gather_flow(bb, first_pc, desc, loads, &lookup);
+    if (lookup) {
+      reg_id_t index = opnd_get_index(instr_get_src(lookup, 0));
+      instrlist_meta_preinsert(bb, lookup, INSTR_CREATE_mov_st(
+          ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
     }
   }
   const uint32_t value[TLS_IMMEDIATES] = {

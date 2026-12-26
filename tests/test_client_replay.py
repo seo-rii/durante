@@ -5143,6 +5143,124 @@ static void check_tested_entry(void *ctx, byte *routine, byte *code) {
     }
 }
 
+/* A branch can follow a gather and a store while the ordinary
+ * input stream still owns its address slot. Test the two separately. */
+static void check_gather(void *ctx, byte *routine) {
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        instrlist_t *bb = instrlist_create(ctx);
+        opnd_t a = opnd_create_reg(DR_REG_EAX), b = opnd_create_reg(DR_REG_R8D);
+        opnd_t src = OPND_CREATE_MEM32(DR_REG_R13, 0);
+        opnd_t dst = opnd_create_base_disp(DR_REG_RCX, DR_REG_R8, 4, 0, OPSZ_4);
+        opnd_t table = opnd_create_base_disp(DR_REG_RSI, DR_REG_RAX, 4, 0, OPSZ_4);
+        instr_t *first = INSTR_CREATE_mov_ld(ctx, a, src);
+        instr_t *advance = INSTR_CREATE_add(ctx, opnd_create_reg(DR_REG_R13), OPND_CREATE_INT8(4));
+        instr_t *gather = INSTR_CREATE_mov_ld(ctx, b, table);
+        instr_t *store = INSTR_CREATE_mov_st(ctx, dst, a);
+        instr_t *back = INSTR_CREATE_jcc(ctx, OP_jne, opnd_create_pc(ENTRY_PC));
+        instrlist_append(bb, first);
+        instrlist_append(bb, advance);
+        instrlist_append(bb, gather);
+        if (mode)
+            instrlist_append(bb, INSTR_CREATE_mov_ld(ctx, a,
+                opnd_create_base_disp(DR_REG_RCX, DR_REG_RAX, 4, 0, OPSZ_4)));
+        instrlist_append(bb, store);
+        instrlist_append(bb, INSTR_CREATE_cmp(ctx, opnd_create_reg(DR_REG_R13), opnd_create_reg(DR_REG_R9)));
+        instrlist_append(bb, back);
+        instr_set_translation(first, ENTRY_PC);
+        unsigned n = mode ? 7 : 6;
+        uint32_t word = (0x120u << 8) | (mode ? 3 : 2);
+        uint32_t desc = ACT_TAG | ACT_BRANCH | n | activity_address(src);
+        uint32_t flow = GATHER_LOOP | (activity_address(table) >> ACT_BASE);
+        instr_t *save = NULL;
+        assert(gather_flow(bb, ENTRY_PC, desc, word, &save) == flow && save == gather);
+        save = NULL;
+        assert(!gather_flow(bb, ENTRY_PC + 1, desc, word, &save) && !save);
+        assert(!gather_flow(bb, ENTRY_PC, desc, word ^ (1 << 8), &save) && !save);
+        instr_set_dst(store, 0, opnd_create_base_disp(DR_REG_RCX, DR_REG_RDX, 4, 0, OPSZ_4));
+        assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+        instr_set_dst(store, 0, dst);
+        if (mode) {
+            /* An unrelated table indexed by the same key cannot
+             * establish the dependency for the first sample. */
+            instr_t *extra = instr_get_prev(store);
+            instr_set_dst(store, 0, opnd_create_base_disp(DR_REG_RCX, DR_REG_RAX, 4, 0, OPSZ_4));
+            assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+            instr_set_dst(store, 0, dst);
+            instr_set_dst(extra, 0, b);
+            assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+            instr_set_dst(extra, 0, a);
+        }
+        instr_t *loop = INSTR_CREATE_loop(ctx, opnd_create_pc(ENTRY_PC));
+        instrlist_replace(bb, back, loop);
+        assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+        instrlist_replace(bb, loop, back);
+        instr_destroy(ctx, loop);
+        instr_t *bad[] = {INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_AL)),
+                          INSTR_CREATE_inc(ctx, opnd_create_reg(DR_REG_ESI)),
+                          INSTR_CREATE_label(ctx)};
+        for (int i = 0; i < 3; ++i) {
+            if (i == 2)
+                instrlist_meta_preinsert(bb, gather, bad[i]);
+            else
+                instrlist_preinsert(bb, i ? back : gather, bad[i]);
+            assert(!gather_flow(bb, ENTRY_PC, desc, word, &save) && !save);
+            instrlist_remove(bb, bad[i]);
+            instr_destroy(ctx, bad[i]);
+        }
+        insert_flat_live_charge(ctx, bb, first, n, ENTRY_PC, entry_flags_dead(bb));
+        instr_t *capture = instr_get_prev(gather);
+        assert(!instr_is_app(capture) && instr_get_opcode(capture) == OP_mov_st &&
+               is_raw_slot(instr_get_dst(capture, 0), RAW_TLS_SECOND_INDEX) &&
+               is_reg(instr_get_src(capture, 0), DR_REG_RAX));
+        instrlist_clear_and_destroy(ctx, bb);
+
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .instructions = 32};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        activity_state_t *s = &d.activity;
+        slots[RAW_TLS_FLOW] = (uint64_t)flow << 32;
+        slots[RAW_TLS_BOUNDARY_COUNT] = (uint64_t)word << 32 | desc;
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        top[-14] = 8192; /* R13 */
+        top[-5] = 4096;  /* RSI */
+        reg_t indices[] = {0, 1048576, 32, 1048576};
+        uint64_t delay = 0;
+        for (unsigned pass = 0; pass < 4; ++pass) {
+            observe_activity(&d, desc, ENTRY_PC, true, n);
+            assert(s->stream_word == word && s->paired.pending == flow);
+            slots[RAW_TLS_SECOND_INDEX] = indices[pass];
+            top[-2] = 31; /* the current RAX no longer holds the index */
+            top[-14] += mode == 2 ? 8 : 4;
+            d.instructions += n;
+            observe_activity(&d, desc, ENTRY_PC, false, n);
+            assert(!s->paired.pending && s->sum.addresses == pass + 1);
+            if (mode != 2)
+                assert(s->paired.first == 4096 + slots[RAW_TLS_SECOND_INDEX] * 4);
+            if (mode != 2 && pass == 1)
+                delay += load_charge(128, n);
+            assert(s->sum.load_delay_x4 == delay);
+        }
+        observe_activity(&d, desc, ENTRY_PC, true, n);
+        assert(s->paired.pending == flow);
+        slots[RAW_TLS_SECOND_INDEX] = 2097152;
+        top[-14] += 4;
+        d.instructions += n;
+        observe_activity(&d, desc, ENTRY_PC + 1, false, n);
+        assert(!s->paired.pc && !s->paired.pending && s->sum.load_delay_x4 == delay);
+        observe_activity(&d, desc, ENTRY_PC, true, n);
+        assert(s->paired.pending == flow);
+        clear_pending_samples(&d);
+        assert(!s->paired.pc && !s->paired.pending);
+        observe_activity(&d, desc, ENTRY_PC, true, n);
+        slots[RAW_TLS_SECOND_INDEX] = 3145728;
+        top[-14] -= 4;
+        d.instructions += n;
+        observe_activity(&d, desc, ENTRY_PC, false, n);
+        assert(s->paired.first == 4096 + 3145728 * 4 && s->sum.load_delay_x4 == delay);
+    }
+}
+
 /* The second array converges on the first. Its selected line can
  * still be new even when both addresses are less than 64 bytes apart. */
 static void check_tested_delay(byte *routine) {
@@ -13459,6 +13577,7 @@ static void check_tls_live_entries(void *ctx) {
     check_saved_entry(ctx, routine, copy);
     check_tested_entry(ctx, routine, copy);
     check_tested_delay(routine);
+    check_gather(ctx, routine);
     check_paired_motion(routine);
     check_update_tags(ctx);
     check_condition_values(ctx);
