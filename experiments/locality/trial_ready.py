@@ -24,6 +24,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "price-flow-native": {
+        0: "c975d23c11e95788fc5592d6612089825e664de2a6b93c246498180df2965390",
+        2: "025dd2cc17c7ae9c2668671c9f2a5163c0916e629180622941a6bad1e0e7a32d",
+    },
+    "price-flow": {
+        0: "797afc64dcf94501a728c18b225a7c27e7aeffb1c8c5dbe63a4fa20d0ef4297a",
+        2: "b6760f25ac15bcab52f2099771ba5d32b311da940afddf65cf9393fcf4eaedaf",
+    },
     "join-pairs-native": {
         0: "6baac50d22a0d70b3d6866f0a9f179a82f4b958054835048e35101f27f453f34",
         2: "341749df13db41755e795687eab852b44db6a9d3c01b78601f252575d1b3fcec",

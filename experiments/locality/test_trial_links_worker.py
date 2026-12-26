@@ -50,9 +50,10 @@ class LinksWorker(TestCase):
                          {"batchjoin": 2, "bucketpairs": 4})
 
     def test_each_new_pair_rejects_the_previous_native_repeat(self):
-        from . import trial_ids_steps, trial_join_pairs, trial_owner_span
+        from . import trial_ids_steps, trial_join_pairs, trial_owner_span, trial_price_flow
 
-        for fresh, prior in ((trial_ids_steps, trial_owner_span), (trial_join_pairs, trial_ids_steps)):
+        for fresh, prior in ((trial_ids_steps, trial_owner_span), (trial_join_pairs, trial_ids_steps),
+                             (trial_price_flow, trial_join_pairs)):
             with self.subTest(group=fresh.GROUPS[1]):
                 self.check_repeat(fresh, prior)
 
