@@ -264,6 +264,17 @@ count. The ordinary pressure calculation still uses the whole word.
 This interpretation requires an empty first stream and a clear exit
 bit. An existing auxiliary tag or a saved element keeps priority.
 
+Two 32- or 64-bit loads followed by a register test for zero and
+JE or JNE can use the same successor callback. In a four-instruction
+block, accept adjacent fields with the same indexed entry address.
+In a longer block of up to 48 instructions, require computed addresses
+and no entry address. The loads may overwrite the first base and a
+shared index if both registers can be copied to spare TLS slots before
+the first load and the second base survives. This costs two extra TLS
+stores on each execution of such a block. Skip blocks containing
+instrumentation that could change registers, including emulated
+instructions. Bits 22 and 23 mark the zero test and which load it uses.
+
 If a regular observation lacked an address, the first pair can supply
 one. A read already observed at entry still counts once. Each pair
 can incur a delay after two consecutive moves of at least 32 KiB at
@@ -274,6 +285,18 @@ Motion uses the register expressions without constant displacements.
 Expressions less than 64 bytes apart share one cost. A restart or
 interrupted sample breaks the comparison. This uses the ordinary
 `load_delay_x4` counter and leaves the report format unchanged.
+
+For a zero test, track the selected operand on its own. Two adjacent
+fields still use the record base. Two distinct expressions can point
+to different cache lines even when less than 64 bytes apart. At the
+same site within eight samples, require a move of more than 64 bytes
+to a new line and a nonperiodic branch. A different successor or
+an insertion into a separate 256-page history can expose the wait.
+Use the pointer bands of 8, 16, 32, 64 and 128 cycles, with transitions
+at 4 KiB, 32 KiB, 512 KiB and 4 MiB. Cap this wait at 16 cycles on a
+page hit. Charge only the larger of this wait and the ordinary pair
+cost. The line and page observations estimate locality from sampled
+registers. They do not measure hardware cache misses.
 
 With a single divide and positive excess, repeated adjacent reads
 from a moving record can overlap the divider. The client reports
@@ -684,7 +707,8 @@ many sets. Each thread also keeps
 sources, 2,048 fragment tags and 64 pages for dependent comparisons
 in those traversals. Another 64 sites track isolated reads through a
 base register. Row traversal keeps 64 signed hop histories, 64 origin
-bands and one recent pair. The tables take 165,576 bytes on Linux
+bands and one recent pair. Paired operations keep 256 line tags and
+zero tests keep another 256 page tags. The tables take 169,672 bytes on Linux
 x86-64 in addition to the 16 KiB private callback stack.
 Each of the 1,024 region sets keeps four tags in most-recent-first
 order. A hit promotes its tag. A miss counts one insertion and evicts
