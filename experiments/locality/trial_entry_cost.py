@@ -7,7 +7,7 @@ import json
 import numpy as np
 
 from . import (default_model as model, trial_checked_pairs, trial_counters, trial_entry as entry, trial_gather_pairs,
-               trial_indexed_pairs, trial_saved_update as saved)
+               trial_indexed_pairs, trial_saved_update as saved, trial_terminal_pairs)
 from collect import require
 
 
@@ -15,6 +15,10 @@ PIN = "3b8147007c1b875d300b0072fe99fa6ebb0bce980b74bf104c547a20da998118"
 LOOKUP_PIN = "43e26d7fbbc64b83150977d303447f329f1e68630f17e1dba82515e430d8fcce"
 STREAM_PIN = "906fd214745f663341e0aede1b6163c60e44e93c880bc8f4b5fd506718c83624"
 WRITES_PIN = "7b9c423282f46ce0b493451ffbc429f1151e63532c4f2a6f3e89749a91f6cd95"
+PLT_RECORDINGS = {
+    "updates": ("plt-cost.json.gz", "3206cc4bf31e3d6079ac3eea9c81095a51188727bb1de39edf4565897ad081ce"),
+    "reuse": ("plt-reuse-cost.json.gz", "d180d1b52efdb25562094f3f57488c48181df04f3b808f196b5f23ed8f9b8b13"),
+}
 PANEL = saved.PANELS["updates"]
 CANDIDATES = {
     "gpr": "3606a222a0363e49fef7a9a7473992e8a2fe58137578bcaeb235e9aad62bf4cd",
@@ -35,17 +39,21 @@ WRITES = {
     "writes": dict(base=trial_checked_pairs.CLIENTS["plus"],
                    plus="44669661fa914f1e0a9b4473bba759eb8196a2b6a603a5e1167241219f8ac009"),
 }
+PLT = {
+    "plt": dict(base=trial_terminal_pairs.CLIENTS["plus"],
+                plus="5247238b9fbf920125ec477b7578cf15344c47db9b43650c3264f58f03fbeef1"),
+}
 DRAWS = 10_000
 SEED = 0
 
 
-def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus):
+def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus, cohort="updates"):
     """Validate two independent CPU pairs for every candidate before pooling them."""
     require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")
-    specs, frozen = saved.cases("updates"), model.read_model()
+    specs, frozen = saved.cases(cohort), model.read_model()
     results, hosts, seen = {}, set(), set()
     for name, clients in pairs.items():
-        panel = replace(PANEL, clients=clients, cpus=cpus)
+        panel = replace(saved.PANELS[cohort], clients=clients, cpus=cpus)
         rounds = data[name]
         require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
         results[name] = []
@@ -110,10 +118,39 @@ def summarize(rounds, clients, *, cpus=PANEL.cpus, breakdown=False):
                 within=entry.differences(within), accepted=accepted)
 
 
-def score(*, lookup=False, stream=False, writes=False, breakdown=False):
+def native_bands(rounds, cpus):
+    """Classify a case once using all native controls, independently of either client."""
+    bands = defaultdict(dict)
+    totals = defaultdict(int)
+    counts = defaultdict(int)
+    for name in rounds[0][cpus[0]]:
+        samples = [groups[cpu][name] for groups in rounds for cpu in cpus]
+        native = [ns for group in samples for ns in group["native"]]
+        require(len(native) == 8 * len(samples) and all(type(ns) is int and ns > 0 for ns in native),
+                "invalid native brackets")
+        band = "up_to_4_ms" if sum(native) <= 4_000_000 * len(native) else "over_4_ms"
+        bands[band][name] = {arm: [row for group in samples for row in group[arm]] for arm in ("base", "plus")}
+        totals[band] += sum(native)
+        counts[band] += len(native)
+    result = {}
+    for band, cases in bands.items():
+        cost = paired(cases, breakdown=True)
+        # Four native observations per metered observation of each client.
+        result[band] = dict(**cost, native_cpu_ns=totals[band], native_runs=counts[band],
+                            over_native={k: 4 * v / totals[band] for k, v in cost["cpu_ns"].items()},
+                            interval=interval(cases))
+    return result
+
+
+def score(*, lookup=False, stream=False, writes=False, no_plt=None, breakdown=False):
     # The two rounds have the same protocol. The archive digest binds their order.
-    require(sum((lookup, stream, writes)) <= 1, "select a single paired recording")
-    if writes:
+    require(sum((lookup, stream, writes, no_plt is not None)) <= 1, "select a single paired recording")
+    require(no_plt is None or no_plt in PLT_RECORDINGS, "unknown PLT comparison")
+    cohort = no_plt or "updates"
+    if no_plt:
+        filename, pin = PLT_RECORDINGS[cohort]
+        pairs, cpus = PLT, (4, 6)
+    elif writes:
         filename, pin, pairs, cpus = "writes-cost.json.gz", WRITES_PIN, WRITES, (4, 6)
     elif stream:
         filename, pin, pairs, cpus = "stream-cost.json.gz", STREAM_PIN, STREAM, STREAM_CPUS
@@ -121,7 +158,7 @@ def score(*, lookup=False, stream=False, writes=False, breakdown=False):
         filename, pin, pairs, cpus = "lookup-cost.json.gz", LOOKUP_PIN, LOOKUP, PANEL.cpus
     else:
         filename, pin, pairs, cpus = "entry-cost.json.gz", PIN, CLIENTS, PANEL.cpus
-    cases, studies = checked(trial_counters.pinned(filename, pin), pairs=pairs, cpus=cpus)
+    cases, studies = checked(trial_counters.pinned(filename, pin), pairs=pairs, cpus=cpus, cohort=cohort)
     comparisons = {}
     for name, rounds in studies.items():
         clients = pairs[name]
@@ -129,8 +166,11 @@ def score(*, lookup=False, stream=False, writes=False, breakdown=False):
             label: summarize(selected, clients, cpus=cpus, breakdown=breakdown)
             for label, selected in (("first", rounds[:1]), ("second", rounds[1:]), ("combined", rounds))
         }
+        if no_plt:
+            comparisons[name]["combined"]["native_bands"] = native_bands(rounds, cpus)
     blocks = cases * len(cpus) * 2 * len(studies)
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, registration=PANEL.registration,
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False,
+                registration=saved.PANELS[cohort].registration,
                 model_sha256=model.FROZEN_SHA256, cpus=cpus, cases=cases,
                 metered_launches=4 * blocks, native_controls=2 * PANEL.native_each_side * blocks,
                 deadlines_ms=[1 << bit for bit in range(12)], bootstrap=dict(draws=DRAWS, seed=SEED),
@@ -143,5 +183,6 @@ if __name__ == "__main__":
     recording.add_argument("--lookup", action="store_true", help="replay the boundary decoder comparison")
     recording.add_argument("--stream", action="store_true", help="replay the self-loop successor comparison")
     recording.add_argument("--writes", action="store_true", help="replay the store checkpoint planning comparison")
+    recording.add_argument("--no-plt", choices=PLT_RECORDINGS, help="compare a build using -fno-plt")
     parser.add_argument("--breakdown", action="store_true", help="also give user and system time in microseconds")
     print(json.dumps(score(**vars(parser.parse_args())), indent=2, allow_nan=False))

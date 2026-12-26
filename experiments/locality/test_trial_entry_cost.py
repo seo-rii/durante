@@ -16,6 +16,18 @@ def group(base, plus):
 
 
 class PairedCosts(TestCase):
+    def test_native_bands_use_both_cpus_and_every_round_including_the_last_control(self):
+        rounds = [{cpu: {k: dict(group(8000, 6000), native=[4_000_000] * 8) for k in ("short", "long")}
+                   for cpu in (4, 6)} for _ in range(2)]
+        rounds[1][6]["long"]["native"][-1] += 1
+        bands = study.native_bands(rounds, (4, 6))
+        self.assertEqual(bands["up_to_4_ms"]["over_native"], dict(base=2, plus=1.5))
+        self.assertEqual(bands["over_4_ms"]["native_runs"], 32)
+        self.assertEqual(bands["over_4_ms"]["native_cpu_ns"], 128_000_001)
+        rounds[1][6]["long"]["native"].pop()
+        with self.assertRaisesRegex(Invalid, "native brackets"):
+            study.native_bands(rounds, (4, 6))
+
     def test_bootstrap_samples_builds_and_inputs_in_name_order(self):
         cases = [(8, 3), (6, 8), (6, 3), (18, 20), (4, 4), (14, 10), (3, 4), (12, 8),
                  (4, 10), (9, 9), (30, 22), (13, 18), (2, 1), (21, 20), (20, 20), (14, 12)]
@@ -70,7 +82,7 @@ class PairedCosts(TestCase):
 
 
 class RegisteredCosts(TestCase):
-    def assert_complete(self, result, clients, cpus=(1, 3)):
+    def assert_complete(self, result, clients, cpus=(1, 3), *, changed=0):
         self.assertFalse(result["trusted_verdict_eligible"])
         self.assertEqual(result["cpus"], cpus)
         self.assertEqual((result["cases"], result["metered_launches"], result["native_controls"]),
@@ -96,7 +108,7 @@ class RegisteredCosts(TestCase):
                 for arm in ("base", "plus"):
                     self.assertEqual(rounds["combined"]["cores"][cpu]["cpu_ns"][arm],
                                      sum(rounds[k]["cores"][cpu]["cpu_ns"][arm] for k in ("first", "second")))
-            self.assertEqual(rounds["combined"]["between"]["different_decisions"], 0)
+            self.assertEqual(rounds["combined"]["between"]["different_decisions"], changed)
 
     def test_all_twelve_captures_and_pooled_costs(self):
         result = study.score()
@@ -161,6 +173,37 @@ class RegisteredCosts(TestCase):
         with patch.dict(data, writes=data["writes"][::-1]), patch.object(
                 trial_counters.revision, "read", return_value=data), self.assertRaisesRegex(Invalid, "archive"):
             study.score(writes=True)
+
+    def test_plt_calls_keep_both_complete_rounds_and_all_native_controls(self):
+        for cohort, expected in (("updates", {"over_4_ms"}), ("reuse", {"up_to_4_ms", "over_4_ms"})):
+            result = study.score(no_plt=cohort, breakdown=True)
+            changed = 1 if cohort == "updates" else 0
+            self.assert_complete(result, study.PLT, (4, 6), changed=changed)
+            self.assertEqual(result["registration"], study.saved.PANELS[cohort].registration)
+            combined = result["comparisons"]["plt"]["combined"]
+            self.assertEqual(combined["within"]["different_decisions"], changed)
+            self.assertFalse(combined["accepted"])
+            bands = combined["native_bands"]
+            self.assertEqual(set(bands), expected)
+            self.assertEqual(sum(b["native_runs"] for b in bands.values()), result["native_controls"])
+            self.assertEqual(sum(b["count"] for b in bands.values()), result["cases"])
+            for arm in ("base", "plus"):
+                for field in ("cpu_ns", "user_us", "system_us"):
+                    self.assertEqual(sum(b[field][arm] for b in bands.values()), combined["overall"][field][arm])
+        with self.assertRaises(Invalid):
+            study.score(no_plt="updates", writes=True)
+        with self.assertRaises(Invalid):
+            study.score(no_plt="compute")
+        data = trial_counters.pinned(*study.PLT_RECORDINGS["updates"])
+        _, studies = study.checked(data, pairs=study.PLT, cpus=(4, 6))
+        split = studies["plt"][1][4]["rainfall/gcc-split/262144/random"]
+        self.assertEqual([r["worker_ns"] for a in ("base", "plus") for r in split[a]],
+                         [16_092_501, 16_071_701, 15_958_902, 16_092_501])
+        with patch.dict(data, plt=data["plt"][::-1]), patch.object(
+                trial_counters.revision, "read", return_value=data), self.assertRaisesRegex(Invalid, "archive"):
+            study.score(no_plt="updates")
+        with self.assertRaises(Invalid):
+            study.checked(data, pairs=study.PLT, cpus=(4, 6), cohort="reuse")
 
     def test_recording_identity_order_and_reuse(self):
         data = trial_counters.pinned("entry-cost.json.gz", study.PIN)

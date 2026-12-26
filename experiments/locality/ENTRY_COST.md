@@ -1,6 +1,6 @@
 # Do cheaper block entries reduce metering CPU time?
 
-**None of the six changes qualified for a larger run.** Skipping
+**None of the seven changes qualified for a larger run.** Skipping
 work at publication reduced total CPU time by 6.11% in the second
 round, but increased it by 1.31% in the first. The pooled saving
 was 1.99%, with a 95% interval extending to a 5.50% increase.
@@ -190,6 +190,50 @@ of 512 comparisons between clients and 211 of 512 within clients.
 Neither comparison crossed a deadline. The result does not support
 adding the write list to the client.
 
+## Calling shared functions through the global offset table
+
+Build the [dependent access client](https://github.com/seo-rii/durante/commit/a1db5fecfa22f926577367c5b29f10341246edf0)
+twice. Add `-fno-plt` only to the second Release build. With the
+same SDK and compiler the two libraries had the same dynamic
+dependencies and undefined symbols, immediate binding, RELRO and
+a non-executable stack. Calls and jumps from `.text` to symbols
+marked `@plt` fell from 2,883 to one in the disassembly. This counts
+static sites. Each build passed the callback boundary tests.
+
+Use the same two CPU orders (4 and 6), four controls on either
+side, 64 cases and two rounds as the store experiment. No input
+in the [first recording](plt-cost.json.gz) averaged 4 ms or less
+over its 32 native controls. To check short inputs, keep that
+threshold and repeat the test on all 64 [reuse cases](plt-reuse-cost.json.gz).
+Keep the registrations and results separate. Each set contributes
+1,024 metered launches and 2,048 controls.
+
+| Cases | Round | CPU seconds, regular → option | CPU 4 | CPU 6 | Total | Median | Wins / 64 | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Updates | First | 27.509 → 27.260 | −0.34% | −1.48% | −0.91% | −0.13% | 33 | −4.22% to +2.56% |
+| Updates | Second | 27.181 → 27.405 | −0.44% | +2.10% | +0.83% | −1.48% | 36 | −2.26% to +4.23% |
+| Updates | Both | 54.690 → 54.665 | −0.39% | +0.30% | −0.05% | −1.06% | 36 | −2.44% to +2.44% |
+| Reuse | First | 26.386 → 25.781 | −1.53% | −3.06% | −2.29% | −1.13% | 38 | −5.26% to +0.49% |
+| Reuse | Second | 23.175 → 23.093 | +0.22% | −0.92% | −0.35% | −0.97% | 37 | −1.16% to +0.55% |
+| Reuse | Both | 49.561 → 48.874 | −0.71% | −2.06% | −1.39% | −0.90% | 38 | −2.94% to +0.08% |
+
+The 22 short reuse cases cost **1.46% more** with the option
+(−0.47% to +3.99%). Mean metering CPU time rose from 42.06 to
+42.67 times native. The other 42 cases used 2.20% less (−4.10%
+to −0.48%). For all reuse inputs together, user time went from
+41.690 to 41.541 seconds and system time from 7.871 to 7.334 seconds.
+Much of the pooled difference arose in system time. This evidence
+does not establish that changing the call sequence reduced the cost
+of short launches.
+
+One of 512 cross-client comparisons on updates changed a decision.
+In round two, CPU 4, the two estimates for
+`rainfall/gcc-split/262144/random` were 16.092501 and 16.071701 ms
+in the regular build and 15.958902 and 16.092501 ms with the option.
+The option itself split at 16 ms. The eight native controls for
+this block were all under 16 ms. No such changes occurred on reuse.
+Keep the existing compiler options.
+
 ## Reproduction
 
 The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
@@ -203,6 +247,8 @@ python3 -B -m experiments.locality.trial_entry_cost
 python3 -B -m experiments.locality.trial_entry_cost --lookup
 python3 -B -m experiments.locality.trial_entry_cost --stream
 python3 -B -m experiments.locality.trial_entry_cost --writes --breakdown
+python3 -B -m experiments.locality.trial_entry_cost --no-plt updates --breakdown
+python3 -B -m experiments.locality.trial_entry_cost --no-plt reuse --breakdown
 bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
 bash experiments/locality/probe/check-entry-stream.sh "$SDK"
 bash experiments/locality/probe/check-translation-writes.sh "$SDK"
@@ -212,4 +258,7 @@ The optional `--breakdown` flag gives user and system microseconds
 for each client, CPU and round. Set `SDK` to the DynamoRIO 11.3.0
 directory for the last three commands. Use a writable temporary
 directory on disk. The checkout needs the lookup, indexed and
-guarded commits in its Git object store.
+guarded commits in its Git object store. For the compiler comparison,
+use the linked dependent access revision with the same Release
+build as before, adding `-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fno-plt"`
+in a separate build directory for the second library.
