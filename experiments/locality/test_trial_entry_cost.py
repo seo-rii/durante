@@ -70,16 +70,16 @@ class PairedCosts(TestCase):
 
 
 class RegisteredCosts(TestCase):
-    def test_all_twelve_captures_and_pooled_costs(self):
-        result = study.score()
+    def assert_complete(self, result, clients):
         self.assertFalse(result["trusted_verdict_eligible"])
         self.assertEqual((result["cases"], result["metered_launches"], result["native_controls"]),
-                         (64, 3072, 6144))
-        self.assertEqual(set(result["comparisons"]), {"gpr", "byte", "publish"})
+                         (64, 1024 * len(clients), 2048 * len(clients)))
+        self.assertEqual(set(result["comparisons"]), set(clients))
+        self.assertEqual(result["deadlines_ms"], [1 << bit for bit in range(12)])
         for name, rounds in result["comparisons"].items():
             self.assertEqual(set(rounds), {"first", "second", "combined"})
             for phase, report in rounds.items():
-                self.assertEqual(report["clients"], study.CLIENTS[name])
+                self.assertEqual(report["clients"], clients[name])
                 self.assertEqual(set(report["cores"]), {1, 3})
                 self.assertEqual(report["overall"]["count"], 64)
                 for key in ("between", "within"):
@@ -95,12 +95,33 @@ class RegisteredCosts(TestCase):
                 for arm in ("base", "plus"):
                     self.assertEqual(rounds["combined"]["cores"][cpu]["cpu_ns"][arm],
                                      sum(rounds[k]["cores"][cpu]["cpu_ns"][arm] for k in ("first", "second")))
-            self.assertFalse(rounds["combined"]["accepted"])
             self.assertEqual(rounds["combined"]["between"]["different_decisions"], 0)
+
+    def test_all_twelve_captures_and_pooled_costs(self):
+        result = study.score()
+        self.assert_complete(result, study.CLIENTS)
+        self.assertEqual(set(result["comparisons"]), {"gpr", "byte", "publish"})
+        self.assertFalse(any(v["combined"]["accepted"] for v in result["comparisons"].values()))
         publication = result["comparisons"]["publish"]
         self.assertGreater(publication["first"]["overall"]["total"], 1)
         self.assertTrue(publication["second"]["accepted"])
         self.assertGreater(publication["combined"]["interval"][1], 1)
+
+    def test_lookup_decoder_uses_its_own_control_and_two_rounds(self):
+        result = study.score(lookup=True)
+        self.assert_complete(result, study.LOOKUP)
+        self.assertEqual(set(result["comparisons"]), {"lookup"})
+        self.assertEqual(study.LOOKUP["lookup"]["base"], study.trial_gather_pairs.CLIENTS["plus"])
+        data = trial_counters.pinned("lookup-cost.json.gz", study.LOOKUP_PIN)
+        first, second = data["lookup"]
+        with self.assertRaises(Invalid):
+            study.checked(data)
+        for bad in ([first, first], [first, second[::-1]], [second]):
+            with self.assertRaises(Invalid):
+                study.checked({"lookup": bad}, pairs=study.LOOKUP)
+        with patch.object(trial_counters.revision, "read", return_value={"lookup": [second, first]}):
+            with self.assertRaisesRegex(Invalid, "different counter archive"):
+                study.score(lookup=True)
 
     def test_recording_identity_order_and_reuse(self):
         data = trial_counters.pinned("entry-cost.json.gz", study.PIN)

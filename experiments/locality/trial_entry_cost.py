@@ -1,15 +1,18 @@
-"""Compare three entry changes against the same saved-address client."""
+"""Compare one entry change at a time with its own paired control."""
+import argparse
 from collections import defaultdict
 from dataclasses import replace
 import json
 
 import numpy as np
 
-from . import default_model as model, trial_counters, trial_entry as entry, trial_saved_update as saved
+from . import (default_model as model, trial_counters, trial_entry as entry, trial_gather_pairs,
+               trial_saved_update as saved)
 from collect import require
 
 
 PIN = "3b8147007c1b875d300b0072fe99fa6ebb0bce980b74bf104c547a20da998118"
+LOOKUP_PIN = "43e26d7fbbc64b83150977d303447f329f1e68630f17e1dba82515e430d8fcce"
 PANEL = saved.PANELS["updates"]
 CANDIDATES = {
     "gpr": "3606a222a0363e49fef7a9a7473992e8a2fe58137578bcaeb235e9aad62bf4cd",
@@ -17,16 +20,20 @@ CANDIDATES = {
     "publish": "7ee4a7064215f9d7d792fa71952c6c81064eff23ffa73f719339bb37c160100b",
 }
 CLIENTS = {name: dict(base=saved.CLIENTS["plus"], plus=digest) for name, digest in CANDIDATES.items()}
+LOOKUP = {
+    "lookup": dict(base=trial_gather_pairs.CLIENTS["plus"],
+                   plus="3567103f020c4b405c443c2fb802f9dd61a82eedab9fe9230ea797e9568cae4d"),
+}
 DRAWS = 10_000
 SEED = 0
 
 
-def checked(data):
+def checked(data, *, pairs=CLIENTS):
     """Validate two independent CPU pairs for every candidate before pooling them."""
-    require(isinstance(data, dict) and data.keys() == CLIENTS.keys(), "different entry cost studies")
+    require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")
     specs, frozen = saved.cases("updates"), model.read_model()
     results, hosts, seen = {}, set(), set()
-    for name, clients in CLIENTS.items():
+    for name, clients in pairs.items():
         panel = replace(PANEL, clients=clients)
         rounds = data[name]
         require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
@@ -91,12 +98,14 @@ def summarize(rounds, clients):
                 within=entry.differences(within), accepted=accepted)
 
 
-def score():
+def score(*, lookup=False):
     # The two rounds have the same protocol. The archive digest binds their order.
-    cases, studies = checked(trial_counters.pinned("entry-cost.json.gz", PIN))
+    filename, pin, pairs = (("lookup-cost.json.gz", LOOKUP_PIN, LOOKUP) if lookup
+                            else ("entry-cost.json.gz", PIN, CLIENTS))
+    cases, studies = checked(trial_counters.pinned(filename, pin), pairs=pairs)
     comparisons = {}
     for name, rounds in studies.items():
-        clients = CLIENTS[name]
+        clients = pairs[name]
         comparisons[name] = dict(first=summarize(rounds[:1], clients), second=summarize(rounds[1:], clients),
                                  combined=summarize(rounds, clients))
     blocks = cases * len(PANEL.cpus) * 2 * len(studies)
@@ -108,4 +117,6 @@ def score():
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(), indent=2, allow_nan=False))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lookup", action="store_true", help="replay the boundary decoder comparison")
+    print(json.dumps(score(lookup=parser.parse_args().lookup), indent=2, allow_nan=False))
