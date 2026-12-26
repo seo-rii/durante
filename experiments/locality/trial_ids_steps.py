@@ -16,10 +16,13 @@ def cases():
     return changes.direct_cases(limits.registered(BATCH), DIRECT)
 
 
+def earlier_cases():
+    return (earlier.earlier_cases() + saved.cases("compute") + saved.cases("reuse")
+            + trial_links_grid.cases() + trial_routing_sum.cases() + trial_owner_span.cases())
+
+
 def registrations():
-    old = (earlier.earlier_cases() + saved.cases("compute") + saved.cases("reuse")
-           + trial_links_grid.cases() + trial_routing_sum.cases() + trial_owner_span.cases())
-    return changes.distinct(cases(), old)
+    return changes.distinct(cases(), earlier_cases())
 
 
 if __name__ == "__main__":

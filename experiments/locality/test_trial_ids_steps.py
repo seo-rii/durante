@@ -1,16 +1,21 @@
-"""Check both deadline grids and the worker orders for the two new lookups."""
+"""Check both deadline grids and worker orders for the independent lookup studies."""
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import (default_model as model, trial_checked_windows as windows, trial_ids_steps as study,
-               trial_limits as limits, trial_owner_windows as earlier, trial_ready as worker)
+from . import (default_model as model, trial_checked_windows, trial_ids_steps, trial_join_pairs,
+               trial_join_windows, trial_limits as limits, trial_owner_windows, trial_ready as worker)
 from collect import Invalid
 
 
 class IdsAndSteps(TestCase):
+    study, windows, earlier = trial_ids_steps, trial_checked_windows, trial_owner_windows
+    previous, group = 2754, "ids-steps"
+    problems = ("recentids", "twostep")
+
     def test_independent_cases_and_both_worker_orders(self):
-        self.assertEqual(study.registrations(), dict(previous_cases=2754, cases=64, binaries=8, inputs=16))
-        self.assertEqual(study.GROUPS, ("ids-steps-native", "ids-steps"))
+        study = self.study
+        self.assertEqual(study.registrations(), dict(previous_cases=self.previous, cases=64, binaries=8, inputs=16))
+        self.assertEqual(study.GROUPS, (self.group + "-native", self.group))
         specs = limits.registered(study.BATCH)
         direct = study.cases()
         self.assertEqual(model.fingerprint(direct), study.DIRECT)
@@ -28,11 +33,12 @@ class IdsAndSteps(TestCase):
             worker.recording({}, set(), ready=False, pair=study.GROUPS)
 
     def test_only_the_256_ms_controls_are_reused(self):
+        study, windows = self.study, self.windows
         self.assertEqual(study.BATCH.deadlines, (2, 4, 8, 16, 32, 64, 128, 256))
         self.assertEqual(windows.BATCHES, (study.BATCH,))
         self.assertEqual(windows.DEADLINES, (12, 20, 24, 28, 256))
         selected, rows = windows.registered()
-        self.assertEqual(selected, dict(grids={k: list(windows.DEADLINES) for k in ("recentids", "twostep")}))
+        self.assertEqual(selected, dict(grids={k: list(windows.DEADLINES) for k in self.problems}))
         specs = limits.registered(study.BATCH)
         self.assertEqual(len(rows), 64)
         for row, spec in zip(rows, specs, strict=True):
@@ -45,6 +51,7 @@ class IdsAndSteps(TestCase):
         self.assertEqual(regular & middle, {spec["fixed"][-1] for spec in specs})
 
     def test_previous_grid_and_changed_answer_are_rejected(self):
+        study, windows, earlier = self.study, self.windows, self.earlier
         with patch.multiple(windows, REGISTRATION=earlier.REGISTRATION, REQUESTS_SHA256=earlier.REQUESTS_SHA256):
             with self.assertRaisesRegex(Invalid, "plan"):
                 windows.registered()
@@ -52,3 +59,9 @@ class IdsAndSteps(TestCase):
         specs[0]["expected_sha256"] = "0" * 64
         with patch.object(limits, "registered", return_value=specs), self.assertRaisesRegex(Invalid, "cases"):
             study.cases()
+
+
+class JoinAndPairs(IdsAndSteps):
+    study, windows, earlier = trial_join_pairs, trial_join_windows, trial_checked_windows
+    previous, group = 2818, "join-pairs"
+    problems = ("batchjoin", "bucketpairs")
