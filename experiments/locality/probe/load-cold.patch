@@ -1,0 +1,65 @@
+--- a/client/activity_types.h
++++ b/client/activity_types.h
+@@ -220,7 +220,7 @@
+   node_history_t records[EXIT_SLOTS];
+   app_pc edges[NODE_STEPS];
+   uint64_t nodes[NODE_STEPS], node_lines[LINK_SETS][REGION_WAYS];
+-  uint64_t paired_lines[LINK_SETS][REGION_WAYS];
++  uint64_t paired_lines[LINK_SETS][REGION_WAYS], tested_pages[LINK_SETS][REGION_WAYS];
+   uint64_t chain_pages[64];
+   sparse_base_t distributed[LINK_SETS];
+   hop_line_t chain_lines[1 << CHAIN_LINE_BITS][2];
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -3362,7 +3362,7 @@
+ /* Follow the same distance bands as an indexed pair at entry. Require
+  * two consecutive distant moves and a line absent from recent updates.
+  * For two fields of one record the motion and cost are shared. */
+-SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, uint32_t flow) {
++SCALAR static void finish_paired_update(thread_data_t *d, app_pc pc, app_pc next, uint32_t flow) {
+   activity_state_t *s = &d->activity;
+   paired_update_t *p = &s->paired;
+   uint64_t a, b;
+@@ -3391,8 +3391,23 @@
+   uint64_t (*lines)[REGION_WAYS] = s->tables->paired_lines;
+   bool cold = touch_tag(lines, LINK_SETS, (a >> 6) + 1, false, NULL);
+   unsigned cycles = cold && (p->far & 1) ? first : 0;
+-  if (separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL) && (p->far & 2))
++  bool other = separate && touch_tag(lines, LINK_SETS, (b >> 6) + 1, false, NULL);
++  if (other && (p->far & 2))
+     cycles += second;
++  if ((flow & ~(PAIRED_MASK | INDEXED_POINTER)) == TESTED_PAIR) {
++    /* A cold excursion can break an otherwise local sequence. Only
++     * a change in the dependent branch can expose that isolated wait. */
++    uint64_t (*pages)[REGION_WAYS] = s->tables->tested_pages;
++    bool left = insert_region(pages, LINK_SETS, a);
++    bool right = separate && insert_region(pages, LINK_SETS, b);
++    const branch_slot_t *slot = &s->tables->history[branch_slot(pc)];
++    if (same && p->far == 4 && !s->periodic_pending && slot->from == pc && slot->to != next) {
++      if (cold && left && first >= 16)
++        cycles += first * 4;
++      if (other && right && second >= 16)
++        cycles += second * 4;
++    }
++  }
+   if (cycles)
+     add_load_delay(s, cycles, p->count);
+   p->pc = pc;
+@@ -3400,7 +3415,7 @@
+   p->previous = flow;
+   p->first = a;
+   p->second = b;
+-  p->far = (first ? 1 : 0) | (second ? 2 : 0);
++  p->far = (first ? 1 : 0) | (second ? 2 : 0) | (same ? 4 : 0);
+ }
+
+ SCALAR static unsigned index_pressure(thread_data_t *d, app_pc pc, uint32_t desc, uint32_t raw,
+@@ -5233,7 +5248,7 @@
+     return;
+   }
+   if (last && paired_flow && d->raw_tls_base)
+-    finish_paired_update(d, last, paired_flow);
++    finish_paired_update(d, last, pc, paired_flow);
+   if (last && s->base_desc) {
+     uint64_t value = s->pending_base;
+     unsigned slot = branch_slot(last) % LINK_SETS;
