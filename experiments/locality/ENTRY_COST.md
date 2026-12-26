@@ -1,0 +1,130 @@
+# Do cheaper block entries reduce metering CPU time?
+
+**None of the four changes qualified for a larger run.** Skipping
+work at publication reduced total CPU time by 6.11% in the second
+round, but increased it by 1.31% in the first. The pooled saving
+was 1.99%, with a 95% interval extending to a 5.50% increase.
+
+## Three changes on the saved-address client
+
+Apply each patch separately to the [saved-address client](SAVED_UPDATES.md)
+at [1292f1e](https://github.com/seo-rii/durante/commit/1292f1ecd1a7cd7324e120b598bbfa41572b76db).
+Keep the [v15r1 runtime](V15R1.md#reproduce-the-installation-and-schedules),
+ASLR, sampling schedule, prices and worker time conversion fixed.
+
+* [GPR](probe/entry-gpr.patch) uses the contiguous x86-64 register
+  numbers to classify 16-, 32- and 64-bit operands during translation.
+  Byte registers still use the SDK. The mapping agreed with the SDK
+  on 74 operands in both inline and library modes.
+* [Byte](probe/entry-byte.patch) reads the high byte of the updated
+  counter from thread-local storage. This replaces a byte swap and
+  register extraction, shortening the path that preserves flags
+  from eight instructions to seven. The patch updates the replay
+  test's instruction count.
+* [Publish](probe/entry-publish.patch) goes straight to scheduling
+  when the work publication threshold arrives before a sample is
+  due. It relies on pending successor checks forcing a zero deadline.
+
+All three passed the callback boundary tests. The byte and publication
+patches also passed the emitted entry replay tests. One publication
+replay timed out and passed on rerun with the same binary.
+
+For a wider check of the GPR patch, decode the `.text` sections of
+280 registered executables with DynamoRIO. Split at control transfers,
+system calls, interrupts and 64 instructions. Skip one byte on a
+decode error. Both clients produced the same descriptor and saved
+operand records over 59,984,955 instructions in 12,828,429 blocks,
+including 2,857,868 with auxiliary data. The two record streams had
+SHA-256 `ffabce678aac6282b798c9f18b15675a80496ae5c467afbd6a5570fac80a9251`.
+This linear scan skipped 287 bytes and can miss blocks starting at
+branch targets inside a decoded sequence. It checks the register
+mapping on these sequences only.
+
+## Paired costs
+
+Each round used the same 64 build and input combinations for
+[rainfall and credits](PAIRED_UPDATES.md#tests-of-transfer) on CPUs
+1 and 3. Cases alternated between ABBA and BAAB, with A the control
+and B the patch. CPU 3 ran the cases in reverse order and started each
+with the opposite client. Four native runs preceded and four followed
+each group. Costs include child user and system CPU time for 3,072
+metered launches. The 6,144 native controls stay outside the ratios.
+
+Compare each patch with its own control in the same row. Negative
+changes mean lower CPU cost. The median and win count use one ratio
+per case after summing all its runs. The interval covers the change
+in total CPU time.
+
+| Patch | Round | CPU seconds, control → patch | CPU 1 | CPU 3 | Total | Median | Wins / 64 | 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPR | First | 27.450 → 27.368 | +2.44% | −2.89% | −0.30% | −0.40% | 34 | −5.93% to +5.18% |
+| GPR | Second | 29.859 → 29.806 | +1.57% | −1.87% | −0.18% | +1.20% | 27 | −6.15% to +6.23% |
+| GPR | Both | 57.309 → 57.174 | +1.98% | −2.36% | −0.23% | +0.14% | 32 | −4.22% to +3.76% |
+| Byte | First | 28.532 → 30.107 | +9.39% | +1.71% | +5.52% | −0.004% | 32 | −1.79% to +13.15% |
+| Byte | Second | 27.057 → 27.255 | −0.50% | +1.94% | +0.73% | +1.24% | 28 | −6.44% to +7.97% |
+| Byte | Both | 55.589 → 57.362 | +4.58% | +1.82% | +3.19% | +3.24% | 26 | −2.53% to +9.15% |
+| Publish | First | 35.363 → 35.826 | −1.49% | +3.83% | +1.31% | −0.36% | 33 | −11.15% to +14.80% |
+| Publish | Second | 28.295 → 26.565 | −2.71% | −9.47% | −6.11% | −2.36% | 43 | −11.24% to −0.74% |
+| Publish | Both | 63.658 → 62.391 | −2.04% | −1.94% | −1.99% | −1.44% | 33 | −9.15% to +5.50% |
+
+Require at least 1% less CPU on each core, a median ratio below one,
+a negative upper endpoint and no changed deadline decisions between
+clients. Only the second round of the publication patch met all
+four conditions. The first round and the combined result failed.
+
+Resample 64 cases with replacement 10,000 times using NumPy seed 0.
+Keep both CPUs, clients and all repetitions together per case. The
+2.5th and 97.5th percentiles describe sensitivity to the case mix.
+Load on the shared host can still differ across rounds.
+
+## Counter checks and replay
+
+Raw counters agreed in 637 of 1,536 pairs between clients and 640
+of 1,536 repeat pairs within clients. Differences affected instruction
+counts and activity. No estimate crossed a deadline in either comparison
+at the twelve powers of two from 1 through 2,048 ms. This checks
+agreement between direct estimates. Native verdict accuracy remains
+a separate question.
+
+## One short circuit on the lookup client
+
+Apply the [fourth patch](probe/entry-lookup.patch) separately to
+the [lookup client](GATHER_STORE.md) at
+[d550754d](https://github.com/seo-rii/durante/commit/d550754de2d0072920c0dcbded48c4ca22a47bcf).
+Once the update and chain cases are handled, all remaining tags
+require the lookup bit. Return the ordinary read count immediately
+when it is clear. Both versions decoded the same 26,738,688 words
+in each SDK mode. The compiler did emit a conditional jump over the
+remaining tests. The function grew from 1,306 to 1,332 bytes.
+
+Use the same cases, order, resampling and acceptance criteria with
+this new control. The [two rounds](lookup-cost.json.gz) added 1,024
+metered launches and 2,048 native controls.
+
+| Round | CPU seconds, control → patch | CPU 1 | CPU 3 | Total | Median | Wins / 64 | 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 30.019 → 29.652 | +6.63% | −8.37% | −1.22% | −1.88% | 39 | −8.78% to +7.08% |
+| Second | 29.330 → 29.948 | +3.97% | +0.36% | +2.11% | −0.34% | 33 | −6.09% to +11.09% |
+| Both | 59.349 → 59.599 | +5.30% | −4.09% | +0.42% | −0.66% | 33 | −4.79% to +5.88% |
+
+The per-CPU totals moved in opposite directions. Counters matched
+exactly in 210 of 512 pairs between clients and 211 of 512 pairs
+within clients. Neither comparison changed a deadline decision.
+Keep the original decoder.
+
+## Reproduction
+
+The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
+client identities, schedules, timers and answers. Run from the repository
+root with NumPy available.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/tests"
+python3 -B -m unittest experiments.locality.test_trial_entry_cost
+python3 -B -m experiments.locality.trial_entry_cost
+python3 -B -m experiments.locality.trial_entry_cost --lookup
+bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
+```
+
+Set `SDK` to the DynamoRIO 11.3.0 directory for the last command.
+The checkout needs the lookup commit in its Git object store.
