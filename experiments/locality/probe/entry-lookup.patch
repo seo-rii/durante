@@ -1,0 +1,13 @@
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -2140,6 +2140,10 @@
+    * high part of the read word for the first alignment prefix. */
+   if (((uint32_t)entry >> 30) == 3)
+     return word & 255;
++  /* After writeback and chain handling, all encoded cases below
++   * require the lookup bit. Most ordinary counts need no decoding. */
++  if (!(word & ACT_LOOKUP))
++    return word;
+   if (ordered_key((uint32_t)entry, word))
+     return (word & ~ACT_FIRST_STREAM) | ((word & ACT_COMPUTE) ? ACT_LOOKUP : 0);
+   uint32_t kind = packed_reads((uint32_t)entry, word);
