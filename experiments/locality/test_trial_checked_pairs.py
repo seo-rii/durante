@@ -38,17 +38,21 @@ class CheckedSchedules(TestCase):
                 self.assertEqual(left, (*native, a, b, b, a, *native))
                 self.assertEqual(right, (*native, b, a, a, b, *native))
 
-    def test_development_recordings_are_pinned_to_their_cpu(self):
-        key = study.DEVELOPMENT
-        self.assertEqual(study.PINS[key].keys(), {4, 6})
+    def test_recordings_are_pinned_to_their_inputs_and_cpu(self):
+        self.assertEqual(study.PINS.keys(), study.PANELS.keys())
         frozen = model.read_model()
-        for cpu in (4, 6):
-            data = study.read(key, cpu)
-            groups, metered = entry.checked_run(data, cpu, study.cases(key), frozen, study.PANELS[key])
-            self.assertEqual((len(groups), len(metered), len(data["rows"])), (64, 256, 768))
-        other = study.read(key, 6)
-        with patch.object(revision, "read", return_value=other), self.assertRaisesRegex(Invalid, "archive"):
-            study.read(key, 4)
+        for key, panel in study.PANELS.items():
+            self.assertEqual(study.PINS[key].keys(), {4, 6})
+            for cpu in (4, 6):
+                data = study.read(key, cpu)
+                groups, metered = entry.checked_run(data, cpu, study.cases(key), frozen, panel)
+                self.assertEqual((len(groups), len(metered), len(data["rows"])), (64, 256, 768))
+            other = study.read(key, 6)
+            with patch.object(revision, "read", return_value=other), self.assertRaisesRegex(Invalid, "archive"):
+                study.read(key, 4)
+        previous = study.read(study.DEVELOPMENT, 4)
+        with patch.object(revision, "read", return_value=previous), self.assertRaisesRegex(Invalid, "archive"):
+            study.read(study.NEW, 4)
 
     def test_reject_other_panels_and_cpus(self):
         with self.assertRaises(Invalid):
