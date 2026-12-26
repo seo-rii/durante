@@ -1,5 +1,8 @@
 """Check that the offline operand view preserves the evidence in each direct study."""
 from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -65,6 +68,44 @@ class OperandView(TestCase):
                 list(view.programs("reuse", names, self.data, repeat=repeat))
         with self.assertRaisesRegex(Invalid, "one comparison"):
             view.html(compute=True, saved=True)
+
+    def test_censored_controls_keep_positions_and_all_votes_on_both_grids(self):
+        a, b = self.names
+        controls = {a: [5, 6, 7, 8], b: [9, 10, 11, 12]}
+        repeat = self.data["votes"], controls
+        for group in ("owner-span", "owner-span-windows", "ids-steps", "ids-steps-windows",
+                      "join-pairs", "join-pairs-windows", "ready", "ready-windows", "all-ready",
+                      "all-ready-windows", "price-flow", "price-flow-windows"):
+            with self.subTest(group=group):
+                args = group, set(self.names), self.data
+                expected, = view.programs(*args, repeat=repeat)
+                original = [1, None, 3, 4]
+                later = [9, 10, None, 12]
+                expected["inputs"][0]["native"] = original
+                expected["inputs"][1]["repeat"]["native"] = later
+                with patch.dict(controls, {b: later}):
+                    with self.assertRaisesRegex(Invalid, "duration"):
+                        list(view.programs(*args, repeat=repeat))
+                    with patch.dict(self.data["native"], {a: original}):
+                        actual, = view.programs(*args, repeat=repeat, censored=True)
+                        self.assertEqual(actual, expected)
+                with patch.dict(self.data["native"], {a: original}), self.assertRaisesRegex(Invalid, "duration"):
+                    list(view.programs(*args, repeat=repeat))
+
+    def test_censoring_never_permits_missing_estimates_or_invalid_durations(self):
+        name = self.names[0]
+        names = set(self.names)
+        for group in ("reuse", "links-grid", "routing-sum-windows"):
+            with self.subTest(group=group), self.assertRaisesRegex(Invalid, "censored"):
+                list(view.programs(group, names, self.data, censored=True))
+        for arm in view.CLIENTS:
+            with self.subTest(arm=arm), patch.dict(self.data["readings"][arm], {name: [1, None, 3, 4]}), \
+                 self.assertRaisesRegex(Invalid, "duration"):
+                list(view.programs("owner-span", names, self.data, censored=True))
+        for bad in ([1, None, 3], [1, None, 0, 4], [1, None, True, 4], [1, None, 3, 2**53]):
+            with self.subTest(bad=bad), patch.dict(self.data["native"], {name: bad}), \
+                 self.assertRaisesRegex(Invalid, "duration"):
+                list(view.programs("owner-span", names, self.data, censored=True))
 
     def test_reject_inexact_cost_partial_readings_and_bad_votes(self):
         name = self.names[0]
@@ -214,3 +255,254 @@ class SavedView(TestCase):
             for key in ("actual", "pooled"):
                 columns = zip(*(r["repeat"][key] for r in p["inputs"]), strict=True)
                 self.assertEqual(p["repeat"][key], [TLE if TLE in c else None if None in c else AC for c in columns])
+
+
+class SeparateRecordings(TestCase):
+    def test_repeated_two_read_history_preserves_the_worker_and_every_submission_prediction(self):
+        from . import trial_uniform_results
+
+        first = view.comparison_payload("tested", "earlier")
+        second = view.comparison_payload("gather", "earlier")
+        self.assertEqual(first["server"], worker.SERVER)
+        self.assertEqual(second["server"], worker.SERVER)
+        self.assertEqual(first["clients"]["plus"], second["clients"]["base"])
+        self.assertEqual(len(first["programs"]), 300)
+        batches = {}
+        for a, b in zip(first["programs"], second["programs"], strict=True):
+            for field in ("problem", "build", "limits", "actual", "group"):
+                self.assertEqual(a[field], b[field])
+            before, after = batches.setdefault(tuple(a["limits"]), ({}, {}))
+            for old, new in zip(a["inputs"], b["inputs"], strict=True):
+                for field in ("sample", "native", "votes", "actual", "installed"):
+                    self.assertEqual(old[field], new[field])
+                self.assertEqual(old.get("repeat"), new.get("repeat"))
+                key = "/".join((a["problem"], a["build"], old["sample"]))
+                self.assertNotIn(key, before)
+                before[key], after[key] = old["plus"], new["base"]
+        checks = [trial_uniform_results.repeat(before, after, limits)
+                  for limits, (before, after) in batches.items()]
+        self.assertEqual(sum(c["cases"] for c in checks), 2220)
+        self.assertEqual(sum(c["input_limits"]["cells"] for c in checks), 17760)
+        self.assertEqual(sum(c["submissions"]["cells"] for c in checks), 2400)
+        self.assertFalse(any(c["submissions"]["changes"] for c in checks))
+        estimates = [item for c in checks for item in c["estimates"]]
+        self.assertEqual(sum(a != b for r in estimates
+                             for a, b in zip(r["before_ns"], r["after_ns"], strict=True)), 8414)
+        changes = [item for c in checks for item in c["input_limits"]["changes"]]
+        self.assertEqual({(r["case"], r["ms"]): (sum(r["before"]), sum(r["after"])) for r in changes}, {
+            ("cargoes/rust-sweep/16384/ordered/short", 4): (0, 3),
+            ("sensors/gcc-batched/3145728/32/32", 8): (1, 0),
+            ("xornearest/rust-trie/9/local", 4): (1, 1),
+        })
+        self.assertEqual(sum(a != b for r in changes for a, b in zip(r["before"], r["after"], strict=True)), 6)
+
+    def test_target_ready_views_match_held_out_votes_and_clock_pairs(self):
+        from . import trial_gather_pairs, trial_ready, trial_tested_pairs
+
+        for name, study, cohort, missed in (
+                ("tested", trial_tested_pairs, "links-grid", (4, 4, 4)),
+                ("gather", trial_gather_pairs, "links-grid", (4, 4, 2)),
+                ("gather", trial_gather_pairs, "routing-sum", (1, 0, 0))):
+            with self.subTest(name=name, cohort=cohort):
+                payload = view.comparison_payload(name, cohort)
+                self.assertFalse(payload["trusted_verdict_eligible"])
+                self.assertEqual((payload["comparison"], payload["fresh"]), (name, cohort))
+                self.assertEqual(payload["server"], trial_ready.SERVER)
+                self.assertEqual(payload["sources"]["metered"], {"wait_rusage": 256})
+                self.assertEqual(payload["clients"], dict(installed=model.R1_CLIENT, **study.CLIENTS))
+                programs = payload["programs"]
+                self.assertEqual(len(programs), 8)
+                self.assertEqual({p["group"] for p in programs}, {cohort})
+                cases = {f"{p['problem']}/{p['build']}/{s['sample']}" for p in programs for s in p["inputs"]}
+                self.assertEqual(cases, {s["name"] for s in study.cases(cohort)})
+                counts = Counter()
+                for p in programs:
+                    for ms, outcome in zip(p["limits"], p["repeat"]["pooled"], strict=True):
+                        if outcome is None:
+                            counts["mixed"] += 1
+                            continue
+                        for arm in view.CLIENTS:
+                            peaks = zip(*(s[arm] for s in p["inputs"]), strict=True)
+                            decisions = [max(row) > ms * 1_000_000 for row in peaks]
+                            self.assertEqual(len(set(decisions)), 1)
+                            counts[arm] += decisions[0] != (outcome == TLE)
+                self.assertEqual(counts["mixed"], 3 if cohort == "links-grid" else 4)
+                self.assertEqual(tuple(counts[k] for k in ("installed", "base", "plus")), missed)
+
+    def test_intermediate_votes_exclude_the_control_and_keep_original_estimates(self):
+        for key in ("links-grid", "routing-sum"):
+            with self.subTest(group=key):
+                original = view.comparison_payload("gather", key)
+                panel = view.comparison_payload("gather", key + "-windows")
+                self.assertEqual(original["fresh"], key)
+                self.assertEqual(panel["control_ms"], 256)
+                self.assertEqual(panel["limits"], [12, 20, 24, 28])
+                self.check_windows(original, panel)
+
+    def check_windows(self, original, panel):
+        self.assertEqual(panel["clients"], original["clients"])
+        self.assertEqual(panel["server"], original["server"])
+        self.assertEqual(panel["fresh"], original["fresh"] + "-windows")
+        self.assertNotIn(panel["control_ms"], panel["limits"])
+        for before, after in zip(original["programs"], panel["programs"], strict=True):
+            self.assertEqual((after["problem"], after["build"]), (before["problem"], before["build"]))
+            for old, new in zip(before["inputs"], after["inputs"], strict=True):
+                for field in ("sample", "cost", *view.CLIENTS):
+                    self.assertEqual(old[field], new[field])
+            for program, payload in ((before, original), (after, panel)):
+                self.assertEqual(program["group"], payload["fresh"])
+                self.assertEqual(program["limits"], payload["limits"])
+                for row in program["inputs"]:
+                    for phase in (row, row["repeat"]):
+                        self.assertEqual(len(phase["votes"]), len(payload["limits"]))
+                        self.assertEqual(len(phase["native"]), 4)
+
+    def test_indexed_groups_preserve_registered_cases_and_clocks_on_both_grids(self):
+        from . import (trial_indexed_pairs as study, trial_links_grid, trial_owner_span, trial_ready,
+                       trial_ready_window_results as windows, trial_routing_sum)
+
+        for batch in (trial_links_grid, trial_routing_sum, trial_owner_span):
+            key = batch.GROUPS[1]
+            with self.subTest(group=key):
+                original = view.comparison_payload("indexed", key)
+                panel = view.comparison_payload("indexed", key + "-windows")
+                for payload in (original, panel):
+                    self.assertEqual(payload["comparison"], "indexed")
+                    self.assertIs(payload["independent"], key == "owner-span")
+                    self.assertFalse(payload["trusted_verdict_eligible"])
+                    self.assertEqual(payload["direct_cpus"], list(study.PANELS[key].cpus))
+                self.assertEqual(original["fresh"], key)
+                self.assertEqual(original["server"], trial_ready.SERVER)
+                self.assertEqual(original["clients"], dict(installed=model.R1_CLIENT, **study.CLIENTS))
+                self.assertEqual(original["limits"], list(batch.BATCH.deadlines))
+                self.assertNotIn("control_ms", original)
+                self.assertEqual(panel["control_ms"], windows.CONTROL)
+                self.assertEqual(panel["limits"], list(windows.LIMITS))
+                names = {f"{p['problem']}/{p['build']}/{r['sample']}"
+                         for p in original["programs"] for r in p["inputs"]}
+                self.assertEqual(names, {s["name"] for s in study.cases(key)})
+                self.check_windows(original, panel)
+
+    def test_checked_groups_keep_the_worker_and_direct_cpu_orders_separate(self):
+        from . import trial_checked_pairs, trial_reload_pairs
+        for mode, study in (("checked", trial_checked_pairs), ("reload", trial_reload_pairs)):
+            for key in (study.DEVELOPMENT, study.NEW):
+                original = view.comparison_payload(mode, key)
+                panel = view.comparison_payload(mode, key + "-windows")
+                for data in (original, panel):
+                    self.assertEqual(data["direct_cpus"], [4, 6])
+                    self.assertIs(data["independent"], key == study.NEW)
+                    self.assertEqual(data["clients"], dict(installed=model.R1_CLIENT, **study.CLIENTS))
+                    self.assertFalse(data["trusted_verdict_eligible"])
+                self.check_windows(original, panel)
+
+    def test_same_pair_on_every_target_ready_problem(self):
+        from . import trial_ready, trial_ready_clients as study
+        original = view.comparison_payload("ready", "original")
+        panel = view.comparison_payload("ready", "windows")
+        for data in (original, panel):
+            self.assertEqual(data["server"], trial_ready.SERVER)
+            self.assertEqual(data["direct_cpus"], [4, 6])
+            self.assertEqual(data["clients"], dict(installed=model.R1_CLIENT, **study.CLIENTS))
+            self.assertFalse(data["independent"])
+            self.assertFalse(data["trusted_verdict_eligible"])
+            self.assertEqual(len(data["programs"]), 40)
+            self.assertEqual(sum(len(p["inputs"]) for p in data["programs"]), 320)
+            self.assertEqual({p["group"] for p in data["programs"]}, {data["fresh"]})
+        self.assertEqual(panel["control_ms"], 256)
+        self.assertIsNone(original["control_ms"])
+        self.check_windows(original, panel)
+
+    def test_final_rule_and_uniform_comparison_keep_the_same_worker_on_each_grid(self):
+        from . import trial_ready, trial_terminal_pairs, trial_uniform_pairs
+        for mode, source in (("terminal", trial_terminal_pairs), ("uniform", trial_uniform_pairs)):
+            for group, count in (("all-ready", 12), ("price-flow", 2)):
+                original = view.comparison_payload(mode, "original" if count == 12 else "price-flow")
+                middle = view.comparison_payload(mode, "windows" if count == 12 else "price-flow-windows")
+                self.assertEqual(original["fresh"], group)
+                self.assertEqual(middle["control_ms"], 256)
+                for data in (original, middle):
+                    self.assertEqual(data["server"], trial_ready.SERVER)
+                    self.assertEqual(data["clients"], dict(installed=model.R1_CLIENT, **source.CLIENTS))
+                    self.assertEqual(data["direct_cpus"], [4, 6])
+                    self.assertIs(data["independent"], count == 2 and mode == "terminal")
+                    self.assertFalse(data["trusted_verdict_eligible"])
+                    self.assertEqual(len(data["programs"]), 4 * count)
+                    self.assertEqual(sum(len(p["inputs"]) for p in data["programs"]), 32 * count)
+                    problems = {p["problem"] for p in data["programs"]}
+                    self.assertEqual(len(problems), count)
+                    self.assertTrue({"pricebook", "parcelnet"} <= problems)
+                    streams = sum(sum(v.values()) for v in data["sources"].values())
+                    self.assertEqual(streams, count * (1920 if data["control_ms"] else 3200))
+                self.check_windows(original, middle)
+
+    def test_uniform_history_uses_its_own_server_and_recordings(self):
+        from . import trial_uniform_pairs
+        with patch.object(view, "compute_payload", return_value=dict(fresh="reuse")) as load, \
+             redirect_stdout(StringIO()) as output:
+            view.main(["--uniform", "history"])
+        load.assert_called_once_with(saved=True, source=trial_uniform_pairs)
+        page = output.getvalue()
+        payload = json.loads(page.split('id="payload">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(payload, dict(fresh="reuse", comparison="uniform", server=worker.SERVER, direct_cpus=[4, 6]))
+        with patch.dict(trial_uniform_pairs.CLIENTS, base="other"), self.assertRaises(Invalid):
+            view.comparison_payload("uniform", "history")
+
+    def test_indexed_cli_requires_one_registered_grid(self):
+        for mode, keys in (("indexed", ("links-grid", "routing-sum", "owner-span")),
+                           ("checked", ("owner-span", "ids-steps")), ("reload", ("ids-steps", "join-pairs"))):
+            for key in keys:
+                for cohort in (key, key + "-windows"):
+                    with self.subTest(mode=mode, cohort=cohort), \
+                         patch.object(view, "comparison_payload", return_value={}) as load, redirect_stdout(StringIO()):
+                        view.main(["--" + mode, cohort])
+                        load.assert_called_once_with(mode, cohort)
+        for args in ([], ["earlier"], ["unknown"], ["links-grid", "--saved"], ["owner-span", "--gather"]):
+            with self.subTest(args=args), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    view.main(["--indexed", *args])
+                self.assertEqual(error.exception.code, 2)
+
+    def test_indexed_baseline_uses_the_installed_library_on_the_saved_inputs(self):
+        from . import trial_indexed_baseline as source
+
+        with patch.object(view, "compute_payload", return_value=dict(fresh="reuse")) as load, \
+             redirect_stdout(StringIO()) as output:
+            view.main(["--indexed-baseline"])
+        load.assert_called_once_with(saved=True, source=source)
+        page = output.getvalue()
+        payload = json.loads(page.split('id="payload">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(payload, dict(fresh="reuse", comparison="baseline", server=worker.SERVER, direct_cpus=[0, 2]))
+        for label in ("설치판 직접", "인덱스 실험판", "바이트 단위로 동일"):
+            self.assertIn(label, page)
+        with patch.dict(source.CLIENTS, base="other"), self.assertRaisesRegex(Invalid, "installed baseline"):
+            view.comparison_payload("baseline", "overall")
+
+    def test_indexed_baseline_cannot_select_or_combine_groups(self):
+        for args in (["earlier"], ["--saved"], ["--tested"], ["--gather"], ["--indexed", "owner-span"]):
+            with self.subTest(args=args), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    view.main(["--indexed-baseline", *args])
+                self.assertEqual(error.exception.code, 2)
+        for cohort in ("earlier", "links-grid", "owner-span-windows"):
+            with self.subTest(cohort=cohort), self.assertRaises(Invalid):
+                view.comparison_payload("baseline", cohort)
+
+    def test_refuse_incompatible_clients_and_cohorts(self):
+        for args in (dict(gather="unknown"), dict(tested="routing-sum"), dict(tested="links-grid", saved=True),
+                     dict(tested="links-grid-windows"), dict(gather="earlier-windows"),
+                     dict(indexed="earlier"), dict(indexed="earlier-windows"), dict(indexed="unknown"),
+                     dict(indexed="owner-span-windows-windows"), dict(indexed="links-grid", compute=True),
+                     dict(indexed="owner-span", gather="links-grid"), dict(gather="owner-span"),
+                     dict(tested="owner-span-windows"), dict(indexed_baseline=True, indexed="owner-span"),
+                     dict(indexed_baseline=True, saved=True), dict(indexed_baseline="earlier"),
+                     dict(gather="links-grid", tested="links-grid"), dict(checked="earlier"),
+                     dict(checked="routing-sum"), dict(checked="owner-span", indexed="owner-span"),
+                     dict(indexed="ids-steps"), dict(checked="ids-steps-windows-windows"),
+                     dict(reload="owner-span"), dict(reload="join-pairs", checked="ids-steps"),
+                     dict(ready="join-pairs"), dict(ready="original", indexed_baseline=True),
+                     dict(terminal="history"), dict(terminal="price-flow", ready="windows"),
+                     dict(uniform="earlier"), dict(uniform="history", indexed_baseline=True),
+                     dict(uniform="windows", terminal="price-flow")):
+            with self.subTest(args=args), self.assertRaises(Invalid):
+                view.html(**args)
