@@ -15,8 +15,12 @@ def cases():
     return changes.direct_cases(limits.registered(BATCH), DIRECT)
 
 
+def earlier_cases():
+    return trial_ids_steps.earlier_cases() + trial_ids_steps.cases()
+
+
 def registrations():
-    return changes.distinct(cases(), trial_ids_steps.earlier_cases() + trial_ids_steps.cases())
+    return changes.distinct(cases(), earlier_cases())
 
 
 if __name__ == "__main__":

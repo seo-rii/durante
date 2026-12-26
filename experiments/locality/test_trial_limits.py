@@ -58,7 +58,8 @@ source "$@"
                                        "--cpu", "2", "--group", name]))
         for name in ("reuse", "reuse-native", "links-grid", "links-grid-native",
                      "routing-sum", "routing-sum-native", "owner-span", "owner-span-native",
-                     "ids-steps", "ids-steps-native", "join-pairs", "join-pairs-native"):
+                     "ids-steps", "ids-steps-native", "join-pairs", "join-pairs-native",
+                     "price-flow", "price-flow-native"):
             capture = "--capture-fixed" if name.endswith("-native") else "--capture-alternating"
             self.assertEqual(dispatch(f"--ready-{name}"),
                              (73, ["durante_v15r1", "ready", f"ready-{name}", "trial_ready", capture,
@@ -68,6 +69,7 @@ source "$@"
                 ("ready-owner-windows", "ready", "trial_owner_windows"),
                 ("ready-checked-windows", "ready", "trial_checked_windows"),
                 ("ready-join-windows", "ready", "trial_join_windows"),
+                ("ready-price-windows", "ready", "trial_price_windows"),
                 ("window-limits", "v15r1", "trial_window_replay"),
                 ("grid-recheck", "v15r1", "trial_grid_recheck"),
                 ("report-recheck", "v15r1", "trial_report_recheck")):
@@ -87,7 +89,8 @@ source "$@"
                        "--ready-windows-native", "--ready-windows-extra", "--v15r1-ready-windows",
                        "--ready-owner-windows-native", "--v15r1-owner-span", "--ready-owner-span-extra",
                        "--ready-checked-windows-native", "--v15r1-ids-steps", "--ready-ids-steps-extra",
-                       "--ready-join-windows-native", "--v15r1-join-pairs", "--ready-join-pairs-extra"):
+                       "--ready-join-windows-native", "--v15r1-join-pairs", "--ready-join-pairs-extra",
+                       "--ready-price-windows-native", "--v15r1-price-flow", "--ready-price-flow-extra"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),
                          (73, ["device-limits", "device_limits", "--capture-fixed", "--cpu", "2", "--long"]))

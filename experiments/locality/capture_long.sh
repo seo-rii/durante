@@ -22,6 +22,7 @@ ACTION is one of
   --window-limits --grid-recheck --report-recheck --ready-windows --ready-owner-windows --ready-checked-windows
   --ready-reuse[-native] --ready-links-grid[-native] --ready-routing-sum[-native] --ready-owner-span[-native]
   --ready-ids-steps[-native] --ready-join-pairs[-native] --ready-join-windows
+  --ready-price-flow[-native] --ready-price-windows
   --v15r1-GROUP                GROUP = native|unseen|prospective[-native]|branches[-native]|xornearest[-native]|changes[-native]|keyslots[-native]|updates[-native]|operands[-native]|compute[-native]|reuse[-native]|$installed
   --density-default --density-small
   --BATCH-limits              BATCH = $fixed|$sustained
@@ -62,7 +63,7 @@ if [[ $# == 7 ]]; then
             study=${6#--}; checker=trial_package; flags=(--cpu "$cpu" --kind "${6#--package-}")
             if [[ $6 == --package-native ]]; then capture=--capture-fixed; fi ;;
         --window-limits|--grid-recheck|--report-recheck|--ready-windows|--ready-owner-windows|\
-        --ready-checked-windows|--ready-join-windows)
+        --ready-checked-windows|--ready-join-windows|--ready-price-windows)
             study=${6#--}; checker=trial_window_replay; flags=(--cpu "$cpu")
             if [[ $study == grid-recheck ]]; then checker=trial_grid_recheck; fi
             if [[ $study == report-recheck ]]; then checker=trial_report_recheck; fi
@@ -70,10 +71,12 @@ if [[ $# == 7 ]]; then
             if [[ $study == ready-owner-windows ]]; then checker=trial_owner_windows; fi
             if [[ $study == ready-checked-windows ]]; then checker=trial_checked_windows; fi
             if [[ $study == ready-join-windows ]]; then checker=trial_join_windows; fi
+            if [[ $study == ready-price-windows ]]; then checker=trial_price_windows; fi
             worker_tag=durante_v15r1; capture=--capture-windows ;;
         --ready-reuse|--ready-reuse-native|--ready-links-grid|--ready-links-grid-native|\
         --ready-routing-sum|--ready-routing-sum-native|--ready-owner-span|--ready-owner-span-native|\
-        --ready-ids-steps|--ready-ids-steps-native|--ready-join-pairs|--ready-join-pairs-native)
+        --ready-ids-steps|--ready-ids-steps-native|--ready-join-pairs|--ready-join-pairs-native|\
+        --ready-price-flow|--ready-price-flow-native)
             worker_tag=durante_v15r1
             study=${6#--}; checker=trial_ready; flags=(--cpu "$cpu" --group "${6#--ready-}")
             if [[ $6 == *-native ]]; then capture=--capture-fixed; else capture=--capture-alternating; fi ;;

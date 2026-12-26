@@ -3,7 +3,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from . import (default_model as model, trial_checked_windows, trial_ids_steps, trial_join_pairs,
-               trial_join_windows, trial_limits as limits, trial_owner_windows, trial_ready as worker)
+               trial_join_windows, trial_limits as limits, trial_owner_windows, trial_price_flow,
+               trial_price_windows, trial_ready as worker)
 from collect import Invalid
 
 
@@ -41,7 +42,10 @@ class IdsAndSteps(TestCase):
         self.assertEqual(selected, dict(grids={k: list(windows.DEADLINES) for k in self.problems}))
         specs = limits.registered(study.BATCH)
         self.assertEqual(len(rows), 64)
-        for row, spec in zip(rows, specs, strict=True):
+        # Intermediate requests visit problems alphabetically, preserving
+        # the original order of the methods and inputs within each one.
+        ordered = sorted(specs, key=lambda spec: spec["problem"])
+        for row, spec in zip(rows, ordered, strict=True):
             self.assertEqual(dict(row, fixed=spec["fixed"]), spec)
             self.assertEqual(tuple(row["fixed"]), windows.DEADLINES)
             self.assertEqual(row["fixed"][256], spec["fixed"][-1])
@@ -65,3 +69,9 @@ class JoinAndPairs(IdsAndSteps):
     study, windows, earlier = trial_join_pairs, trial_join_windows, trial_checked_windows
     previous, group = 2818, "join-pairs"
     problems = ("batchjoin", "bucketpairs")
+
+
+class PricesAndFlows(IdsAndSteps):
+    study, windows, earlier = trial_price_flow, trial_price_windows, trial_join_windows
+    previous, group = 2882, "price-flow"
+    problems = ("pricebook", "parcelnet")
