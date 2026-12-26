@@ -4,12 +4,16 @@ from collections import Counter
 import json
 
 from . import (default_model as model, trial_candidate, trial_compute_repeat as repeat, trial_counters,
-               trial_ids_steps, trial_judge_grid as grid, trial_links_grid as study, trial_owner_span,
+               trial_ids_steps, trial_join_pairs, trial_judge_grid as grid, trial_links_grid as study, trial_owner_span,
                trial_ready as worker, trial_routing_sum, trial_window_results as windows, worker_clock)
 from collect import require
 
 
 REPEATS = {
+    trial_join_pairs: {
+        0: "d72e5351c6c6f6c6d5ceb055bcb782ba0681a9eeaf41231a4140dc6d0274d8da",
+        2: "09c8d4486528642c571ae2aa21552888826fbf8461a114bba29e3a83ab182ec8",
+    },
     trial_ids_steps: {
         0: "98aa740b0a86aeb4fb8c565f2403d83c7f182311046578e03a2cdd0a78887d74",
         2: "151334f8fc16e17d1cc9df00710917272b418c28c3e21687bf80fbf7a282d6d9",
@@ -84,6 +88,8 @@ def main():
                           help="use shared owners and shortest spans")
     schedule.add_argument("--ids-steps", dest="registration", action="store_const", const=trial_ids_steps,
                           help="use membership queries and two-step distances")
+    schedule.add_argument("--join-pairs", dest="registration", action="store_const", const=trial_join_pairs,
+                          help="use batch joins and request pairs")
     args = parser.parse_args()
     registration = args.registration or study
     if args.reports:
