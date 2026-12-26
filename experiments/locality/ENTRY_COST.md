@@ -1,6 +1,6 @@
 # Do cheaper block entries reduce metering CPU time?
 
-**None of the four changes qualified for a larger run.** Skipping
+**None of the five changes qualified for a larger run.** Skipping
 work at publication reduced total CPU time by 6.11% in the second
 round, but increased it by 1.31% in the first. The pooled saving
 was 1.99%, with a 95% interval extending to a 5.50% increase.
@@ -112,6 +112,45 @@ exactly in 210 of 512 pairs between clients and 211 of 512 pairs
 within clients. Neither comparison changed a deadline decision.
 Keep the original decoder.
 
+## Repeating a sampled stream
+
+The [indexed client](INDEXED_STREAM.md) at
+[2506e48b](https://github.com/seo-rii/durante/commit/2506e48b241f9145f9f002196f33b486cebfdd3c)
+sometimes decodes the same memory operands on a sample and its
+immediate successor. The [stream patch](probe/entry-stream.patch)
+reuses a decoded stream on a self-loop when the program counter,
+instruction count, descriptor and entire raw entry agree. Require
+the same raw and decoded fields at the original sample too. Finish
+the branch and any paired update first. A new regular sample still
+performs the full calculation.
+
+The [callback check](probe/check-entry-stream.c) ran 34 entries
+with each SDK mode. It compared the thread, saved registers, TLS
+and history tables at the same addresses, excluding only the
+added descriptor. Five entries skipped the second decode in
+each mode. The remaining entries used the original path. The
+checks include a saved index, a spill, different raw operands,
+writeback, restart and a table lookup.
+
+Run the [two rounds](stream-cost.json.gz) on CPUs 4 and 6 in
+opposite orders on the same 64 cases. Keep the same acceptance
+criteria. The 1,024 metered launches had 2,048 native controls.
+These CPUs shared physical cores with another measurement and
+the host experienced memory pressure during the second round.
+Compare only the paired measurements within this experiment.
+
+| Round | CPU seconds, control → patch | CPU 4 | CPU 6 | Total | Median | Wins / 64 | 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 42.402 → 40.156 | −3.95% | −6.58% | −5.30% | −6.69% | 37 | −12.17% to +2.06% |
+| Second | 48.573 → 49.722 | +0.52% | +4.33% | +2.36% | +2.51% | 29 | −6.18% to +11.98% |
+| Both | 90.975 → 89.877 | −1.50% | −0.92% | −1.21% | +0.16% | 31 | −7.22% to +5.40% |
+
+The faster first round did not repeat. The median case got slightly
+slower, the interval includes a slowdown and CPU 6 fell short of
+the 1% threshold. Counters matched in 216 of 512 comparisons
+between clients and 217 of 512 within clients. Neither comparison
+changed a deadline decision. Keep the existing stream callback.
+
 ## Reproduction
 
 The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
@@ -123,8 +162,10 @@ export PYTHONPATH="$PWD:$PWD/tests"
 python3 -B -m unittest experiments.locality.test_trial_entry_cost
 python3 -B -m experiments.locality.trial_entry_cost
 python3 -B -m experiments.locality.trial_entry_cost --lookup
+python3 -B -m experiments.locality.trial_entry_cost --stream
 bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
+bash experiments/locality/probe/check-entry-stream.sh "$SDK"
 ```
 
-Set `SDK` to the DynamoRIO 11.3.0 directory for the last command.
-The checkout needs the lookup commit in its Git object store.
+Set `SDK` to the DynamoRIO 11.3.0 directory for the last two commands.
+The checkout needs the lookup and indexed commits in its Git object store.
