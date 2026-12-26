@@ -20,14 +20,15 @@ def recordings(key):
     return windows.recordings(source=clients)
 
 
-def changes(replay, times):
+def changes(replay, times, *, baseline="base"):
     """Keep unanimous changes and identify which confirmed late inputs explain a new timeout."""
+    require(baseline in ("base", "installed"), "invalid lookup comparison baseline")
     pooled = replay["results"]["pooled"]
     result = {}
     for unit in ("input_limits", "submissions"):
-        moved = pooled[unit]["changes_to_plus"]["base"]
+        moved = pooled[unit]["changes_to_plus"][baseline]
         for phase in ("original", "repeat"):
-            earlier = replay["results"][phase][unit]["changes_to_plus"]["base"]
+            earlier = replay["results"][phase][unit]["changes_to_plus"][baseline]
             for direction in ("corrected", "regressed"):
                 require(all(change in earlier[direction] for change in moved[direction]),
                         "pooled change missing from a recording")
