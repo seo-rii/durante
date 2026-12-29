@@ -89,14 +89,20 @@ def registrations():
     """Check disjoint coverage without combining verdicts from different servers."""
     require(tuple(PANELS) == HISTORY + READY and CLIENTS == dict(base=model.R1_CLIENT, plus=recent.CLIENTS["plus"]),
             "different common client selection")
+    return verify(PANELS, CLIENTS, historical.PANELS, recent.PANELS, cases)
+
+
+def verify(panels, clients, history, ready, read_cases):
+    """Verify one fixed client pair against both original schedules and registrations."""
+    require(tuple(panels) == (*history, *ready), "different common worker schedules")
     batches, totals = [], {}
-    for label, source in (("history", historical), ("ready", recent)):
+    for label, source in (("history", history), ("ready", ready)):
         specs = []
         launches = 0
-        for key, original in source.PANELS.items():
-            panel = PANELS[key]
-            rows = cases(key)
-            require(panel == replace(original, clients=CLIENTS, cpus=(4, 6))
+        for key, original in source.items():
+            panel = panels[key]
+            rows = read_cases(key)
+            require(panel == replace(original, clients=clients, cpus=(4, 6))
                     and model.fingerprint(rows) == panel.registration, "different common client schedule")
             launches += 2 * (4 + 2 * panel.native_each_side) * len(rows)
             specs.extend(rows)
@@ -107,7 +113,7 @@ def registrations():
     changes.distinct(batches[1], batches[0])
     problems = [{r["name"].split("/", 1)[0] for r in batch} for batch in batches]
     require(problems[0].isdisjoint(problems[1]), "overlapping worker problems")
-    return dict(clients=CLIENTS, schedules=tuple(PANELS), cpus=(4, 6), **totals)
+    return dict(clients=clients, schedules=tuple(panels), cpus=(4, 6), **totals)
 
 
 if __name__ == "__main__":
