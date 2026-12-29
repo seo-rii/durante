@@ -60,7 +60,7 @@ source "$@"
                      "routing-sum", "routing-sum-native", "owner-span", "owner-span-native",
                      "ids-steps", "ids-steps-native", "join-pairs", "join-pairs-native",
                      "price-flow", "price-flow-native", "depot-zone", "depot-zone-native",
-                     "badge-aisle", "badge-aisle-native"):
+                     "badge-aisle", "badge-aisle-native", "stamp-queue", "stamp-queue-native"):
             capture = "--capture-fixed" if name.endswith("-native") else "--capture-alternating"
             self.assertEqual(dispatch(f"--ready-{name}"),
                              (73, ["durante_v15r1", "ready", f"ready-{name}", "trial_ready", capture,
@@ -73,6 +73,7 @@ source "$@"
                 ("ready-price-windows", "ready", "trial_price_windows"),
                 ("ready-depot-windows", "ready", "trial_depot_windows"),
                 ("ready-badge-windows", "ready", "trial_badge_windows"),
+                ("ready-stamp-windows", "ready", "trial_stamp_windows"),
                 ("window-limits", "v15r1", "trial_window_replay"),
                 ("grid-recheck", "v15r1", "trial_grid_recheck"),
                 ("report-recheck", "v15r1", "trial_report_recheck")):
@@ -95,7 +96,8 @@ source "$@"
                        "--ready-join-windows-native", "--v15r1-join-pairs", "--ready-join-pairs-extra",
                        "--ready-price-windows-native", "--v15r1-price-flow", "--ready-price-flow-extra",
                        "--ready-depot-windows-native", "--v15r1-depot-zone", "--ready-depot-zone-extra",
-                       "--ready-badge-windows-native", "--v15r1-badge-aisle", "--ready-badge-aisle-extra"):
+                       "--ready-badge-windows-native", "--v15r1-badge-aisle", "--ready-badge-aisle-extra",
+                       "--ready-stamp-windows-native", "--v15r1-stamp-queue", "--ready-stamp-queue-extra"):
             self.assertEqual(dispatch(option)[0], 2)
         self.assertEqual(dispatch("--device-limits-long"),
                          (73, ["device-limits", "device_limits", "--capture-fixed", "--cpu", "2", "--long"]))
