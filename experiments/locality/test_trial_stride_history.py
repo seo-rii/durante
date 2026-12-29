@@ -3,7 +3,8 @@ from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import trial_entry as entry, trial_stride_history as study, trial_uniform_pairs as previous
+from . import (default_model as model, revision, trial_entry as entry, trial_stride_history as study,
+               trial_uniform_pairs as previous)
 from collect import Invalid
 
 
@@ -31,3 +32,34 @@ class StrideHistory(TestCase):
             study.registrations()
         with self.assertRaises(Invalid):
             study.cases(study.recent.NEW)
+
+    def test_all_historical_readings_and_controls_are_additional_launches(self):
+        frozen = model.read_model()
+        seen, hosts = set(), set()
+        for source, total, metered in ((study.recent, 10_752, 3584), (study, 25_696, 19_040)):
+            before, reports = len(seen), 0
+            self.assertEqual(source.PANELS.keys(), source.PINS.keys())
+            for key, panel in source.PANELS.items():
+                self.assertEqual(set(panel.cpus), source.PINS[key].keys())
+                specs = source.cases(key)
+                for cpu in panel.cpus:
+                    raw = source.read(key, cpu)
+                    groups, rows = entry.checked_run(raw, cpu, specs, frozen, panel)
+                    self.assertEqual(len(groups), len(specs))
+                    self.assertEqual(len(rows), 4 * len(specs))
+                    reports += len(rows)
+                    seen.update(model.fingerprint(row) for row in raw["rows"])
+                    hosts.add((raw["meta"]["machine"], raw["meta"]["kernel"]))
+            self.assertEqual((len(seen) - before, reports), (total, metered))
+        self.assertEqual((len(seen), len(hosts)), (36_448, 1))
+
+    def test_wrong_schedule_cpu_or_previous_clients_cannot_substitute(self):
+        raw = study.read("paired", 4)
+        with patch.object(revision, "read", return_value=raw):
+            for key, cpu in (("branches", 4), ("paired", 6), ("paired", 4.0), (study.recent.NEW, 4)):
+                with self.assertRaises(Invalid):
+                    study.read(key, cpu)
+            with self.assertRaises(Invalid):
+                previous.read("paired", 4)
+            with self.assertRaises(Invalid):
+                study.recent.read(study.recent.NEW, 4)
