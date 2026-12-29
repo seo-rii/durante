@@ -1,6 +1,6 @@
 # Native CPU estimates from a single ordinary Durante run
 
-For a local run, see the [single-input command](TRIAL_RUN.md), the
+For a local run, see the [measurement command](TRIAL_RUN.md), the
 [Dispatch client](DISPATCH.md) and the [worker projection](PROJECTION.md).
 The [runtime backport](PR_RUNTIME.md) documents the distinct installation
 identities of the v14r1, v15 and v15r1 workers.
@@ -9,24 +9,25 @@ under `worker_projection`. It uses the same counters and one set of
 coefficients for all programs. A saved result with a supported output
 check and a limit also carries a simulated verdict for each clock.
 
-**Keep native judging enabled.** The [same experimental client](ONE_CLIENT.md#results)
-on every problem reduced submission errors from 106 to 74 among
-2,312 settled historical limits and from 123 to 79 among 535 on
-the newer worker. All 79 remaining errors there were missed
-timeouts. The experiment used 7.31× and 7.87× native CPU time
-on the two sets of [matched controls](ONE_CLIENT.md#metering-cost).
-The two workers use different problems and deadlines.
-A [common order-preserving conversion](ONE_CLIENT.md#one-order-preserving-conversion)
-that accepts every native pass on all four runs must miss at
-least 106 and 54 timeouts on one or more runs, even with access
-to every settled verdict.
+**Keep native judging enabled.** With one [byte cursor client](STRIDE_ACCESS.md)
+and the same prices on both workers, stable submission errors fell
+from 106 to 74 among 2,312 settled historical limits and from 147
+to 74 among 629 on the newer worker, relative to the installed
+reports. The latter 74 were all missed timeouts. The experiment used
+7.20× and 7.70× native CPU time on the two sets of matched controls.
+The workers use different problems and deadlines.
 
-[Compare one multiplier on both](ONE_CLIENT.md#replay-the-common-comparison)
+The [earlier comparison](ONE_CLIENT.md#results) included twelve newer
+problems. The current one adds depot load balancing and zone crossings.
+For local comparisons of four builds, [sharing the launcher](ELF_COST.md)
+saved 46.1% of total command CPU with one input and 12.7% with eight.
+
+[Compare one multiplier on both](STRIDE_ACCESS.md#can-one-conversion-fit-both-workers)
 with the offline viewer. Run this from the study checkout and open
 `common.html` locally.
 
 ```sh
-PYTHONPATH="$PWD:$PWD/tests" python3 -B -m experiments.locality.uniform_view > common.html
+PYTHONPATH="$PWD:$PWD/tests" python3 -B -m experiments.locality.uniform_view --stride > common.html
 ```
 
 In the [75-problem worker comparison](JUDGE_GRID.md#all-75-problems)
@@ -129,7 +130,7 @@ For measurement speed, [separate the cost of launching the engine,
 collecting counters and maintaining the clock](LAUNCH_COST.md).
 On 64 cases, the live clock added 2.6 ms per run on average.
 Launching and running under the engine and client already cost
-101.7 ms above native execution. [Seven changes to block entries
+101.7 ms above native execution. [Nine changes to block entries
 and translation](ENTRY_COST.md) failed to show repeatable savings.
 
 The [offline comparison](SAVED_UPDATES.md#replay) shows votes and
