@@ -52,6 +52,13 @@ The library recognizes checked lookups with an input cursor that moves
 by one 32-bit element or by four bytes. All estimates use the same
 frozen prices and worker clock.
 
+The [remapping client](https://github.com/seo-rii/durante/commit/5de75dd9757ae05eb82e3d1fd92dd665303de57c)
+uses the same engine and conversion. Its bare Release library has SHA-256
+`59f967865167f10659d010cd15df4a0f3b775aaf6322b4e8e274110ff3b78a11`.
+It also handles a fixed stack spill after a checked access and a table
+lookup that replaces the current input word. Use that one library for
+all [comparison inputs](trial_remap_pairs.py).
+
 Point `CLIENT` to one library for the entire run. The command never
 selects a client by program, input or time limit.
 The output is diagnostic only. Keep native decisions for grading.

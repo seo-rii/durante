@@ -26,6 +26,7 @@ BACKPORT_DISPATCH = "d7fbf65bfae295f2a969db7454c08901411da5b8564b4c1a5dcb751dfaf
 BACKPORT_WARM_ROWS = "cf10a6b0008b7e1ed6817dadcdc75ce68089e3ac9a852fffdc5a12e670463f68"
 BACKPORT_LOOP_ROWS = "28f54edc7eadbf589f755bee984491ac214ccefc0be38434c902747aea44962a"
 BACKPORT_STRIDE = "749a740abc9df3edc5ed89624f13e0cf87eb6f7c09235725321a8bc894fa1bcb"
+BACKPORT_REMAP = "59f967865167f10659d010cd15df4a0f3b775aaf6322b4e8e274110ff3b78a11"
 
 # Retain the historical affine baseline for offline experiment replays.
 WORKER_RATE = Fraction(16_689_000, 14_456_807)
@@ -33,7 +34,8 @@ WORKER_STARTUP_NS = Fraction(9_660_004_738_375, 14_456_807)
 
 
 def uses_backport(candidate):
-    return candidate in (BACKPORT_DISPATCH, BACKPORT_WARM_ROWS, BACKPORT_LOOP_ROWS, BACKPORT_STRIDE)
+    return candidate in (BACKPORT_DISPATCH, BACKPORT_WARM_ROWS, BACKPORT_LOOP_ROWS, BACKPORT_STRIDE,
+                         BACKPORT_REMAP)
 
 
 def check_client(digest):

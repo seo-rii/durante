@@ -194,6 +194,16 @@ class Capture(TestCase):
             cli.check_client(candidate[:-1] + ("0" if candidate[-1] != "0" else "1"))
         self.check_backport("BACKPORT_STRIDE")
 
+    def test_remapping_uses_the_same_engine_and_excludes_the_intermediate_build(self):
+        from . import trial_remap_pairs as study
+
+        self.assertEqual(study.CLIENTS, dict(base=cli.BACKPORT_STRIDE, plus=cli.BACKPORT_REMAP))
+        cli.check_client(study.CLIENTS["plus"])
+        self.assertTrue(cli.uses_backport(study.CLIENTS["plus"]))
+        with self.assertRaisesRegex(ValueError, "unexpected diagnostic client"):
+            cli.check_client(study.pilots.SPILL)
+        self.check_backport("BACKPORT_REMAP")
+
     def check_backport(self, identity):
         args = self.args
         before, = cli.run(args)
