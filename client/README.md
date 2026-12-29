@@ -338,18 +338,28 @@ A loop exit, different stride or interrupted sample breaks the
 comparison. No new report field, callback or history table is needed.
 
 Bounds checks can split this dependency across three blocks. The
-first two must each load a 32-bit word, compare its zero-extended
-value with a register bound and branch forward on an unsigned
-out-of-range index. The second load must use the first result as
-its index. The last block must use the second result to index a
-single 32-bit store, advance the input cursor and branch back to
-the first block. Require distinct, stable input and lookup bases,
-four-byte scales, no displacement and no competing auxiliary data.
+first two must each load a 32-bit word, compare the result with a
+32-bit register bound or its zero extension with a 64-bit bound,
+and branch forward on an unsigned out-of-range index. The second
+load indexes a word with the first result. The last block uses the
+second result for a single 32-bit load, store or counter update,
+advances the input cursor and branches back to the first block.
+Require distinct, stable input and lookup bases and no displacement.
 
-Use the spare auxiliary word to identify a checked read or store
-(high byte 0x7d or 0x7e). Match the two actual fallthrough edges
-and the taken back edge from separate regular samples. At the back
-edge require the cursor to have advanced by one. The first fallthrough
+The auxiliary word identifies a checked read or final block
+(high byte 0x7d or 0x7e). The final block records overwritten
+registers in bits 0–15. Bits 16–22 can also preserve an indexed
+update, reduction store or feedback load. Use the address and branch
+displacement in the existing descriptor to reconstruct that probe.
+If any bit would change, keep the original probe alone.
+
+Match the two actual fallthrough edges and the taken back edge
+from separate regular samples. At the back edge require a step of
+one word. A live input cursor can advance by one with a scale of
+four or by four with a scale of one. In the latter case either
+register can be the cursor. The other must stay fixed. A final
+load directly into the cursor disqualifies the loop even if its
+value happens to give the expected step. The first fallthrough
 and the step must both have been seen within eight regular samples
 of the second fallthrough. These observations can come from different
 iterations, so a change between samples can go undetected.

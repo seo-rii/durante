@@ -4513,9 +4513,43 @@ SCALAR static void follow_node(thread_data_t *d, const activity_site_t *site, ap
     start_nodes(d, site, NODE_POINTER);
 }
 
-SCALAR static inline uint32_t fp_boundary(const thread_data_t *d) {
+SCALAR static inline uint32_t raw_auxiliary(const thread_data_t *d) {
   const reg_t *slots = (const reg_t *)(d->raw_tls_base + raw_tls_offset);
   return (uint32_t)(slots[RAW_TLS_FLOW] >> 32);
+}
+
+/* The address and back edge already travel in the entry descriptor.
+ * A checked tail has room above its clobber mask for the remaining
+ * register of a reduction or feedback load. Share the word only when
+ * the original description can be recovered exactly. */
+enum {
+  CHECKED_UPDATE = 1u << 21, CHECKED_REDUCE = 2u << 21,
+  CHECKED_FEEDBACK = 3u << 21, CHECKED_SHARED = 3u << 21
+};
+
+SCALAR static uint32_t checked_companion(uint32_t marker, uint32_t desc, uint32_t word) {
+  unsigned address = (desc & ACT_ADDRESS_MASK) >> ACT_BASE;
+  unsigned reg = (marker >> CHECKED_REG) & 15;
+  switch (marker & CHECKED_SHARED) {
+  case CHECKED_UPDATE:
+    return INDEXED_UPDATE | address;
+  case CHECKED_REDUCE:
+    return REDUCE_STORE | address | (reg << FIELD_DEST);
+  case CHECKED_FEEDBACK:
+    return FEEDBACK_LOAD | ((address & 15) << FEEDBACK_BASE) |
+           ((ACT_TARGET_BIAS - (word >> ACT_BASE)) << 8) | (address & 0xf0) | reg;
+  default:
+    return marker;
+  }
+}
+
+SCALAR static inline uint32_t fp_boundary(const thread_data_t *d) {
+  uint32_t marker = raw_auxiliary(d);
+  if ((marker & CHECKED_KIND) == CHECKED_TAIL && (marker & CHECKED_SHARED)) {
+    uint64_t entry = boundary_entry(d);
+    return checked_companion(marker, (uint32_t)entry, entry >> 32);
+  }
+  return marker;
 }
 
 /* Confirm the exact back edge, a whole-register copy and at most one
@@ -5282,21 +5316,35 @@ SCALAR static inline uint64_t reloaded_base(thread_data_t *d, uint32_t marker) {
   return sampled_reg(d, reg);
 }
 
-/* A sampled store must jump back to the first load. Its single address
+/* With an unscaled sum the encoding alone cannot distinguish the
+ * cursor. Put the changed register in the index field. The tail must
+ * still leave the other register untouched. */
+SCALAR static inline uint32_t checked_input(uint32_t desc, uint32_t tail) {
+  unsigned base = (desc >> ACT_BASE) & 15;
+  if ((desc & (3u << ACT_SCALE)) || !(tail & (1u << base)))
+    return desc;
+  unsigned swap = base ^ ((desc >> ACT_INDEX) & 15);
+  return desc ^ (swap << ACT_BASE) ^ (swap << ACT_INDEX);
+}
+
+/* A sampled tail must jump back to the first load. Its single address
  * uses the second load's result. A reloaded register can be scratch
  * between iterations. Its value is checked at the load instead. */
 SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t desc,
                                 uint32_t marker, uint32_t word) {
-  if (!g->head.pc || (marker & CHECKED_KIND) != CHECKED_STORE ||
-      (word & ~ACT_ADDRESS_MASK) != ACT_TARGET_STORE ||
+  if (!g->head.pc || (marker & CHECKED_KIND) != CHECKED_TAIL ||
+      (word & ~ACT_ADDRESS_MASK) != ((marker & CHECKED_READ) ? (ACT_TARGET | 1u) : ACT_TARGET_STORE) ||
       (ptr_uint_t)pc - (ptr_uint_t)g->lookup.pc != key_span(g->lookup.word) ||
       (ptr_uint_t)pc - (ptr_uint_t)g->head.pc + (word >> ACT_BASE) != ACT_TARGET_BIAS ||
       ((desc >> ACT_INDEX) & 15) != (g->lookup.word & 15))
     return false;
   unsigned base = (desc >> ACT_BASE) & 15;
-  unsigned cursor = checked_index(g->head.desc, g->head.word);
+  uint32_t input = checked_input(g->head.desc, marker);
+  unsigned cursor = checked_index(input, g->head.word);
+  if ((marker & CHECKED_READ) && ((marker >> CHECKED_REG) & 15) == cursor)
+    return false;
   unsigned fixed = checked_reload(g->head.word) ? 0 :
-                   (1u << ((g->head.desc >> ACT_BASE) & 15)) |
+                   (1u << ((input >> ACT_BASE) & 15)) |
                    (1u << ((g->lookup.desc >> ACT_BASE) & 15));
   return (marker & (fixed | (1u << cursor))) == (1u << cursor) &&
          base != cursor && base != (g->head.word & 15);
@@ -5311,8 +5359,9 @@ SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t de
   } else {
     if (s->sum.blocks - g->seen > 8 || !checked_tail(g, pc, desc, marker, word))
       return;
-    g->value = sampled_reg(d, (g->head.desc >> ACT_BASE) & 15);
-    g->cursor = sampled_reg(d, checked_index(g->head.desc, g->head.word));
+    uint32_t input = checked_input(g->head.desc, marker);
+    g->value = sampled_reg(d, (input >> ACT_BASE) & 15);
+    g->cursor = sampled_reg(d, checked_index(input, g->head.word));
   }
   g->desc = desc;
   g->pending = marker;
@@ -5325,18 +5374,21 @@ SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t de
 SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc pc, uint32_t desc) {
   activity_state_t *s = &d->activity;
   checked_gather_t *g = &s->checked_gather;
-  uint32_t prev = g->pending, next = fp_boundary(d);
+  uint32_t prev = g->pending, next = raw_auxiliary(d);
   g->pending = 0;
-  if ((prev & CHECKED_KIND) == CHECKED_STORE) {
+  if ((prev & CHECKED_KIND) == CHECKED_TAIL) {
+    uint32_t input = checked_input(desc, prev);
+    unsigned step = checked_reload(next) || ((desc >> ACT_SCALE) & 3) == 2 ? 1 : 4;
     if (matching_site(&g->head, pc, desc, next) &&
-        (checked_reload(next) || g->value == sampled_reg(d, (desc >> ACT_BASE) & 15)) &&
-        sampled_reg(d, checked_index(desc, next)) - g->cursor == 1) {
+        (checked_reload(next) || g->value == sampled_reg(d, (input >> ACT_BASE) & 15)) &&
+        sampled_reg(d, checked_index(input, next)) - g->cursor == step) {
       g->tail = (activity_site_t){last, g->desc, prev};
       g->stepped = s->sum.blocks;
       return;
     }
   } else if ((ptr_uint_t)pc - (ptr_uint_t)last == key_span(prev)) {
     if ((next & CHECKED_KIND) == CHECKED_KEY && checked_reload(prev) == checked_reload(next) &&
+        (checked_reload(next) || ((desc >> ACT_SCALE) & 3) == 2) &&
         checked_index(desc, next) == (prev & 15)) {
       bool reload = checked_reload(prev);
       unsigned base = reload ? (prev >> CHECKED_BASE) & 15 : (g->desc >> ACT_BASE) & 15;
@@ -5362,7 +5414,7 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
         return;
       }
     } else if (matching_site(&g->lookup, last, g->desc, prev) && s->sum.blocks - g->seen <= 8 &&
-               checked_tail(g, pc, desc, next, boundary_entry(d) >> 32)) {
+               checked_tail(g, pc, desc, next, boundary_reads(d))) {
       if (matching_site(&g->tail, pc, desc, next) && s->sum.blocks - g->stepped <= 8) {
         if (checked_reload(prev)) {
           uint64_t table = reloaded_base(d, prev);
@@ -6274,10 +6326,10 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
   }
   uint64_t value = entry_address(d, desc);
   if (s->pending && d->raw_tls_base && entry_desc == desc &&
-      ((input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u) ||
+      (forward_read(input) || (input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u) ||
        (input & ~ACT_ADDRESS_MASK) == ACT_TARGET_STORE)) {
-    uint32_t marker = fp_boundary(d);
-    if ((marker & CHECKED_KIND) == CHECKED_KEY || (marker & CHECKED_KIND) == CHECKED_STORE)
+    uint32_t marker = raw_auxiliary(d);
+    if ((marker & CHECKED_KIND) == CHECKED_KEY || (marker & CHECKED_KIND) == CHECKED_TAIL)
       start_checked_gather(d, pc, desc, marker, input, value);
   }
   if (two_reads) {
@@ -8066,6 +8118,31 @@ static void emit_tls_dead_entry(void *ctx, instrlist_t *bb, instr_t *where, int 
 #undef INSERT
 }
 
+static uint32_t checked_access_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
+                                    uint32_t word, uint32_t prior) {
+  uint32_t share = 0;
+  if (prior) {
+    if ((prior & ~INDEXED_MASK) == INDEXED_UPDATE)
+      share = CHECKED_UPDATE;
+    else if ((prior & FIELD_MASK) == REDUCE_STORE)
+      share = CHECKED_REDUCE | (((prior >> FIELD_DEST) & 15) << CHECKED_REG);
+    else if ((prior & FEEDBACK_KIND) == FEEDBACK_LOAD)
+      share = CHECKED_FEEDBACK;
+    else
+      return prior;
+  }
+  /* Match boundary_reads for the single-load variants. The original
+   * low byte remains available to the link probe. */
+  unsigned role = checked_role(desc, word);
+  if (role == LOCALITY_CHECK_INDEX || (role & ~15u) == LOCALITY_TRANSFER)
+    word = (word & ~255u) | 1;
+  uint32_t marker = checked_gather_flow(ctx, bb, pc, desc, word);
+  if (prior && ((marker & CHECKED_KIND) != CHECKED_TAIL ||
+                checked_companion(marker | share, desc, word) != prior))
+    return prior;
+  return marker | share;
+}
+
 /* SUB consumes a positive immediate, LEA a negative displacement.
  * Cache by instruction and field width instead of encoding every size. */
 static patched_template_t *flat_tls_entries[2][2];
@@ -8192,8 +8269,8 @@ static void insert_flat_live_charge(void *ctx, instrlist_t *bb, instr_t *where, 
           ctx, raw_slot(RAW_TLS_SECOND_INDEX), opnd_create_reg(index)));
     }
   }
-  if (!auxiliary && !element && !save) {
-    auxiliary = checked_gather_flow(ctx, bb, first_pc, desc, loads);
+  if (!element && !save) {
+    auxiliary = checked_access_flow(ctx, bb, first_pc, desc, loads, auxiliary);
     if (checked_reload(auxiliary)) {
       /* Save the address component after the reload and before a
        * destructive load. No other flow owns this slot here. */

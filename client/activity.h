@@ -2602,11 +2602,14 @@ static uint32_t activity_tag_impl(void *ctx, instrlist_t *bb, int count, app_pc 
          ((excess > 127 ? 127 : excess) << ACT_EXCESS) | address;
 }
 
+static unsigned gather_terminal(instr_t *in, unsigned derived, unsigned modified);
+
 /* A bounds check can split a dependent lookup across two reads and
- * a store. Only describe the individual blocks here. Match actual
+ * a final access. Only describe the individual blocks here. Match actual
  * successors and the induction step before charging a sampled load. */
 enum {
-  CHECKED_KEY = 0x7d000000u, CHECKED_STORE = 0x7e000000u, CHECKED_KIND = 0xff000000u,
+  CHECKED_KEY = 0x7d000000u, CHECKED_TAIL = 0x7e000000u, CHECKED_KIND = 0xff000000u,
+  CHECKED_REG = 16, CHECKED_READ = 1u << 20,
   /* Bits 0..9 already name the result and span. A base reloaded
    * from the stack is absent from the entry address descriptor. */
   CHECKED_RELOAD = 1u << 10, CHECKED_BASE = 11, CHECKED_INDEX = 15,
@@ -2618,7 +2621,8 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
   uint32_t kind = word & ~ACT_ADDRESS_MASK;
   bool reload = desc == CHECKED_RELOAD_DESC && (word & ACT_FIRST_STREAM) &&
                 (word & ~ACT_FIRST_STREAM) == 2;
-  if (!reload && kind != (ACT_TARGET | 1u) && kind != ACT_TARGET_STORE)
+  bool forward = kind == (ACT_FORWARD | 1u);
+  if (!reload && !forward && kind != (ACT_TARGET | 1u) && kind != ACT_TARGET_STORE)
     return 0;
   unsigned n = desc & 255;
   instr_t *load = instrlist_first(bb);
@@ -2640,7 +2644,10 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
     address = activity_address(src);
   } else if ((desc & ~(ACT_ADDRESS_MASK | 255u)) != (ACT_TAG | ACT_BRANCH))
     return 0;
-  if (((address >> ACT_SCALE) & 3) != 2)
+  /* A live input cursor can count bytes. The lookup and the last
+   * access must still index words with a scale of four. */
+  unsigned scale = (address >> ACT_SCALE) & 3;
+  if (scale != 2 && (reload || scale != 0))
     return 0;
   unsigned base = (address >> ACT_BASE) & 15, index = (address >> ACT_INDEX) & 15;
   if (base == STREAM_NULL || index == STREAM_NULL || base == index)
@@ -2650,10 +2657,13 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
       !opnd_is_pc(instr_get_target(last)))
     return 0;
   ptr_uint_t target = (ptr_uint_t)opnd_get_pc(instr_get_target(last));
-  if (!reload && target - (ptr_uint_t)pc + ACT_TARGET_BIAS != (word & ACT_ADDRESS_MASK) >> ACT_BASE)
+  /* Comparing the exact load destination may already have encoded
+   * an unsigned forward distance instead of a biased displacement. */
+  unsigned bias = forward ? 0 : ACT_TARGET_BIAS;
+  if (!reload && target - (ptr_uint_t)pc + bias != (word & ACT_ADDRESS_MASK) >> ACT_BASE)
     return 0;
-  if (kind != ACT_TARGET_STORE) {
-    if (n != (reload ? 4u : 3u) || !instr_get_app_pc(last))
+  if (target > (ptr_uint_t)pc) {
+    if (kind == ACT_TARGET_STORE || n != (reload ? 4u : 3u) || !instr_get_app_pc(last))
       return 0;
     instr_t *cmp = instr_get_prev(last);
     if (!load || !cmp || !instr_is_app(load) || !instr_is_app(cmp) || instr_get_next(load) != cmp ||
@@ -2673,7 +2683,8 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
       return 0;
     opnd_t value = instr_get_src(cmp, below ? 1 : 0), limit = instr_get_src(cmp, below ? 0 : 1);
     if (gpr_bit(value) != key || !gpr_bit(limit) || gpr_bit(limit) == key ||
-        opnd_get_size(value) != OPSZ_8 || opnd_get_size(limit) != OPSZ_8)
+        (opnd_get_size(value) != OPSZ_8 && opnd_get_size(value) != OPSZ_4) ||
+        opnd_get_size(limit) != opnd_get_size(value))
       return 0;
     ptr_uint_t span = (ptr_uint_t)instr_get_app_pc(last) - (ptr_uint_t)pc + instr_length(ctx, last);
     if (!span || span > 15 * n || target <= (ptr_uint_t)pc + span)
@@ -2682,15 +2693,21 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
     return CHECKED_KEY | source | ((uint32_t)span << 4) |
            address_reg(reg_resize_to_opsz(opnd_get_reg(dst), OPSZ_8));
   }
-  if (target >= (ptr_uint_t)pc)
+  if (reload || scale != 2 || target == (ptr_uint_t)pc)
     return 0;
-  unsigned changed = 0, stores = 0;
+  unsigned changed = 0, accesses = 0, result = STREAM_NULL;
+  bool read = kind != ACT_TARGET_STORE;
   for (instr_t *in = instrlist_first(bb); in && in != last; in = instr_get_next(in)) {
-    if (!instr_is_app(in) || instr_is_cti(in) || instr_reads_memory(in) ||
-        instr_get_prefix_flag(in, PREFIX_LOCK))
+    if (!instr_is_app(in) || instr_is_cti(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
       return 0;
-    if (instr_writes_memory(in)) {
-      if (++stores != 1 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1)
+    if (instr_reads_memory(in)) {
+      if (!read || ++accesses != 1 || (changed & (1u << index)) ||
+          gather_terminal(in, 1u << index, changed) != (1u << base))
+        return 0;
+      if (instr_get_opcode(in) == OP_mov_ld)
+        result = __builtin_ctz(gpr_bit(instr_get_dst(in, 0)));
+    } else if (instr_writes_memory(in)) {
+      if (read || ++accesses != 1 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1)
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
       if (!address_bits(dst) || opnd_get_disp(dst) || opnd_get_size(dst) != OPSZ_4 ||
@@ -2700,9 +2717,9 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
     for (int i = 0; i < instr_num_dsts(in); ++i)
       changed |= gpr_bit(instr_get_dst(in, i));
   }
-  if (stores != 1 || (changed & ((1u << base) | (1u << STREAM_NULL))))
+  if (accesses != 1 || (changed & ((1u << base) | (1u << STREAM_NULL))))
     return 0;
-  return CHECKED_STORE | changed;
+  return CHECKED_TAIL | (read ? CHECKED_READ | (result << CHECKED_REG) : 0) | changed;
 }
 
 /* An unused kind of the auxiliary register flow word describes a
