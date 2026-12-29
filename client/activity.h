@@ -2612,13 +2612,59 @@ static unsigned gather_terminal(instr_t *in, unsigned derived, unsigned modified
  * a final access. Only describe the individual blocks here. Match actual
  * successors and the induction step before charging a sampled load. */
 enum {
-  CHECKED_KEY = 0x7d000000u, CHECKED_TAIL = 0x7e000000u, CHECKED_KIND = 0xff000000u,
+  CHECKED_KEY = 0x7d000000u, CHECKED_TAIL = 0x7e000000u, CHECKED_REWRITE = 0x7f000000u,
+  CHECKED_KIND = 0xff000000u,
   CHECKED_REG = 16, CHECKED_READ = 1u << 20, CHECKED_SPILL = 1u << 23,
   /* Bits 0..9 already name the result and span. A base reloaded
    * from the stack is absent from the entry address descriptor. */
   CHECKED_RELOAD = 1u << 10, CHECKED_BASE = 11, CHECKED_INDEX = 15,
   CHECKED_RELOAD_DESC = ACT_TAG | ACT_BRANCH | ACT_NO_ADDRESS | (1u << ACT_INDIRECT) | 4
 };
+
+/* A checked remap has only two blocks. The second loads a word
+ * indexed by the key and stores that result into the input before
+ * advancing by four bytes. Encode the two input registers in fixed,
+ * cursor order, independent of the SIB encoding of their sum. */
+static uint32_t checked_rewrite(instr_t *load, instr_t *last, uint32_t address) {
+  int branch = instr_get_opcode(last);
+  if (branch != OP_jne && branch != OP_jne_short)
+    return 0;
+  instr_t *store = instr_get_next(load);
+  instr_t *step = store ? instr_get_next(store) : NULL;
+  instr_t *cmp = step ? instr_get_next(step) : NULL;
+  if (!cmp || instr_get_next(cmp) != last)
+    return 0;
+  for (instr_t *in = load; in; in = instr_get_next(in)) {
+    if (!instr_is_app(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
+      return 0;
+  }
+  if (instr_get_opcode(load) != OP_mov_ld || instr_num_srcs(load) != 1 ||
+      instr_num_dsts(load) != 1 || instr_get_opcode(store) != OP_mov_st ||
+      instr_num_srcs(store) != 1 || instr_num_dsts(store) != 1 ||
+      instr_get_opcode(step) != OP_add || instr_num_srcs(step) != 2 ||
+      instr_num_dsts(step) != 1 || instr_get_opcode(cmp) != OP_cmp || instr_num_srcs(cmp) != 2)
+    return 0;
+  opnd_t from = instr_get_src(load, 0), to = instr_get_dst(store, 0);
+  opnd_t result = instr_get_dst(load, 0), value = instr_get_src(store, 0);
+  unsigned table = address_bits(from), input = address_bits(to), reg = gpr_bit(result);
+  if (!table || activity_address(from) != address || opnd_get_disp(from) ||
+      !input || opnd_get_scale(to) != 1 || opnd_get_disp(to) ||
+      opnd_get_size(from) != OPSZ_4 || opnd_get_size(to) != OPSZ_4 ||
+      !reg || gpr_bit(value) != reg || opnd_get_size(result) != OPSZ_4 ||
+      opnd_get_size(value) != OPSZ_4 || (table & input) || (reg & (input | table)) ||
+      ((reg | input) & (1u << STREAM_NULL)))
+    return 0;
+  opnd_t dst = instr_get_dst(step, 0), amount = instr_get_src(step, 0);
+  opnd_t a = instr_get_src(cmp, 0), b = instr_get_src(cmp, 1);
+  unsigned cursor = gpr_bit(dst), fixed = input & ~cursor;
+  unsigned limit = gpr_bit(a) == cursor ? gpr_bit(b) : gpr_bit(b) == cursor ? gpr_bit(a) : 0;
+  if (!(input & cursor) || !fixed || opnd_get_size(dst) != OPSZ_8 ||
+      !opnd_is_immed_int(amount) || opnd_get_immed_int(amount) != 4 ||
+      !limit || (limit & (input | table | reg | (1u << STREAM_NULL))) ||
+      opnd_get_size(a) != OPSZ_8 || opnd_get_size(b) != OPSZ_8)
+    return 0;
+  return CHECKED_REWRITE | (__builtin_ctz(cursor) << 4) | __builtin_ctz(fixed);
+}
 
 static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint32_t desc,
                                     uint32_t word) {
@@ -2699,6 +2745,11 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
   }
   if (reload || scale != 2 || target == (ptr_uint_t)pc)
     return 0;
+  if (kind == (ACT_TARGET | 1u) && n == 5) {
+    uint32_t rewrite = checked_rewrite(load, last, address);
+    if (rewrite)
+      return rewrite;
+  }
   unsigned changed = 0, accesses = 0, result = STREAM_NULL, spill = 0;
   bool read = kind != ACT_TARGET_STORE;
   for (instr_t *in = instrlist_first(bb); in && in != last; in = instr_get_next(in)) {

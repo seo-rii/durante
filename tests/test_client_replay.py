@@ -10727,6 +10727,125 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
     }
 }
 
+/* An unsigned bounds check separates a read from the lookup that
+ * rewrites that same word. Only the sampled lookup owns the delay. */
+static void check_guarded_rewrite(void *ctx, byte *routine) {
+    byte code[512] = {
+        0x41,0x8b,0x3c,0x00, 0x48,0x39,0xfe, 0x0f,0x86,0xb1,1,0,0, /* edi=[r8+rax]; cmp rsi,rdi; jbe */
+        0x41,0x8b,0x0c,0xb9, 0x41,0x89,0x0c,0x00,                   /* ecx=[r9+4*rdi]; [r8+rax]=ecx */
+        0x48,0x83,0xc0,4, 0x48,0x39,0xc2, 0x75,0xe2                /* rax+=4; cmp rdx,rax; jne */
+    };
+    checked_block_t head = decode_checked_block(ctx, code, code + 13);
+    checked_block_t body = decode_checked_block(ctx, code + 13, code + 30);
+    assert(head.marker == (CHECKED_KEY | (13u << 4) | 7));
+    assert(body.marker == (CHECKED_REWRITE | 8));
+    code[0] = 0x42; /* [rax+r8] instead of [r8+rax] */
+    checked_block_t reverse = decode_checked_block(ctx, code, code + 13);
+    assert(reverse.marker == head.marker && reverse.desc != head.desc);
+    code[0] = 0x41;
+    const byte bad[][2] = {
+        {16,0x79}, /* table scale two */
+        {16,0x81}, /* table indexed by cursor */
+        {16,0xb8}, /* table uses the input base */
+        {18,0x88}, /* store a byte */
+        {19,0x14}, /* store EDX */
+        {20,0x40}, /* scaled cursor */
+        {20,0x08}, /* result register used by the store */
+        {20,0x38}, /* key used by the store */
+        {21,0x40}, /* add EAX */
+        {23,0xc2}, /* advance RDX */
+        {24,8},    /* skip a word */
+        {27,0xf2}, /* compare two unrelated registers */
+        {28,0x74}  /* je */
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        byte *p = code + bad[i][0], saved = *p;
+        *p = bad[i][1];
+        assert(!decode_checked_block(ctx, code + 13, code + 30).marker);
+        *p = saved;
+    }
+    byte other[256] = {
+        0x41,0x8b,0x7c,0x05,0, 0x49,0x39,0xff, 0x0f,0x86,0xa7,0,0,0,
+        0x8b,0x0c,0xba, 0x41,0x89,0x4c,0x05,0, /* ecx=[rdx+4*rdi]; [r13+rax]=ecx */
+        0x48,0x83,0xc0,4, 0x49,0x39,0xc4, 0x75,0xe1
+    };
+    checked_block_t h2 = decode_checked_block(ctx, other, other + 14);
+    checked_block_t b2 = decode_checked_block(ctx, other + 14, other + 31);
+    assert(h2.marker == (CHECKED_KEY | (14u << 4) | 7));
+    assert((b2.marker & CHECKED_KIND) == (body.marker & CHECKED_KIND));
+    assert(b2.marker != body.marker);
+    other[21] = 4; /* offset store */
+    assert(!decode_checked_block(ctx, other + 14, other + 31).marker);
+
+    const reg_t keys[] = {0, 1048576, 1048577, 1048640, 0};
+    activity_counts_t ordinary[sizeof(keys) / sizeof(*keys)] = {0};
+    enum { CONTROL, COMPLETE, REVERSE, NO_HEAD, NO_BODY, FAILED, EXIT, OTHER_INPUT, WRONG_KEY,
+           WRONG_TARGET, WRONG_SPAN, STALE, SKIP, MOVED_INPUT, MOVED_TABLE, SAME_BASE,
+           NEW_INPUT, NEW_TABLE, SAME_WORD, SAME_LINE, RESTART };
+    for (unsigned mode = CONTROL; mode <= RESTART; ++mode) {
+        activity_tables_t tables = {0};
+        thread_data_t d = {.activity.tables = &tables, .instructions = 32, .locality.phase = 1};
+        reg_t slots[RAW_TLS_LIVE_SLOTS];
+        tls_slots_for(slots, &d, -1, routine);
+        reg_t *top = (reg_t *)d.boundary_stack_top;
+        memset(top - 16, 0, 16 * sizeof(*top));
+        top[-7] = 0x10000000;
+        top[-8] = mode == SAME_BASE ? top[-7] : 0x30000000;
+        top[-2] = 32;
+        checked_block_t first = mode == REVERSE ? reverse : head, second = body;
+        bool matched = mode == COMPLETE || mode == REVERSE;
+        if (mode == CONTROL) first.marker = second.marker = 0;
+        if (mode == OTHER_INPUT) first.desc ^= 1u << ACT_BASE;
+        if (mode == WRONG_KEY) first.marker ^= 1;
+        if (mode == WRONG_TARGET) second.word ^= 1u << ACT_BASE;
+        if (mode == WRONG_SPAN) first.marker ^= 1u << 4;
+        for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
+            if (mode == NEW_INPUT) top[-7] += 4096;
+            if (mode == NEW_TABLE) top[-8] += 4096;
+            if (mode == SAME_WORD || mode == SAME_LINE)
+                top[-2] = top[-8] - top[-7] + 4 * keys[i] + (mode == SAME_LINE ? 8 : 0);
+            if (mode != NO_HEAD) {
+                checked_block_t next = second;
+                if (mode == FAILED) next.pc = code + 446;
+                checked_entry(&d, first, true);
+                checked_entry(&d, next, false);
+            }
+            if (mode == NO_BODY) continue;
+            if (mode == STALE) d.activity.sum.blocks += 9;
+            checked_block_t back = first;
+            if (mode == EXIT) back.pc = code + 30;
+            top[-6] = keys[i];
+            checked_entry(&d, second, true);
+            top[-2] += mode == SKIP ? 8 : 4;
+            if (mode == MOVED_INPUT) top[-7] += 4096;
+            if (mode == MOVED_TABLE) top[-8] += 4096;
+            if (mode == RESTART) d.restart_pc = first.pc;
+            checked_entry(&d, back, false);
+            d.restart_pc = NULL;
+            activity_counts_t counts = d.activity.sum;
+            assert(counts.load_delay_x4 == (matched && i ? load_charge(128, 5) : 0));
+            if (mode == CONTROL) ordinary[i] = counts;
+            if (matched) {
+                assert(d.activity.paired.pc == second.pc);
+                assert(d.activity.paired.first == 0x30000000 + 4 * keys[i]);
+                counts.load_delay_x4 = 0;
+                assert(!memcmp(&counts, &ordinary[i], sizeof(counts)));
+            }
+        }
+        if (mode == NO_BODY) assert(!d.activity.sum.load_delay_x4);
+    }
+    /* An unrelated rewrite-shaped block lacks an observed guard.
+     * Leave the current three-block probe alone. */
+    thread_data_t d = {0};
+    checked_gather_t *g = &d.activity.checked_gather;
+    g->head = (activity_site_t){head.pc, head.desc, head.marker};
+    g->lookup = (activity_site_t){h2.pc, h2.desc, h2.marker};
+    d.activity.paired.pc = h2.pc;
+    d.activity.paired.previous = CHECKED_KEY;
+    start_checked_gather(&d, body.pc, body.desc, body.marker, body.word, 0);
+    assert(!g->pending && g->head.pc == head.pc && d.activity.paired.pc == h2.pc);
+}
+
 /* The table load can overwrite its key. Only the input word just
  * consumed by the cursor receives that value. */
 static void check_gather_rewrite(void *ctx) {
@@ -14268,6 +14387,7 @@ static void check_tls_live_entries(void *ctx) {
     check_row_delay();
     check_band_progress();
     check_guarded_gather(ctx, routine);
+    check_guarded_rewrite(ctx, routine);
     check_byte_gather(ctx, routine);
     check_gather_rewrite(ctx);
     check_spilled_gather(ctx, routine);

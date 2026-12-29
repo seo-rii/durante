@@ -5354,12 +5354,38 @@ SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t d
          base != cursor && base != (g->head.word & 15);
 }
 
+SCALAR static inline void forget_checked(activity_state_t *s) {
+  s->checked_gather.head.pc = NULL;
+  if ((s->paired.previous & CHECKED_KIND) == CHECKED_KEY)
+    s->paired.pc = NULL;
+}
+
+SCALAR static inline bool rewrite_bases(thread_data_t *d, const checked_gather_t *g,
+                                        uint32_t desc, uint32_t marker) {
+  return g->input_base == sampled_reg(d, marker & 15) &&
+         g->table_base == sampled_reg(d, (desc >> ACT_BASE) & 15);
+}
+
 SCALAR static void start_checked_gather(thread_data_t *d, app_pc pc, uint32_t desc,
                                          uint32_t marker, uint32_t word, uint64_t value) {
   activity_state_t *s = &d->activity;
   checked_gather_t *g = &s->checked_gather;
   if ((marker & CHECKED_KIND) == CHECKED_KEY) {
     g->value = value;
+  } else if ((marker & CHECKED_KIND) == CHECKED_REWRITE) {
+    if (!g->head.pc || !matching_site(&g->lookup, pc, desc, marker))
+      return;
+    /* Distinct bases can still name the same input word or line.
+     * Do not count the second load as a distant lookup in that case. */
+    uint64_t cursor = sampled_reg(d, (marker >> 4) & 15);
+    if (s->sum.blocks - g->seen > 8 || !rewrite_bases(d, g, desc, marker) ||
+        ((g->input_base + cursor) >> 6) == (value >> 6) ||
+        (ptr_uint_t)pc - (ptr_uint_t)g->head.pc + (word >> ACT_BASE) != ACT_TARGET_BIAS) {
+      forget_checked(s);
+      return;
+    }
+    g->value = value;
+    g->cursor = cursor;
   } else {
     if (s->sum.blocks - g->seen > 8 || !checked_tail(g, pc, desc, marker, word))
       return;
@@ -5380,7 +5406,15 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
   checked_gather_t *g = &s->checked_gather;
   uint32_t prev = g->pending, next = raw_auxiliary(d);
   g->pending = 0;
-  if ((prev & CHECKED_KIND) == CHECKED_TAIL) {
+  if ((prev & CHECKED_KIND) == CHECKED_REWRITE) {
+    if (matching_site(&g->head, pc, desc, next) && rewrite_bases(d, g, g->desc, prev) &&
+        sampled_reg(d, (prev >> 4) & 15) - g->cursor == 4) {
+      s->paired.count = g->desc & 255;
+      s->paired.missing = false;
+      finish_paired_update(d, last, pc, CHECKED_KEY | (g->desc >> ACT_BASE));
+      return;
+    }
+  } else if ((prev & CHECKED_KIND) == CHECKED_TAIL) {
     uint32_t input = checked_input(desc, prev);
     unsigned step = checked_reload(next) || ((desc >> ACT_SCALE) & 3) == 2 ? 1 : 4;
     if (matching_site(&g->head, pc, desc, next) &&
@@ -5391,7 +5425,30 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
       return;
     }
   } else if ((ptr_uint_t)pc - (ptr_uint_t)last == key_span(prev)) {
-    if ((next & CHECKED_KIND) == CHECKED_KEY && checked_reload(prev) == checked_reload(next) &&
+    if ((next & CHECKED_KIND) == CHECKED_REWRITE && !checked_reload(prev)) {
+      /* The observed fallthrough supplies the same key used for the
+       * table load. The store must land on the exact input expression.
+       * The reverse edge is checked on a regular sample of the body. */
+      unsigned cursor = (next >> 4) & 15;
+      uint32_t input = checked_input(g->desc, 1u << cursor);
+      uint64_t base = sampled_reg(d, next & 15);
+      uint64_t table = sampled_reg(d, (desc >> ACT_BASE) & 15);
+      if (((input & ACT_ADDRESS_MASK) >> ACT_BASE) == (next & 255) &&
+          ((desc >> ACT_INDEX) & 15) == (prev & 15) && base != table &&
+          (ptr_uint_t)pc - (ptr_uint_t)last + (boundary_reads(d) >> ACT_BASE) == ACT_TARGET_BIAS) {
+        if (!matching_site(&g->head, last, g->desc, prev) ||
+            !matching_site(&g->lookup, pc, desc, next) || s->sum.blocks - g->seen > 8 ||
+            base != g->input_base || table != g->table_base)
+          forget_checked(s);
+        g->input_base = base;
+        g->table_base = table;
+        g->head = (activity_site_t){last, g->desc, prev};
+        g->lookup = (activity_site_t){pc, desc, next};
+        g->tail.pc = NULL;
+        g->seen = s->sum.blocks;
+        return;
+      }
+    } else if ((next & CHECKED_KIND) == CHECKED_KEY && checked_reload(prev) == checked_reload(next) &&
         (checked_reload(next) || ((desc >> ACT_SCALE) & 3) == 2) &&
         checked_index(desc, next) == (prev & 15)) {
       bool reload = checked_reload(prev);
@@ -5436,9 +5493,7 @@ SCALAR static void finish_checked_gather(thread_data_t *d, app_pc last, app_pc p
       return;
     }
   }
-  g->head.pc = NULL;
-  if ((s->paired.previous & CHECKED_KIND) == CHECKED_KEY)
-    s->paired.pc = NULL;
+  forget_checked(s);
 }
 
 SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, bool due,
@@ -6333,7 +6388,8 @@ SCALAR static void observe_activity(thread_data_t *d, uint32_t desc, app_pc pc, 
       (forward_read(input) || (input & ~ACT_ADDRESS_MASK) == (ACT_TARGET | 1u) ||
        (input & ~ACT_ADDRESS_MASK) == ACT_TARGET_STORE)) {
     uint32_t marker = raw_auxiliary(d);
-    if ((marker & CHECKED_KIND) == CHECKED_KEY || (marker & CHECKED_KIND) == CHECKED_TAIL)
+    if ((marker & CHECKED_KIND) == CHECKED_KEY || (marker & CHECKED_KIND) == CHECKED_TAIL ||
+        (marker & CHECKED_KIND) == CHECKED_REWRITE)
       start_checked_gather(d, pc, desc, marker, input, value);
   }
   if (two_reads) {

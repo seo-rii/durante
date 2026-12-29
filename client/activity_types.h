@@ -89,7 +89,7 @@ typedef struct {
   uint32_t desc, word;
 } activity_site_t;
 
-/* Resolve three short branches using existing pairs of observations.
+/* Resolve two or three short branches using existing pairs of observations.
  * The saved address belongs to the entry, before its index is reused. */
 typedef struct {
   activity_site_t head, lookup, tail;
