@@ -100,6 +100,15 @@ def grouped_cost(rounds, clients, cpus):
     return reports
 
 
+def grouped_report(rounds, study, keys, clients, cpus):
+    """Report the two schedules validated together by checked_groups."""
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False,
+                model_sha256=model.FROZEN_SHA256, clients=clients, cpus=cpus, cases=128,
+                registrations={key: study.PANELS[key].registration for key in keys},
+                metered_launches=2048, native_controls=4096, deadlines_ms=[1 << bit for bit in range(12)],
+                bootstrap=dict(draws=DRAWS, seed=SEED), comparisons=grouped_cost(rounds, clients, cpus))
+
+
 def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus, cohort="updates"):
     """Validate two independent CPU pairs for every candidate before pooling them."""
     require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")

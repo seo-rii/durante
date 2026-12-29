@@ -1,8 +1,7 @@
 """Measure one integer opcode table on four problems with matched native controls."""
 import json
 
-from . import (default_model as model, trial_counters, trial_entry_cost as cost,
-               trial_stride_pairs as study)
+from . import trial_counters, trial_entry_cost as cost, trial_stride_pairs as study
 from collect import require
 
 
@@ -21,12 +20,7 @@ def checked(data):
 
 def score():
     rounds = checked(trial_counters.pinned(ARCHIVE, PIN))
-    reports = cost.grouped_cost(rounds, CLIENTS, CPUS)
-    return dict(authority="diagnostic_only", trusted_verdict_eligible=False,
-                model_sha256=model.FROZEN_SHA256, clients=CLIENTS, cpus=CPUS, cases=128,
-                registrations={k: study.PANELS[k].registration for k in GROUPS},
-                metered_launches=2048, native_controls=4096, deadlines_ms=[1 << bit for bit in range(12)],
-                bootstrap=dict(draws=cost.DRAWS, seed=cost.SEED), comparisons=reports)
+    return cost.grouped_report(rounds, study, GROUPS, CLIENTS, CPUS)
 
 
 if __name__ == "__main__":

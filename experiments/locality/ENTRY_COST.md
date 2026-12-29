@@ -1,6 +1,6 @@
 # Do cheaper block entries reduce metering CPU time?
 
-**None of the eight changes qualified for a larger run.** Skipping
+**None of the nine changes qualified for a larger run.** Skipping
 work at publication reduced total CPU time by 6.11% in the second
 round, but increased it by 1.31% in the first. The pooled saving
 was 1.99%, with a 95% interval extending to a 5.50% increase.
@@ -263,6 +263,40 @@ between repeats of the same client. Every disagreement was in the
 price and flow group. The table failed the speed and decision checks.
 Keep the original classification code.
 
+## Shorter TLS stores at the sampling boundary
+
+The [TLS offset patch](probe/tls-offset.patch) targets the
+[byte cursor client](https://github.com/seo-rii/durante/commit/3c1b2cc7e7e308826e755510063aa62270a11571).
+The live entry already saves RCX before the slow path. Load a common
+segment offset into ECX and address the six 32-bit arguments relative
+to RCX. Keep the original addressing for negative offsets and spans
+crossing the signed displacement limit. The [encoding test](probe/tls-offset.c)
+checked the register, segment, address and immediate of each store.
+The argument sequence including the additional move shrank from 72
+to 52 bytes. Both fallback cases stayed at 72 bytes.
+
+Run both rounds on CPUs 1 and 3 with the same 128 inputs as the
+opcode comparison. The [recording](tls-offset-cost.json.gz) includes
+2,048 metered runs and 4,096 native controls.
+
+| Round | CPU seconds, regular → compact | CPU 1 | CPU 3 | Total | Median | Wins / 128 | Paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 53.726 → 53.090 | −0.84% | −1.54% | −1.18% | −0.69% | 75 | −2.06% to −0.36% |
+| Second | 57.072 → 56.672 | −0.67% | −0.73% | −0.70% | −0.38% | 72 | −1.78% to +0.37% |
+| Both | 110.798 → 109.762 | −0.75% | −1.12% | −0.93% | −0.93% | 81 | −1.66% to −0.25% |
+
+On the 50 cases averaging at most 4 ms natively, the pooled saving
+was 0.53% (−1.41% to +0.37% change in CPU time). The other 78
+cases used 1.07% less. The second round's overall interval includes
+a slowdown, and CPU 1 missed the 1% threshold in both rounds.
+
+There were four changed decisions in 1,024 comparisons between clients
+and four in 1,024 between repeats. All were at 4 ms on
+`pricebook/rust-prepriced/131072/global`. Estimates ranged from
+3.986695 to 4.018152 ms. The same client can cross this limit
+on a repeat, so these differences cannot establish an effect of
+the new addressing mode on accuracy. Keep the existing entry.
+
 ## Reproduction
 
 The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
@@ -280,16 +314,19 @@ python3 -B -m experiments.locality.trial_entry_cost --no-plt updates --breakdown
 python3 -B -m experiments.locality.trial_entry_cost --no-plt reuse --breakdown
 python3 -B -m unittest experiments.locality.test_trial_opcode_cost
 python3 -B -m experiments.locality.trial_opcode_cost
+python3 -B -m unittest experiments.locality.test_trial_tls_cost
+python3 -B -m experiments.locality.trial_tls_cost
 bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
 bash experiments/locality/probe/check-entry-stream.sh "$SDK"
 bash experiments/locality/probe/check-translation-writes.sh "$SDK"
+bash experiments/locality/probe/check-tls-offset.sh "$SDK"
 ```
 
 The optional `--breakdown` flag gives user and system microseconds
 for each client, CPU and round. Set `SDK` to the DynamoRIO 11.3.0
-directory for the last three commands. Use a writable temporary
+directory for the last four commands. Use a writable temporary
 directory on disk. The checkout needs the lookup, indexed and
-guarded commits in its Git object store. For the compiler comparison,
+guarded and byte cursor commits in its Git object store. For the compiler comparison,
 use the linked dependent access revision with the same Release
 build as before, adding `-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -fno-plt"`
 in a separate build directory for the second library.

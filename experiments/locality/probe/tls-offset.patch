@@ -1,0 +1,55 @@
+diff --git a/client/durante.c b/client/durante.c
+--- a/client/durante.c
++++ b/client/durante.c
+@@ -7892,8 +7892,28 @@
+ #define INSERT(i) \
+   (where ? instrlist_meta_preinsert(bb, where, (i)) : instrlist_meta_append(bb, (i)))
+   opnd_t rcx = opnd_create_reg(DR_REG_RCX);
+-  opnd_t arg = raw_slot(RAW_TLS_BOUNDARY_COUNT);
+-  opnd_set_size(&arg, OPSZ_4);
++  /* Both entries have spilled RCX. Use a shared segment offset for the
++   * six stores shown by effective address in the entry diagrams. The
++   * offset is fixed across templates and needs no per-block patch. */
++  _Static_assert(RAW_TLS_BOUNDARY_COUNT < RAW_TLS_BOUNDARY_PC &&
++                     RAW_TLS_BOUNDARY_PC < RAW_TLS_FLOW &&
++                     (RAW_TLS_FLOW - RAW_TLS_BOUNDARY_COUNT) * sizeof(void *) + 4 <= INT8_MAX,
++                 "TLS argument offsets must fit in disp8");
++  int count_disp = opnd_get_disp(raw_slot(RAW_TLS_BOUNDARY_COUNT));
++  int flow_disp = opnd_get_disp(raw_slot(RAW_TLS_FLOW));
++  int pc_disp = opnd_get_disp(raw_slot(RAW_TLS_BOUNDARY_PC));
++  reg_id_t base = DR_REG_NULL;
++  /* MOV to ECX zero-extends. Keep the original disp32 addressing for
++   * negative offsets or a span crossing the signed displacement limit. */
++  if (count_disp >= 0 && flow_disp >= count_disp && flow_disp <= INT32_MAX - 4) {
++    INSERT(INSTR_CREATE_mov_imm(ctx, opnd_create_reg(DR_REG_ECX), OPND_CREATE_INT32(count_disp)));
++    base = DR_REG_RCX;
++    flow_disp -= count_disp;
++    pc_disp -= count_disp;
++    count_disp = 0;
++  }
++  opnd_t arg = opnd_create_far_base_disp(raw_tls_register, base, DR_REG_NULL, 0,
++                                         count_disp, OPSZ_4);
+   instr_t *message = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32(tag));
+   INSERT(message);
+   if (imm)
+@@ -7903,8 +7923,7 @@
+   INSERT(read_count);
+   if (imm)
+     *imm++ = read_count;
+-  arg = raw_slot(RAW_TLS_FLOW);
+-  opnd_set_size(&arg, OPSZ_4);
++  opnd_set_disp(&arg, flow_disp);
+   instr_t *registers = INSTR_CREATE_mov_st(ctx, arg, OPND_CREATE_INT32((int)flow));
+   INSERT(registers);
+   if (imm)
+@@ -7915,9 +7934,7 @@
+   if (imm)
+     *imm++ = fp;
+   for (int i = 0; i < ENTRY_IMMEDIATES; ++i) {
+-    arg = raw_slot(RAW_TLS_BOUNDARY_PC);
+-    opnd_set_disp(&arg, opnd_get_disp(arg) + 4 * i);
+-    opnd_set_size(&arg, OPSZ_4);
++    opnd_set_disp(&arg, pc_disp + 4 * i);
+     instr_t *half = INSTR_CREATE_mov_st(
+         ctx, arg, OPND_CREATE_INT32((int)(uint32_t)((ptr_uint_t)first_pc >> (32 * i))));
+     INSERT(half);
