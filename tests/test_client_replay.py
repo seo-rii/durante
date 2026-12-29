@@ -10727,6 +10727,63 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
     }
 }
 
+/* The table load can overwrite its key. Only the input word just
+ * consumed by the cursor receives that value. */
+static void check_gather_rewrite(void *ctx) {
+    const byte pattern[] = {
+        0x8b,0x0a, 0x48,0x83,0xc2,4, /* ecx=[rdx]; rdx+=4 */
+        0x8b,0x0c,0x88,              /* ecx=[rax+4*rcx] */
+        0x89,0x4a,0xfc,              /* [rdx-4]=ecx */
+        0x48,0x39,0xd6, 0x75,0xef    /* cmp rsi,rdx; jne */
+    };
+    enum { FORWARD, REVERSE, ADVANCE_LAST, OTHER_RESULT, BAD_DISP, OTHER_BASE,
+           NARROW_STEP, OLD_KEY, BYTE_STORE, SCALE, PARTIAL, MORE_STORES, MORE_READS };
+    for (unsigned mode = FORWARD; mode <= MORE_READS; ++mode) {
+        byte code[32];
+        memcpy(code, pattern, sizeof(pattern));
+        unsigned length = sizeof(pattern);
+        if (mode == REVERSE) {
+            code[4] = 0xea; code[11] = 4; /* sub rdx,4; [rdx+4] */
+        } else if (mode == ADVANCE_LAST) {
+            memcpy(code + 2, pattern + 6, 6);
+            code[7] = 0;
+            memcpy(code + 8, pattern + 2, 4);
+        } else if (mode == OTHER_RESULT || mode == OLD_KEY) {
+            code[7] = 0x34; /* load into ESI */
+            if (mode == OTHER_RESULT) code[10] = 0x72; /* store ESI */
+        } else if (mode == BAD_DISP) code[11] = 0xf8;
+        else if (mode == OTHER_BASE) code[10] = 0x4f; /* [rdi-4] */
+        else if (mode == NARROW_STEP) code[2] = 0x40; /* add edx,4 */
+        else if (mode == BYTE_STORE) code[9] = 0x88;
+        else if (mode == SCALE) code[8] = 0x48;
+        else if (mode >= PARTIAL) {
+            unsigned offset = mode == MORE_STORES ? 12 : 9;
+            memmove(code + offset + 2, code + offset, length - offset);
+            code[offset] = mode == PARTIAL ? 0xfe : mode == MORE_STORES ? 0x89 : 0x8b;
+            code[offset + 1] = mode == PARTIAL ? 0xc1 : 0x0a; /* inc cl or an extra [rdx] */
+            length += 2;
+            code[length - 1] = (byte)-length;
+        }
+        unsigned n;
+        instrlist_t *bb = decode_row_block(ctx, code, code + length, &n);
+        uint32_t word, desc = activity_tag(ctx, bb, n, code, true, &word);
+        instr_t *lookup = instr_get_next(instrlist_first(bb)), *save = NULL;
+        if (mode != ADVANCE_LAST) lookup = instr_get_next(lookup);
+        uint32_t flow = gather_flow(bb, code, desc, word, &save);
+        if (mode <= OTHER_RESULT) {
+            opnd_t table = instr_get_src(lookup, 0);
+            assert(flow == (GATHER_LOOP | (activity_address(table) >> ACT_BASE)) && save == lookup);
+            insert_flat_live_charge(ctx, bb, instrlist_first(bb), n, code, entry_flags_dead(bb));
+            instr_t *capture = instr_get_prev(lookup);
+            assert(!instr_is_app(capture) && instr_get_opcode(capture) == OP_mov_st &&
+                   is_raw_slot(instr_get_dst(capture, 0), RAW_TLS_SECOND_INDEX) &&
+                   is_reg(instr_get_src(capture, 0), DR_REG_RCX));
+        } else
+            assert(!flow && !save);
+        instrlist_clear_and_destroy(ctx, bb);
+    }
+}
+
 /* A final lookup supplies a comparison. Its scalar accumulator is
  * written to a fixed stack slot before the back edge. */
 static void check_spilled_gather(void *ctx, byte *routine) {
@@ -14212,6 +14269,7 @@ static void check_tls_live_entries(void *ctx) {
     check_band_progress();
     check_guarded_gather(ctx, routine);
     check_byte_gather(ctx, routine);
+    check_gather_rewrite(ctx);
     check_spilled_gather(ctx, routine);
     check_reloaded_gather(ctx, routine);
     check_feedback_shapes(ctx);

@@ -3067,6 +3067,24 @@ static unsigned gather_terminal(instr_t *in, unsigned derived, unsigned modified
   return base & modified ? 0 : base;
 }
 
+/* The table may replace each input key with its value. Recover the
+ * pointer displacement from the first load to this store, including
+ * an increment scheduled between them. The successor still has to
+ * advance one word. */
+static bool gather_rewrite(instrlist_t *bb, instr_t *first, instr_t *table, instr_t *store,
+                           unsigned derived) {
+  opnd_t input = instr_get_src(first, 0), lookup = instr_get_src(table, 0);
+  opnd_t dst = instr_get_dst(store, 0);
+  if (opnd_get_index(input) != DR_REG_NULL || opnd_get_base(input) != opnd_get_base(dst) ||
+      opnd_get_size(lookup) != OPSZ_4 || opnd_get_scale(lookup) != 4 ||
+      opnd_get_size(dst) != OPSZ_4 || instr_num_srcs(store) != 1)
+    return false;
+  opnd_t value = instr_get_src(store, 0);
+  int64_t step;
+  return (gpr_bit(value) & derived) && opnd_get_size(value) == OPSZ_4 &&
+         loop_step(bb, store, first, opnd_get_base(input), &step) && step + opnd_get_disp(dst) == 0;
+}
+
 /* A sequential stream of indices can hide a second address whose
  * value determines another access. Require a stable table base
  * through the back edge and an exact, unmodified index at the load. */
@@ -3079,10 +3097,10 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
   if (!branch || !instr_is_app(branch) || !instr_is_cbr(branch) || instr_num_dsts(branch) ||
       !opnd_is_pc(instr_get_target(branch)) || opnd_get_pc(instr_get_target(branch)) != pc)
     return 0;
-  instr_t *load = NULL;
+  instr_t *first = NULL, *load = NULL;
   unsigned reads = 0, writes = 0, modified = 0, key = 0, base = 0, derived = 0;
   unsigned stream_base = 0, terminal = 0;
-  bool dependent = false;
+  bool dependent = false, rewrite = false;
   uint32_t address = 0;
   const unsigned stack = activity_reg_bit(DR_REG_RSP);
   for (instr_t *in = instrlist_first(bb); in && in != branch; in = instr_get_next(in)) {
@@ -3127,6 +3145,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
             return 0;
           stream_base = activity_reg_bit(reg);
         }
+        first = in;
         key = changed;
         modified |= changed;
         continue;
@@ -3143,13 +3162,18 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
         result = changed;
       }
     } else if (instr_writes_memory(in)) {
-      if (terminal || !load || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
+      if (terminal || !load || rewrite || op != OP_mov_st || instr_num_dsts(in) != 1 || ++writes > 2)
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
       unsigned bits = address_bits(dst);
-      if (!bits || bits & stack || opnd_get_index(dst) == DR_REG_NULL)
+      if (!bits || bits & stack)
         return 0;
-      dependent |= !!(activity_reg_bit(opnd_get_index(dst)) & derived);
+      if (opnd_get_index(dst) == DR_REG_NULL) {
+        if (reads != 2 || writes != 1 || !gather_rewrite(bb, first, load, in, derived))
+          return 0;
+        rewrite = true;
+      } else
+        dependent |= !!(activity_reg_bit(opnd_get_index(dst)) & derived);
     } else if ((op == OP_mov_ld || op == OP_mov_st) && instr_num_srcs(in) == 1 &&
                instr_num_dsts(in) == 1 && (gpr_bit(instr_get_src(in, 0)) & derived) &&
                changed && !durante_partial_gpr(opnd_get_reg(instr_get_dst(in, 0))))
@@ -3158,7 +3182,7 @@ static uint32_t gather_flow(instrlist_t *bb, app_pc pc, uint32_t desc, uint32_t 
     derived = (derived & ~changed) | result;
     modified |= changed;
   }
-  if (!dependent || reads != (word & 255))
+  if ((!dependent && !rewrite) || reads != (word & 255))
     return 0;
   *save = load;
   return GATHER_LOOP | address;
