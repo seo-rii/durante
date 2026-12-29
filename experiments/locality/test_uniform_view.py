@@ -53,6 +53,24 @@ class Percentage(TestCase):
             with self.assertRaises(Invalid):
                 view.population([row])
 
+    def test_select_a_complete_shared_pair_before_opening_either_population(self):
+        from . import trial_stride_history as history, trial_stride_pairs as current
+
+        with patch.object(view.trial_update_history, "collect") as collect:
+            with self.assertRaises(Invalid):
+                view.payload(stride=1)
+            with patch.object(history, "CLIENTS", view.previous.CLIENTS), self.assertRaises(Invalid):
+                view.payload(stride=True)
+            with patch.dict(current.PANELS, clear=True), self.assertRaises(Invalid):
+                view.payload(stride=True)
+            collect.assert_not_called()
+        for selection in (False, True):
+            with patch.object(view, "payload", return_value={"stride": selection}) as load:
+                page = view.html(stride=selection)
+                load.assert_called_once_with(stride=selection)
+                self.assertIn("바이트 커서 추적", page)
+                self.assertIn("설치판 직접 실행", page)
+
     def test_embedded_names_cannot_close_the_json_element(self):
         source = dict(name="</script><script>alert(1)</script>")
         with patch.object(view, "payload", return_value=source):

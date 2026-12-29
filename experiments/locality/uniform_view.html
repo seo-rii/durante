@@ -90,7 +90,7 @@ code{font: .78rem ui-monospace,monospace;overflow-wrap:anywhere}
 <p>두 서버의 문제에 같은 배율을 적용해 보세요. 예측을 늘리면 놓치는 시간 초과가 줄지만, 제때 끝난 제출을 탈락시킬 수도 있습니다.</p>
 <section class="controls" aria-label="공통 설정">
   <div><label for="clock">비교할 시계</label>
-  <select id="clock"><option value="plus">공통 실험판</option><option value="base">설치판 직접 실행</option><option value="installed">설치판 워커</option></select></div>
+  <select id="clock"><option value="plus"></option><option value="base"></option><option value="installed">설치판 워커</option></select></div>
   <div class="scale">
     <div class="row"><label for="percent">모든 문제의 예측 시간에 적용</label><output id="scale" for="percent">1.00배</output></div>
     <input type="range" id="percent" min="50" max="300" value="100" step="1">
@@ -123,6 +123,10 @@ code{font: .78rem ui-monospace,monospace;overflow-wrap:anywhere}
 "use strict";
 const data=JSON.parse(document.getElementById("payload").textContent);
 const clock=document.getElementById("clock"), slider=document.getElementById("percent");
+const labels=data.comparison==="stride"
+  ? {base:"마지막 접근 추적",plus:"바이트 커서 추적"}
+  : {base:"설치판 직접 실행",plus:"공통 실험판"};
+for(const [key,label] of Object.entries(labels)) clock.querySelector(`option[value="${key}"]`).textContent=label;
 const count=n=>n.toLocaleString("ko-KR");
 const ratio=n=>n.toFixed(2)+"배";
 const pct=n=>ratio(n/100);
@@ -220,7 +224,7 @@ function panel(parent,group,title,detail,arm){
   line(floors,"순서를 보존하는 환산식",count(b.monotone_errors)+"건");
   const cost=element(box,"div",undefined,"cost");
   element(cost,"h3","직접 계측 비용 / 네이티브 CPU");
-  element(cost,"small","설치판 직접 실행 → 공통 실험판");
+  element(cost,"small",labels.base+" → "+labels.plus);
   for(const [name,label] of [["all","대조 실행 있음"],["short","네이티브 4ms 이하"]]){
     const row=group.costs[name];
     line(cost,label+" · "+count(row.cases)+"개",ratio(row.base)+" → "+ratio(row.plus));
@@ -281,8 +285,8 @@ document.getElementById("reset").addEventListener("click",()=>{
   clock.value="plus";
   rebuild();
 });
-for(const [label,value] of [["설치판",data.clients.installed],["설치판 직접",data.clients.base],
-  ["공통 실험판",data.clients.plus],["모델",data.model_sha256],["기존 서버",data.history.server],
+for(const [label,value] of [["설치판",data.clients.installed],[labels.base,data.clients.base],
+  [labels.plus,data.clients.plus],["모델",data.model_sha256],["기존 서버",data.history.server],
   ["비교 서버",data.ready.server]]){
   const id=element(document.getElementById("identities"),"div",undefined,"id");
   element(id,"span",label);

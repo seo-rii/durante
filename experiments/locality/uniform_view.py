@@ -1,4 +1,5 @@
 """Render two offline worker comparisons under one shared percentage of a frozen clock."""
+import argparse
 from bisect import bisect_right
 from collections import defaultdict
 from fractions import Fraction
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from . import (default_model as model, trial_client_comparison as comparison, trial_compute_repeat,
                trial_deadline_conflicts as conflicts, trial_judge_grid, trial_native_cost,
-               trial_ready, trial_terminal_results, trial_uniform_pairs as source,
+               trial_ready, trial_terminal_results, trial_uniform_pairs as previous,
                trial_update_history, trial_v15r1 as worker)
 from .device_votes import AC, TLE
 from collect import require
@@ -138,49 +139,67 @@ def costs(report):
     return dict(all=ratios(report["overall"]), short=ratios(report["by_native_mean"]["up_to_4_ms"]))
 
 
-def payload():
+def payload(*, stride=False):
+    require(type(stride) is bool, "invalid common clock selection")
+    if stride:
+        from . import trial_stride_history as source, trial_stride_pairs as recent, trial_stride_results as results
+        ready_keys = tuple(recent.PANELS)
+        ready_problems = 14
+    else:
+        source = recent = previous
+        results = trial_terminal_results
+        ready_keys = previous.READY
+        ready_problems = 12
     plan = source.registrations()
+    require(source.CLIENTS == recent.CLIENTS == plan["clients"] and plan["cpus"] == (4, 6)
+            and tuple(k for k in source.PANELS if k not in ready_keys) == previous.HISTORY
+            and len(ready_keys) * 2 == ready_problems, "different common clock schedules")
     _, history, direct = trial_update_history.collect(
         model.read_model(), source=source, schedules=trial_judge_grid.EXTENDED)
-    require(direct.keys() == set(source.HISTORY) and all(item["clients"] == source.CLIENTS
+    require(direct.keys() == set(previous.HISTORY) and all(item["clients"] == source.CLIENTS
             and item["cpus"] == plan["cpus"] for item in direct.values()), "different historical clients")
     original = conflicts.initial(set(history["targets"]), dict(history, changed={}))
-    meta, panels = trial_terminal_results.recordings(source)
+    meta, panels = results.recordings(recent)
     require(meta["clients"] == dict(installed=model.R1_CLIENT, **plan["clients"])
             and worker.SERVER != meta["server"] == trial_ready.SERVER
             and meta["direct_cpus"] == plan["cpus"], "different common clients")
-    recent = []
+    ready_rows = []
     for data, again in panels.values():
-        results = trial_compute_repeat.evaluate(data["readings"], (data["votes"], data["native"]), again)
-        recent.extend(dict(program=r["program"], limit_ms=r["ms"], native=r["pooled"], peaks=r["peaks_ns"])
-                      for r in results["rows"])
-    earlier, later = population(original), population(recent)
-    shared = {arm: common_rate(original, recent, arm) for arm in comparison.CLIENTS}
-    monotone = {arm: common_monotone(original, recent, arm) for arm in comparison.CLIENTS}
-    strict = {arm: common_monotone(original, recent, arm, unanimous=True) for arm in comparison.CLIENTS}
+        grid = trial_compute_repeat.evaluate(data["readings"], (data["votes"], data["native"]), again)
+        ready_rows.extend(dict(program=r["program"], limit_ms=r["ms"], native=r["pooled"], peaks=r["peaks_ns"])
+                          for r in grid["rows"])
+    earlier, later = population(original), population(ready_rows)
+    shared = {arm: common_rate(original, ready_rows, arm) for arm in comparison.CLIENTS}
+    monotone = {arm: common_monotone(original, ready_rows, arm) for arm in comparison.CLIENTS}
+    strict = {arm: common_monotone(original, ready_rows, arm, unanimous=True) for arm in comparison.CLIENTS}
     for arm, pair in shared.items():
         require(pair["history_min"] == earlier["bounds"][arm]["rate_errors"]
                 and pair["ready_min"] == later["bounds"][arm]["rate_errors"], "different common rate bounds")
         require(monotone[arm]["history_min"] == earlier["bounds"][arm]["monotone_errors"]
                 and monotone[arm]["ready_min"] == later["bounds"][arm]["monotone_errors"],
                 "different common monotone bounds")
-    require((len(original), len(recent)) == (2400, 576)
-            and (len(earlier["problems"]), len(later["problems"])) == (75, 12)
+    require((len(original), len(ready_rows)) == (2400, ready_problems * 4 * 12)
+            and (len(earlier["problems"]), len(later["problems"])) == (75, ready_problems)
             and earlier["problems"].keys().isdisjoint(later["problems"]), "different comparison coverage")
     history_cost = trial_native_cost.score(source)
-    recent_cost = trial_native_cost.compare(source, {key: source.PANELS[key] for key in source.READY})
+    recent_cost = trial_native_cost.compare(recent, {key: recent.PANELS[key] for key in ready_keys})
+    require(not recent_cost["without_controls"] and recent_cost["overall"]["cases"] == ready_problems * 32,
+            "different recent native controls")
     return dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=meta["clients"], shared=shared,
+                comparison="stride" if stride else "uniform",
                 model_sha256=model.FROZEN_SHA256, monotone=monotone, strict=strict,
                 history=dict(**earlier, costs=costs(history_cost), server=worker.SERVER),
                 ready=dict(**later, costs=costs(recent_cost), server=meta["server"]))
 
 
-def html():
+def html(*, stride=False):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     require(template.count("__PAYLOAD__") == 1, "unexpected common clock template")
-    data = json.dumps(payload(), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    data = json.dumps(payload(stride=stride), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     return template.replace("__PAYLOAD__", data.replace("<", r"\u003c"))
 
 
 if __name__ == "__main__":
-    print(html())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stride", action="store_true", help="compare the two cursor clients on 75 and 14 problems")
+    print(html(stride=parser.parse_args().stride))
