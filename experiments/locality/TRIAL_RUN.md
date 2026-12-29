@@ -388,6 +388,12 @@ only. The tables give no estimate of a runtime patch speedup.
 
 ### Reducing startup work
 
+For repeated local commands, [prepare a checked Python cache](CACHE_COST.md#prepare-a-local-copy)
+once. In a matched run with the checked remapping client this saved
+26.0% of total command CPU for one input and 3.4% for eight. The
+eight-input commands took 1.9% longer in total elapsed time. The
+experiment measures launcher costs separately from guest CPU time.
+
 The single-input command now loads the archive reader and the live
 clock test programs only when used. Its four-field case record is a
 named tuple. This avoids loading the Python dataclass and inspection
