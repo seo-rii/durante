@@ -9,11 +9,16 @@ from collect import require
 WINDOWS = (*previous.WINDOWS, (trial_depot_windows, trial_depot_recordings.read))
 
 
-def recordings(source=clients):
+def recordings(source=clients, *, new_only=False):
     require(source.CLIENTS == clients.CLIENTS and tuple(source.PANELS) == tuple(clients.REGISTRATIONS)
             and source.PANELS == clients.PANELS, "different stride comparison schedules")
-    meta, panels = ready.collect(source, clients.REGISTRATIONS, WINDOWS)
-    require((meta["problems"], meta["cases"], meta["unique_streams"]) == (14, 448, 71_680),
+    require(type(new_only) is bool, "invalid transfer selection")
+    if new_only:
+        meta, panels = ready.collect(source, {clients.NEW: clients.fresh}, WINDOWS[-1:])
+    else:
+        meta, panels = ready.collect(source, clients.REGISTRATIONS, WINDOWS)
+    expected = (2, 64, 10_240) if new_only else (14, 448, 71_680)
+    require((meta["problems"], meta["cases"], meta["unique_streams"]) == expected,
             "different stride comparison coverage")
     return meta, panels
 

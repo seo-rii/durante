@@ -87,6 +87,19 @@ class StrideComparison(TestCase):
                 with self.assertRaisesRegex(Invalid, "coverage"):
                     results.recordings()
 
+    def test_new_only_loads_both_native_grids_for_the_held_out_pair(self):
+        meta = dict(problems=2, cases=64, unique_streams=10_240)
+        with patch.object(results.ready, "collect", return_value=(meta, {})) as collect:
+            with self.assertRaises(Invalid):
+                results.recordings(new_only=1)
+            self.assertEqual(results.recordings(new_only=True), (meta, {}))
+            collect.assert_called_once_with(study, {study.NEW: study.fresh}, results.WINDOWS[-1:])
+            with self.assertRaisesRegex(Invalid, "coverage"):
+                results.recordings()
+            collect.return_value = (dict(meta, unique_streams=10_239), {})
+            with self.assertRaisesRegex(Invalid, "coverage"):
+                results.recordings(new_only=True)
+
     def test_pooled_results_use_all_eight_votes_per_input_and_four_aligned_runs(self):
         meta, panels = results.recordings()
         report = terminal.evaluate(study, meta, panels, plan=study)
