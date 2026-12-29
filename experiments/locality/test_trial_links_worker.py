@@ -50,12 +50,34 @@ class LinksWorker(TestCase):
                          {"batchjoin": 2, "bucketpairs": 4})
 
     def test_each_new_pair_rejects_the_previous_native_repeat(self):
-        from . import trial_ids_steps, trial_join_pairs, trial_owner_span, trial_price_flow
+        from . import trial_depot_zone, trial_ids_steps, trial_join_pairs, trial_owner_span, trial_price_flow
 
         for fresh, prior in ((trial_ids_steps, trial_owner_span), (trial_join_pairs, trial_ids_steps),
-                             (trial_price_flow, trial_join_pairs)):
+                             (trial_price_flow, trial_join_pairs), (trial_depot_zone, trial_price_flow)):
             with self.subTest(group=fresh.GROUPS[1]):
                 self.check_repeat(fresh, prior)
+
+    def test_depot_windows_exclude_the_control_and_bind_both_rounds_and_cpus(self):
+        from . import revision, trial_depot_recordings as records, trial_depot_windows, trial_ready_window_results as grid
+
+        _, specs = trial_depot_windows.registered()
+        seen = set()
+        for phase in ("original", "repeat"):
+            reference, sources = grid.capture(phase, specs, seen, reader=records.read)
+            self.assertEqual(sources, {"wait_rusage": 1920})
+            votes, native = reference
+            self.assertEqual((len(votes), len(native)), (320, 64))
+            limited, times = grid.select(reference, native.keys(), grid.LIMITS)
+            self.assertEqual(len(limited), 256)
+            self.assertEqual(times, native)
+            self.assertNotIn(grid.CONTROL, {ms for _, ms in limited})
+            with self.assertRaises(Invalid):
+                grid.capture(phase, specs, seen.copy(), reader=records.read)
+        self.assertEqual(len(seen), 3840)
+        with patch.object(revision, "read", return_value=records.read("original", 0)):
+            for phase, cpu in (("original", 2), ("repeat", 0), ("original", False), ("original", 0.0), ("extra", 0)):
+                with self.subTest(phase=phase, cpu=cpu), self.assertRaises(Invalid):
+                    records.read(phase, cpu)
 
     def check_repeat(self, fresh, prior):
         first = worker.read(fresh.GROUPS[0], 0)

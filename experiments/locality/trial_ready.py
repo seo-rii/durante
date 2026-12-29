@@ -25,6 +25,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "depot-zone-native": {
+        0: "66812d583e614a5a46e17ff741ca7ba3664fa66e65719d52221b498c816ceec2",
+        2: "78bcc71f3270a91da808173a6aeccea32840921fca0178adad23ffba2c9f39da",
+    },
+    "depot-zone": {
+        0: "413855ed3012443a490f1a76e9c0e6382ec33b5ecdeee0e19c7acfc3d54653a7",
+        2: "39e5bf8630787746b697c5c7d569b8197834b278704ae7ca1d23135efc70fac5",
+    },
     "price-flow-native": {
         0: "c975d23c11e95788fc5592d6612089825e664de2a6b93c246498180df2965390",
         2: "025dd2cc17c7ae9c2668671c9f2a5163c0916e629180622941a6bad1e0e7a32d",

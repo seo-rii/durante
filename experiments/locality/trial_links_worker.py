@@ -3,7 +3,7 @@ import argparse
 from collections import Counter
 import json
 
-from . import (default_model as model, trial_candidate, trial_compute_repeat as repeat, trial_counters,
+from . import (default_model as model, trial_candidate, trial_compute_repeat as repeat, trial_counters, trial_depot_zone,
                trial_ids_steps, trial_join_pairs, trial_judge_grid as grid, trial_links_grid as study, trial_owner_span,
                trial_price_flow, trial_ready as worker, trial_routing_sum, trial_window_results as windows,
                worker_clock)
@@ -11,6 +11,10 @@ from collect import require
 
 
 REPEATS = {
+    trial_depot_zone: {
+        0: "b65f253e6d61f7fb413efb9bd7bff221df8c3b442b059ae5a39b9577ecce0963",
+        2: "3b80b129e61282aca1c93583a676cb7c489fdfa9ca3fff352edeb403ac85300b",
+    },
     trial_price_flow: {
         0: "d72bcbb32f3394214ee229cf654955614fb3e88fb2c9a622effdfd47a74ebf70",
         2: "9fb51362c77dd3c10fa1c345f9938ff8881064aee657206471bf3b3da6aa87ba",
@@ -97,6 +101,8 @@ def main():
                           help="use batch joins and request pairs")
     schedule.add_argument("--price-flow", dest="registration", action="store_const", const=trial_price_flow,
                           help="use retail charges and shipment balances")
+    schedule.add_argument("--depot-zone", dest="registration", action="store_const", const=trial_depot_zone,
+                          help="use depot loads and zone crossings")
     args = parser.parse_args()
     registration = args.registration or study
     if args.reports:
