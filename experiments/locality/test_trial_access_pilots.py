@@ -61,10 +61,30 @@ class AccessPilots(TestCase):
                 self.assertEqual(changes["submissions"]["regressed"], [])
                 self.assertEqual(changes["input_limits"]["regressed"], [])
 
+    def test_one_check_recovers_seven_limits_on_two_rust_builds_in_both_rounds(self):
+        rounds = self.check_both_rounds("guard", (1, 3), study.REMAP, study.GUARD)
+        price, ids = "pricebook/rust-prepriced", "recentids/rust-mapped"
+        late = {price: price + "/2097152/global", ids: ids + "/2097152/uniform"}
+        expected = {"original": [(price, 32), (ids, 32)],
+                    "windows": [(price, 24), (price, 28), (ids, 20), (ids, 24), (ids, 28)]}
+        for run in rounds:
+            for grid, fixes in expected.items():
+                changes = run["grids"][grid]["changes"]["base"]
+                for rows in (changes["submissions"]["corrected"], changes["corrected_timeouts"]):
+                    self.assertEqual([(r["case"], r["ms"]) for r in rows], fixes)
+                for row in changes["corrected_timeouts"]:
+                    self.assertIn(late[row["case"]], row["matching_inputs"])
+                self.assertEqual(len(changes["input_limits"]["corrected"]), 4 if grid == "original" else 8)
+                self.assertEqual(changes["submissions"]["regressed"], [])
+                self.assertEqual(changes["input_limits"]["regressed"], [])
+
     def test_cannot_switch_pilots_or_mix_orders(self):
         data = revision.read(study.model.HERE / "spill-pilot.json.gz")
         with patch.object(revision, "read", return_value=data), self.assertRaises(Invalid):
             study.score("remap")
+        data = revision.read(study.model.HERE / "remap-pilot.json.gz")
+        with patch.object(revision, "read", return_value=data), self.assertRaises(Invalid):
+            study.score("guard")
         with self.assertRaises(Invalid):
             study.score("other")
         for cpus in ((4, 6), (1, 3)):
