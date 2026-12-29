@@ -226,15 +226,17 @@ const data = JSON.parse($("payload").textContent);
 const arms = ["installed","base","plus"];
 const compute = data.fresh==="compute";
 const reuse = data.fresh==="reuse";
-const separate = ["tested","gather","indexed","checked","reload","ready","baseline","terminal","uniform"].includes(data.comparison);
+const separate = ["tested","gather","indexed","checked","reload","ready","baseline","terminal","uniform","stride"].includes(data.comparison);
 const phases = reuse || separate;
 const mode = separate?data.comparison:reuse?"saved":compute?"compute":"integer";
 const methods = {installed:"설치판",motion:"주소 이동",integer:"산술 확장",compute:"읽기 수 분리",
                  saved:"주소 보존",tested:"두 읽기와 0 검사",gather:"간접 조회 후 저장",indexed:"인덱스로 키 읽기",
                  checked:"범위 검사 추적",reload:"배열 주소 복원",ready:"전체 실험판",
-                 direct:"설치판 직접",baseline:"인덱스 실험판",terminal:"마지막 접근 추적",uniform:"공통 실험판"};
+                 direct:"설치판 직접",baseline:"인덱스 실험판",terminal:"마지막 접근 추적",uniform:"공통 실험판",
+                 stride:"바이트 커서 추적"};
 const base = {integer:"motion",compute:"integer",saved:"compute",tested:"saved",gather:"tested",indexed:"gather",
-              checked:"indexed",reload:"checked",ready:"direct",baseline:"direct",terminal:"reload",uniform:"direct"}[mode];
+              checked:"indexed",reload:"checked",ready:"direct",baseline:"direct",terminal:"reload",uniform:"direct",
+              stride:"terminal"}[mode];
 const keys = ["installed",base,mode];
 const titles = {installed:methods.installed,base:methods[base],plus:methods[mode],native:"네이티브"};
 $("baseTitle").textContent=$("baseline").options[0].textContent=titles.base;
@@ -258,12 +260,13 @@ $("versionsNote").textContent={
   ready:"10개 문제에서 같은 설치판과 전체 실험판을 직접 실행했습니다. 전체 실험판은 범위 검사와 배열 주소 복원까지 포함합니다. 이 중 일부 문제를 실험판 개발에 사용했습니다.",
   terminal:"두 번째 조회가 마지막 읽기나 카운터 갱신 위치를 정할 때도 대기 비용을 계산합니다. 두 실험판은 이 규칙에서만 차이가 납니다.",
   uniform:"두 서버의 모든 문제에 같은 실험판을 썼습니다. 이 버전은 배열 주소 복원과 마지막 읽기·갱신 추적을 포함합니다. 시간 환산식은 모든 문제에서 같습니다.",
+  stride:"바이트 커서 추적은 배열 인덱스를 1씩 늘리거나 입력 주소를 4바이트씩 옮기는 두 경우 모두에서 마지막 읽기와 갱신을 추적합니다. 마지막에 읽은 값이 커서를 덮어쓰면 추적에서 제외합니다.",
   baseline:"설치판 직접과 인덱스 실험판은 같은 경로로 실행했습니다. 인덱스 실험판에는 고정 베이스 주소와 인덱스로 키를 읽는 경우까지 추적하도록 확장한 규칙이 모두 들어 있습니다."
 }[mode];
 const cohort = reuse?"overall":data.fresh;
 const timingLimit = p => data.control_ms ?? p.limits.at(-1);
 const independent = (mode==="tested" && cohort==="links-grid") || (mode==="gather" && cohort==="routing-sum")
-  || (["indexed","checked","reload","terminal"].includes(mode) && data.independent);
+  || (["indexed","checked","reload","terminal","stride"].includes(mode) && data.independent);
 const repeatedPair = mode==="uniform" && cohort.startsWith("price-flow");
 const studyRole = independent?"independent":repeatedPair?"repeat":"development";
 const defaultPhase=separate && reuse?"original":"pooled";
@@ -289,7 +292,8 @@ if(separate){
     : "";
   $("recordingNote").textContent=launchNote+deadlineNote+scopeNote+" 다른 서버에서 측정한 결과는 합산하지 않았습니다.";
   if(repeatedPair) $("recordingNote").textContent+=" 마지막 접근 추적 실험과 같은 입력과 워커 기록을 쓰고 직접 실행만 반복했습니다.";
-  if(cohort.startsWith("all-ready")) $("recordingNote").textContent+=" 기존 10문제와 새 2문제를 포함합니다.";
+  if(cohort.startsWith("all-ready")) $("recordingNote").textContent+=" 기존 "+(problems.length-2)+"문제와 새 2문제를 포함합니다.";
+  if(mode==="stride" && !reuse) $("recordingNote").textContent+=" 새 두 문제는 배송 중량이 가장 큰 물류 거점을 찾는 depotload와 방문 경로에서 구역이 바뀐 횟수를 세는 zonecut입니다.";
   if(data.programs.some(p=>p.inputs.some(s=>s.native.includes(null) || s.repeat?.native.includes(null)))){
     $("recordingNote").textContent+=" CSV의 네이티브 실행 시간은 슬래시(/)로 구분하며 측정이 중단된 자리만 비워 둡니다.";
   }

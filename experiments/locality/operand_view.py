@@ -13,8 +13,9 @@ LIMITS = worker.OPERAND_SET.deadlines
 CLIENTS = dict(installed=model.R1_CLIENT, **trial_operands.CLIENTS)
 CENSORED_GROUPS = ("owner-span", "owner-span-windows", "ids-steps", "ids-steps-windows",
                    "join-pairs", "join-pairs-windows", "ready", "ready-windows", "all-ready", "all-ready-windows",
-                   "price-flow", "price-flow-windows")
+                   "price-flow", "price-flow-windows", "depot-zone", "depot-zone-windows")
 ACCESS_GRIDS = ("original", "windows", "price-flow", "price-flow-windows")
+STRIDE_GRIDS = ("original", "windows", "depot-zone", "depot-zone-windows")
 
 
 def programs(group, names, data, *, limits=LIMITS, repeat=None, censored=False):
@@ -124,26 +125,38 @@ def compute_payload(*, saved=False, source=None):
 
 def comparison_payload(comparison, cohort):
     """Display one worker build and one direct client pair per page."""
-    if comparison == "baseline" or (comparison == "uniform" and cohort == "history"):
+    if comparison == "baseline" or (comparison in ("uniform", "stride") and cohort == "history"):
+        base = model.R1_CLIENT
         if comparison == "baseline":
             from . import trial_indexed_baseline as source
             require(cohort == "overall", "unregistered baseline comparison")
             cpus = candidate.WORKER_CPUS
+        elif comparison == "stride":
+            from . import trial_stride_history as source, trial_stride_pairs, trial_terminal_pairs
+            require(source.CLIENTS == trial_stride_pairs.CLIENTS, "different stride clients")
+            base = trial_terminal_pairs.CLIENTS["plus"]
+            cpus = (4, 6)
         else:
             from . import trial_uniform_pairs as source
             cpus = (4, 6)
-        require(source.CLIENTS["base"] == model.R1_CLIENT
-                and {p.cpus for p in source.PANELS.values()} == {cpus}, "different installed baseline")
+        require(source.CLIENTS["base"] == base and {p.cpus for p in source.PANELS.values()} == {cpus},
+                "different stride baseline" if comparison == "stride" else "different installed baseline")
         result = compute_payload(saved=True, source=source)
         result.update(comparison=comparison, server=worker.SERVER, direct_cpus=list(cpus))
         return result
 
-    if comparison in ("ready", "terminal", "uniform"):
+    if comparison in ("ready", "terminal", "uniform", "stride"):
         if comparison == "ready":
             from . import trial_ready_results
             require(cohort in ("original", "windows"), "unregistered target-ready grid")
             meta, panels = trial_ready_results.recordings()
             group = "ready"
+        elif comparison == "stride":
+            from . import trial_stride_results
+            require(cohort in STRIDE_GRIDS, "unregistered byte cursor grid")
+            new = cohort.startswith("depot-zone")
+            meta, panels = trial_stride_results.recordings(new_only=new)
+            group = "depot-zone" if new else "all-ready"
         else:
             from . import trial_terminal_results as study, trial_uniform_pairs
             require(cohort in ACCESS_GRIDS, "unregistered dependent access grid")
@@ -153,7 +166,7 @@ def comparison_payload(comparison, cohort):
             group = "price-flow" if new else "all-ready"
         grid = "windows" if cohort.endswith("windows") else "original"
         data, second = panels[grid]
-        independent = group == "price-flow" and comparison == "terminal"
+        independent = (comparison, group) in (("terminal", "price-flow"), ("stride", "depot-zone"))
         if grid == "windows":
             group += "-windows"
         limits = meta["deadlines_ms"][grid]
@@ -224,11 +237,11 @@ def comparison_payload(comparison, cohort):
 
 
 def html(*, compute=False, saved=False, tested=None, gather=None, indexed=None, checked=None, reload=None,
-         ready=None, indexed_baseline=False, terminal=None, uniform=None):
+         ready=None, indexed_baseline=False, terminal=None, uniform=None, stride=None):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     require(template.count("__PAYLOAD__") == 1, "unexpected operand template")
     choices = (("tested", tested), ("gather", gather), ("indexed", indexed), ("checked", checked),
-               ("reload", reload), ("ready", ready), ("terminal", terminal), ("uniform", uniform))
+               ("reload", reload), ("ready", ready), ("terminal", terminal), ("uniform", uniform), ("stride", stride))
     pairs = [(name, key) for name, key in choices if key is not None]
     require(type(indexed_baseline) is bool, "expected a baseline flag")
     if indexed_baseline:
@@ -267,6 +280,8 @@ def main(argv=None):
                       help="compare the final read and update rule on all twelve problems or the two new ones")
     mode.add_argument("--uniform", choices=("history", *ACCESS_GRIDS),
                       help="compare a single installed and experimental pair on either worker population")
+    mode.add_argument("--stride", choices=("history", *STRIDE_GRIDS),
+                      help="compare byte and element cursors on the original worker, fourteen problems or the new two")
     mode.add_argument("--indexed-baseline", action="store_true",
                       help="compare the directly launched installed and indexed clients on 75 earlier problems")
     print(html(**vars(parser.parse_args(argv))))

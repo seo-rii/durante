@@ -75,7 +75,7 @@ class OperandView(TestCase):
         repeat = self.data["votes"], controls
         for group in ("owner-span", "owner-span-windows", "ids-steps", "ids-steps-windows",
                       "join-pairs", "join-pairs-windows", "ready", "ready-windows", "all-ready",
-                      "all-ready-windows", "price-flow", "price-flow-windows"):
+                      "all-ready-windows", "price-flow", "price-flow-windows", "depot-zone", "depot-zone-windows"):
             with self.subTest(group=group):
                 args = group, set(self.names), self.data
                 expected, = view.programs(*args, repeat=repeat)
@@ -413,28 +413,63 @@ class SeparateRecordings(TestCase):
         self.assertIsNone(original["control_ms"])
         self.check_windows(original, panel)
 
+    def check_access_grids(self, original, middle, source, group, count, new_problems, *, independent):
+        from . import trial_ready
+        self.assertEqual(original["fresh"], group)
+        self.assertIsNone(original["control_ms"])
+        self.assertEqual(middle["control_ms"], 256)
+        for data in (original, middle):
+            self.assertEqual(data["server"], trial_ready.SERVER)
+            self.assertEqual(data["clients"], dict(installed=model.R1_CLIENT, **source.CLIENTS))
+            self.assertEqual(data["direct_cpus"], [4, 6])
+            self.assertIs(data["independent"], independent)
+            self.assertFalse(data["trusted_verdict_eligible"])
+            self.assertEqual(len(data["programs"]), 4 * count)
+            self.assertEqual(sum(len(p["inputs"]) for p in data["programs"]), 32 * count)
+            problems = {p["problem"] for p in data["programs"]}
+            self.assertEqual(len(problems), count)
+            self.assertTrue(new_problems <= problems)
+            streams = sum(sum(v.values()) for v in data["sources"].values())
+            self.assertEqual(streams, count * (1920 if data["control_ms"] else 3200))
+        self.check_windows(original, middle)
+
     def test_final_rule_and_uniform_comparison_keep_the_same_worker_on_each_grid(self):
-        from . import trial_ready, trial_terminal_pairs, trial_uniform_pairs
+        from . import trial_terminal_pairs, trial_uniform_pairs
         for mode, source in (("terminal", trial_terminal_pairs), ("uniform", trial_uniform_pairs)):
             for group, count in (("all-ready", 12), ("price-flow", 2)):
                 original = view.comparison_payload(mode, "original" if count == 12 else "price-flow")
                 middle = view.comparison_payload(mode, "windows" if count == 12 else "price-flow-windows")
-                self.assertEqual(original["fresh"], group)
-                self.assertEqual(middle["control_ms"], 256)
-                for data in (original, middle):
-                    self.assertEqual(data["server"], trial_ready.SERVER)
-                    self.assertEqual(data["clients"], dict(installed=model.R1_CLIENT, **source.CLIENTS))
-                    self.assertEqual(data["direct_cpus"], [4, 6])
-                    self.assertIs(data["independent"], count == 2 and mode == "terminal")
-                    self.assertFalse(data["trusted_verdict_eligible"])
-                    self.assertEqual(len(data["programs"]), 4 * count)
-                    self.assertEqual(sum(len(p["inputs"]) for p in data["programs"]), 32 * count)
-                    problems = {p["problem"] for p in data["programs"]}
-                    self.assertEqual(len(problems), count)
-                    self.assertTrue({"pricebook", "parcelnet"} <= problems)
-                    streams = sum(sum(v.values()) for v in data["sources"].values())
-                    self.assertEqual(streams, count * (1920 if data["control_ms"] else 3200))
-                self.check_windows(original, middle)
+                self.check_access_grids(original, middle, source, group, count, {"pricebook", "parcelnet"},
+                                        independent=count == 2 and mode == "terminal")
+
+    def test_stride_only_marks_depot_and_zone_as_independent(self):
+        from . import trial_stride_pairs, trial_stride_results
+        for new, count in ((False, 14), (True, 2)):
+            recordings = trial_stride_results.recordings(new_only=new)
+            with patch.object(trial_stride_results, "recordings", return_value=recordings) as load:
+                original = view.comparison_payload("stride", "depot-zone" if new else "original")
+                load.assert_called_once_with(new_only=new)
+                load.reset_mock()
+                middle = view.comparison_payload("stride", "depot-zone-windows" if new else "windows")
+                load.assert_called_once_with(new_only=new)
+            self.check_access_grids(original, middle, trial_stride_pairs, "depot-zone" if new else "all-ready",
+                                    count, {"depotload", "zonecut"}, independent=new)
+
+    def test_stride_history_selects_the_same_clients_on_the_original_worker(self):
+        from . import trial_stride_history, trial_stride_pairs, trial_terminal_pairs
+        self.assertEqual(trial_stride_history.CLIENTS, trial_stride_pairs.CLIENTS)
+        self.assertEqual(trial_stride_history.CLIENTS["base"], trial_terminal_pairs.CLIENTS["plus"])
+        with patch.object(view, "compute_payload", return_value=dict(fresh="reuse")) as load, \
+             redirect_stdout(StringIO()) as output:
+            view.main(["--stride", "history"])
+        load.assert_called_once_with(saved=True, source=trial_stride_history)
+        page = output.getvalue()
+        payload = json.loads(page.split('id="payload">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(payload, dict(fresh="reuse", comparison="stride", server=worker.SERVER, direct_cpus=[4, 6]))
+        for label in ("마지막 접근 추적", "바이트 커서 추적"):
+            self.assertIn(label, page)
+        with patch.dict(trial_stride_history.CLIENTS, base=model.R1_CLIENT), self.assertRaises(Invalid):
+            view.comparison_payload("stride", "history")
 
     def test_uniform_history_uses_its_own_server_and_recordings(self):
         from . import trial_uniform_pairs
@@ -503,6 +538,8 @@ class SeparateRecordings(TestCase):
                      dict(ready="join-pairs"), dict(ready="original", indexed_baseline=True),
                      dict(terminal="history"), dict(terminal="price-flow", ready="windows"),
                      dict(uniform="earlier"), dict(uniform="history", indexed_baseline=True),
-                     dict(uniform="windows", terminal="price-flow")):
+                     dict(uniform="windows", terminal="price-flow"), dict(stride="price-flow"),
+                     dict(stride="history", uniform="history"), dict(stride="depot-zone", saved=True),
+                     dict(stride="depot-zone-windows-windows"), dict(terminal="depot-zone")):
             with self.subTest(args=args), self.assertRaises(Invalid):
                 view.html(**args)
