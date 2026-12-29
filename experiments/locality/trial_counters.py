@@ -35,6 +35,7 @@ ROW_STUDIES = {
     "row-terminal": "trial_terminal_pairs",
     "row-uniform": "trial_uniform_pairs",
     "row-stride": "trial_stride_pairs",
+    "row-stride-history": "trial_stride_history",
 }
 SINGLE_PANELS = {
     "row-xor-count": ("count", "trial_xor_count"),

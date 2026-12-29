@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from . import (trial_checked_pairs, trial_compute_pairs, trial_counters as counters, trial_gather_pairs,
                trial_indexed_baseline, trial_indexed_pairs, trial_operands, trial_ready_clients, trial_reload_pairs,
-               trial_saved_update, trial_stride_pairs, trial_terminal_pairs, trial_tested_pairs, trial_tested_reads,
-               trial_uniform_pairs, trial_update_pairs as updates)
+               trial_saved_update, trial_stride_history, trial_stride_pairs, trial_terminal_pairs, trial_tested_pairs,
+               trial_tested_reads, trial_uniform_pairs, trial_update_pairs as updates)
 from collect import Invalid
 
 
@@ -186,6 +186,10 @@ class Counters(TestCase):
     def test_checked_cursors_include_both_new_problems(self):
         groups = (*trial_terminal_pairs.PANELS, "depot-zone")
         self.check_metered_passes("row-stride", trial_stride_pairs, groups, 3_584, cpus=("4", "6"))
+
+    def test_checked_cursors_in_the_original_schedules_include_unmatched_inputs(self):
+        self.check_metered_passes("row-stride-history", trial_stride_history, trial_saved_update.PANELS,
+                                  19_040, cpus=("4", "6"))
 
     def test_same_client_across_both_workers_includes_unmatched_inputs(self):
         groups = (*trial_saved_update.PANELS, *trial_terminal_pairs.PANELS)
