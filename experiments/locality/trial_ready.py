@@ -26,6 +26,14 @@ SCHEDULES = {
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
+    "badge-aisle-native": {
+        0: "33e5970ba3e580452d55103c53d2bb676844de5f3056dc11ff0e187ffa9d5341",
+        2: "0712b2806d6d491946177732a4d953af7db8038488a2e510ce4729f5772c343d",
+    },
+    "badge-aisle": {
+        0: "bc5d0ae6ae85ae47f776fce103a984669a7bce1306b2a715f3c3c2d200081a3c",
+        2: "d07ddd7887c6064397f8fd821120ef49b85e71ec7afb679e97ebe381840f2365",
+    },
     "depot-zone-native": {
         0: "66812d583e614a5a46e17ff741ca7ba3664fa66e65719d52221b498c816ceec2",
         2: "78bcc71f3270a91da808173a6aeccea32840921fca0178adad23ffba2c9f39da",

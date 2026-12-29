@@ -50,17 +50,27 @@ class LinksWorker(TestCase):
                          {"batchjoin": 2, "bucketpairs": 4})
 
     def test_each_new_pair_rejects_the_previous_native_repeat(self):
-        from . import trial_depot_zone, trial_ids_steps, trial_join_pairs, trial_owner_span, trial_price_flow
+        from . import (trial_badge_aisle, trial_depot_zone, trial_ids_steps, trial_join_pairs, trial_owner_span,
+                       trial_price_flow)
 
         for fresh, prior in ((trial_ids_steps, trial_owner_span), (trial_join_pairs, trial_ids_steps),
-                             (trial_price_flow, trial_join_pairs), (trial_depot_zone, trial_price_flow)):
+                             (trial_price_flow, trial_join_pairs), (trial_depot_zone, trial_price_flow),
+                             (trial_badge_aisle, trial_depot_zone)):
             with self.subTest(group=fresh.GROUPS[1]):
                 self.check_repeat(fresh, prior)
 
-    def test_depot_windows_exclude_the_control_and_bind_both_rounds_and_cpus(self):
-        from . import revision, trial_depot_recordings as records, trial_depot_windows, trial_ready_window_results as grid
+    def test_windows_exclude_the_control_and_bind_both_rounds_and_cpus(self):
+        from . import trial_badge_recordings, trial_badge_windows, trial_depot_recordings, trial_depot_windows
 
-        _, specs = trial_depot_windows.registered()
+        for plan, records in ((trial_depot_windows, trial_depot_recordings),
+                              (trial_badge_windows, trial_badge_recordings)):
+            with self.subTest(plan=plan.__name__):
+                self.check_windows(plan, records)
+
+    def check_windows(self, plan, records):
+        from . import revision, trial_ready_window_results as grid
+
+        _, specs = plan.registered()
         seen = set()
         for phase in ("original", "repeat"):
             reference, sources = grid.capture(phase, specs, seen, reader=records.read)
