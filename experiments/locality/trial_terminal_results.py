@@ -53,8 +53,9 @@ def differences(left, right):
     return changes
 
 
-def evaluate(source, meta, panels):
-    names = {key: {spec["name"] for spec in source.cases(key)} for key in clients.PANELS}
+def evaluate(source, meta, panels, *, plan=clients):
+    """Keep the development schedules separate from the predeclared transfer group."""
+    names = {key: {spec["name"] for spec in source.cases(key)} for key in plan.PANELS}
     full = panels["original"][0]["native"]
     require(set().union(*names.values()) == full.keys() and sum(map(len, names.values())) == len(full),
             "different dependent access inputs")
@@ -64,14 +65,15 @@ def evaluate(source, meta, panels):
         subset = select(panels, selection)
         costs = trial_native_cost.compare(source, {k: source.PANELS[k] for k in keys})
         require(not costs["without_controls"] and costs["overall"]["cases"] == len(selection)
+                and costs["schedules"].keys() == set(keys)
                 and all(row["cases"] == 64 for row in costs["schedules"].values()),
                 "different dependent access controls")
         readings = subset["original"][0]["readings"]
         return dict(cases=len(selection), problems=2 * len(keys), schedules=tuple(keys),
                     differences=differences(readings["base"], readings["plus"]), **ready.report(subset, costs))
 
-    return dict(**meta, overall=report(clients.PANELS), previous=report(clients.DEVELOPMENT),
-                new=report((clients.NEW,)))
+    return dict(**meta, overall=report(plan.PANELS), previous=report(plan.DEVELOPMENT),
+                new=report((plan.NEW,)))
 
 
 def score():
