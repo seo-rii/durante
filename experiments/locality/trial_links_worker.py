@@ -6,12 +6,16 @@ import json
 from . import (default_model as model, trial_badge_aisle, trial_candidate, trial_compute_repeat as repeat,
                trial_counters, trial_depot_zone,
                trial_ids_steps, trial_join_pairs, trial_judge_grid as grid, trial_links_grid as study, trial_owner_span,
-               trial_price_flow, trial_ready as worker, trial_routing_sum, trial_window_results as windows,
-               worker_clock)
+               trial_price_flow, trial_ready as worker, trial_routing_sum, trial_stamp_queue,
+               trial_window_results as windows, worker_clock)
 from collect import require
 
 
 REPEATS = {
+    trial_stamp_queue: {
+        0: "c5286f1dde57625de22235e4be4a4a635936da4110bb62b1bafaacdc5f1c2e0a",
+        2: "7447b95ae48ab7bdf51aa14d8329fcd2f3f5861dfc7ac1df23f873d72258ee74",
+    },
     trial_badge_aisle: {
         0: "24c66a7a5775a56f656df5c525c80ad3199e4899121d872ade601793ef57f32a",
         2: "609a3d044a29cb28a61cc8f4260214d116ada0c388d573277f46e606f6e14959",
@@ -110,6 +114,8 @@ def main():
                           help="use depot loads and zone crossings")
     schedule.add_argument("--badge-aisle", dest="registration", action="store_const", const=trial_badge_aisle,
                           help="use badge expiry checks and aisle runs")
+    schedule.add_argument("--stamp-queue", dest="registration", action="store_const", const=trial_stamp_queue,
+                          help="use table checksums and queue peaks")
     args = parser.parse_args()
     registration = args.registration or study
     if args.reports:
