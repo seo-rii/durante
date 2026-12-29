@@ -1,10 +1,11 @@
 """Time a single executable with source imports and checked-hash Python bytecode."""
 from dataclasses import replace
+import json
 import os
 from pathlib import Path
 import sys
 
-from . import (benchmark, default_model as model, revision, trial_elf_cost as elf, trial_entry as entry,
+from . import (benchmark, default_model as model, revision, trial_counters, trial_elf_cost as elf, trial_entry as entry,
                trial_guard_pairs as study, trial_run as cli)
 from collect import require
 
@@ -12,6 +13,10 @@ from collect import require
 GROUP = "price-flow"
 ARMS = ("source", "cached")
 PYTHON = "3.11.2"
+PINS = {
+    1: "e1c29606602e63b9859afb9612f13cc9495e0b81601960069c365f7c39dc22ee",
+    3: "1485d0f777e180418c57660f160ea0e1fd901e2a94ba0267bf274f333b21d0c2",
+}
 TREES = {
     "source": "402658f74c64348994563191596bcb6c972aacb0812a7203ee9cf822f786f57d",
     "cached": "73c497907c8a44c65574a62cab017765b4f9076edcffc6190b67dcd7241f93a1",
@@ -101,3 +106,21 @@ def checked(data, cpu, seen):
                                   candidate=cli.BACKPORT_GUARD)
         rows.append(dict(case=item["name"], arm=arm, **metrics))
     return rows
+
+
+def score():
+    require(tuple(PINS) == elf.CPUS, "incomplete bytecode pins")
+    reports, hosts, seen = {}, set(), set()
+    for cpu in elf.CPUS:
+        data = trial_counters.pinned(f"import-cost-cpu{cpu}.json.gz", PINS[cpu])
+        rows = checked(data, cpu, seen)
+        hosts.add((data["meta"]["machine"], data["meta"]["kernel"]))
+        reports[cpu] = {label: elf.comparison([r for r in rows if len(r["projections"]) == n], arms=ARMS)
+                        for label, n in (("one_input", 1), ("eight_inputs", 8))}
+    require(len(hosts) == 1 and len(seen) == 576, "different bytecode host or launch count")
+    return dict(authority="diagnostic_only", trusted_verdict_eligible=False, client=cli.BACKPORT_GUARD,
+                model_sha256=model.FROZEN_SHA256, cpus=elf.CPUS, limit_ms=elf.LIMIT, python=PYTHON, reports=reports)
+
+
+if __name__ == "__main__":
+    print(json.dumps(score(), indent=2, allow_nan=False))
