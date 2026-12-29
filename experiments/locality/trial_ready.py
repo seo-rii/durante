@@ -3,7 +3,7 @@ import argparse
 from collections import Counter
 import json
 
-from . import (default_model as model, revision, trial_candidate as candidate,
+from . import (default_model as model, revision, trial_badge_aisle, trial_candidate as candidate,
                trial_deadline_conflicts as conflicts, trial_depot_zone, trial_entry, trial_judge_grid as grid,
                trial_ids_steps, trial_installed, trial_join_pairs, trial_limits, trial_links_grid, trial_owner_span,
                trial_package as package, trial_price_flow, trial_routing_sum, trial_submissions,
@@ -22,6 +22,7 @@ SCHEDULES = {
     trial_join_pairs.GROUPS: trial_join_pairs.BATCH,
     trial_price_flow.GROUPS: trial_price_flow.BATCH,
     trial_depot_zone.GROUPS: trial_depot_zone.BATCH,
+    trial_badge_aisle.GROUPS: trial_badge_aisle.BATCH,
 }
 GROUPS = {group: pair for pair in SCHEDULES for group in pair}
 PINS = {
