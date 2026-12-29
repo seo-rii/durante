@@ -1,8 +1,9 @@
 # One local measurement with Durante
 
 Run a trusted Linux x86-64 program **once per input** under the
-[remapping client](https://github.com/seo-rii/durante/commit/5de75dd9757ae05eb82e3d1fd92dd665303de57c).
-The command also recognizes the [byte cursor](trial_stride_pairs.py),
+[checked remapping client](https://github.com/seo-rii/durante/commit/07d0878761139af4e671a8e4ef72dbfbcd71a5fb).
+The command also recognizes the [remapping](trial_remap_pairs.py) and
+[byte cursor](trial_stride_pairs.py) clients,
 [Dispatch](DISPATCH.md) and the earlier
 [Short](SHORT.md), [Indexed](INDEXED.md) and [Writeback](WRITEBACK.md)
 builds for comparisons.
@@ -59,6 +60,14 @@ uses the same engine and conversion. Its bare Release library has SHA-256
 It also handles a fixed stack spill after a checked access and a table
 lookup that replaces the current input word. Use that one library for
 all [comparison inputs](trial_remap_pairs.py).
+
+The [checked remapping client](https://github.com/seo-rii/durante/commit/07d0878761139af4e671a8e4ef72dbfbcd71a5fb)
+has bare Release SHA-256
+`c1bb67b2040332278e592d20bb5b7dc4304f26e4f428f7e448235d87002e3039`.
+It recognizes an additional loop in which an unsigned bounds check
+separates the input load from the table lookup and store. Both observed
+branches, a four-byte advance and distinct input and table lines are
+required. It uses the same v15r1 core, manifest, prices and conversion.
 
 Point `CLIENT` to one library for the entire run. The command never
 selects a client by program, input or time limit.

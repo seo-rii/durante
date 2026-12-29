@@ -211,6 +211,15 @@ class Capture(TestCase):
             cli.check_client(study.pilots.SPILL)
         self.check_backport("BACKPORT_REMAP")
 
+    def test_checked_remapping_cannot_run_with_another_core_or_unverified_manifest(self):
+        from . import trial_access_pilots as pilots
+
+        self.assertEqual(pilots.PILOTS["guard"][2], dict(base=cli.BACKPORT_REMAP, plus=cli.BACKPORT_GUARD))
+        cli.check_client(pilots.GUARD)
+        with self.assertRaisesRegex(ValueError, "unexpected diagnostic client"):
+            cli.check_client("0" + pilots.GUARD[1:])
+        self.check_backport("BACKPORT_GUARD")
+
     def check_backport(self, identity):
         args = self.args
         before, = cli.run(args)
