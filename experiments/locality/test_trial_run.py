@@ -183,6 +183,17 @@ class Capture(TestCase):
         self.assertNotIn(cli.BACKPORT_LOOP_ROWS, (cli.BACKPORT_DISPATCH, cli.BACKPORT_WARM_ROWS))
         self.check_backport("BACKPORT_LOOP_ROWS")
 
+    def test_byte_cursor_client_uses_only_its_verified_backport(self):
+        from . import trial_stride_pairs
+
+        candidate = trial_stride_pairs.CLIENTS["plus"]
+        cli.check_client(candidate)
+        self.assertEqual(candidate, cli.BACKPORT_STRIDE)
+        self.assertTrue(cli.uses_backport(candidate))
+        with self.assertRaisesRegex(ValueError, "unexpected diagnostic client"):
+            cli.check_client(candidate[:-1] + ("0" if candidate[-1] != "0" else "1"))
+        self.check_backport("BACKPORT_STRIDE")
+
     def check_backport(self, identity):
         args = self.args
         before, = cli.run(args)

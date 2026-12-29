@@ -1,7 +1,8 @@
 # One local measurement with Durante
 
 Run a trusted Linux x86-64 program **once per input** under the
-[Dispatch client](DISPATCH.md). The command also recognizes the earlier
+[byte cursor client](https://github.com/seo-rii/durante/commit/3c1b2cc7e7e308826e755510063aa62270a11571).
+The command also recognizes the [Dispatch client](DISPATCH.md) and the earlier
 [Short](SHORT.md), [Indexed](INDEXED.md) and [Writeback](WRITEBACK.md)
 builds for comparisons.
 Give it an input file and the exact stdout you expect. The
@@ -42,6 +43,15 @@ The [signed-link client](https://github.com/seo-rii/durante/commit/634fbb7a2f923
 uses the same newer runtime, manifest and prices. It also follows
 nonnegative links across a checked loop back edge. Its bare release
 build has SHA-256 `28f54edc7eadbf589f755bee984491ac214ccefc0be38434c902747aea44962a`.
+
+The [byte cursor comparison](trial_stride_pairs.py) uses the v15r1
+runtime with the same core and manifest as the signed-link client.
+Its bare Release library has SHA-256
+`749a740abc9df3edc5ed89624f13e0cf87eb6f7c09235725321a8bc894fa1bcb`.
+The library recognizes checked lookups with an input cursor that moves
+by one 32-bit element or by four bytes. All estimates use the same
+frozen prices and worker clock.
+
 Point `CLIENT` to one library for the entire run. The command never
 selects a client by program, input or time limit.
 The output is diagnostic only. Keep native decisions for grading.
