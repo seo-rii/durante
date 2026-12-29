@@ -142,6 +142,11 @@ again before and after each measurement. Every pair still gets its
 own guest, output check and live page. Only use trusted programs
 that can safely share the working directory.
 
+For four executables on the same input, one invocation used 46.1% less
+command CPU than four separate invocations. With eight inputs per
+executable the saving was 12.7%. See [the measurements](ELF_COST.md)
+for guest CPU time, repeated projections and the tested configuration.
+
 ### Independent inputs
 
 By default the CLI runs one case at a time on the lowest logical CPU
