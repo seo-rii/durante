@@ -72,7 +72,7 @@ def elapsed():
     return round(usage.ru_utime * 1e6), round(usage.ru_stime * 1e6)
 
 
-def invoke(drrun, client, root, specs):
+def invoke(drrun, client, root, specs, *, env=None):
     args = [sys.executable, "-B", "-S", "-P", "-m", "experiments.locality.trial_run",
             "--drrun", drrun, "--client", client, "--limit-ms", str(LIMIT)]
     for i, build in enumerate(dict.fromkeys(s["binary"] for s in specs)):
@@ -81,14 +81,14 @@ def invoke(drrun, client, root, specs):
         args.extend(["--case", root / stdin, root / (stdout + ".out")])
     user, system = elapsed()
     start = time.monotonic_ns()
-    result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=True)
+    result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=True, env=env)
     wall = time.monotonic_ns() - start
     finish_user, finish_system = elapsed()
     return dict(wall_ns=wall, user_us=finish_user - user, system_us=finish_system - system,
                 rows=[json.loads(line) for line in result.stdout.splitlines()])
 
 
-def check_guest(row, spec, cpu, frozen):
+def check_guest(row, spec, cpu, frozen, *, candidate):
     counters, metered = row["counters"], row["metered"]
     require(counters.keys() == set(trial_counters.FIELDS) and
             metered.keys() == {"launcher", "wall_ns", "cpu_ns", "user_us", "system_us", "peak_kib"} and
@@ -98,7 +98,7 @@ def check_guest(row, spec, cpu, frozen):
             1000 * (uint(metered["user_us"], "user") + uint(metered["system_us"], "system")) > 0,
             "invalid guest time")
     values = dict(counters, arm="v15", case="local", **metered)
-    result = cli.simulate(values, frozen, LIMIT, candidate=cli.BACKPORT_REMAP)
+    result = cli.simulate(values, frozen, LIMIT, candidate=candidate)
     hashes = dict(elf=spec["binary"], stdin=spec["stdin"], stdout=spec["stdout"],
                   drrun=frozen["engine"]["drrun"], core=cli.BACKPORT_CORE, timer=None,
                   prlimit=benchmark.PRLIMIT_SHA256)
@@ -106,12 +106,12 @@ def check_guest(row, spec, cpu, frozen):
             "different CLI result or file identity")
 
 
-def check_command(command, specs, cpu, frozen):
+def check_command(command, specs, cpu, frozen, *, candidate=cli.BACKPORT_REMAP):
     rows = command["rows"]
     require(command.keys() == {"wall_ns", "user_us", "system_us", "rows"} and len(rows) == len(specs),
             "incomplete CLI output")
     for row, spec in zip(rows, specs, strict=True):
-        check_guest(row, spec, cpu, frozen)
+        check_guest(row, spec, cpu, frozen, candidate=candidate)
     command_ns = 1000 * (uint(command["user_us"], "user") + uint(command["system_us"], "system"))
     require(command_ns >= sum(r["metered"]["cpu_ns"] for r in rows) and
             uint(command["wall_ns"], "wall") >= sum(r["metered"]["wall_ns"] for r in rows),
@@ -163,42 +163,49 @@ def checked(data, cpu, seen):
         require(record.keys() == {"case", "arm", "commands"} and record["case"] == item["name"]
                 and record["arm"] == arm and len(record["commands"]) == len(batches),
                 "different CLI schedule or grouping")
-        wall = command_cpu = guest_cpu = 0
-        predictions = []
-        for command, specs in zip(record["commands"], batches, strict=True):
-            check_command(command, specs, cpu, frozen)
-            digest = model.fingerprint(command)
-            require(digest not in seen, "repeated CLI observation")
-            seen.add(digest)
-            wall += command["wall_ns"]
-            command_cpu += (command["user_us"] + command["system_us"]) * 1000
-            for r in command["rows"]:
-                guest_cpu += r["metered"]["cpu_ns"]
-                predictions.append(r["worker_projection"]["estimated_cpu_ns"])
-        result.append(dict(case=item["name"], arm=arm, commands=len(batches), wall_ns=wall,
-                           cpu_ns=command_cpu, metered_ns=guest_cpu, projections=predictions))
+        metrics = observation(record["commands"], batches, cpu, frozen, seen, candidate=cli.BACKPORT_REMAP)
+        result.append(dict(case=item["name"], arm=arm, **metrics))
     return result
 
 
-def comparison(rows):
-    """Keep a whole set of four builds together within each CPU and input selection."""
-    by_case = defaultdict(lambda: {"separate": [], "batch": []})
+def observation(commands_seen, batches, cpu, frozen, seen, *, candidate):
+    """Check the serial guest records before subtracting their time from the command total."""
+    wall = command_cpu = guest_cpu = 0
+    predictions = []
+    for command, specs in zip(commands_seen, batches, strict=True):
+        check_command(command, specs, cpu, frozen, candidate=candidate)
+        digest = model.fingerprint(command)
+        require(digest not in seen, "repeated CLI observation")
+        seen.add(digest)
+        wall += command["wall_ns"]
+        command_cpu += (command["user_us"] + command["system_us"]) * 1000
+        for r in command["rows"]:
+            guest_cpu += r["metered"]["cpu_ns"]
+            predictions.append(r["worker_projection"]["estimated_cpu_ns"])
+    return dict(commands=len(batches), wall_ns=wall, cpu_ns=command_cpu, metered_ns=guest_cpu,
+                projections=predictions)
+
+
+def comparison(rows, *, arms=("separate", "batch")):
+    """Pair the two repetitions of each arm within the same CPU and case."""
+    first, second = arms
+    by_case = defaultdict(lambda: {first: [], second: []})
     for row in rows:
         by_case[row["case"]][row["arm"]].append(row)
     totals = {}
-    for arm in ("separate", "batch"):
+    for arm in arms:
         items = [r for r in rows if r["arm"] == arm]
         totals[arm] = {k: sum(r[k] for r in items) for k in ("commands", "wall_ns", "cpu_ns", "metered_ns")}
         totals[arm]["guests"] = sum(len(r["projections"]) for r in items)
-    require(by_case and all(len(pair["separate"]) == len(pair["batch"]) == 2 for pair in by_case.values()),
+    require(by_case and all(len(pair[first]) == len(pair[second]) == 2 for pair in by_case.values()),
             "unbalanced CLI comparison")
     faster = {}
     for field in ("wall_ns", "cpu_ns", "metered_ns"):
-        faster[field] = sum(sum(r[field] for r in pair["batch"]) < sum(r[field] for r in pair["separate"])
+        faster[field] = sum(sum(r[field] for r in pair[second]) < sum(r[field] for r in pair[first])
                             for pair in by_case.values())
     same, cross, repeats, between = 0, 0, 0, 0
     for pair in by_case.values():
-        for a, b, x, y in zip(*(r["projections"] for r in pair["separate"] + pair["batch"]), strict=True):
+        for a, b, x, y in zip(*(r["projections"] for r in pair[first] + pair[second]), strict=True):
             same += (a == x) + (b == y)
             between += 2
             for ms in (1 << bit for bit in range(12)):
