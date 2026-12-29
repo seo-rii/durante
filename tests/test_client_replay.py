@@ -10677,6 +10677,9 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
                              checked_block_t tail, unsigned prior) {
     const reg_t keys[] = {0, 1048576, 1048577, 1048640, 0};
     activity_counts_t ordinary[sizeof(keys) / sizeof(*keys)] = {0};
+    /* The two register allocations use R11/RDX or R13/RBP for
+     * the table and byte cursor, respectively. */
+    bool rdx = ((read.desc >> ACT_BASE) & 15) == 11;
     enum { CONTROL, COMPLETE, ONE_BYTE, SKIP, UNSCALED_TABLE, BAD_INDEX, CHANGED_TABLE, EXIT };
     for (unsigned mode = CONTROL; mode <= EXIT; ++mode) {
         activity_tables_t tables = {0};
@@ -10685,10 +10688,10 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
         tls_slots_for(slots, &d, -1, routine);
         reg_t *top = (reg_t *)d.boundary_stack_top;
         memset(top - 16, 0, 16 * sizeof(*top));
-        top[-8] = 0x10000000;  /* R9 */
-        top[-14] = 0x30000000; /* R13 */
-        top[-15] = 0x50000000; /* R14 */
-        top[-12] = 32;         /* RBP */
+        top[rdx ? -15 : -8] = 0x10000000; /* R14 or R9 */
+        top[rdx ? -10 : -14] = 0x30000000;
+        top[rdx ? -8 : -15] = 0x50000000;
+        top[rdx ? -4 : -12] = 32;
         checked_block_t first = head, second = read, last = tail, back = head;
         if (mode == CONTROL) {
             first.marker = second.marker = back.marker = 0;
@@ -10696,14 +10699,14 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
         }
         if (mode == UNSCALED_TABLE) second.desc &= ~(3u << ACT_SCALE);
         if (mode == BAD_INDEX) last.desc ^= 1u << ACT_INDEX;
-        if (mode == CHANGED_TABLE) last.marker |= 1u << 13;
+        if (mode == CHANGED_TABLE) last.marker |= 1u << (rdx ? 11 : 13);
         if (mode == EXIT) back.pc = head.pc + 40;
         checked_entry(&d, first, true);
         checked_entry(&d, second, false);
         checked_entry(&d, last, true);
         if (mode == COMPLETE && prior)
             assert(fp_boundary(&d) == prior);
-        top[-12] += mode == ONE_BYTE ? 1 : mode == SKIP ? 8 : 4;
+        top[rdx ? -4 : -12] += mode == ONE_BYTE ? 1 : mode == SKIP ? 8 : 4;
         checked_entry(&d, back, false);
         for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
             top[-6] = keys[i]; /* RDI at entry to the lookup */
@@ -10716,12 +10719,65 @@ static void check_byte_edges(byte *routine, checked_block_t head, checked_block_
                 ordinary[i] = counts;
             if (mode == COMPLETE) {
                 assert(d.activity.paired.pc == read.pc);
-                assert(d.activity.paired.first == top[-14] + 4 * keys[i]);
+                assert(d.activity.paired.first == 0x30000000 + 4 * keys[i]);
                 counts.load_delay_x4 = 0;
                 assert(!memcmp(&counts, &ordinary[i], sizeof(counts)));
             }
         }
     }
+}
+
+/* A final lookup supplies a comparison. Its scalar accumulator is
+ * written to a fixed stack slot before the back edge. */
+static void check_spilled_gather(void *ctx, byte *routine) {
+    byte code[384] = {
+        0x41,0x8b,0x3c,0x16, 0x48,0x39,0xf8, 0x0f,0x86,0x93,0,0,0, /* edi=[r14+rdx]; cmp rax,rdi */
+        0x41,0x8b,0x3c,0xbb, 0x49,0x39,0xfd, 0x0f,0x86,0x98,0,0,0, /* edi=[r11+4*rdi]; cmp r13,rdi */
+        0x41,0x8b,0x3c,0xb9, 0x45,0x31,0xc0, 0x39,0xf7,           /* edi=[r9+4*rdi]; xor r8d,r8d; cmp edi,esi */
+        0x41,0x0f,0x95,0xc0, 0x44,0x01,0xc1, 0x89,0x4c,0x24,0x28, /* setne r8b; add ecx,r8d; [rsp+40]=ecx */
+        0x48,0x83,0xc2,4, 0x89,0xfe, 0x49,0x39,0xd2, 0x75,0xc7    /* rdx+=4; esi=edi; cmp r10,rdx */
+    };
+    checked_block_t head = decode_checked_block(ctx, code, code + 13);
+    checked_block_t read = decode_checked_block(ctx, code + 13, code + 26);
+    checked_block_t tail = decode_checked_block(ctx, code + 26, code + 57);
+    assert(head.marker == (CHECKED_KEY | (13u << 4) | 7) && read.marker == head.marker);
+    assert(tail.marker == (CHECKED_TAIL | CHECKED_READ | CHECKED_SPILL | (7u << CHECKED_REG) | 0x1c6));
+    checked_gather_t g = {.head = {head.pc, head.desc, head.marker},
+                          .lookup = {read.pc, read.desc, read.marker}};
+    assert(checked_tail(&g, tail.pc, tail.desc, tail.marker, tail.word));
+    unsigned n;
+    instrlist_t *bb = decode_row_block(ctx, tail.pc, code + 57, &n);
+    uint32_t conflict = REDUCE_STORE | ((tail.desc & ACT_ADDRESS_MASK) >> ACT_BASE) | (15u << FIELD_DEST);
+    assert(checked_access_flow(ctx, bb, tail.pc, tail.desc, tail.word, conflict) == conflict);
+    instrlist_clear_and_destroy(ctx, bb);
+
+    check_byte_edges(routine, head, read, tail, 0);
+
+    const struct { unsigned n; byte bytes[8]; } bad[] = {
+        {4, {0x89,0x4c,0x84,0x28}}, /* indexed */
+        {8, {0x89,0x4c,0x24,0x28,0x89,0x4c,0x24,0x2c}}, /* two stores */
+        {4, {0x89,0x44,0x24,0x28}}, /* untouched EAX */
+        {4, {0x88,0x4c,0x24,0x28}}, /* byte */
+        {5, {0x48,0x89,0x4c,0x24,0x28}}, /* qword */
+        {5, {0x67,0x89,0x4c,0x24,0x28}}, /* shortened address */
+        {5, {0x64,0x89,0x4c,0x24,0x28}}, /* FS */
+        {8, {0xc7,0x44,0x24,0x28,1,0,0,0}}, /* immediate */
+        {8, {0x48,0x83,0xc4,4,0x89,0x4c,0x24,0x28}}, /* RSP changed */
+    };
+    byte variant[96];
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        memcpy(variant, code, 42);
+        memcpy(variant + 42, bad[i].bytes, bad[i].n);
+        memcpy(variant + 42 + bad[i].n, code + 46, 11);
+        unsigned size = 53 + bad[i].n;
+        variant[size - 1] = (byte)-size;
+        assert(!decode_checked_block(ctx, variant + 26, variant + size).marker);
+    }
+    code[27] = 0xff; code[28] = 0x04; /* inc [r9+4*rdi] instead of MOV */
+    assert(!decode_checked_block(ctx, code + 26, code + 57).marker);
+    memcpy(code + 26, code + 42, 4);
+    memcpy(code + 42, (byte[]){0x41,0x8b,0x3c,0xb9}, 4); /* spill before lookup */
+    assert(!decode_checked_block(ctx, code + 26, code + 57).marker);
 }
 
 /* Byte offsets advance by four even if a bound is only 32 bits wide. */
@@ -10908,6 +10964,12 @@ static void check_reloaded_gather(void *ctx, byte *routine) {
     assert(!decode_checked_block(ctx, code + 17, code + 36).marker);
     code[26] = 0;
     check_reloaded_edges(routine, head, read, tail);
+    checked_gather_t g = {.head = {head.pc, head.desc, head.marker},
+                          .lookup = {read.pc, read.desc, read.marker}};
+    uint32_t input = (tail.word & ACT_ADDRESS_MASK) | ACT_TARGET | 1u;
+    uint32_t marker = tail.marker | CHECKED_READ | (7u << CHECKED_REG);
+    assert(checked_tail(&g, tail.pc, tail.desc, marker, input));
+    assert(!checked_tail(&g, tail.pc, tail.desc, marker | CHECKED_SPILL, input));
 }
 
 static uint32_t decode_feedback(void *ctx, byte *start, byte *end, bool expect_save) {
@@ -14150,6 +14212,7 @@ static void check_tls_live_entries(void *ctx) {
     check_band_progress();
     check_guarded_gather(ctx, routine);
     check_byte_gather(ctx, routine);
+    check_spilled_gather(ctx, routine);
     check_reloaded_gather(ctx, routine);
     check_feedback_shapes(ctx);
     check_feedback_reads(routine);

@@ -55,10 +55,14 @@ static uint32_t activity_address(opnd_t a) {
  * the GPR and one bit for zero extension. */
 enum { STREAM_NULL = DR_REG_RSP - DR_REG_RAX, STREAM_NARROW = 16, STREAM_UNKNOWN = 32 };
 
+static bool fixed_stack_slot(opnd_t slot, opnd_size_t size) {
+  return opnd_is_near_base_disp(slot) && !opnd_is_disp_short_addr(slot) &&
+         opnd_get_segment(slot) == DR_REG_NULL && opnd_get_size(slot) == size &&
+         opnd_get_base(slot) == DR_REG_RSP && opnd_get_index(slot) == DR_REG_NULL;
+}
+
 static bool fixed_stack_reload(opnd_t src) {
-  return opnd_is_near_base_disp(src) && !opnd_is_disp_short_addr(src) &&
-         opnd_get_segment(src) == DR_REG_NULL && opnd_get_size(src) == OPSZ_8 &&
-         opnd_get_base(src) == DR_REG_RSP && opnd_get_index(src) == DR_REG_NULL;
+  return fixed_stack_slot(src, OPSZ_8);
 }
 
 static unsigned stream_operand(reg_id_t reg, const byte origins[16]) {
@@ -2609,7 +2613,7 @@ static unsigned gather_terminal(instr_t *in, unsigned derived, unsigned modified
  * successors and the induction step before charging a sampled load. */
 enum {
   CHECKED_KEY = 0x7d000000u, CHECKED_TAIL = 0x7e000000u, CHECKED_KIND = 0xff000000u,
-  CHECKED_REG = 16, CHECKED_READ = 1u << 20,
+  CHECKED_REG = 16, CHECKED_READ = 1u << 20, CHECKED_SPILL = 1u << 23,
   /* Bits 0..9 already name the result and span. A base reloaded
    * from the stack is absent from the entry address descriptor. */
   CHECKED_RELOAD = 1u << 10, CHECKED_BASE = 11, CHECKED_INDEX = 15,
@@ -2695,7 +2699,7 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
   }
   if (reload || scale != 2 || target == (ptr_uint_t)pc)
     return 0;
-  unsigned changed = 0, accesses = 0, result = STREAM_NULL;
+  unsigned changed = 0, accesses = 0, result = STREAM_NULL, spill = 0;
   bool read = kind != ACT_TARGET_STORE;
   for (instr_t *in = instrlist_first(bb); in && in != last; in = instr_get_next(in)) {
     if (!instr_is_app(in) || instr_is_cti(in) || instr_get_prefix_flag(in, PREFIX_LOCK))
@@ -2707,11 +2711,23 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
       if (instr_get_opcode(in) == OP_mov_ld)
         result = __builtin_ctz(gpr_bit(instr_get_dst(in, 0)));
     } else if (instr_writes_memory(in)) {
-      if (read || ++accesses != 1 || instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1)
+      if (instr_get_opcode(in) != OP_mov_st || instr_num_dsts(in) != 1)
         return 0;
       opnd_t dst = instr_get_dst(in, 0);
-      if (!address_bits(dst) || opnd_get_disp(dst) || opnd_get_size(dst) != OPSZ_4 ||
-          activity_address(dst) != (desc & ACT_ADDRESS_MASK) || (changed & address_bits(dst)))
+      if (read) {
+        /* A scalar accumulator can be spilled after the final load.
+         * Require that load first, and one fixed slot written from
+         * a register defined in this block. */
+        if (spill || result == STREAM_NULL || instr_get_opcode(load) != OP_mov_ld ||
+            !instr_reads_memory(load) || !fixed_stack_slot(dst, OPSZ_4) || instr_num_srcs(in) != 1)
+          return 0;
+        opnd_t src = instr_get_src(in, 0);
+        if (!(changed & gpr_bit(src)) || opnd_get_size(src) != OPSZ_4)
+          return 0;
+        spill = CHECKED_SPILL;
+      } else if (++accesses != 1 || !address_bits(dst) || opnd_get_disp(dst) ||
+                 opnd_get_size(dst) != OPSZ_4 || activity_address(dst) != (desc & ACT_ADDRESS_MASK) ||
+                 (changed & address_bits(dst)))
         return 0;
     }
     for (int i = 0; i < instr_num_dsts(in); ++i)
@@ -2719,7 +2735,7 @@ static uint32_t checked_gather_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
   }
   if (accesses != 1 || (changed & ((1u << base) | (1u << STREAM_NULL))))
     return 0;
-  return CHECKED_TAIL | (read ? CHECKED_READ | (result << CHECKED_REG) : 0) | changed;
+  return CHECKED_TAIL | (read ? CHECKED_READ | (result << CHECKED_REG) : 0) | spill | changed;
 }
 
 /* An unused kind of the auxiliary register flow word describes a

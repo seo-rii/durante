@@ -5327,7 +5327,7 @@ SCALAR static inline uint32_t checked_input(uint32_t desc, uint32_t tail) {
   return desc ^ (swap << ACT_BASE) ^ (swap << ACT_INDEX);
 }
 
-/* A sampled tail must jump back to the first load. Its single address
+/* A sampled tail must jump back to the first load. Its indexed address
  * uses the second load's result. A reloaded register can be scratch
  * between iterations. Its value is checked at the load instead. */
 SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t desc,
@@ -5341,6 +5341,10 @@ SCALAR static bool checked_tail(const checked_gather_t *g, app_pc pc, uint32_t d
   unsigned base = (desc >> ACT_BASE) & 15;
   uint32_t input = checked_input(g->head.desc, marker);
   unsigned cursor = checked_index(input, g->head.word);
+  /* We do not track slot displacements here. A spill could replace
+   * a pointer reloaded by the next iteration. */
+  if ((marker & CHECKED_SPILL) && checked_reload(g->head.word))
+    return false;
   if ((marker & CHECKED_READ) && ((marker >> CHECKED_REG) & 15) == cursor)
     return false;
   unsigned fixed = checked_reload(g->head.word) ? 0 :
@@ -8138,6 +8142,7 @@ static uint32_t checked_access_flow(void *ctx, instrlist_t *bb, app_pc pc, uint3
     word = (word & ~255u) | 1;
   uint32_t marker = checked_gather_flow(ctx, bb, pc, desc, word);
   if (prior && ((marker & CHECKED_KIND) != CHECKED_TAIL ||
+                ((marker & CHECKED_READ) && (share & CHECKED_SHARED) == CHECKED_REDUCE) ||
                 checked_companion(marker | share, desc, word) != prior))
     return prior;
   return marker | share;
