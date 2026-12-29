@@ -1,4 +1,4 @@
-"""Measure a trusted Linux x86-64 ELF once per input with a verified diagnostic client.
+"""Measure trusted Linux x86-64 executables once per input with one verified diagnostic client.
 
 Local diagnostics only. The target runs with your user's privileges.
 """
@@ -112,7 +112,7 @@ def worker(capture, cpu, paths, prepared):
         return capture(cpu, paths, prepared)
 
 
-def parallel(capture, cpus, cases):
+def parallel(captures, cpus, cases):
     from collections import deque
     from concurrent.futures import FIRST_COMPLETED, wait
     from concurrent.futures.process import BrokenProcessPool, ProcessPoolExecutor
@@ -121,7 +121,7 @@ def parallel(capture, cpus, cases):
     # Fork from the single-threaded CLI before the executor starts its
     # manager thread. Workers read files locally and own their children.
     active, ready, idle = {}, {}, deque(cpus)
-    head, cursor, end = 0, 0, len(cases)
+    head, cursor, end = 0, 0, len(captures) * len(cases)
     try:
         with ProcessPoolExecutor(len(cpus), mp_context=get_context("fork")) as pool:
             while head < end:
@@ -129,13 +129,15 @@ def parallel(capture, cpus, cases):
                 # results. Assign the next file to any free CPU. Alternating
                 # slow and fast cases need not queue behind a single guest.
                 while idle and cursor < min(end, head + 2 * len(cpus)):
-                    paths = cases[cursor]
+                    # Keep one queue across binaries without copying their case lists.
+                    target, index = divmod(cursor, len(cases))
+                    paths = cases[index]
                     pipe = paths[0] == "-"
                     if pipe and cursor != head:
                         break  # Do not consume or pass a pending stdin case.
                     prepared = read_case(*paths) if pipe else None
                     cpu = idle.popleft()
-                    active[pool.submit(worker, capture, cpu, paths, prepared)] = cursor, cpu
+                    active[pool.submit(worker, captures[target], cpu, paths, prepared)] = cursor, cpu
                     cursor += 1
                 completed, _ = wait(active, return_when=FIRST_COMPLETED)
                 for future in completed:
@@ -152,36 +154,42 @@ def parallel(capture, cpus, cases):
 
 
 def run(args):
-    require(args.case and sum(path == "-" for path, _ in args.case) <= 1,
+    targets = (args.elf, *getattr(args, "also_elf", ()))
+    require(args.case and len(targets) * sum(path == "-" for path, _ in args.case) <= 1,
             "supply cases and use standard input at most once")
     jobs = getattr(args, "jobs", 1)
     require(type(jobs) is int and jobs > 0, "expected a positive job count")
     frozen = model.read_model()
-    elf, drrun, client = (p.resolve(strict=True) for p in (args.elf, args.drrun, args.client))
-    check_elf(elf)
+    drrun, client = (p.resolve(strict=True) for p in (args.drrun, args.client))
     candidate = digest(client)
     check_client(candidate)
     core = verified_core(drrun, frozen["engine"], candidate)
     require(not int(Path("/proc/self/personality").read_text(), 16) & 0x40000, "enable ASLR")
-    binary = digest(elf)
     previous = os.sched_getaffinity(0)
-    cpus = sorted(previous)[:min(jobs, len(args.case))]
+    cpus = sorted(previous)[:min(jobs, len(targets) * len(args.case))]
     timer = None
     if args.timer is not None:
         timer = args.timer.resolve(strict=True)
         require(digest(timer) == trial.TIMER_BINARY, "unexpected child timer")
     prlimit = benchmark.verified_prlimit() if timer is None else None
-    capture = partial(measure, elf, drrun, client, binary, timer, frozen, args.limit_ms,
-                      candidate=candidate, core=core, prlimit=prlimit)
+    # Bind every executable before launching the first guest. A preceding
+    # run must not be able to substitute another executable in the batch.
+    captures = []
+    for path in targets:
+        elf = path.resolve(strict=True)
+        check_elf(elf)
+        captures.append(partial(measure, elf, drrun, client, digest(elf), timer, frozen, args.limit_ms,
+                                candidate=candidate, core=core, prlimit=prlimit))
     if len(cpus) > 1:
-        yield from parallel(capture, cpus, args.case)
+        yield from parallel(captures, cpus, args.case)
         return
     cpu, = cpus
     with trial.timer_owner():
         try:
             os.sched_setaffinity(0, {cpu})
-            for index, paths in enumerate(args.case):
-                yield capture(cpu, paths, first=index == 0)
+            for capture in captures:
+                for index, paths in enumerate(args.case):
+                    yield capture(cpu, paths, first=len(captures) == 1 and index == 0)
         finally:
             os.sched_setaffinity(0, previous)
 
@@ -211,6 +219,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for label in ("drrun", "client", "elf"):
         parser.add_argument("--" + label, type=Path, required=True)
+    parser.add_argument("--also-elf", type=Path, action="append", default=[], metavar="ELF",
+                        help="measure another trusted executable on all the same files, repeat as needed")
     parser.add_argument("--case", nargs=2, action="append", required=True, metavar=("INPUT", "EXPECTED"),
                         help="input file (or -) and expected stdout file, repeat for additional cases")
     parser.add_argument("--timer", type=Path, help="use the verified 5-second child timer for benchmarks")

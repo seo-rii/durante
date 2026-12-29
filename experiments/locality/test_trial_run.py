@@ -1,7 +1,8 @@
 """One trusted guest, one live measurement and one frozen estimate."""
 import argparse
 from contextlib import contextmanager, nullcontext
-from io import BytesIO, TextIOWrapper
+from io import BytesIO, StringIO, TextIOWrapper
+import json
 import os
 from pathlib import Path
 import select
@@ -119,6 +120,12 @@ class Capture(TestCase):
         self.pin = self.enterContext(patch.object(cli.os, "sched_setaffinity"))
         self.enterContext(patch.object(Path, "read_text", return_value="0"))
         self.measure = self.enterContext(patch.object(cli.benchmark, "measure", return_value=measurement()))
+
+    def additional_elf(self, name):
+        path = self.args.elf.with_name(name)
+        path.write_bytes(self.args.elf.read_bytes() + name.encode())
+        path.chmod(0o700)
+        return path
 
     def test_single_live_run_with_binary_input(self):
         args = self.args
@@ -307,6 +314,73 @@ class Capture(TestCase):
             row["sha256"]["prlimit"] = cli.benchmark.PRLIMIT_SHA256
         self.assertEqual(actual, expected)
 
+    def test_also_elf_reuses_the_verified_tools_and_runs_every_case_in_order(self):
+        args = self.args
+        guests = [args.elf, self.additional_elf("second"), self.additional_elf("third")]
+        other = args.elf.with_name("other.in")
+        other.write_bytes(b"second input")
+        empty = args.expected.with_name("empty")
+        empty.write_bytes(b"")
+        argv = ["trial_run", "--drrun", str(args.drrun), "--client", str(args.client),
+                "--elf", str(guests[0]), "--also-elf", str(guests[1]), "--also-elf", str(guests[2]),
+                "--case", args.stdin, str(args.expected), "--case", str(other), str(empty)]
+        with (patch.object(cli.sys, "argv", argv), patch.object(cli.sys, "stdout", StringIO()) as output,
+              patch.object(cli, "verified_core", wraps=cli.verified_core) as core,
+              patch.object(cli.benchmark, "verified_prlimit", return_value=None) as helper):
+            cli.main()
+        cli.model.read_model.assert_called_once_with()
+        core.assert_called_once()
+        helper.assert_called_once_with()
+        expected = [cli.benchmark.Case(elf, source.read_bytes(), cli.digest(answer))
+                    for elf in guests for source, answer in [(Path(args.stdin), args.expected), (other, empty)]]
+        self.assertEqual([c.args[1] for c in self.measure.call_args_list], expected)
+        self.assertEqual([c.kwargs["stdout_limit"] for c in self.measure.call_args_list], [5, 1] * 3)
+        hashes = [json.loads(line)["sha256"] for line in output.getvalue().splitlines()]
+        self.assertEqual([(item["elf"], item["stdin"], item["stdout"]) for item in hashes],
+                         [(cli.digest(case.binary), cli.benchmark.sha(case.stdin), case.stdout_sha256)
+                          for case in expected])
+
+    def test_invalid_last_elf_stops_before_any_guest_or_pool(self):
+        args = self.args
+        args.also_elf = [self.additional_elf("second"), self.additional_elf("third")]
+        args.also_elf[-1].write_bytes(b"not an ELF")
+        with patch.object(cli, "parallel") as pool:
+            for args.jobs in (1, 2):
+                with self.assertRaisesRegex(ValueError, "ELF"):
+                    list(cli.run(args))
+            pool.assert_not_called()
+        self.measure.assert_not_called()
+
+    def test_multiple_executables_reject_a_pipe_without_reading_it(self):
+        args = self.args
+        args.also_elf = [self.additional_elf("second")]
+        args.case.append(("-", args.expected))
+        for args.jobs in (1, 2):
+            with patch.object(cli.sys, "stdin") as stdin, self.assertRaisesRegex(ValueError, "standard input"):
+                list(cli.run(args))
+            stdin.buffer.read.assert_not_called()
+        self.measure.assert_not_called()
+
+    def test_second_elf_is_pinned_before_the_first_guest_and_checked_after_its_own_run(self):
+        args = self.args
+        second = self.additional_elf("second")
+        args.also_elf = [second]
+        for guest, calls in ((args.elf, 1), (second, 2)):
+            with self.subTest(changed_during=guest):
+                self.measure.reset_mock()
+
+                def change_second(_, case, *rest, **options):
+                    if case.binary == guest:
+                        second.write_bytes(second.read_bytes() + b"!")
+                    return measurement()
+
+                self.measure.side_effect = change_second
+                results = cli.run(args)
+                self.assertEqual(next(results)["sha256"]["elf"], cli.digest(args.elf))
+                with self.assertRaisesRegex(ValueError, "executable changed"):
+                    next(results)
+                self.assertEqual(self.measure.call_count, calls)
+
     def test_stop_at_first_bad_result(self):
         self.args.case *= 3
         self.measure.side_effect = [measurement(), ValueError("wrong stdout"), measurement()]
@@ -331,6 +405,36 @@ class Capture(TestCase):
         with self.assertRaisesRegex(ValueError, "executable changed"):
             next(stream)
         self.measure.assert_called_once()
+
+    def test_one_input_per_elf_can_run_concurrently_in_one_pool(self):
+        args = self.args
+        second = self.additional_elf("second")
+        args.also_elf = [second]
+        serial = list(cli.run(args))
+        self.pin.reset_mock()
+        parent = os.getpid()
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+
+        def wait_for_second(_, case, *rest, **options):
+            self.assertNotEqual(os.getpid(), parent)
+            if case.binary == args.elf:
+                self.assertTrue(select.select([reader], [], [], 5)[0])
+                self.assertEqual(os.read(reader, 1), b"!")
+            else:
+                self.assertEqual(case.binary, second)
+                os.write(writer, b"!")
+            return measurement()
+
+        args.jobs = 2
+        self.measure.side_effect = wait_for_second
+        with patch.object(cli, "parallel", wraps=cli.parallel) as pool:
+            parallel = list(cli.run(args))
+        pool.assert_called_once()
+        self.pin.assert_not_called()
+        self.assertEqual([row["cpu"] for row in parallel], [4, 5])
+        self.assertEqual([dict(row, cpu=4) for row in parallel], serial)
 
     def test_multiple_jobs_preserve_input_order_and_use_the_next_free_cpu(self):
         args = self.args

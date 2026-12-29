@@ -1,8 +1,9 @@
 # One local measurement with Durante
 
 Run a trusted Linux x86-64 program **once per input** under the
-[byte cursor client](https://github.com/seo-rii/durante/commit/3c1b2cc7e7e308826e755510063aa62270a11571).
-The command also recognizes the [Dispatch client](DISPATCH.md) and the earlier
+[remapping client](https://github.com/seo-rii/durante/commit/5de75dd9757ae05eb82e3d1fd92dd665303de57c).
+The command also recognizes the [byte cursor](trial_stride_pairs.py),
+[Dispatch](DISPATCH.md) and the earlier
 [Short](SHORT.md), [Indexed](INDEXED.md) and [Writeback](WRITEBACK.md)
 builds for comparisons.
 Give it an input file and the exact stdout you expect. The
@@ -120,12 +121,35 @@ The two JSON lines follow the order of the inputs. Read
 toolchain the binary and its estimates can change. See the
 [worker comparison](XORNEAREST.md) for the larger dictionaries.
 
+### Several executables on the same files
+
+Use `--also-elf` once for each additional trusted program that should
+produce the same answers. Keep the input and answer files unchanged
+for the entire run. Standard input is available only with one program.
+
+```sh
+python3 -B -m experiments.locality.trial_run \
+  --drrun "$DR" --client "$CLIENT" --limit-ms 100 \
+  --elf ./Main --also-elf ./Alternative --jobs 2 \
+  --case a.in a.out --case b.in b.out
+```
+
+The four results cover `Main` on A and B, then `Alternative` on A and
+B. Use `sha256.elf` and `sha256.stdin` to identify each measurement.
+The command checks the engine, client and prices once and records all
+executable hashes before launching a guest. It checks each executable
+again before and after each measurement. Every pair still gets its
+own guest, output check and live page. Only use trusted programs
+that can safely share the working directory.
+
 ### Independent inputs
 
 By default the CLI runs one case at a time on the lowest logical CPU
 allowed by its affinity mask. With `--jobs N` it assigns independent
-cases to free workers on the lowest N allowed CPUs, up to the number of
-cases. Use `taskset -c` to select the available CPUs. For example, if
+measurements to free workers on the lowest N allowed CPUs, up to the
+number of executable and input pairs. Two independent executables
+can run concurrently even with a single input.
+Use `taskset -c` to select the available CPUs. For example, if
 CPUs 0 and 2 are available, this measures the first two cases together.
 
 ```sh
@@ -134,8 +158,8 @@ taskset -c 0,2 python3 -B -m experiments.locality.trial_run \
   --case a.in a.out --case b.in b.out --case c.in c.out
 ```
 
-The job count only controls scheduling. Each case uses the same
-checked ELF, client and model, and reports its assigned `cpu`.
+The job count only controls scheduling. Each measurement uses the
+same checked client and model and reports its assigned `cpu`.
 Each worker owns and reaps its guest and any orphaned descendants.
 The parent prints results in input order. When one CPU finishes it
 can start the next file even if another CPU is still busy. In this
