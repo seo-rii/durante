@@ -69,6 +69,37 @@ def checked_rounds(rounds, panel, specs, frozen, hosts, seen):
     return result
 
 
+def checked_groups(data, study, keys, clients, cpus):
+    """Combine disjoint four-build schedules in the same round and CPU positions."""
+    require(len(keys) == 2 and len(set(keys)) == 2 and len(cpus) == 2 and len(set(cpus)) == 2
+            and isinstance(data, dict) and data.keys() == set(keys), "different paired cost schedules")
+    frozen, hosts, seen = model.read_model(), set(), set()
+    combined = [{cpu: {} for cpu in cpus} for _ in range(2)]
+    groups = {}
+    for key in keys:
+        panel = replace(study.PANELS[key], clients=clients, cpus=cpus)
+        specs = study.cases(key)
+        require(panel.native_each_side == 4 and len(specs) == 64, "different paired cost controls")
+        groups[key] = checked_rounds(data[key], panel, specs, frozen, hosts, seen)
+        for total, batch in zip(combined, groups[key], strict=True):
+            for cpu in cpus:
+                require(total[cpu].keys().isdisjoint(batch[cpu]), "duplicate paired cost case")
+                total[cpu].update(batch[cpu])
+    require(len(hosts) == 1 and len(seen) == 6144, "different paired cost coverage")
+    return dict(groups, overall=combined)
+
+
+def grouped_cost(rounds, clients, cpus):
+    """Report each round, both rounds and the same cases grouped by native CPU time."""
+    reports = {}
+    for key, runs in rounds.items():
+        report = {name: summarize(batch, clients, cpus=cpus, breakdown=True)
+                  for name, batch in (("first", runs[:1]), ("second", runs[1:]), ("combined", runs))}
+        report["combined"]["native_bands"] = native_bands(runs, cpus)
+        reports[key] = report
+    return reports
+
+
 def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus, cohort="updates"):
     """Validate two independent CPU pairs for every candidate before pooling them."""
     require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")

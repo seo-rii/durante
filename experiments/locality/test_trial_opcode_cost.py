@@ -36,6 +36,9 @@ class OpcodeCost(TestCase):
         data = study.trial_counters.pinned(study.ARCHIVE, study.PIN)
         a, b = study.GROUPS
         first, second = data[a]
+        for groups, cpus in (((a, a), study.CPUS), (study.GROUPS, (4, 4)), (study.GROUPS, (1, 3))):
+            with self.subTest(groups=groups, cpus=cpus), self.assertRaises(Invalid):
+                study.cost.checked_groups(data, trial_stride_pairs, groups, study.CLIENTS, cpus)
         with self.assertRaises(Invalid):
             study.checked({a: data[a]})
         for bad in ([first], [first, first], [first[::-1], second], data[b]):
