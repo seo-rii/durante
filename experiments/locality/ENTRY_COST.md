@@ -1,6 +1,6 @@
 # Do cheaper block entries reduce metering CPU time?
 
-**None of the seven changes qualified for a larger run.** Skipping
+**None of the eight changes qualified for a larger run.** Skipping
 work at publication reduced total CPU time by 6.11% in the second
 round, but increased it by 1.31% in the first. The pooled saving
 was 1.99%, with a 95% interval extending to a 5.50% increase.
@@ -234,6 +234,35 @@ The option itself split at 16 ms. The eight native controls for
 this block were all under 16 ms. No such changes occurred on reuse.
 Keep the existing compiler options.
 
+## Classifying integer opcodes during translation
+
+Apply the [opcode table patch](probe/opcode-class.patch) to the
+[byte cursor client](https://github.com/seo-rii/durante/commit/3c1b2cc7e7e308826e755510063aa62270a11571).
+One table classifies 57 integer opcodes. The operand checks, control
+flow conditions and floating-point issue intervals stay in place.
+Both builds passed the callback and replay tests.
+
+Use CPUs 4 and 6, the normal live clock, the v15r1 runtime and the
+same ASLR and timer settings as the [paired schedules](trial_stride_pairs.py).
+Run price and flow first, then depot and zone. Reverse that order for
+the second round. Each round keeps both CPU orders and all eight
+native controls per input on each CPU. The [archive](opcode-cost.json.gz)
+contains 2,048 metered launches and 4,096 native controls.
+
+| Round | CPU seconds, regular → table | CPU 4 | CPU 6 | Total | Median | Wins / 128 | Paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 53.427 → 53.922 | +1.23% | +0.64% | +0.93% | +0.07% | 63 | −0.44% to +2.42% |
+| Second | 51.807 → 51.629 | −0.15% | −0.53% | −0.34% | −0.74% | 76 | −1.09% to +0.42% |
+| Both | 105.234 → 105.551 | +0.54% | +0.06% | +0.30% | −0.38% | 73 | −0.50% to +1.14% |
+
+The 54 cases at or below 4 ms of native CPU time cost 0.88% more
+with the table. The other 74 cost 0.07% more. Across the twelve
+powers of two from 1 through 2,048 ms, three decisions differed in
+1,024 comparisons between clients and five in 1,024 comparisons
+between repeats of the same client. Every disagreement was in the
+price and flow group. The table failed the speed and decision checks.
+Keep the original classification code.
+
 ## Reproduction
 
 The [replay](trial_entry_cost.py) verifies the [archive](entry-cost.json.gz),
@@ -249,6 +278,8 @@ python3 -B -m experiments.locality.trial_entry_cost --stream
 python3 -B -m experiments.locality.trial_entry_cost --writes --breakdown
 python3 -B -m experiments.locality.trial_entry_cost --no-plt updates --breakdown
 python3 -B -m experiments.locality.trial_entry_cost --no-plt reuse --breakdown
+python3 -B -m unittest experiments.locality.test_trial_opcode_cost
+python3 -B -m experiments.locality.trial_opcode_cost
 bash experiments/locality/probe/check-boundary-reads.sh "$SDK"
 bash experiments/locality/probe/check-entry-stream.sh "$SDK"
 bash experiments/locality/probe/check-translation-writes.sh "$SDK"

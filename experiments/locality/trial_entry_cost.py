@@ -47,6 +47,28 @@ DRAWS = 10_000
 SEED = 0
 
 
+def checked_rounds(rounds, panel, specs, frozen, hosts, seen):
+    """Bind both repetitions to the given schedule, sharing host and duplicate checks."""
+    require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
+    result = []
+    for captures in rounds:
+        require(isinstance(captures, list) and len(captures) == len(panel.cpus), "missing entry cost CPU")
+        groups = {}
+        for cpu, run in zip(panel.cpus, captures, strict=True):
+            require(isinstance(run, dict) and isinstance(run.get("meta"), dict)
+                    and isinstance(run.get("rows"), list), "invalid entry cost recording")
+            groups[cpu] = entry.checked(run, cpu, specs, frozen, panel)
+            hosts.add((run["meta"]["machine"], run["meta"]["kernel"]))
+            # Include all timer fields. Equal counters or CPU times alone
+            # are expected when the same case runs more than once.
+            for row in run["rows"]:
+                digest = model.fingerprint(row)
+                require(digest not in seen, "duplicate entry cost observation")
+                seen.add(digest)
+        result.append(groups)
+    return result
+
+
 def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus, cohort="updates"):
     """Validate two independent CPU pairs for every candidate before pooling them."""
     require(isinstance(data, dict) and data.keys() == pairs.keys(), "different entry cost studies")
@@ -54,24 +76,7 @@ def checked(data, *, pairs=CLIENTS, cpus=PANEL.cpus, cohort="updates"):
     results, hosts, seen = {}, set(), set()
     for name, clients in pairs.items():
         panel = replace(saved.PANELS[cohort], clients=clients, cpus=cpus)
-        rounds = data[name]
-        require(isinstance(rounds, list) and len(rounds) == 2, "expected two entry cost rounds")
-        results[name] = []
-        for captures in rounds:
-            require(isinstance(captures, list) and len(captures) == len(panel.cpus), "missing entry cost CPU")
-            groups = {}
-            for cpu, run in zip(panel.cpus, captures, strict=True):
-                require(isinstance(run, dict) and isinstance(run.get("meta"), dict)
-                        and isinstance(run.get("rows"), list), "invalid entry cost recording")
-                groups[cpu] = entry.checked(run, cpu, specs, frozen, panel)
-                hosts.add((run["meta"]["machine"], run["meta"]["kernel"]))
-                # Include all timer fields. Equal counters or CPU times alone
-                # are expected when the same case runs more than once.
-                for row in run["rows"]:
-                    digest = model.fingerprint(row)
-                    require(digest not in seen, "duplicate entry cost observation")
-                    seen.add(digest)
-            results[name].append(groups)
+        results[name] = checked_rounds(data[name], panel, specs, frozen, hosts, seen)
     require(len(hosts) == 1, "different entry cost hosts")
     return len(specs), results
 
