@@ -1,5 +1,7 @@
 """Check that both clients use the previous schedules, controls and native recordings."""
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+from io import StringIO
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -12,6 +14,23 @@ from collect import Invalid
 
 
 class StrideComparison(TestCase):
+    def test_history_and_native_cost_use_only_the_original_worker_schedules(self):
+        with patch.object(results.trial_stride_history, "registrations") as plan, \
+             patch.object(results.trial_saved_score, "score", return_value={}) as history, \
+             patch.object(results.trial_native_cost, "score", return_value={}) as cost, \
+             patch.object(results, "score", return_value={}) as recent, redirect_stdout(StringIO()):
+            results.main([])
+            plan.assert_not_called()
+            results.main(["--history"])
+            results.main(["--history-cost"])
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+                results.main(["--history", "--history-cost"])
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(plan.call_count, 2)
+            history.assert_called_once_with(source=results.trial_stride_history)
+            cost.assert_called_once_with(results.trial_stride_history)
+            recent.assert_called_once_with()
+
     def test_only_the_clients_change_across_six_schedules_and_the_seventh_is_new(self):
         plan = study.registrations()
         self.assertEqual((plan["problems"], plan["cases"]), (14, 448))

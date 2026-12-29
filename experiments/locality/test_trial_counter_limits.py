@@ -1,5 +1,8 @@
 """Only indistinguishable work counters can establish this bound on a direct client."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from unittest import TestCase
+from unittest.mock import call, patch
 
 from . import trial_counter_limits as study, trial_report_limits
 from .device_votes import AC, TLE
@@ -7,6 +10,45 @@ from collect import Invalid
 
 
 class DirectCounters(TestCase):
+    def test_cli_selects_the_historical_source_and_refuses_mixed_comparisons(self):
+        with patch.object(study, "score", return_value={}) as score, redirect_stdout(StringIO()):
+            study.main([])
+            study.main(["--tested"])
+            study.main(["--stride"])
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+                study.main(["--tested", "--stride"])
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(score.call_args_list, [call(study.trial_uniform_pairs), call(study.trial_tested_pairs),
+                                                    call(study.trial_stride_history)])
+        with self.assertRaisesRegex(Invalid, "unknown direct"):
+            study.score(study.trial_stride_pairs)
+
+    def test_stride_replays_both_grids_on_the_matching_direct_clients(self):
+        history, recent = study.trial_stride_history, study.trial_stride_pairs
+        cpus = (4, 6)
+        meta = dict(clients=dict(installed=study.model.R1_CLIENT, **recent.CLIENTS), direct_cpus=cpus)
+        panels = {key: (dict(readings="current", votes=key, native="controls"), "repeat")
+                  for key in ("original", "windows")}
+        pooled = dict(inputs=448, limits=5376, excluded=354)
+        with patch.object(study.trial_stride_results, "recordings", return_value=(meta, panels)) as load, \
+             patch.object(study, "direct", return_value=(cpus, "fields")) as direct, \
+             patch.object(study, "rounds", return_value=dict(pooled=pooled)) as rounds:
+            result = study.recent_limits(history, cpus)
+            self.assertEqual(result["pooled"], pooled)
+            load.assert_called_once_with()
+            direct.assert_called_once_with(recent, tuple(recent.PANELS), "current")
+            rounds.assert_called_once_with(cpus, "fields", (("original", "controls"), "repeat"),
+                                           (("windows", "controls"), "repeat"))
+            with patch.dict(meta["clients"], plus=recent.CLIENTS["base"]), self.assertRaisesRegex(Invalid, "clients"):
+                study.recent_limits(history, cpus)
+            with patch.dict(panels, clear=True), self.assertRaisesRegex(Invalid, "grids"):
+                study.recent_limits(history, cpus)
+            with self.assertRaisesRegex(Invalid, "CPUs"):
+                study.recent_limits(history, (1, 3))
+            for key in ("inputs", "limits", "excluded"):
+                with patch.dict(pooled, {key: pooled[key] - 1}), self.assertRaisesRegex(Invalid, "coverage"):
+                    study.recent_limits(history, cpus)
+
     def test_key_uses_recorded_counters_and_ignores_observed_times_and_names(self):
         row = dict.fromkeys(study.trial_counters.FIELDS, 0)
         row["activity"] = dict(divides=4, changes=3)

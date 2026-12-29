@@ -5,7 +5,8 @@ from itertools import combinations
 import json
 
 from . import (default_model as model, trial_counters, trial_entry, trial_judge_grid, trial_report_limits,
-               trial_report_results, trial_submissions, trial_terminal_results, trial_tested_pairs,
+               trial_report_results, trial_stride_history, trial_stride_pairs, trial_stride_results,
+               trial_submissions, trial_terminal_results, trial_tested_pairs,
                trial_uniform_pairs, trial_update_history, trial_window_repeat)
 from .device_votes import AC, TLE
 from collect import require
@@ -72,29 +73,57 @@ def rounds(cpus, fields, *panels):
 
 
 def score(source=trial_uniform_pairs):
+    require(source in (trial_tested_pairs, trial_uniform_pairs, trial_stride_history), "unknown direct counter study")
+    schedules = source.registrations()["schedules"] if source is trial_stride_history else trial_uniform_pairs.HISTORY
     _, data, _ = trial_update_history.collect(
         model.read_model(), source=source, schedules=trial_judge_grid.EXTENDED)
-    cpus, fields = direct(source, trial_uniform_pairs.HISTORY, data["readings"])
+    cpus, fields = direct(source, schedules, data["readings"])
     full = compare(cpus, fields, data["votes"])
     recheck = rounds(cpus, fields, trial_report_results.references(data))
     require((full["inputs"], full["limits"], full["excluded"]) == (2220, 17760, 513)
             and recheck["pooled"]["inputs"] == 88, "different historical counter coverage")
     report = dict(authority="diagnostic_only", trusted_verdict_eligible=False, clients=source.CLIENTS,
                   direct_cpus=cpus, fields=trial_counters.FIELDS, history=full, recheck=recheck)
-    if source is trial_uniform_pairs:
-        meta, panels = trial_terminal_results.recordings(source)
-        recent_cpus, fields = direct(source, source.READY, panels["original"][0]["readings"])
-        require(recent_cpus == cpus == meta["direct_cpus"], "different common counter CPUs")
-        references = [((batch["votes"], batch["native"]), again) for batch, again in panels.values()]
-        report["ready"] = rounds(cpus, fields, *references)
-        combined = report["ready"]["pooled"]
-        require((combined["inputs"], combined["limits"], combined["excluded"]) == (384, 4608, 309),
-                "different recent counter coverage")
+    if source is not trial_tested_pairs:
+        report["ready"] = recent_limits(source, cpus)
     return report
 
 
-if __name__ == "__main__":
+def recent_limits(source, cpus):
+    """Replay the same libraries on the other worker without pooling votes across workers."""
+    if source is trial_stride_history:
+        recent, schedules = trial_stride_pairs, tuple(trial_stride_pairs.PANELS)
+        meta, panels = trial_stride_results.recordings()
+        expected = (448, 5376, 354)
+    else:
+        require(source is trial_uniform_pairs, "unknown common counter study")
+        recent, schedules = source, source.READY
+        meta, panels = trial_terminal_results.recordings(source)
+        expected = (384, 4608, 309)
+    require(recent.CLIENTS == source.CLIENTS and meta["clients"] == dict(installed=model.R1_CLIENT, **source.CLIENTS),
+            "different common counter clients")
+    require(panels.keys() == {"original", "windows"}, "different common counter grids")
+    recent_cpus, fields = direct(recent, schedules, panels["original"][0]["readings"])
+    require(recent_cpus == cpus == meta["direct_cpus"], "different common counter CPUs")
+    references = [((batch["votes"], batch["native"]), again) for batch, again in panels.values()]
+    results = rounds(cpus, fields, *references)
+    combined = results["pooled"]
+    require((combined["inputs"], combined["limits"], combined["excluded"]) == expected,
+            "different recent counter coverage")
+    return results
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tested", action="store_true", help="replay the earlier two-read pair on historical limits")
-    args = parser.parse_args()
-    print(json.dumps(score(trial_tested_pairs if args.tested else trial_uniform_pairs), indent=2, allow_nan=False))
+    clients = parser.add_mutually_exclusive_group()
+    clients.add_argument("--tested", dest="source", action="store_const", const=trial_tested_pairs,
+                         help="replay the earlier two-read pair on historical limits")
+    clients.add_argument("--stride", dest="source", action="store_const", const=trial_stride_history,
+                         help="compare byte and element cursors on both worker populations")
+    parser.set_defaults(source=trial_uniform_pairs)
+    args = parser.parse_args(argv)
+    print(json.dumps(score(args.source), indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
